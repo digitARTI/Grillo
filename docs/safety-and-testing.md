@@ -60,9 +60,9 @@ that matter. The whole list is in [assistant.md](assistant.md#what-it-can-do).
 | | Status |
 |---|---|
 | **Windows 10** | Used by the author; installing, updating and uninstalling tried on a real PC |
-| **Windows 11** | Not tried yet |
+| **Windows 11** | Tried on a real PC with earlier versions; the current one not yet |
 | **Windows permission prompt** | Tried on Windows 10, in Italian |
-| **Braille displays** | Only automatic tests, never a real display |
+| **Braille displays** | Tried with a real display, on an earlier version; the model was not noted. For the other models there are only automatic tests |
 | **Antivirus programs other than Microsoft Defender** | Not tried |
 | **People who use a screen reader every day** | Tested in real use by the editorial team of Radio Risorse, in Italy: they are all blind, and run the radio and their daily activities with a screen reader. More testers are the help we need most |
 

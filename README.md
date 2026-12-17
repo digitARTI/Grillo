@@ -205,7 +205,7 @@ another reader already open.
   Grillo receives those messages and reads them: it is a new feature, not yet tested with real NVDA and JAWS open
   together with Grillo. Details and limits in
   [docs/reader.md](docs/reader.md#apps-that-talk-only-to-nvda-or-jaws).
-- The braille display is tested only automatically: with the displays of the HID standard, and experimentally with
+- The braille display was tried with a real one on an earlier version. The other tests are automatic: with the displays of the HID standard, and experimentally with
   the Help Tech, Eurobraille, Baum and Brailliant ones. See [docs/reader.md](docs/reader.md#braille-display).
 - In apps in a remote session and in those drawn by hand it uses Windows OCR: it reads the text but does not know the
   type of the controls.

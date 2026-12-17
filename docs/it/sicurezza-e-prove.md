@@ -61,9 +61,9 @@ importanti. L'elenco completo è in [assistente.md](assistente.md).
 | | Stato |
 |---|---|
 | **Windows 10** | Usato dall'autore; installare, aggiornare e disinstallare provati su un PC vero |
-| **Windows 11** | Non ancora provato |
+| **Windows 11** | Provato su un PC vero con versioni precedenti; quella attuale non ancora |
 | **Richiesta di permesso di Windows** | Provata su Windows 10, in italiano |
-| **Barre braille** | Solo prove automatiche, mai una barra vera |
+| **Barre braille** | Provato con una barra vera, su una versione precedente; il modello non è stato annotato. Per gli altri modelli ci sono solo prove automatiche |
 | **Antivirus diversi da Microsoft Defender** | Non provati |
 | **Persone che usano uno screen reader ogni giorno** | Provato nell'uso reale dalla redazione di Radio Risorse: sono tutti non vedenti, e gestiscono la radio e le loro attività quotidiane con lo screen reader. Altre persone che lo provano sono l'aiuto che serve di più |
 

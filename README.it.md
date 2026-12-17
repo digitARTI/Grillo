@@ -211,7 +211,7 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
   (Sonarpad, per esempio). Grillo riceve quei messaggi e li legge: è una funzione nuova, non ancora
   provata con NVDA e JAWS veri aperti insieme a Grillo. Dettagli e limiti in
   [docs/it/lettore.md](docs/it/lettore.md#app-che-parlano-solo-a-nvda-o-a-jaws).
-- La barra braille è provata solo in automatico: con le barre dello standard HID, e in modo sperimentale con
+- La barra braille è stata provata con una barra vera su una versione precedente. Le altre prove sono automatiche: con le barre dello standard HID, e in modo sperimentale con
   quelle Help Tech, Eurobraille, Baum e Brailliant. Vedi [docs/it/lettore.md](docs/it/lettore.md#barra-braille).
 - Nelle app in sessione remota e in quelle disegnate a mano usa l'OCR di Windows: legge le scritte
   ma non conosce il tipo dei controlli.
