@@ -180,12 +180,12 @@ def find_models(service: str, address: str = "", key: str = "") -> tuple[list[st
         return [], _("The key is not valid: {service} refuses it.").format(service=name)
     except Exception as e:
         log.warning("Model list of %s not available: %s: %s", name, type(e).__name__, e)
-        return [], _("{service} does not give the list of models ({error}). You can write the model by hand.").format(
+        return [], _("{service} does not give the list of models ({error}). You can type the model name.").format(
             service=name, error=type(e).__name__)
     chat = [m for m in all_items if not _NOT_CHAT.search(m)]
     log.info("Models of %s (%s): %d, %d for conversation", name, url, len(all_items), len(chat))
     if not all_items:
-        return [], _("{service} answers, but the list of models is empty. You can write the model by hand.").format(
+        return [], _("{service} answers, but the list of models is empty. You can type the model name.").format(
             service=name)
     return chat or all_items, ""
 

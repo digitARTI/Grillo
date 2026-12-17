@@ -165,9 +165,9 @@ def test_language_setting_schema():
     spec = SCHEMA["general.language"]
     assert (spec.kind, spec.default, spec.category, spec.process) == ("testo", "auto", "generale", "supervisore")
     assert spec.choices == ("auto", "en", "it")
-    assert spec.choice_names == ("Automatic (Windows language)", "English", "Italiano")  # N_(): not yet translated
+    assert spec.choice_names == ("Automatic (system language)", "English", "Italiano")  # N_(): not yet translated
     # As shown (the tests speak Italian): the language names stay in their own language.
-    assert spec.choice_texts() == ("Automatica (lingua di Windows)", "English", "Italiano")
+    assert spec.choice_texts() == ("Automatica (lingua del sistema)", "English", "Italiano")
     assert "Grillo starts" in spec.help and "prossimo avvio" in spec.help_text()
 
 
@@ -186,10 +186,10 @@ print(I.service_name("lmstudio"))
 
 @pytest.mark.parametrize("language, expected", [
     ("it", ["Avvia il lettore di schermo", "Chiave di Ollama, sul PC", "Modello (vista)",
-            "Vuoto: https://api.openai.com/v1.", "Automatica (lingua di Windows)|English|Italiano",
+            "Vuoto: https://api.openai.com/v1.", "Automatica (lingua del sistema)|English|Italiano",
             "Motori dell'assistente", "LM Studio, sul PC"]),
     ("en", ["Start the screen reader", "Ollama, on the PC: key", "Model (vision)",
-            "Empty: https://api.openai.com/v1.", "Automatic (Windows language)|English|Italiano",
+            "Empty: https://api.openai.com/v1.", "Automatic (system language)|English|Italiano",
             "Assistant engines", "LM Studio, on the PC"]),
 ])
 def test_settings_shown_in_the_language_of_a_fresh_process(language, expected):

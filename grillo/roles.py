@@ -26,8 +26,10 @@ ROLES = ["pulsante", "campo", "casella", "opzione", "tendina", "scheda", "voce",
 
 def spoken_role(role: str) -> str:
     """The role as it is said aloud, in Grillo's language; an unknown key stays as it is."""
-    spoken_texts = {"pulsante": _("button"), "campo": _("field"), "casella": pgettext("role found on screen", "check box"), "opzione": _("option"),
-             "tendina": _("drop-down"), "scheda": _("tab"), "voce": _("item"), "testo": _("text")}
+    spoken_texts = {"pulsante": _("button"), "campo": _("field"), "casella": pgettext("role found on screen", "check box"),
+                    "opzione": pgettext("role found on screen", "radio button"),
+                    "tendina": pgettext("role found on screen", "combo box"), "scheda": _("tab"), "voce": _("item"),
+                    "testo": _("text")}
     return spoken_texts.get(role, role)
 
 

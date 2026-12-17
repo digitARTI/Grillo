@@ -73,7 +73,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from . import aggiorna, install_mode, model_urls, secure_settings
-from .i18n import _
+from .i18n import N_, _, windows_language
 
 log = logging.getLogger("grillo.apply_pending")
 
@@ -1068,9 +1068,8 @@ def _prepare_state(root: Path) -> tuple[Path | None, list[Path]]:
     return (None, foreign) if foreign else (state, [])
 
 
-def _foreign_text(path: Path) -> str:
-    return (f"{path} was not made by the Grillo task: nothing changed. An administrator must remove it (reinstalling "
-            "Grillo does it).")
+_FOREIGN = N_("{path} was not made by the Grillo task: nothing changed. An administrator must remove it (reinstalling "
+              "Grillo does it).")  # in English in the log, translated on the console
 
 
 def publish_discarded(root: Path) -> None:
@@ -1094,32 +1093,33 @@ def rollback_as_admin(folder: Path) -> int:
     grillo, one step, and the version is discarded. 0: done; 1: no previous version; 2: not an all-users install of
     this code; 3: not elevated; 4: a Grillo of this install is open for another user; 5: the Grillo folders under
     %PROGRAMDATA% are not safe. An interrupted swap is repaired first, as the task does."""
-    os.environ["GRILLO_LANGUAGE"] = os.environ.get("GRILLO_LANGUAGE") or "en"
+    # The language of Windows: no settings file of a user is opened here to choose it.
+    os.environ["GRILLO_LANGUAGE"] = os.environ.get("GRILLO_LANGUAGE") or windows_language()
     root = Path(folder).resolve()
     if not this_install(root):
-        print("Not the all-users install of this Grillo:", folder, file=sys.stderr)
+        print(_("This is not the all-users install of this Grillo: {folder}").format(folder=folder), file=sys.stderr)
         return 2
     if not is_elevated():
-        print("Going back to the previous version needs an administrator: run this elevated.", file=sys.stderr)
+        print(_("Going back to the previous version needs an administrator: run this elevated."), file=sys.stderr)
         return 3
     state, foreign = _prepare_state(root)
     if state is None:
         for path in foreign:
-            print(_foreign_text(path), file=sys.stderr)
-        print("The Grillo folders in ProgramData are not safe: nothing changed.", file=sys.stderr)
+            print(_(_FOREIGN).format(path=path), file=sys.stderr)
+        print(_("The Grillo folders in ProgramData are not safe: nothing changed."), file=sys.stderr)
         return 5
     recover_interrupted(root)
     if not (root / "grillo.vecchia").is_dir():
-        print("There is no previous version to go back to.", file=sys.stderr)
+        print(_("There is no previous version to go back to."), file=sys.stderr)
         return 1
     if grillo_running_elsewhere(root, _parent_user()):
-        print("Grillo is open for another user of this PC: close it there first.", file=sys.stderr)
+        print(_("Grillo is running for another user of this PC: close it there first."), file=sys.stderr)
         return 4
     version = aggiorna._read(aggiorna._cart(root) / "stato.json", {}).get("ultima", "")
     aggiorna._go_back(root, str(version), requested=True)
     publish_discarded(root)
     _compile(root)
-    print("Grillo is back to version", installed_version(root)[0])
+    print(_("Grillo is back to version {version}").format(version=installed_version(root)[0]))
     return 0
 
 
@@ -1144,7 +1144,7 @@ def main(folder: Path) -> int:
         if foreign and not any(_same_path(str(f), str(log_folder / "attivita.log")) for f in foreign):
             _log_to(log_folder)
             for path in foreign:
-                log.error(_foreign_text(path))
+                log.error(_FOREIGN.format(path=path))
         return 3
     _log_to(state)  # only now: stato and what is in it are the task's
     users: list[User] = []

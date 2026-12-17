@@ -312,7 +312,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - It applies to navigation: control names, menus, titles, notices, web pages. The text of a field or a
     document is read as it is written: the arrow keys, the word echo while you type, the line, the selection
     and «read from here» use only the user's dictionary.
-  - You turn it off in the settings, «Common English words said well» (`reader.english_words`). It applies to
+  - You turn it off in the settings, «Pronounce common English words correctly» (`reader.english_words`). It applies to
     the assistant's voice too.
 - **File names** ([grillo/file_names.py](../grillo/file_names.py)): Piper, unlike the Windows voices, does not
   normalize the text, and «IMG_20240312_154502.jpg» reaches it as a single word.
@@ -574,7 +574,7 @@ the Grillo key held down, like the other commands, and with the **left Alt**: on
 is AltGr.
 
 - **Grillo + Alt + right and left arrow**: turns the rotor to the next and previous mode. It says the name of
-  the mode and, for settings, the value («Speed, 3»). After the last one it goes back to the first.
+  the mode and, for settings, the value («Rate, 3»). After the last one it goes back to the first.
 - **Grillo + Alt + up and down arrow**: does what the mode says, backwards with up and forwards with down. For
   settings, up raises and down lowers.
 

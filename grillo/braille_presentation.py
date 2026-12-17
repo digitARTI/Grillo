@@ -61,7 +61,7 @@ ROLE_ALIASES = {"pulsante": "button", "calendario": "calendar", "casella di cont
                 "gruppo": "group", "griglia": "grid", "documento": "document",
                 "pulsante con menu": "menu button", "finestra": "window", "intestazione": "header",
                 "tabella": "table", "barra del titolo": "title bar", "interruttore": "switch",
-                "elemento": "element"}
+                "elemento": "element", "spin button": "spin box"}  # the id stays the one of braille.json
 STATE_ALIASES = {"selezionata": "checked", "non selezionata": "not checked",
                  "selezionata in parte": "half checked", "spuntato": "ticked", "non spuntato": "not ticked",
                  "spuntato in parte": "half ticked", "selezionato": "selected",
@@ -78,7 +78,7 @@ def _spoken_roles() -> dict[str, str]:
             "combo box": _("combo box"), "edit": _("edit"), "link": _("link"),
             "image": _("image"), "list": _("list"), "menu": _("menu"), "menu bar": _("menu bar"),
             "progress bar": _("progress bar"), "radio button": _("radio button"),
-            "scroll bar": _("scroll bar"), "slider": _("slider"), "spin box": _("spin box"),
+            "scroll bar": _("scroll bar"), "slider": _("slider"), "spin box": _("spin button"),
             "status bar": _("status bar"), "tab control": _("tab control"), "tab": _("tab"),
             "tool bar": _("tool bar"), "tool tip": _("tool tip"), "tree view": _("tree view"),
             "group": _("group"), "grid": _("grid"), "document": _("document"),

@@ -411,7 +411,7 @@ def _registry_lines() -> list[dict[str, str]]:
 AT_KEY = '"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Accessibility\\ATs\\grillo"'
 AT_VALUES = {  # the names fixed forever (docs/compat-contracts.md): written here on purpose
     "ApplicationName": ("string", "Grillo"),
-    "Description": ("string", "Grillo screen reader"),
+    "Description": ("string", "{cm:ATDescription}"),
     "Profile": ("string", '<HCIModel><Accommodation type="severe vision" /></HCIModel>'),
     "SimpleProfile": ("string", "screenreader"),
     "ATExe": ("string", "grillo_protetto.exe"),

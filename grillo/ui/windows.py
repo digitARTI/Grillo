@@ -148,8 +148,8 @@ class CommandsWindow(QDialog):
         self.tree.currentItemChanged.connect(self._show_explanation)
         line = QHBoxLayout()
         for b in (_button(_("Change &key…"), self._change, _("The chosen command gets another key")),
-                  _button(_("&Reset this one"), self._restore, _("The chosen command goes back to its basic key")),
-                  _button(_("Reset &all"), self._restore_all, _("All commands go back to the basic keys"))):
+                  _button(_("&Reset this one"), self._restore, _("The chosen command goes back to its default key")),
+                  _button(_("Reset &all"), self._restore_all, _("All commands go back to their default keys"))):
             line.addWidget(b)
         v.addLayout(line)
         v.addWidget(_button(_("&Close"), self.close))
@@ -207,7 +207,7 @@ class CommandsWindow(QDialog):
         other = self.c.active_ones(choices).get(key)
         if other and other[0] != method:
             r = QMessageBox.question(self, _("Key already used"),
-                                     _('Grillo plus {key} already does "{command}". Do I move it here? That '
+                                     _('Grillo plus {key} is already used for "{command}". Move it here? That '
                                        "command will have no key until you give it one.").format(
                                          key=self.c.key_name(key), command=what.get(other[0], other[0])),
                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
@@ -243,15 +243,15 @@ class CommandsWindow(QDialog):
         choices = self.c.custom()
         if method and method in choices:
             del choices[method]
-            self._save(choices, _("Basic key restored"))
+            self._save(choices, _("Default key restored"))
         elif method:
-            self.ui.say(_("This command already has its basic key"))
+            self.ui.say(_("This command already has its default key"))
 
     def _restore_all(self) -> None:
-        r = QMessageBox.question(self, _("Reset"), _("Do all the commands go back to the basic keys?"),
+        r = QMessageBox.question(self, _("Reset"), _("Reset all commands to their default keys?"),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r == QMessageBox.Yes:
-            self._save({}, _("All the basic keys restored"))
+            self._save({}, _("All default keys restored"))
 
 
 class DictionaryWindow(QDialog):
@@ -400,7 +400,7 @@ class HistoryWindow(QDialog):
         self.text.setFocus()
 
     def _clear(self) -> None:
-        r = QMessageBox.question(self, _("Clear the history"), _("Do I clear the whole history of the conversations?"),
+        r = QMessageBox.question(self, _("Clear the history"), _("Clear the whole conversation history?"),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r != QMessageBox.Yes:
             return

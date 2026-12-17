@@ -61,6 +61,15 @@ def _alphabet(data: dict, key: str) -> dict[str, str]:
     return alphabets.get(key) or alphabets[data["default"]]
 
 
+def _marked_name(c: str, data: dict) -> str | None:
+    """"n tilde" for a letter with one accent or mark that has no name of its own in the table; None if it is not one."""
+    base, mark = (unicodedata.normalize("NFD", c) + "  ")[:2]
+    template = data["marks"].get(mark)
+    if template is None or base not in data["letters"] or len(unicodedata.normalize("NFD", c)) != 2:
+        return None
+    return template.format(letter=base, name=data["letters"][base])
+
+
 def _capital_parts(data: dict) -> tuple[str, bool]:
     """The word for capitals and whether it goes before the letter's name."""
     template: str = data["capital"]
@@ -88,7 +97,7 @@ def pieces_marked(text: str, language: str, phonetic: bool, alphabet: str,
         if name is not None:
             name = words.get(low, name)
         else:
-            name = data["accented"].get(low)
+            name = data["accented"].get(low) or _marked_name(low, data)
         if name is not None:
             if low != g:
                 if capital_first:

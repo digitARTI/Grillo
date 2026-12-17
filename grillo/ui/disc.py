@@ -5,7 +5,7 @@
 A glass circle in the middle of the screen with the foreground window: the mode names in a circle,
 an indicator on the edge that turns toward the chosen one, the name in large type in the middle and the value below.
 It appears when the rotor turns and disappears after a while without use. With touchpad mode on, a
-small "Rotore" label also stays in a corner.
+small "Rotor" label also stays in a corner.
 
 It never takes the foreground, cannot be clicked, does not show in captures and announces nothing:
 the reader already speaks.
@@ -18,6 +18,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
 from .. import overlay
+from ..i18n import _
 from ..overlay import Theme, _user32
 
 DIAMETER = 320       # logical px
@@ -55,7 +56,7 @@ class _Window(QWidget):
 
 
 class Label(_Window):
-    """"Rotore" at the top right of the screen, while touchpad mode is on."""
+    """"Rotor" at the top right of the screen, while touchpad mode is on."""
 
     def __init__(self):
         super().__init__()
@@ -64,7 +65,7 @@ class Label(_Window):
         self.font_.setPointSize(11)
         self.font_.setBold(True)
         m = QFontMetrics(self.font_)
-        self.setFixedSize(m.horizontalAdvance("Rotore") + 32, m.height() + 16)
+        self.setFixedSize(m.horizontalAdvance(_("Rotor")) + 32, m.height() + 16)
 
     def display(self) -> None:
         self.theme = Theme(overlay._dark())
@@ -82,7 +83,7 @@ class Label(_Window):
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         p.setFont(self.font_)
         p.setPen(self.theme.text)
-        p.drawText(r, Qt.AlignCenter, "Rotore")
+        p.drawText(r, Qt.AlignCenter, _("Rotor"))
 
 
 class Disc(_Window):

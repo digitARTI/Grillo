@@ -375,7 +375,7 @@ method `aggiorna` to `update`), so some differ from the proposals first written 
 | 11.7 | Window and console title `Grillo`, Qt application name `Grillo` | `grillo/screen.py:158`; `grillo/overlay.py:49,1018` | Grillo recognizes its own windows by title | Unchanged | | Product name. |
 | 11.8 | COM ProgID `FreedomSci.JawsApi`, its methods `SayString`, `StopSpeech`, `RunFunction`, `RunScript`, `Enable`, `Disable` | `grillo/ricevitori.py:342,357` | applications that talk to JAWS | Unchanged | | Not ours. |
 | 11.9 | CLSID `{284CC687-5472-4502-9835-D9F3BB167048}` under `HKCU\Software\Classes` | `grillo/ricevitori.py:345` | Grillo of every version; removed by every uninstaller and at each start | Unchanged | | Old uninstallers remove it by this id. |
-| 11.10 | Registry default value `Grillo: messaggi destinati a JAWS`; value `PythonCOM` = `grillo.ricevitori.crea_oggetto_jaws` | `grillo/ricevitori.py:464-468` | rewritten at each reader start, read by pywin32 in the same process | Rename | English display text; the module path follows Task 8 automatically (`__name__`) | Written and read by the same running version. |
+| 11.10 | Registry default value `Grillo: messaggi destinati a JAWS` (now `Grillo: messages meant for JAWS`); value `PythonCOM` = `grillo.ricevitori.crea_oggetto_jaws` | `grillo/ricevitori.py:464-468` | rewritten at each reader start, read by pywin32 in the same process | Rename | English display text; the module path follows Task 8 automatically (`__name__`) | Written and read by the same running version. |
 
 ## 12. Protocols with external programs and devices
 

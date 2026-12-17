@@ -115,15 +115,15 @@ class Guide(QWizard):
         p.form.addRow(_("&Grillo key:"), self.key)
         self.addPage(p)
 
-        p = _Page(self, _("Voice speed"), _("From minus 10 to 10. Choose, and press Try to hear it."))
+        p = _Page(self, _("Speech rate"), _("From minus 10 to 10. Choose, and press Try to hear it."))
         self.speed = QSpinBox()
         self.speed.setRange(-10, 10)
         self.speed.setValue(read("reader.rate"))
-        name_widget(self.speed, _("Voice speed"))
+        name_widget(self.speed, _("Speech rate"))
         trial = QPushButton(_("&Try"))
-        name_widget(trial, _("Try the speed"))
+        name_widget(trial, _("Try the rate"))
         trial.clicked.connect(self._try_voice)
-        p.form.addRow(_("&Speed:"), self.speed)
+        p.form.addRow(_("Speech &rate:"), self.speed)
         p.form.addRow(trial)
         self.addPage(p)
 
@@ -344,9 +344,8 @@ class Guide(QWizard):
             return True
         name = I.service_name(self.service.currentData())
         r = QMessageBox.question(self, _("The key is missing"),
-                                 _("Without your {service} key the assistant cannot start. You can also set it later, "
-                                   "from the Grillo menu: Settings, Assistant engines. Do I go on without a "
-                                   "key?").format(service=name),
+                                 _("Without your {service} key the assistant cannot start. You can also set it "
+                                   "later, from the Grillo menu: Settings, Assistant engines. Continue without a key?").format(service=name),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         return r == QMessageBox.Yes
 

@@ -129,7 +129,8 @@ def test_every_role_and_state_has_its_abbreviation_in_every_language_and_in_ital
         assert all(bp.ROLE_ALIASES.get(t, t) == i for i, t in bp._spoken_roles().items())
         assert all(bp.STATE_ALIASES.get(t, t) == i for i, t in bp._spoken_states().items())
     else:
-        assert all(i == t for i, t in bp._spoken_roles().items())   # in English the id is the spoken form
+        # In English the spoken form is the id, or leads to it (a spin button was a "spin box" in braille.json).
+        assert all(bp.ROLE_ALIASES.get(t, t) == i for i, t in bp._spoken_roles().items())
         spoken_texts = list(bp._spoken_roles().values())
         assert len(spoken_texts) == len(set(spoken_texts))
 

@@ -484,7 +484,7 @@ class JawsReceiver:
         # created below as volatile, it would disappear at the end of the session with the
         # registrations of other programs inside.
         winreg.CloseKey(winreg.CreateKey(winreg.HKEY_CURRENT_USER, _CLASSES + "CLSID"))
-        name = "Grillo: messaggi destinati a JAWS"
+        name = "Grillo: messages meant for JAWS"
         # No PythonCOM key: the class is bound in code (bound_create_instance). No LocalServer32 either, so nothing
         # to start.
         for below, value in ((PROGID_JAWS, name), (PROGID_JAWS + "\\CLSID", CLSID_GRILLO_JAWS),
