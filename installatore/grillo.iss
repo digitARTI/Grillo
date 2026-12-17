@@ -153,7 +153,7 @@ it.VoiceInfoAllUsers=Grillo è un lettore di schermo e un assistente vocale. Si 
 ; Said before Windows asks (the UAC window is on the secure desktop: no voice of ours can read it). Alt+Y / Alt+S:
 ; the «Yes» / «Sì» button of that window, in the Windows language. Who hears Italian has Windows in Italian; who hears
 ; English may have it in any other language, where the letter is another one.
-en.VoiceAskAdmin=Your account is an administrator: I install Grillo for all the users of this PC, so it can also read the apps started as administrator. Windows now asks for permission in a window I cannot read: press Escape to say no. To say yes press Alt and Y if Windows is in English; in another language the letter is usually the first one of its word for yes.
+en.VoiceAskAdmin=Your account is an administrator: I install Grillo for all the users of this PC, so it can also read the apps started as administrator. Windows now asks for permission in a window I cannot read: press Alt and Y to say yes, or Escape to say no. If Windows is not in English, instead of Y press the first letter of yes in its language.
 it.VoiceAskAdmin=Il tuo account è amministratore: installo Grillo per tutti gli utenti del PC, così legge anche le app avviate come amministratore. Ora Windows chiede il permesso in una finestra che non posso leggere: premi Alt e S per dire sì, oppure Esc per dire no.
 en.StaysAllUsers=Grillo is installed for all the users of this PC: only an administrator can update it. Nothing was changed.
 it.StaysAllUsers=Grillo è installato per tutti gli utenti di questo PC: solo un amministratore può aggiornarlo. Non è cambiato niente.
