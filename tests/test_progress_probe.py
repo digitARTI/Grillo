@@ -158,3 +158,50 @@ def test_the_changes_of_value_state_and_name_are_told(monkeypatch):
     for kind in (0x800E, 0x800A, 0x800C, 0x8005):
         s._one(kind, 5, -4, 0, 1.0)
     assert got == [(0x800E, 5), (0x800A, 5), (0x800C, 5)]
+
+
+class FakeBar:
+    """An element of UI Automation: after gone() it answers, but with nothing, as those of the Windows settings do."""
+
+    def __init__(self, rid, value):
+        self.values = {30000: rid, 30001: (10, 10, 200, 20), 30005: "Disk", 30022: False, 30033: True, 30047: value,
+                       30049: 0.0, 30050: 100.0, 30020: 0}
+
+    def gone(self):
+        self.values = dict.fromkeys(self.values) | {30022: False}
+
+    def BuildUpdatedCache(self, _request):
+        return self
+
+    def GetCachedPropertyValue(self, pid):
+        return self.values.get(pid)
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    """What UI Automation finds in the window, in a list."""
+    found = []
+    root = SimpleNamespace(FindAllBuildCache=lambda *_a: SimpleNamespace(
+        Length=len(found), GetElement=lambda i, here=tuple(found): here[i]))
+    monkeypatch.setattr(events, "uia", lambda: SimpleNamespace(
+        CreateCacheRequest=lambda: SimpleNamespace(AddProperty=lambda _pid: None), ElementFromHandle=lambda _h: root,
+        CreatePropertyCondition=lambda *_a: None, CreateAndCondition=lambda *_a: None))
+    monkeypatch.setattr(events, "_bar_request", None)
+    monkeypatch.setattr(events, "_bars_known", {})
+    return found
+
+
+def test_a_bar_that_has_gone_and_answers_nothing_is_no_longer_there(windows):
+    bar = FakeBar((42, 1), 78.0)
+    windows.append(bar)
+    assert [b.percent for b in events._bars_here(7)] == [78.0]
+    windows.clear()
+    bar.gone()
+    assert events._bars_here(7) == []
+
+
+def test_a_bar_found_without_a_size_is_not_taken(windows):
+    bar = FakeBar((42, 1), 78.0)
+    bar.gone()
+    windows.append(bar)
+    assert events._bars_here(7) == []

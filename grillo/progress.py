@@ -19,6 +19,7 @@ STILL_WAITING = 30.0    # seconds between two «Operation in progress» of a bar
 STALLED = 30.0          # seconds without moving after which it is said
 AT_MAXIMUM = 1.0        # seconds at the maximum before it counts as the end: an installer starts again from zero
 NEW_PHASE = 10.0        # points lost in one go: a new phase. Less is a bar that trembles
+NEAR_END = 90.0         # from here on a fall is the next phase of an installation, not a step back
 WINDOWS_MAX = 4         # operations followed together
 TEXTS_MAX, TEXTS_LONG = 3, 300   # new texts said at the end, and their characters in all
 
@@ -61,6 +62,7 @@ class _Wait:
     title: str = ""
     front: bool = True
     grown: int = 0          # how many times the value grew
+    fallen: int = 0         # and how many times it fell from halfway: a level (a microphone) does it all the time
     real: bool = False      # it is a wait: from here on its end is said
     ten: int = 0            # the last ten said or passed
     said_at: float = float("-inf")
@@ -169,16 +171,20 @@ class ProgressWatch:
             w.real = w.real or now - w.start >= SHORTEST
             return
         if w.ended and new < 100:   # the same bar again, for another operation
-            w.start, w.since, w.grown, w.real, w.ended, w.stalled = now, now, 0, False, False, False
+            w.start, w.since, w.real, w.ended, w.stalled = now, now, False, False, False
+            w.grown = w.fallen = 0
             w.ten, w.maximum_at = int(new // TEN) * TEN, None
             return
+        if old is not None and old < NEAR_END and old - new >= NEW_PHASE / 2:
+            w.fallen += 1
         if old is None or old - new >= NEW_PHASE:
             w.ten, w.since, w.stalled = int(new // TEN) * TEN, now, False
         elif new > old:
             w.grown, w.since, w.stalled = w.grown + 1, now, False
         elif not w.grown and not w.real:
             w.start = now     # it has not started yet
-        w.real = w.real or w.grown >= 2
+        # An operation may go back once or twice, a level falls as often as it grows.
+        w.real = (w.real or w.grown >= 2) and w.fallen * 4 <= w.grown
         if new < 100:
             w.maximum_at = None
         elif w.maximum_at is None:

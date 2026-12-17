@@ -215,3 +215,21 @@ def test_a_title_does_not_carry_its_old_percentage():
 
 def test_a_bar_that_trembles_does_not_repeat_its_ten():
     assert run(ProgressWatch(), (0, 0), (2, 20), (5, 41), (11, 39), (17, 41)) == [(5, "progress", "40 percent")]
+
+
+def test_a_level_that_goes_up_and_down_is_not_a_wait():
+    """The bar of the microphone in the Windows settings: it follows the voice."""
+    w = ProgressWatch()
+    levels = (0, 30, 5, 45, 20, 60, 10, 35, 0, 50, 15, 70, 25)
+    assert run(w, *enumerate(levels), (13, GONE)) == [] and not w.waiting()
+
+
+def test_one_step_back_does_not_stop_a_long_operation():
+    said = run(ProgressWatch(), *((t, p) for t, p in enumerate((0, 10, 20, 30, 40, 50, 30, 35, 45, 55, 65, 75, 85, 95,
+                                                                100, 100))))
+    assert (14, "progress", "90 percent") not in said and ends(said) == [(15, "Completed")]
+
+
+def test_an_installer_of_many_phases_is_still_a_wait():
+    phases = [p for _n in range(4) for p in (0, 25, 50, 75, 99)]
+    assert ends(run(ProgressWatch(), *enumerate([*phases, 100, 100]))) == [(21, "Completed")]

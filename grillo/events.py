@@ -973,9 +973,11 @@ def _bars_here(hwnd: int) -> list[Bar]:
     if known:
         try:
             elements = [el.BuildUpdatedCache(_bar_request) for el in known]
-            if not any(el.GetCachedPropertyValue(_OFFSCREEN) for el in elements):
+            bars = [_bar(el) for el in elements]
+            # Some elements that have gone answer all the same, with nothing (the Windows settings).
+            if all(bar.area for bar in bars) and not any(el.GetCachedPropertyValue(_OFFSCREEN) for el in elements):
                 _bars_known[hwnd] = elements
-                return [_bar(el) for el in elements]
+                return bars
         except Exception as e:  # one of them has gone: the window is searched again
             log.debug("A progress bar has gone: %s", e)
     wanted = u.CreateAndCondition(u.CreatePropertyCondition(30003, PROGRESS_BAR),
@@ -986,7 +988,7 @@ def _bars_here(hwnd: int) -> list[Bar]:
         while len(_bars_known) >= BARS_MAX:
             _bars_known.pop(next(iter(_bars_known)))
         _bars_known[hwnd] = elements
-    return [_bar(el) for el in elements]
+    return [bar for bar in map(_bar, elements) if bar.area]
 
 
 def _bar(el) -> Bar:
