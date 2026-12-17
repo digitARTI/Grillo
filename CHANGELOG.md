@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.13 (2026-12-17)
 
 - Windows: in copies and installations Grillo says how far the progress bar is, every 10%, then how it ended and where
   the focus is. Setting «Progress of operations»: voice, only the end, off.

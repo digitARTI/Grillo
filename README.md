@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.12) and is tested by its author and, in real use,
+> Grillo is in development (version 0.2.13) and is tested by its author and, in real use,
 > by the editorial team of Radio Risorse. The installer is not signed yet.
 > More tests by people who use a screen reader every day are the most useful contribution.
 
