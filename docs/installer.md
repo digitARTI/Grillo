@@ -326,7 +326,9 @@ Grillo downloads in the background what was asked for: Whisper first, then the d
 - Every file comes from a fixed revision and takes its place only when its size and SHA-256 match `modelli.sha256`.
   An interrupted download goes on from where it stopped. The room on the disk is checked first.
 - Only these hosts, over https, also after a redirect: `huggingface.co`, `*.huggingface.co` and `*.hf.co`; for Kokoro
-  also `github.com` and `*.githubusercontent.com`, where its files are published.
+  also `github.com` and `*.githubusercontent.com`, where its files are published. Outside this download, the libraries
+  of two choices fetch their own models: faster-whisper (Whisper base and medium, Hugging Face) and RapidOCR
+  (`www.modelscope.cn`).
 
 **What counts as a request:** the installer's boxes; the guided setup, whose assistant box says the megabytes; a
 change in the settings, which asks first with the megabytes (No is the default, and No keeps the setting as it was);

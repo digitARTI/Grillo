@@ -54,7 +54,7 @@ def mask(text, texts: bool) -> str:
         return ""
     if texts:
         return text[:200]
-    return f"<{len(text)} caratteri>"
+    return f"<{len(text)} characters>"
 
 
 def masked_copy(d: dict, texts: bool) -> dict:

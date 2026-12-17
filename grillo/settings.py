@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Grillo's settings, for the reader and for the assistant (phase 1 of PIANO_APPLICAZIONE_UNICA.md).
+"""Grillo's settings, for the reader and for the assistant.
 
 A single schema (SCHEMA) says for each setting its type, default, limits, label and help in
 English (translated when read), which process uses it and whether it can be applied without restarting. It is used by the check of
 values, the import of the .env, the list for the documentation (python -m grillo.settings
---schema) and, with phase 5, the settings window.
+--schema) and, the settings window.
 
 Where a value comes from, strongest to weakest:
 

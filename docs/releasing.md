@@ -19,7 +19,8 @@ They can be the same PC.
    offers the full installer instead of the code. Do not raise it for a file the code can do without. The next one is
    **6, never 5** (5 was only 0.2.6's). The script refuses to publish if `nativo/` or `modelli.sha256` changed since the
    last release and `BASE` did not, and warns you if the libraries changed.
-5. **Write the new version in the two READMEs** (the note at the top), commit and push to `main`.
+5. **Write the new version in the two READMEs** (the note at the top) and in [CHANGELOG.md](../CHANGELOG.md) («Not
+   released yet» becomes the version and its date), commit and push to `main`.
 
 ## The release
 

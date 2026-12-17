@@ -10,8 +10,6 @@ attributes.
   (LibreOffice answers it with the whole window). The service is asked for with IID_IAccessible: with
   IID_IAccessible2 LibreOffice answers with a null pointer.
 - The objects are asked for and used only in the reader's thread; menu._msaa prepares COM for it.
-
-Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 """
 
 import logging

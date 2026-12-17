@@ -13,7 +13,6 @@ Only the `Registry` chooses the module: first the element itself (`applies_to`, 
 `Registry.stock`.
 
 Nothing of Windows is loaded here until a point asks for it: the registry can also be tried elsewhere.
-Design: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
 """
 
 from typing import TYPE_CHECKING, Callable

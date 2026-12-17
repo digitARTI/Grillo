@@ -333,7 +333,9 @@ Grillo scarica in sottofondo quello che è stato chiesto: prima Whisper, poi il 
 - Ogni file viene da una revisione fissata e va al suo posto solo quando dimensione e SHA-256 sono uguali a
   `modelli.sha256`. Un download interrotto riprende da dove si era fermato. Prima si controlla lo spazio sul disco.
 - Solo questi host, in https, anche dopo un reindirizzamento: `huggingface.co`, `*.huggingface.co` e `*.hf.co`; per
-  Kokoro anche `github.com` e `*.githubusercontent.com`, dove sono pubblicati i suoi file.
+  Kokoro anche `github.com` e `*.githubusercontent.com`, dove sono pubblicati i suoi file. Fuori da questo download, le
+  librerie di due scelte prendono da sé i propri modelli: faster-whisper (Whisper base e medium, Hugging Face) e
+  RapidOCR (`www.modelscope.cn`).
 
 **Che cosa vale come richiesta:** le caselle dell'installatore; la procedura guidata, la cui casella dell'assistente
 dice i megabyte; un cambio nelle impostazioni, che prima chiede con i megabyte (la risposta già scelta è No, e No lascia

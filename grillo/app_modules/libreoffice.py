@@ -11,7 +11,6 @@
 The IA2 object is the one of the last classic focus event (events.last_classic_focus), and counts only if it
 is in the foreground window: so a dialog or the sidebar is not mixed up with the document.
 Without the LibreOffice library the module does what the default does.
-Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 """
 
 import ctypes

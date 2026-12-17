@@ -394,8 +394,8 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnose_app.py`) si lancia con
-  Grillo aperto. Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
+- **App che il lettore non legge**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
+  l'installatore dalla versione dopo la 0.2.11, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
@@ -715,7 +715,7 @@ resterebbero mute. Grillo si mette al posto di chi riceve, su due canali:
 
 - **NVDA**: il servizio locale a cui parla `nvdaControllerClient.dll`. Lo ospita un piccolo programma
   a parte, `nativo\grillo_nvdactl.exe`, che il lettore avvia e chiude
-  ([come è fatto](../../nativo/nvdactl/LEGGIMI.md)).
+  ([come è fatto](../../nativo/nvdactl/README.md)).
 - **JAWS**: l'oggetto `FreedomSci.JawsApi`, per le app che lo chiamano per nome. Grillo lo registra
   solo per il tuo utente e solo mentre è aperto. **Non nell'installazione per tutti gli utenti quando il lettore ha il
   permesso uiAccess** (vedi [App avviate come amministratore](#app-avviate-come-amministratore)): lì il lettore serve
@@ -905,7 +905,7 @@ copia né si riscrive: è scritto a mano.
 (per quelle che non si trovano da sole), la tabella, la durata degli avvisi, il cursore che lampeggia.
 Valgono subito. Le tabelle sono: la predefinita della lingua di Grillo (italiano a 6 punti in italiano, inglese
 UEB di grado 1 in inglese), italiano a 6 punti, italiano a 8 punti di braille informatico, inglese UEB di grado 1,
-inglese americano a 8 punti di braille informatico e la tabella italiana a 8 punti di riserva. Sono quelle di [liblouis](../../nativo/liblouis/LEGGIMI.md), le stesse di
+inglese americano a 8 punti di braille informatico e la tabella italiana a 8 punti di riserva. Sono quelle di [liblouis](../../nativo/liblouis/README.md), le stesse di
 NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
 riserva.
 

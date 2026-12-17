@@ -187,7 +187,9 @@ tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
   [docs/it/aggiornamenti.md](docs/it/aggiornamenti.md).
 - **Voci e modelli.** Su Windows Grillo li scarica solo quando li chiedi: da Hugging Face (`huggingface.co`), e la
   voce Kokoro da GitHub. Ogni file è controllato, dimensione e SHA-256, prima di usarlo, tranne i modelli Whisper base e
-  medium, che faster-whisper scarica da sé quando li scegli.
+  medium, che faster-whisper scarica da sé quando li scegli. Se scegli RapidOCR al posto dell'OCR di Windows, la sua
+  libreria scarica i propri modelli al primo uso da ModelScope (`www.modelscope.cn`, un server in Cina) e ne controlla
+  lo SHA-256.
 
 ## Se usi già un altro lettore di schermo
 

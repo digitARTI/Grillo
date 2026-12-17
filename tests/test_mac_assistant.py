@@ -234,6 +234,7 @@ def test_the_glass_card_stays_on_screen_when_grillo_is_not_the_active_app(tmp_pa
     as soon as the work app came back in front (and with it its buttons for VoiceOver)."""
     import os
 
+    pytest.importorskip("PySide6", reason="without PySide6 there is no card")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication

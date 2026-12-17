@@ -1,0 +1,66 @@
+# Changelog
+
+What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
+[releases page](https://github.com/digitARTI/Grillo/releases).
+
+## Not released yet
+
+- The voice speaks at once at start: while Piper loads, the sentences are said by the system voice.
+- macOS: after a minute of silence Grillo lets the audio output rest, and the Mac can go to sleep by itself.
+- Very large web pages are read again less often.
+- A mistake of Grillo's own code that used to pass in silence leaves a line in the log, without texts of the screen.
+- The installer brings `tools\diagnosi.bat`, for the programs Grillo cannot read.
+- The display board speaks Grillo's language (firmware 0.4, to be flashed by hand).
+
+## 0.2.11 (2026-12-17)
+
+- Everything in the language chosen; names for more letters and symbols in spelling; clearer sentences.
+
+## 0.2.10 (2026-12-16)
+
+- The next key no longer waits for a long sentence. A program that does not answer is said once. The voice goes on from
+  another output if its own disappears. Grillo+Esc stops the assistant while the model answers.
+
+## 0.2.9 (2026-12-16)
+
+- Security: the assistant asks in more cases, the logs no longer hold your texts, imported settings ask before new
+  addresses, stricter updates for all users.
+
+## 0.2.8 (2026-12-16)
+
+- The installer is 195 MB instead of 1.78 GB: voices and models are downloaded only if you ask.
+
+## 0.2.7 (2026-12-16)
+
+- Grillo+U works again and can fetch the installer. The installer asks for an administrator.
+
+## 0.2.6 (2026-12-15)
+
+- The Windows permission prompts (UAC) are read, with the all-users install. Many fields that were silent, lists with
+  columns, selection, lock keys. A preview for macOS from the source code. Use 0.2.7 instead: 0.2.6 does not see later
+  versions.
+
+## 0.2.5 (2026-12-14)
+
+- The console is read again on Windows 10. Administrator windows say why Grillo is silent.
+
+## 0.2.4 (2026-12-14)
+
+- The graphs of Task Manager can be explored.
+
+## 0.2.3 (2026-12-14)
+
+- Spelling. Audacity and REAPER. Programs started as administrator (uiAccess). Security: a standard user can no longer
+  override the policies for the others.
+
+## 0.2.2 (2026-12-06)
+
+- The reader closes at once with the Windows voices too. Command-line options in English.
+
+## 0.2.1 (2026-12-06)
+
+- Grillo speaks English and Italian. Choice of microphone and output. LibreOffice and the command prompt.
+
+## 0.1.x (until 2026-12-05)
+
+- The first versions, in Italian only: see the releases page.

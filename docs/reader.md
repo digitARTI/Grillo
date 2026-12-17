@@ -386,7 +386,8 @@ touchpad](#the-rotor-on-the-touchpad))
     type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
-- **Apps the reader cannot read**: run `tools\diagnosi.bat` (or `tools\diagnose_app.py`) with Grillo open. For
+- **Apps the reader cannot read**: run `tools\diagnosi.bat`, in Grillo's folder, with Grillo open (it comes with the
+  installer from the version after 0.2.11, not with an update; before, only with the source code). For
   every window you move through it writes what the reader receives: process, element with focus, element tree,
   what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
   shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
@@ -687,7 +688,7 @@ place of the receiver, on two channels:
 
 - **NVDA**: the local service that `nvdaControllerClient.dll` talks to. A small separate program,
   `nativo\grillo_nvdactl.exe`, hosts it; the reader starts and closes it
-  ([how it is made](../nativo/nvdactl/LEGGIMI.md), in Italian).
+  ([how it is made](../nativo/nvdactl/README.md)).
 - **JAWS**: the `FreedomSci.JawsApi` object, for the apps that call it by name. Grillo registers it only for your
   user and only while it is open. **Not in the all-users install when the reader has the uiAccess permission** (see
   [Apps started as administrator](#apps-started-as-administrator)): there the reader serves COM at the level of
@@ -871,8 +872,8 @@ or rewritten: it is written by hand.
 (for those that are not found by themselves), the table, how long messages last, the blinking cursor. They apply
 at once. The tables are: the default of Grillo's language (Italian 6 dot in Italian, English UEB grade 1 in
 English), Italian 6 dot, Italian 8 dot computer braille, English UEB grade 1, English (U.S.) 8 dot computer
-braille, and the Italian 8-dot fallback table. They are those of [liblouis](../nativo/liblouis/LEGGIMI.md) (page
-in Italian), the same as NVDA's; without liblouis (a code-only update does not bring it) Grillo uses the 8-dot
+braille, and the Italian 8-dot fallback table. They are those of [liblouis](../nativo/liblouis/README.md),
+the same as NVDA's; without liblouis (a code-only update does not bring it) Grillo uses the 8-dot
 fallback table.
 
 **How an element is shown.** What goes on the display for an element, the order and the abbreviations are chosen

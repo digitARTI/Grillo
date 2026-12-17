@@ -2,7 +2,7 @@
 
 Data: 14 dicembre 2026. PC: elitedesk (Windows 10 Pro 22H2, in italiano, Intel HD Graphics 530, un disco, una
 scheda Ethernet), sessione grafica di adminmatto, tema delle app chiaro. Codice: branch
-`claude/ricerca-grafici-be6402` (compiti 1-5 del [piano](2026-12-14-grafici-piano.md)).
+`claude/ricerca-grafici-be6402` (compiti 1-5 del piano).
 
 ## Come è stata fatta
 

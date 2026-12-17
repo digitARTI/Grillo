@@ -183,6 +183,8 @@ pages, screen review and the touchpad gestures.
 - **Voices and models.** On Windows Grillo downloads them only when you ask: from Hugging Face (`huggingface.co`), and
   the Kokoro voice from GitHub. Each file is checked against its size and SHA-256 before it is used, except the Whisper
   base and medium models, which faster-whisper downloads by itself when you choose them.
+  If you choose RapidOCR instead of the Windows OCR, its library downloads its models at first use from ModelScope
+  (`www.modelscope.cn`, a server in China) and checks their SHA-256.
 
 ## If you already use another screen reader
 
