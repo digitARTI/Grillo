@@ -230,3 +230,141 @@ def test_never_on_mac_nor_secure(fake_reader, reader, monkeypatch):
         fake_reader._progress_start()
         assert len(made) == expected
     assert fake_reader.signals.on_change == fake_reader._progress_changed
+
+
+# --- the focus after the wait, and a button that changes by itself ---------------------------------------------
+
+STATE, NAME = 0x800A, 0x800C
+WINDOW_ONLY = {"nome": "Setup", "tipo": 50032, "rect": (0, 0, 400, 300), "hwnd": W, "pid": 9, "abilitato": True}
+
+
+@pytest.fixture
+def probed(wait, reader):
+    """turn(t): one turn of the reader; the probe answers with the element d.focus has then, and the reader's
+    deadlines pass."""
+    clock = SimpleNamespace(now=0.0)
+
+    def turn(t, percent="gone", late_key=False):
+        clock.now = float(t)
+        n = len(wait.probe.asked)
+        wait.l._progress_turn(float(t))
+        if len(wait.probe.asked) > n:
+            if late_key:
+                wait.l._input_at = t + 0.05
+            asked = wait.probe.asked[-1].focus
+            wait.look(t + 0.1, percent, focused=dict(wait.focus) if asked else None)
+        wait.settle()
+
+    wait.turn = turn
+    return wait
+
+
+def test_a_button_renamed_without_a_key(probed):
+    settings.SETTINGS.set("reader.progress", "off")
+    probed.turn(1)
+    probed.focus = dict(FINISH)
+    probed.l._progress_changed(NAME, NEXT["hwnd"])
+    probed.turn(2)
+    assert probed.said == ["Fine, pulsante"]
+
+
+def test_a_button_disabled_without_a_key(probed):
+    probed.focus = {**NEXT, "abilitato": False}
+    probed.l._progress_changed(STATE, NEXT["hwnd"])
+    for t in (1, 2, 3):
+        probed.turn(t)
+    assert probed.said == ["non disponibile"]
+
+
+def test_a_change_elsewhere_does_not_look_at_the_focus(probed):
+    probed.l._progress_changed(NAME, 99)
+    probed.turn(1)
+    assert not any(a.focus for a in probed.probe.asked)
+
+
+def test_a_change_of_what_is_not_a_button_is_left_alone(probed):
+    probed.l._last_element = {**NEXT, "tipo": 50004}
+    probed.l._progress_changed(NAME, NEXT["hwnd"])
+    probed.turn(1)
+    assert not any(a.focus for a in probed.probe.asked)
+
+
+def test_the_same_focus_is_not_said_again(probed):
+    probed.l._progress_changed(STATE, NEXT["hwnd"])
+    probed.turn(1)
+    assert probed.said == []
+
+
+def test_a_counter_in_the_name_is_quiet(probed):
+    probed.l._last_element = {**NEXT, "nome": "Chiamata 00:12"}
+    probed.focus = {**NEXT, "nome": "Chiamata 00:13"}
+    probed.l._progress_changed(NAME, NEXT["hwnd"])
+    probed.turn(1)
+    assert probed.said == []
+
+
+def test_renames_at_most_every_five_seconds(probed):
+    for t, name in ((1, "Uno"), (2, "Due"), (3, "Tre")):
+        probed.focus = {**NEXT, "nome": name}
+        probed.l._progress_changed(NAME, NEXT["hwnd"])
+        probed.turn(t)
+    assert probed.said == ["Uno, pulsante"]
+    for t in (4, 5, 6, 7):
+        probed.turn(t)
+    assert probed.said == ["Uno, pulsante", "Tre, pulsante"]   # the last one is not lost
+
+
+def finish(d):
+    for t, percent in ((1, 0), (2, 5), (3, 20), (6, 100), (7, 100), (8, 100)):
+        d.l._progress_moved = True   # the event of its value
+        d.turn(t, percent)
+
+
+def test_the_focus_that_moves_after_the_end_is_said(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    finish(probed)
+    probed.focus = {**NEXT, "nome": "Chiudi", "rid": (9,), "hwnd": 8}
+    probed.turn(9)
+    assert probed.said == ["Completato", "Chiudi, pulsante"]
+
+
+def test_no_active_element_after_the_end(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    finish(probed)
+    probed.l._last_element = probed.focus = dict(WINDOW_ONLY)
+    for t in (9, 10, 11, 12):
+        probed.turn(t)
+    assert probed.said == ["Completato", "Nessun elemento attivo, premi Tab"]
+
+
+def test_an_element_that_arrives_within_a_second(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    finish(probed)
+    probed.l._last_element = probed.focus = dict(WINDOW_ONLY)
+    probed.turn(9)
+    probed.focus = dict(FINISH)
+    probed.turn(9.9)
+    probed.turn(11)
+    assert probed.said == ["Completato", "Fine, pulsante"]
+
+
+def test_no_active_element_without_a_wait_is_quiet(probed):
+    probed.l._last_element = probed.focus = dict(WINDOW_ONLY)
+    for t in range(1, 8):
+        probed.turn(t)
+    assert probed.said == []
+
+
+def test_a_key_in_the_meantime_wins(probed):
+    probed.focus = dict(FINISH)
+    probed.l._progress_changed(NAME, NEXT["hwnd"])
+    probed.turn(1, late_key=True)
+    assert probed.said == []
+
+
+def test_the_focus_is_not_asked_five_seconds_after_the_end(probed):
+    finish(probed)
+    probed.probe.asked.clear()
+    for t in range(14, 18):
+        probed.turn(t)
+    assert not any(a.focus for a in probed.probe.asked)

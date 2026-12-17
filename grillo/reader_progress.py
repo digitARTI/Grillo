@@ -8,9 +8,11 @@ import logging
 import time
 from ctypes import wintypes
 
-from . import platform
+from . import focus, platform
+from .i18n import _
 from .private_log import said
-from .progress import Look, ProgressWatch
+from .progress import Look, ProgressWatch, bare
+from .reader_text import same
 from .settings import read
 
 log = logging.getLogger("grillo.reader")
@@ -20,7 +22,11 @@ SEARCH_EVERY = 5.0     # seconds between two searches for a bar in the window in
 SLOW_SEARCH = 0.2      # seconds: a search that takes longer is done only every SLOW_EVERY
 SLOW_EVERY = 30.0
 REPEATED = 2.0         # seconds: an outcome the program has just announced by itself is not said again
-_VALUE = 0x800E        # the Windows event of a value that changed
+AFTER_END = 5.0        # seconds after the end in which the focus is looked at every second
+NOTHING_ACTIVE = 1.0   # seconds without an active element after the end before it is said
+RENAMES = 5.0          # seconds between two names of the same element said without a key
+_VALUE, _STATE, _NAME = 0x800E, 0x800A, 0x800C   # Windows events: what changed
+_BUTTON = 50000
 
 
 def _root(hwnd: int) -> int:
@@ -45,6 +51,14 @@ class ProgressFollow:
         self._progress_searched = float("-inf")  # when that search was
         self._progress_took = 0.0           # and how long it took
         self._progress_moved = False        # a value changed in the window in front
+        # The focus that changes without a key and without an event: during a wait, just after it, or a button.
+        self._focus_due: float | None = None   # when to look at it outside a wait
+        self._focus_asked = 0.0             # when it was last asked
+        self._focus_until = float("-inf")   # up to when it is looked at after the end of a wait
+        self._focus_tried: tuple | None = None  # the last one given to the reader: once is enough
+        self._renamed_at = float("-inf")
+        self._nothing_since = 0.0           # since when there is no active element (0: there is one)
+        self._nothing_said = False
 
     def _progress_start(self) -> None:
         if platform.MAC or self.secure:
@@ -57,23 +71,33 @@ class ProgressFollow:
         """From the thread of the Windows events, in bursts: it only leaves a note for the next turn."""
         if kind == _VALUE and not self._progress_moved and hwnd and _root(hwnd) == self._front():
             self._progress_moved = True
+        elif kind in (_STATE, _NAME) and hwnd and self._focus_due is None:
+            u = self._last_element or {}
+            if u.get("hwnd") == hwnd and u.get("tipo") == _BUTTON:
+                self._focus_due = 0.0
 
     def _progress_turn(self, now: float) -> None:
         """About once a second, from _watch_turn."""
         if self._probe is None:
             return
         self._progress_speak()
+        front, windows, followed, search = self._front(), set(), False, False
         if read("reader.progress") == "off":
             self._waits = ProgressWatch()
+        else:
+            windows = self._waits.tracked()
+            followed = front in windows
+            search = bool(front) and self._search_due(front, now)
+            if search:
+                windows.add(front)
+        look = (self._waits.waiting(front) or now < self._focus_until
+                or self._focus_due is not None and now >= self._focus_due)
+        if not (windows or look) or not self._probe.ask(sorted(windows), front, search and followed, look):
             return
-        front = self._front()
-        windows = self._waits.tracked()
-        followed = front in windows
-        search = bool(front) and self._search_due(front, now)
         if search:
-            windows.add(front)
-        if windows and self._probe.ask(sorted(windows), front, search and followed, False) and search:
             self._progress_window, self._progress_searched, self._progress_moved = front, now, False
+        if look:
+            self._focus_asked, self._focus_due = now, None
 
     def _search_due(self, front: int, now: float) -> bool:
         if front != self._progress_window:
@@ -85,16 +109,54 @@ class ProgressFollow:
 
     def _progress_read(self, looks: list[Look], focused: dict | None, took: float, t: float) -> None:
         """What the probe found."""
-        self._progress_took = took
+        if looks:
+            self._progress_took = took
         mode = read("reader.progress")
-        if mode == "off":
-            return
-        for one in self._waits.look(looks, t):
+        for one in self._waits.look(looks, t) if mode != "off" else ():
             if one.kind == "end":
                 self._progress_end(one.text, one.window, t)
             elif mode == "voice":
                 self._progress_waiting = one.text
+        if focused is not None:
+            self._focus_probed(focused, t)
         self._progress_speak()
+
+    def _focus_probed(self, d: dict, t: float) -> None:
+        """The active element, asked without a key: if it is not the one last said, the reader looks at it."""
+        if max(self._key_at, self._input_at) > self._focus_asked:
+            return   # a key meanwhile: what it does counts
+        if focus.empty(d) or focus.root(d) or d.get("tipo") == focus.WINDOW:
+            self._nothing_active(t)
+            return
+        self._nothing_since = 0.0
+        u = self._last_element or {}
+        tried = (d.get("rid"), d.get("nome"), d.get("abilitato"))
+        if same(d, u, rectangle=False) and d.get("abilitato") == u.get("abilitato"):
+            self._focus_tried = None
+            return
+        if tried == self._focus_tried:
+            return   # the reader has already looked at it, and chose not to say it
+        if d.get("rid") and d.get("rid") == u.get("rid") and d.get("nome") != u.get("nome"):
+            if bare(d.get("nome") or "") == bare(u.get("nome") or ""):
+                return   # a counter in the name: it would speak without end
+            if t - self._renamed_at < RENAMES:
+                self._focus_due = self._renamed_at + RENAMES
+                return
+            self._renamed_at = t
+        self._focus_tried = tried
+        self._verify = time.perf_counter()
+
+    def _nothing_active(self, t: float) -> None:
+        """No element has the focus: after the end of a wait it is said, once, or the keys would seem dead."""
+        if t >= self._focus_until or self._nothing_said:
+            return
+        self._nothing_since = self._nothing_since or t
+        if t - self._nothing_since < NOTHING_ACTIVE:
+            return
+        self._nothing_said = True
+        text = _("No active element, press Tab")
+        self.voice.say(text, interrupt=False)
+        self.braille.message(text, time.perf_counter())
 
     def _progress_speak(self) -> None:
         """The announcement that waits, if nobody is speaking or listening: it never covers anything."""
@@ -108,6 +170,8 @@ class ProgressFollow:
     def _progress_end(self, text: str, window: int, t: float) -> None:
         """How the operation went. In front it is said together with where the focus is now."""
         self._progress_waiting = ""
+        if window == self._front():
+            self._focus_until, self._nothing_since, self._nothing_said = t + AFTER_END, 0.0, False
         when = self._announced.get(text, (float("-inf"), ""))[0]
         if t - when < REPEATED:
             return

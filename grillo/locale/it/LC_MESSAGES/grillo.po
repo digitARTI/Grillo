@@ -2349,6 +2349,10 @@ msgstr ""
 msgid "No"
 msgstr "No"
 
+#: grillo/reader_progress.py
+msgid "No active element, press Tab"
+msgstr "Nessun elemento attivo, premi Tab"
+
 #: grillo/reader.py
 msgid "No container"
 msgstr "Nessun contenitore"

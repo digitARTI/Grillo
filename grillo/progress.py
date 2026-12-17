@@ -70,18 +70,19 @@ class _Wait:
     texts: tuple[str, ...] = field(default=())
 
 
-def _bare(text: str) -> str:
+def bare(text: str) -> str:
+    """The text without its digits: two that differ only there are the same one, with a counter inside."""
     return " ".join(re.sub(r"\d+", "", text).split())
 
 
 def new_texts(before: tuple[str, ...], after: tuple[str, ...]) -> list[str]:
     """The texts that were not there before. One whose digits alone changed (a time left, a count) is not new."""
-    known, out, room = {_bare(t) for t in before}, [], TEXTS_LONG
+    known, out, room = {bare(t) for t in before}, [], TEXTS_LONG
     for text in after:
         text = " ".join(text.split())[:room]
-        if not text or _bare(text) in known:
+        if not text or bare(text) in known:
             continue
-        known.add(_bare(text))
+        known.add(bare(text))
         out.append(text)
         room -= len(text)
         if len(out) == TEXTS_MAX or room <= 0:
@@ -108,9 +109,9 @@ class ProgressWatch:
         """The windows to look at every second: not those whose bar stands still or has ended."""
         return {h for h, w in self.waits.items() if not w.ended and (w.real or w.grown or w.percent is None)}
 
-    def waiting(self) -> bool:
-        """A wait is under way."""
-        return any(w.real and not w.ended for w in self.waits.values())
+    def waiting(self, window: int | None = None) -> bool:
+        """A wait is under way (in that window, if given)."""
+        return any(w.real and not w.ended for h, w in self.waits.items() if window in (None, h))
 
     def look(self, looks: list[Look], now: float) -> list[Said]:
         out = []
