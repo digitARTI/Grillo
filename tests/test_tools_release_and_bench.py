@@ -100,6 +100,31 @@ def test_base_problem_only_when_files_outside_grillo_changed_and_base_did_not():
     assert P.base_problem(native, None, 2, "v0.1.19") is None  # old BASE unreadable: nothing to compare
 
 
+@pytest.mark.parametrize("path", ["nativo/lettore/README.md", "nativo/liblouis/README.md", "nativo/nvdactl/nvdactl.c",
+                                  "nativo/nvdactl/nvdaController.idl", "nativo/protetto/compila.ps1",
+                                  "nativo/lettore/uiaccess.manifest"])
+def test_base_problem_ignores_documents_and_the_sources_of_the_programs(path):
+    assert P.base_problem([path], 2, 2, "v0.1.19") is None
+    problem = P.base_problem([path, "nativo/grillo_lettore.exe"], 2, 2, "v0.1.19")  # the program itself still counts
+    assert problem and "nativo/grillo_lettore.exe" in problem and path not in problem
+
+
+@pytest.mark.parametrize("path", ["nativo/grillo_protetto.exe", "nativo/liblouis/liblouis.dll",
+                                  "nativo/liblouis/COPYING.LESSER", "nativo/liblouis/tables/spaces.uti",
+                                  "nativo/lettore/new.dll", "nativo/new.c", "nativo/liblouis/new.c", "modelli.sha256"])
+def test_base_problem_still_sees_what_goes_in_the_package(path):
+    assert "Raise BASE" in P.base_problem([path], 2, 2, "v0.1.19")
+
+
+def test_the_source_folders_of_the_programs_are_not_in_the_package():
+    """base_problem ignores their sources: it may, only while tools/create_package.py does not copy them."""
+    package = (ROOT / "tools" / "create_package.py").read_text(encoding="utf-8")
+    assert all((ROOT / folder).is_dir() for folder in P.PROGRAM_SOURCES)
+    copied = set(re.findall(r'ROOT / "nativo" / "([^"]+)"', package))
+    assert copied and not copied & {folder.split("/")[1] for folder in P.PROGRAM_SOURCES}
+    assert not re.search(r'ROOT / "nativo"(?! / ")', package)  # nor the whole folder
+
+
 def _git(repo, *args):
     import subprocess
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
@@ -129,6 +154,25 @@ def test_check_base_compares_with_the_last_release_tag(tmp_path, old_file):
     assert problem and "v0.1.1" in problem and "nativo/b.dll" in problem
     (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.1.1"\nBASE = 3\n', encoding="utf-8")
     assert P.check_base(tmp_path) is None
+
+
+def test_check_base_sees_a_file_moved_out_of_the_package(tmp_path):
+    """git shows a renamed file only with its new name, unless told otherwise: the old one must count."""
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    for folder in ("grillo", "nativo/lettore"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "grillo" / "version.py").write_text("BASE = 2\n", encoding="utf-8")
+    (tmp_path / "nativo" / "notes.dll").write_text("the same content\n" * 20)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.1.1")
+    _git(tmp_path, "mv", "nativo/notes.dll", "nativo/lettore/README.md")
+    _git(tmp_path, "commit", "-qm", "moved")
+    problem = P.check_base(tmp_path)
+    assert problem and "nativo/notes.dll" in problem
 
 
 def test_check_base_without_tags_says_nothing(tmp_path):

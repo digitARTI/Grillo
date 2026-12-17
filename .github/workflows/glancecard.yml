@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# La glance card del README (glancecard/Grillo.svg), ridisegnata ogni giorno con glancecard.
-# Il file vive nel ramo «glancecard», non in main: così la storia di main non ha un commit automatico
-# al giorno. Il README la prende da raw.githubusercontent.com. Non usa segreti: basta il token del workflow.
+# The README's glance card (glancecard/Grillo.svg), redrawn every day with glancecard.
+# The file lives in the "glancecard" branch, not in main: so the history of main does not get an automatic commit
+# a day. The README takes it from raw.githubusercontent.com. It uses no secrets: the workflow's token is enough.
 name: Glance card
 
 on:
@@ -17,11 +17,11 @@ jobs:
   card:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Scrive solo questo lavoro, e solo sul ramo glancecard che ha preso.
+    # Only this job writes, and only on the glancecard branch it has checked out.
     permissions:
       contents: write
     steps:
-      # Le azioni sono fissate per commit (il tag è nel commento): un tag spostato non cambia la card.
+      # The actions are pinned by commit (the tag is in the comment): a moved tag does not change the card.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           ref: glancecard

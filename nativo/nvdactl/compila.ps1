@@ -20,7 +20,7 @@ try {
     & (Join-Path $bin 'widl.exe') -m64 -s -h --prefix-all=nvdaController_ -I (Join-Path $Msys 'mingw64\include') -o servizio servizio.idl
     if ($LASTEXITCODE -ne 0) { throw "widl: error $LASTEXITCODE" }
     $uscita = Join-Path $qui '..\grillo_nvdactl.exe'
-    & (Join-Path $bin 'gcc.exe') -O2 -Wall -static -mwindows -I . -o $uscita (Join-Path $qui 'nvdactl.c') servizio_s.c -lrpcrt4 -ladvapi32 -luser32
+    & (Join-Path $bin 'gcc.exe') -O2 -Wall -static -mwindows '-Wl,--no-insert-timestamp' -I . -o $uscita (Join-Path $qui 'nvdactl.c') servizio_s.c -lrpcrt4 -ladvapi32 -luser32
     if ($LASTEXITCODE -ne 0) { throw "gcc: error $LASTEXITCODE" }
     "Built: $((Resolve-Path $uscita).Path) ($((Get-Item $uscita).Length) bytes)"
 } finally { Pop-Location }

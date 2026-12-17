@@ -677,12 +677,12 @@ def test_fallback_seen_as_soon_as_the_core_exits_at_startup(make, monkeypatch):
 
 
 def test_launcher_hashes_in_the_readme():
-    """nativo/lettore/LEGGIMI.md gives the SHA-256 of the two launchers in the repo (built with /Brepro)."""
+    """nativo/lettore/README.md gives the SHA-256 of the two launchers in the repo (built with /Brepro)."""
     import hashlib
     import re
 
     native = Path(__file__).resolve().parents[1] / "nativo"
-    readme = (native / "lettore" / "LEGGIMI.md").read_text(encoding="utf-8")
+    readme = (native / "lettore" / "README.md").read_text(encoding="utf-8")
     for name in ("grillo_lettore.exe", "grillo_lettore_prova.exe"):
         found = re.search(rf"\| `{re.escape(name)}` \| `([0-9a-f]{{64}})` \|", readme)
         assert found and found.group(1) == hashlib.sha256((native / name).read_bytes()).hexdigest(), name

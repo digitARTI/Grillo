@@ -91,7 +91,7 @@ on a Windows PC, with the libraries the tests need (Pillow, the base of PySide6,
 again.) In the tests on Windows, if a Grillo module does not load the test fails instead of being skipped (`import_or_skip` in `tests/conftest.py`): a test is skipped only for an external library that is missing.
 
 `nativo\grillo_nvdactl.exe` is in the repo already compiled. To rebuild it after changing `nativo\nvdactl\nvdactl.c`
-you need MSYS2 with gcc and `widl`: see [nativo/nvdactl/LEGGIMI.md](../nativo/nvdactl/LEGGIMI.md) (in Italian).
+you need MSYS2 with gcc and `widl`: see [nativo/nvdactl/README.md](../nativo/nvdactl/README.md).
 
 ## Modules per program
 

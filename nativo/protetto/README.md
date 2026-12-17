@@ -1,125 +1,126 @@
 # grillo_protetto
 
-Il programma che Windows avvia per la tecnologia assistiva registrata come `grillo`
-(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo`): avvia la copia sicura di Grillo
-(`grillo --secure-desktop`, `grillo/secure_desktop.py`), quella che legge le richieste di Windows (UAC) sul desktop
-protetto. Sta nella cartella `python\` dell'installazione per tutti gli utenti, accanto a `python312.dll`.
+The program Windows starts for the assistive technology registered as `grillo`
+(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo`): it starts Grillo's secure copy
+(`grillo --secure-desktop`, `grillo/secure_desktop.py`), the one that reads the Windows prompts (UAC) on the secure
+desktop. It is in the `python\` folder of the install for all users, next to `python312.dll`.
 
-Il manifest dice `asInvoker` e `uiAccess="false"`: non chiede permessi. Windows lo avvia come SYSTEM sul desktop
-`Winlogon` quando si apre una richiesta, ma anche nella sessione dell'utente, come l'utente, sul desktop `Default`
-(all'avviso «acceso» e quando la richiesta si chiude). Quelle copie devono uscire subito e in silenzio.
+The manifest says `asInvoker` and `uiAccess="false"`: it asks for no permissions. Windows starts it as SYSTEM on the
+`Winlogon` desktop when a prompt opens, but also in the user's session, as the user, on the `Default` desktop
+(at the "on" notice and when the prompt closes). Those copies must exit at once and silently.
 
-## Che cosa fa
+## What it does
 
-1. Le DLL si cercano solo in Windows (`SetDefaultDllDirectories`).
-2. **Prima di tutto il resto** controlla che il processo sia SYSTEM (`GetTokenInformation(TokenUser)` +
-   `IsWellKnownSid(WinLocalSystemSid)`) e che il desktop di input si chiami `Winlogon` (`OpenInputDesktop` +
-   `GetUserObjectInformationW(UOI_NAME)`). Se no esce, con 130 o 131: nessun file scritto, nessuna finestra,
-   nessun suono, Python non si carica. È la strada di ogni avvio nella sessione dell'utente.
-3. Solo dopo il punto 6, quando le cartelle sono provate solo degli amministratori: le DLL si cercano anche nella sua
-   cartella e in `..\nativo` (`AddDllDirectory`), e `..\nativo` entra nel `PATH` (fino ad allora solo System32).
-4. Si costruisce un ambiente chiuso, come in `grillo_lettore`, ma senza nessuna variabile di Grillo. Restano solo
-   `COMPUTERNAME`, `NUMBER_OF_PROCESSORS`, `OS` e le `PROCESSOR_*`. `SystemRoot`, `windir`, `SystemDrive`,
-   `COMSPEC`, `PATH`, `PATHEXT` e le cartelle protette (`ProgramFiles`, `ProgramData`...) si ricalcolano da
-   Windows e da HKLM, come nel lettore. Le cartelle dell'utente le ritrova Python, dalle cartelle note del processo, mai
-   dall'ambiente.
-5. La cartella corrente diventa quella dell'installazione.
-6. Prima di caricare `python312.dll` controlla il codice che girerà come SYSTEM: in `python\` `python312.dll`,
-   `Lib`, `Lib\site-packages` e `DLLs`, e `python3.dll`, `vcruntime140.dll` e `vcruntime140_1.dll` se ci sono; nella
-   cartella dell'installazione `grillo` e `grillo\__main__.py`, e `nativo` se c'è. Ognuno deve stare in `Program Files`
-   (`ProgramFilesDir` di HKLM), raggiunto senza collegamenti né giunzioni (`GetFinalPathNameByHandleW` dà lo stesso
-   percorso), e lui e ogni cartella fino a `Program Files` compresa devono poter essere cambiati solo dagli
-   amministratori:
-   - il proprietario è SYSTEM (`S-1-5-18`), Administrators (`S-1-5-32-544`) o TrustedInstaller
+1. DLLs are looked for only in Windows (`SetDefaultDllDirectories`).
+2. **Before anything else** it checks that the process is SYSTEM (`GetTokenInformation(TokenUser)` +
+   `IsWellKnownSid(WinLocalSystemSid)`) and that the input desktop is called `Winlogon` (`OpenInputDesktop` +
+   `GetUserObjectInformationW(UOI_NAME)`). If not it exits, with 130 or 131: no file written, no window,
+   no sound, Python is not loaded. This is the path of every start in the user's session.
+3. Only after point 6, when the folders are proven to be the administrators' alone: DLLs are looked for in its own
+   folder and in `..\nativo` too (`AddDllDirectory`), and `..\nativo` enters `PATH` (until then only System32).
+4. It builds a closed environment, as in `grillo_lettore`, but without any of Grillo's variables. Only
+   `COMPUTERNAME`, `NUMBER_OF_PROCESSORS`, `OS` and the `PROCESSOR_*` ones stay. `SystemRoot`, `windir`, `SystemDrive`,
+   `COMSPEC`, `PATH`, `PATHEXT` and the protected folders (`ProgramFiles`, `ProgramData`...) are recomputed from
+   Windows and from HKLM, as in the reader's launcher. Python finds the user's folders again, from the known folders of
+   the process, never from the environment.
+5. The current folder becomes the install folder.
+6. Before loading `python312.dll` it checks the code that will run as SYSTEM: in `python\` `python312.dll`,
+   `Lib`, `Lib\site-packages` and `DLLs`, and `python3.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` if they are
+   there; in the install folder `grillo` and `grillo\__main__.py`, and `nativo` if it is there. Each one must be in
+   `Program Files` (`ProgramFilesDir` of HKLM), reached without links or junctions (`GetFinalPathNameByHandleW` gives
+   the same path), and it and every folder up to and including `Program Files` must be changeable only by
+   administrators:
+   - the owner is SYSTEM (`S-1-5-18`), Administrators (`S-1-5-32-544`) or TrustedInstaller
      (`S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`);
-   - c'è una DACL (una DACL nulla non basta);
-   - nessuna voce della DACL dà a un altro SID un diritto che cambia: `FILE_WRITE_DATA`, `FILE_APPEND_DATA`,
-     `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, e per le cartelle
-     `FILE_DELETE_CHILD` (i diritti generici si traducono prima). Sulle cartelle contano anche le voci solo da
-     ereditare (`INHERIT_ONLY_ACE`): `Users:(CI)(IO)(M)` su `python\` lascerebbe in pace la DLL ma renderebbe
-     modificabili `Lib` e `site-packages`. L'unica eccezione è «CREATOR OWNER» solo da ereditare (come su
-     `Program Files`): diventa chi crea, e in una cartella degli amministratori crea solo un amministratore. Su un
-     file le voci solo da ereditare non valgono per niente. Le altre voci che concedono (oggetto, callback,
-     composte) non devono avere nessuno di quei diritti, chiunque nominino; una voce di tipo sconosciuto, o una per
-     «CREATOR OWNER» o «OWNER RIGHTS» che vale, basta a rifiutare. Le voci che negano e l'etichetta di integrità non
-     contano: si accetta solo ciò che è certamente degli amministratori;
-   - qualunque errore nel leggere i permessi vale come rifiuto.
+   - there is a DACL (a null DACL is not enough);
+   - no entry of the DACL gives another SID a right that changes things: `FILE_WRITE_DATA`, `FILE_APPEND_DATA`,
+     `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, and for folders
+     `FILE_DELETE_CHILD` (generic rights are translated first). On folders the inherit-only entries
+     (`INHERIT_ONLY_ACE`) count too: `Users:(CI)(IO)(M)` on `python\` would leave the DLL alone but would make
+     `Lib` and `site-packages` modifiable. The only exception is an inherit-only "CREATOR OWNER" (as on
+     `Program Files`): it becomes whoever creates, and in a folder of the administrators only an administrator creates.
+     On a file the inherit-only entries apply to nothing. The other entries that allow (object, callback,
+     compound) must not have any of those rights, whoever they name; an entry of unknown type, or one for
+     "CREATOR OWNER" or "OWNER RIGHTS" that applies, is enough to refuse. The entries that deny and the integrity label
+     do not count: only what certainly belongs to the administrators is accepted;
+   - any error in reading the permissions counts as a refusal.
 
-   **Rischio accettato:** i file dentro queste cartelle (i moduli di `Lib`, i `.pyd` di `DLLs`, i pacchetti di
-   `site-packages`, i moduli di `grillo`) non si controllano uno per uno. In una cartella solo degli amministratori,
-   comprese le voci da ereditare, crearli o cambiarli chiede un amministratore; un amministratore che desse a mano a un
-   utente il diritto su un singolo file resta fuori dal controllo.
+   **Accepted risk:** the files inside these folders (the modules of `Lib`, the `.pyd` files of `DLLs`, the packages of
+   `site-packages`, the modules of `grillo`) are not checked one by one. In a folder of the administrators alone,
+   inherit-only entries included, creating or changing them takes an administrator; an administrator who by hand gave a
+   user the right on a single file is outside this check.
 
-   Nessun token dell'utente: il token SYSTEM che Windows dà a una tecnologia assistiva non ha `SeTcbPrivilege`,
-   quindi `WTSQueryUserToken` lì fallisce (1314). Se il controllo non passa esce con 132, prima di caricare qualsiasi
-   DLL dell'installazione. La stessa regola, sugli stessi percorsi, è in Python (`elevation.admin_only`,
-   `secure_desktop.code_trusted`, 143), ma arriva troppo tardi per proteggere `python312.dll`, `vcruntime140.dll` e
-   la libreria standard: con un'installazione in una cartella che l'utente può scrivere (per esempio `/DIR=C:\Grillo`)
-   chi sostituisse la DLL diventerebbe SYSTEM. L'installatore già non registra la chiave `ATs` fuori da
-   `Program Files\Grillo`; questo è il secondo lucchetto.
-7. Carica `python312.dll` con il percorso completo della sua cartella.
-8. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
-   dell'installazione (la cartella padre di quella di `python312.dll`), imposta
-   `sys.argv = ["grillo", "--secure-desktop"]` ed esegue il pacchetto `grillo` come `__main__`.
+   No user token: the SYSTEM token that Windows gives an assistive technology does not have `SeTcbPrivilege`,
+   so `WTSQueryUserToken` fails there (1314). If the check does not pass it exits with 132, before loading any
+   DLL of the install. The same rule, on the same paths, is in Python (`elevation.admin_only`,
+   `secure_desktop.code_trusted`, 143), but it comes too late to protect `python312.dll`, `vcruntime140.dll` and
+   the standard library: with an install in a folder the user can write (for example `/DIR=C:\Grillo`)
+   whoever replaced the DLL would become SYSTEM. The installer already does not register the `ATs` key outside
+   `Program Files\Grillo`; this is the second lock.
+7. It loads `python312.dll` by the full path of its folder.
+8. It starts Python isolated: `-I -X utf8 -c <startup>`. The startup code puts the install folder (the parent of
+   the folder of `python312.dll`) first in `sys.path`, sets
+   `sys.argv = ["grillo", "--secure-desktop"]` and runs the `grillo` package as `__main__`.
 
-Ignora i suoi argomenti, `StartParams` compreso. È un programma «finestra» (`/SUBSYSTEM:WINDOWS`): non apre una
+It ignores its arguments, `StartParams` included. It is a "window" program (`/SUBSYSTEM:WINDOWS`): it does not open a
 console.
 
-## Codici d'uscita
+## Exit codes
 
-| Codice | Significato |
+| Code | Meaning |
 |---|---|
-| 130 | Il processo non è SYSTEM |
-| 131 | Il desktop di input non è `Winlogon` |
-| 132 | `python312.dll` o una delle sue cartelle non è solo degli amministratori (proprietario e DACL, punto 6), o non è in `Program Files` |
-| 120 | `python312.dll` non si carica |
-| 121 | Manca `Py_Main` |
-| 122 | Un percorso è troppo lungo, o la cartella dell'installazione non può diventare quella corrente |
-| 123 | Non riesce a sistemare l'ambiente |
-| altri | Quelli di Python: 140–144 sono i controlli di `grillo --secure-desktop` |
+| 130 | The process is not SYSTEM |
+| 131 | The input desktop is not `Winlogon` |
+| 132 | `python312.dll` or one of its folders is not the administrators' alone (owner and DACL, point 6), or is not in `Program Files` |
+| 120 | `python312.dll` does not load |
+| 121 | `Py_Main` is missing |
+| 122 | A path is too long, or the install folder cannot become the current one |
+| 123 | It cannot set up the environment |
+| others | Python's: 140–144 are the checks of `grillo --secure-desktop` |
 
-## File
+## Files
 
-| File | Che cos'è | Licenza |
+| File | What it is | License |
 |---|---|---|
-| `grillo_protetto.c` | Il programma | GPL-3.0-or-later, di Grillo |
-| `protetto.manifest` | Il suo manifest: `asInvoker`, `uiAccess="false"` | GPL-3.0-or-later, di Grillo |
-| `compila.ps1` | Lo script di compilazione | GPL-3.0-or-later, di Grillo |
+| `grillo_protetto.c` | The program | GPL-3.0-or-later, Grillo's |
+| `protetto.manifest` | Its manifest: `asInvoker`, `uiAccess="false"` | GPL-3.0-or-later, Grillo's |
+| `compila.ps1` | The build script | GPL-3.0-or-later, Grillo's |
 
-## Compilare
+## Building
 
-Serve MSVC per x64: Visual Studio 2022, o i suoi Build Tools, con gli strumenti C++ x64. Lo script trova
-`vcvars64.bat` con `vswhere`, o lo si indica con `-VcVars`:
+You need MSVC for x64: Visual Studio 2022, or its Build Tools, with the C++ x64 tools. The script finds
+`vcvars64.bat` with `vswhere`, or you give it with `-VcVars`:
 
     powershell -ExecutionPolicy Bypass -File nativo\protetto\compila.ps1
 
-Il risultato è `nativo\grillo_protetto.exe`, che sta nel repo già compilato. Si compila con `/MT`: dipende solo da
-`KERNEL32.dll`, `ADVAPI32.dll` e `USER32.dll`. Non ha un gemello di prova: senza `uiAccess` si lancia da qualunque
-cartella. `tools\create_package.py` lo mette nella cartella `python\` del pacchetto, e `tools/package_check.py`
-rifiuta un pacchetto che non lo ha. Arriva solo con l'installatore completo (un cambiamento in `nativo\` chiede una
-nuova `BASE`, vedi `tools/publish_release.py`).
+The result is `nativo\grillo_protetto.exe`, which is in the repo already built. It is built with `/MT`: it depends only
+on `KERNEL32.dll`, `ADVAPI32.dll` and `USER32.dll`. It has no test twin: without `uiAccess` it can be started from any
+folder. `tools\create_package.py` puts it in the `python\` folder of the package, and `tools/package_check.py`
+refuses a package that does not have it. It comes only with the full installer (a change to the programs in `nativo\`
+needs a new `BASE`, see `tools/publish_release.py`).
 
-Si compila con `/Brepro` (compilatore e linker): lo stesso sorgente con lo stesso compilatore dà gli stessi byte.
+It is built with `/Brepro` (compiler and linker): the same source with the same compiler gives the same bytes.
 
-### La versione di prova
+### The test build
 
-`compila.ps1 -Prova [-Uscita <file>]` compila con `/DGRILLO_PROVA` un programma che fa solo il controllo del punto 6,
-sull'installazione indicata dalla variabile `GRILLO_PROVA_INSTALL` (tutti i percorsi del punto 6) o, se manca, sul file o
-sulla cartella indicati da `GRILLO_PROVA_FILE`, con `Program Files` preso da HKLM o, se c'è, dalla variabile
-`GRILLO_PROVA_ROOT` (una cartella della prova), ed esce con 0 o 132.
-Il programma vero ci arriva solo come SYSTEM sul desktop `Winlogon`, che una prova automatica non ha:
-`tests/test_secure_launcher_windows.py` compila la versione di prova da sé (in una cartella temporanea) e controlla
-che rifiuti una DLL in una cartella dell'utente, fuori da `Program Files` o dietro una giunzione, che accetti un file
-di `Program Files` che solo gli amministratori cambiano, e che su un albero di cartelle con permessi scelti dalla prova
-dia lo stesso verdetto di `elevation.admin_only` (proprietario non amministratore, un diritto che cambia per Users,
-DACL nulla, «CREATOR OWNER» che vale, voci solo da ereditare e voci che negano); che su un'installazione intera di prova
-dia lo stesso verdetto di `secure_desktop.code_trusted` (rifiuta se `Lib`, `site-packages`, `DLLs`, `grillo`,
-`nativo` o una delle DLL è modificabile, o se manca una parte obbligatoria); e che `Program Files` e le cartelle di
-Windows che contiene passino (solo lettura). Non va mai nel pacchetto né nel repo.
+`compila.ps1 -Prova [-Uscita <file>]` builds with `/DGRILLO_PROVA` a program that does only the check of point 6,
+on the install named by the variable `GRILLO_PROVA_INSTALL` (all the paths of point 6) or, if it is missing, on the file
+or folder named by `GRILLO_PROVA_FILE`, with `Program Files` taken from HKLM or, if it is there, from the variable
+`GRILLO_PROVA_ROOT` (a folder of the test's), and exits with 0 or 132.
+The real program gets there only as SYSTEM on the `Winlogon` desktop, which an automatic test does not have:
+`tests/test_secure_launcher_windows.py` builds the test build by itself (in a temporary folder) and checks
+that it refuses a DLL in a folder of the user, outside `Program Files` or behind a junction, that it accepts a file
+of `Program Files` that only administrators change, and that on a tree of folders with permissions chosen by the test
+it gives the same verdict as `elevation.admin_only` (owner not an administrator, a right that changes things for Users,
+null DACL, a "CREATOR OWNER" that applies, inherit-only entries and entries that deny); that on a whole test install
+it gives the same verdict as `secure_desktop.code_trusted` (it refuses if `Lib`, `site-packages`, `DLLs`, `grillo`,
+`nativo` or one of the DLLs is modifiable, or if a required part is missing); and that `Program Files` and the Windows
+folders it contains pass (read only). It never goes in the package or in the repo.
 
-Compilato il 2026-12-15 (punto 6 su tutto il codice, voci da ereditare comprese) con i Visual Studio 2022 Build Tools (v143: `cl` 19.44.35230, `link` 14.44.35230.0) su
-Windows 10, due volte con lo stesso risultato, provato con `tests/test_secure_launcher_windows.py`. Dipende ancora solo
-da `KERNEL32.dll`, `ADVAPI32.dll` e `USER32.dll` (`dumpbin /dependents`):
+Built on 2026-12-15 (point 6 on all the code, inherit-only entries included) with the Visual Studio 2022 Build Tools
+(v143: `cl` 19.44.35230, `link` 14.44.35230.0) on Windows 10, twice with the same result, tested with
+`tests/test_secure_launcher_windows.py`. It still depends only
+on `KERNEL32.dll`, `ADVAPI32.dll` and `USER32.dll` (`dumpbin /dependents`):
 
 | File | SHA-256 |
 |---|---|

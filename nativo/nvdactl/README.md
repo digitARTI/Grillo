@@ -1,50 +1,60 @@
 # grillo_nvdactl
 
-Il programma che riceve quello che le applicazioni dicono a NVDA. Ospita il servizio locale a cui
-parla `nvdaControllerClient.dll` (nome `NvdaCtlr.<sessione>.<desktop>`) e passa il testo al
-lettore di Grillo su standard output. Lo avvia e lo chiude `grillo/ricevitori.py`.
+The program that receives what applications say to NVDA. It hosts the local service that
+`nvdaControllerClient.dll` talks to (name `NvdaCtlr.<session>.<desktop>`) and passes the text to
+Grillo's reader on standard output. `grillo/receivers.py` starts it and closes it.
 
-È un programma a parte, e non una libreria dentro il lettore, perché Windows lascia il nome del
-servizio al processo che l'ha aperto finché quel processo vive: per lasciarlo a NVDA vero bisogna
-uscire.
+It is a separate program, and not a library inside the reader, because Windows leaves the name of the
+service to the process that opened it for as long as that process lives: to leave it to the real NVDA,
+the process must exit.
 
-## File
+## Files
 
-| File | Che cos'è | Licenza |
+| File | What it is | License |
 |---|---|---|
-| `nvdaController.idl`, `nvdaController.acf` | Le interfacce di NVDA, copiate senza modifiche da `nvaccess/nvda` (`nvdaHelper/interfaces/nvdaController/`, ramo `master`, 2026-12-04) | LGPL 2.1, di NV Access |
-| `nvdactl.c` | Il programma | GPL-3.0-or-later, di Grillo |
-| `compila.ps1` | Lo script di compilazione | GPL-3.0-or-later, di Grillo |
+| `nvdaController.idl`, `nvdaController.acf` | NVDA's interfaces, copied without changes from `nvaccess/nvda` (`nvdaHelper/interfaces/nvdaController/`, branch `master`, 2026-12-04) | LGPL 2.1, by NV Access |
+| `nvdactl.c` | The program | GPL-3.0-or-later, Grillo's |
+| `compila.ps1` | The build script | GPL-3.0-or-later, Grillo's |
 
-Il codice del servizio dentro NVDA (`rpcSrv.cpp`, `nvdaController.cpp`, GPL v2) non è stato copiato.
+The code of the service inside NVDA (`rpcSrv.cpp`, `nvdaController.cpp`, GPL v2) was not copied.
 
-## Compilare
+## Building
 
-Serve MSYS2 con `mingw-w64-x86_64-gcc` e `mingw-w64-x86_64-tools` (che porta `widl`):
+You need MSYS2 with `mingw-w64-x86_64-gcc` and `mingw-w64-x86_64-tools` (which brings `widl`):
 
     powershell -ExecutionPolicy Bypass -File nativo\nvdactl\compila.ps1
 
-Il risultato è `nativo\grillo_nvdactl.exe`, che sta nel repo già compilato: per lavorare su Grillo e
-per fare il pacchetto il compilatore non serve. Sta fuori da `grillo\` perché gli aggiornamenti portano
-solo il codice e non possono contenere programmi: `tools\crea_pacchetto.py` lo mette nel pacchetto,
-accanto ad `avvio.py`. Chi ha installato Grillo prima che esistesse non lo riceve con un
-aggiornamento: il ricevitore di NVDA gli resta spento finché non reinstalla.
+The result is `nativo\grillo_nvdactl.exe`, which is in the repo already built: the compiler is not needed to
+work on Grillo or to make the package. It is outside `grillo\` because updates bring only the code and cannot
+contain programs: `tools\create_package.py` puts it in the package, next to `avvio.py`. Whoever installed Grillo
+before it existed does not receive it with an update: their NVDA receiver stays off until they reinstall.
 
-`widl` non conosce l'attributo `[callback]`: lo script toglie dalla copia di lavoro dell'IDL la
-sola riga di `onSsmlMarkReached`, che Grillo non chiama mai. È l'ultima funzione della sua
-interfaccia, quindi i numeri delle altre non cambiano.
+SHA-256 of the program in the repo:
 
-## Che cosa risponde
+| File | SHA-256 |
+|---|---|
+| `grillo_nvdactl.exe` | `a4d7bcd4bcf2293d91a437d761f52fe6d311ac946a253303a80bf21063392276` |
 
-| Funzione | Risposta |
+It says which file was checked in, not that it comes from this source: this copy was built with the build time inside, and
+the compiler version was not noted, so a new build has another SHA-256. The script now leaves the build time out: whoever
+replaces the program writes here its SHA-256 and the output of `gcc --version`, and raises `BASE`
+([docs/releasing.md](../../docs/releasing.md)).
+
+`widl` does not know the `[callback]` attribute: the script removes from the working copy of the IDL the
+single line of `onSsmlMarkReached`, which Grillo never calls. It is the last function of its
+interface, so the numbers of the others do not change.
+
+## What it answers
+
+| Function | Answer |
 |---|---|
 | `testIfRunning` | 0 |
-| `speakText` | 0, e una riga `testo<TAB>…` al lettore (al massimo i primi 20 000 caratteri) |
-| `speakSsml` | 0, e una riga `ssml<TAB>…`; livello dei simboli, priorità e segnalibri si ignorano |
-| `brailleMessage` | 0, e una riga `braille<TAB>…`: il lettore lo mostra sulla barra braille come avviso |
-| `cancelSpeech` | 0, senza fare niente |
-| `getProcessId` | il processo di questo programma |
-| `isSpeaking` | 120 (non realizzato) |
+| `speakText` | 0, and a line `testo<TAB>…` to the reader (at most the first 20,000 characters) |
+| `speakSsml` | 0, and a line `ssml<TAB>…`; symbol level, priority and bookmarks are ignored |
+| `brailleMessage` | 0, and a line `braille<TAB>…`: the reader shows it on the braille display as a notice |
+| `cancelSpeech` | 0, without doing anything |
+| `getProcessId` | the process of this program |
+| `isSpeaking` | 120 (not implemented) |
 
-Provato il 2026-12-04 su Windows 11 con il client di NVDA 2026.2 a 64 e a 32 bit. Non provato:
-`isSpeaking` (c'è nei client da NVDA 2026.3).
+Tested on 2026-12-04 on Windows 11 with the 64-bit and 32-bit client of NVDA 2026.2. Not tested:
+`isSpeaking` (it is in the clients from NVDA 2026.3 on).
