@@ -378,6 +378,27 @@ def test_say_goes_without_core_only_when_the_core_is_not_ready(monkeypatch):
         s.hub.close()
 
 
+def test_say_is_heard_once_core_or_system_voice(monkeypatch):
+    """A core linked but not ready yet may speak it too: with the system's voice, it would be heard twice."""
+    s = supervisor.Supervisor(processes=["nucleo"])
+    try:
+        spoken, sent = [], []
+        monkeypatch.setattr(s, "_say_without_core", spoken.append)
+        monkeypatch.setattr(s.hub, "send", lambda who, msg: sent.append((who, msg.get("t"))) or True)
+        s._say("one")
+        assert spoken == ["one"] and sent == [("interfaccia", "avviso")]
+        sent.clear()
+        s.core_ready.set()
+        s._say("two")
+        assert spoken == ["one"] and sent == [("nucleo", "parla"), ("interfaccia", "avviso")]
+        sent.clear()
+        s.children["nucleo"].give_up = True
+        s._say("three")
+        assert spoken == ["one", "three"] and sent == [("interfaccia", "avviso")]
+    finally:
+        s.hub.close()
+
+
 class _Running:
     """A child process that closes as soon as it is asked."""
     pid = 4242

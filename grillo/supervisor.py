@@ -450,12 +450,15 @@ class Supervisor:
 
     def _say(self, text: str) -> None:
         """The core says it, if there is one; the interface shows it. On the Mac, with no reader ready (not yet, or
-        given up) the system's voice says it."""
+        given up) the system's voice says it, and the core does not: one linked but not ready yet would say it too."""
+        to_core = True
         if sys.platform == "darwin":
             nucleo = self.children.get("nucleo")
             if not self.core_ready.is_set() or (nucleo is not None and nucleo.give_up):
                 self._say_without_core(text)
-        self.hub.send("nucleo", {"t": "parla", "testo": text, "canale": "avvisi"})
+                to_core = False
+        if to_core:
+            self.hub.send("nucleo", {"t": "parla", "testo": text, "canale": "avvisi"})
         self.hub.send("interfaccia", {"t": "avviso", "msg": text})
 
     def _look(self) -> None:
