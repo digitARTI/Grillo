@@ -118,6 +118,7 @@ class Core:
             pid = msg.get("pid") or {}
             self.l.assistant_alive = "assistente" in pid
             self.l.ui_alive = "interfaccia" in pid
+            self.l.grillo_pids = {int(n) for n in pid.values() if isinstance(n, int)}
         elif t == "impostazioni_cambiate":
             # They touch the reader's state (echo, keys, dictionary): on its thread, like everything else.
             self.l._q.put(("impostazioni_cambiate", set(msg.get("chiavi") or [])))

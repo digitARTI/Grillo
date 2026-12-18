@@ -151,6 +151,7 @@ class Setting:
     normalize: Callable[[str], str] | None = None
     advanced: bool = False       # in the interface it goes under "Advanced" of its category
     all_users_only: bool = False  # the interface offers it only with the all-users install (offered())
+    windows_only: bool = False   # about Windows alone: the interface hides it on the Mac (offered())
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
@@ -261,10 +262,11 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.receive_nvda", "si_no", True, N_("Receive the messages meant for NVDA"), "generale",
         N_("Some applications do not describe to Windows what happens: they tell NVDA directly. When on, "
            "Grillo receives those messages and reads them. If NVDA is open, Grillo steps aside."),
-        process="lettore")
+        process="lettore", windows_only=True)
     add("reader.receive_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
         N_("Some applications do not describe to Windows what happens: they tell JAWS directly. When on, Grillo says "
-           "those messages. If JAWS is installed or running, Grillo steps aside."), process="lettore")
+           "those messages. If JAWS is installed or running, Grillo steps aside."), process="lettore",
+        windows_only=True)
     add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
         N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
            "On: it measures always, so the history is there before you open it."), process="lettore",
@@ -283,9 +285,9 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
         N_("Only with Grillo installed for all the users. When a Windows prompt asks for permission, a reduced "
            "Grillo reads it with your voice and your braille display."),
-        process="supervisore", immediately=True, all_users_only=True)
+        process="supervisore", immediately=True, all_users_only=True, windows_only=True)
     add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
-        process="interfaccia", immediately=True)
+        process="interfaccia", immediately=True, windows_only=True)
     add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
         N_("A short sound when the assistant listens, thinks or fails, instead of words."),
         process="lettore", immediately=True)
@@ -308,13 +310,13 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         process="lettore", env=("READER_PIPER_VOICE", "LETTORE_PIPER"))
     add("reader.voice_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
         N_("Choose from the modern voices installed in Windows. Default: the first voice in your language."),
-        process="lettore", env=("READER_VOICE", "LETTORE_VOCE"))
+        process="lettore", env=("READER_VOICE", "LETTORE_VOCE"), windows_only=True)
     add("reader.voice_sapi5", "testo", "", N_("Windows SAPI5 voice"), "voce_lettore",
         N_("Choose from the Microsoft SAPI5 voices installed. Default: the first voice in your language."),
-        process="lettore")
+        process="lettore", windows_only=True)
     add("reader.voice_sapi5_other", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
         N_("Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
-           "your language."), process="lettore")
+           "your language."), process="lettore", windows_only=True)
     add("reader.english_words", "si_no", True, N_("Pronounce common English words correctly"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "
@@ -415,7 +417,8 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a serial "
            "cable: the COM port that Windows gives it (in Windows Settings, Bluetooth & devices, More Bluetooth "
            "settings, COM Ports). auto: Grillo looks for it by itself among the USB ones."),
-        process="lettore", immediately=True, data_format=r"auto|COM\d{1,3}", normalize=_convert)
+        process="lettore", immediately=True, data_format=r"auto|COM\d{1,3}", normalize=_convert,
+        windows_only=True)
     add("braille.table", "testo", "", N_("Braille table"), "braille",
         N_("How text is written in braille. The liblouis tables are the ones of NVDA; the fallback one is used "
            "if liblouis is missing, and it does one character per cell."), process="lettore", immediately=True,
@@ -516,11 +519,12 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("audio.microphone_api", "testo", "auto", N_("Audio system of the microphone"), "audio",
         N_("Automatic shows each microphone once, without the inputs that record the speakers. Choosing a "
            "system shows everything it has: useful if a microphone works only with one of them."),
-        choices=("auto", "wasapi", "mme", "directsound", "wdmks"), choice_names=api_names, advanced=True)
+        choices=("auto", "wasapi", "mme", "directsound", "wdmks"), choice_names=api_names, advanced=True,
+        windows_only=True)
     add("audio.speech_output_api", "testo", "auto", N_("Audio system of the speech output"), "audio",
         N_("Automatic is WASAPI, the most responsive. Choosing a system shows everything it has."),
         process="lettore", choices=("auto", "wasapi", "mme", "directsound", "wdmks"), choice_names=api_names,
-        advanced=True)
+        advanced=True, windows_only=True)
 
     # --- Smart features ------------------------------------------------------------------------
     add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
@@ -1101,6 +1105,8 @@ def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
         from .i18n import current_language
 
         return len(spelling.load(current_language())["alphabets"]) > 1
+    if spec.windows_only and sys.platform != "win32":
+        return False
     if not spec.all_users_only:
         return True
     if all_users is None:

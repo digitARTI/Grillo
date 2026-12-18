@@ -411,6 +411,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.channel = None
         self.assistant_alive = False
         self.ui_alive = False
+        self.grillo_pids: set[int] = set()    # the processes of the whole Grillo (message "pid"): their windows count on the Mac
         self._speaking = False                # Grillo+V held: the assistant is listening
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered

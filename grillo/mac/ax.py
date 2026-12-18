@@ -17,6 +17,7 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Iterable
 
 import ApplicationServices as AS
 import objc
@@ -353,8 +354,9 @@ def minimized(w: int) -> bool:
     return bool(attr(element(w), "AXMinimized"))
 
 
-def regular_apps() -> list:
+def regular_apps(also: Iterable[int] = ()) -> list:
     """The apps with a Dock icon (those the user works in), not the agents and the background services.
+    also: the numbers of processes kept even if they have no Dock icon (Grillo's own interface is an accessory app).
 
     Not NSWorkspace.runningApplications: that list is brought up to date by the main thread's run loop, which the
     console does not run, so it stays as it was when Grillo started (an app opened later was missing). The
@@ -362,21 +364,23 @@ def regular_apps() -> list:
     import psutil
 
     me = os.getpid()
+    extra = set(also)
     found = []
     for p in psutil.process_iter(["pid"]):
         if p.info["pid"] in (me, 0):
             continue
         a = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(p.info["pid"])
-        if a is not None and a.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular:
+        if a is not None and (a.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular
+                              or p.info["pid"] in extra):
             found.append(a)
     return found
 
 
 @_pooled
-def windows() -> list[tuple[int, str]]:
-    """The open windows with a title, not minimized, of all the apps: (number, title)."""
+def windows(also: Iterable[int] = ()) -> list[tuple[int, str]]:
+    """The open windows with a title, not minimized, of all the apps: (number, title). also: see regular_apps()."""
     found = []
-    for a in regular_apps():
+    for a in regular_apps(also):
         p = int(a.processIdentifier())
         for window in attr(app(p), "AXWindows") or []:
             role, subrole, name, mini = attrs(window, ["AXRole", "AXSubrole", "AXTitle", "AXMinimized"])
