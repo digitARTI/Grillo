@@ -574,6 +574,11 @@ def test_early_exit_with_another_code_is_an_ordinary_crash(make):
     assert hub.said(_(FALLBACK)) == []
 
 
+# Who hears what the supervisor says while the core is not ready: on the Mac the system's voice says it in place of
+# the core (supervisor._say), so only the interface gets it.
+NOT_READY_HEARD = ["interfaccia"] if sys.platform == "darwin" else ["nucleo", "interfaccia"]
+
+
 def test_restart_waits_for_the_old_core(make):
     """The old core with uiAccess does not close and cannot be killed: no second core until it is gone."""
     s, hub, launches = make(all_users=True)
@@ -586,7 +591,7 @@ def test_restart_waits_for_the_old_core(make):
     s._look()
     assert launches.kinds() == ["shell"]               # still alive: still waiting
     s.restart("nucleo")                                # asked again: said only once
-    assert hub.said(_("The reader is still closing: it restarts when it has closed.")) == ["nucleo", "interfaccia"]
+    assert hub.said(_("The reader is still closing: it restarts when it has closed.")) == NOT_READY_HEARD
     old.returncode = 0
     s._look()
     assert launches.kinds() == ["shell", "shell"] and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
@@ -647,7 +652,7 @@ def test_restart_stops_waiting_after_stuck_after(make, caplog, language):
     old.kill = lambda: None
     s.restart("nucleo")
     if language == "it":
-        assert hub.said("Il lettore si sta ancora chiudendo: ripartirà appena chiuso.") == ["nucleo", "interfaccia"]
+        assert hub.said("Il lettore si sta ancora chiudendo: ripartirà appena chiuso.") == NOT_READY_HEARD
     f.pending_since -= supervisor.STUCK_AFTER + 1
     with caplog.at_level("ERROR", logger="grillo.supervisor"):
         s._look()
