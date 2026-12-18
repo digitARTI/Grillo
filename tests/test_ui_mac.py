@@ -134,3 +134,15 @@ def test_depends_on_points_to_existing_choices_on_each_platform():
         for key, (engine, apply) in _depends_on(platform).items():
             assert key in schema and apply <= set(schema[engine].choices), (platform, key)
     assert "reader.voice_apple" not in _depends_on("win32")
+
+
+def test_tab_reaches_every_control_on_mac():
+    """Live test 18/12: with the Mac's "keyboard navigation" off (the default), Tab in Grillo's windows skipped the
+    buttons and the check boxes: the guide could not reach Next, the settings could not reach a check box."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import Qt
+
+    from grillo import overlay
+
+    a = overlay.app()
+    assert a.styleHints().tabFocusBehavior() == Qt.TabFocusBehavior.TabFocusAllControls

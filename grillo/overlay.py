@@ -1101,13 +1101,16 @@ class Overlay(GlassCard):
 
 def app() -> QApplication:
     """The Qt application (only one per process), to be created before the overlay."""
-    existing = QApplication.instance()
-    if existing:
-        return existing
-    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
-    a = QApplication(sys.argv[:1])
-    a.setQuitOnLastWindowClosed(False)  # the overlay hides for a moment during Grillo's clicks
-    a.setApplicationName("Grillo")
+    a = QApplication.instance()
+    if not a:
+        QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+        a = QApplication(sys.argv[:1])
+        a.setQuitOnLastWindowClosed(False)  # the overlay hides for a moment during Grillo's clicks
+        a.setApplicationName("Grillo")
+    if MAC:
+        # Tab reaches buttons and check boxes too, as on Windows: Qt follows the Mac's "keyboard navigation",
+        # off by default, and without it Tab only goes to the lists and the text fields.
+        a.styleHints().setTabFocusBehavior(Qt.TabFocusBehavior.TabFocusAllControls)
     return a
 
 
