@@ -27,6 +27,7 @@ class FakeEngine:
             self.index.by_rid[entry.rid] = len(self.index.voices)
             self.index.voices.append(entry)
         self.done, self.opening, self.cell, self.motions = [], set(), "outside", []
+        self.holding = None  # the element the focus is inside of
 
     def foreground(self):
         return WINDOW
@@ -51,6 +52,9 @@ class FakeEngine:
 
     def focused_element(self):
         return "fuoco"
+
+    def holds(self, el):
+        return el == self.holding
 
     def in_page(self, index, d):
         return False
@@ -307,6 +311,61 @@ def test_without_an_engine_the_page_asks_ui_automation():
     assert isinstance(page.engine, web.UiaEngine) and page.engine.browsers == {"msedge", "chrome"}
     assert not page.engine.opens(_entry("Paese", web._COMBO_BOX))
     assert not page.engine.in_page(None, {"rid": (1,), "tipo": web._FIELD})  # the index alone decides
+
+
+def _date_page(monkeypatch):
+    engine = FakeEngine([_entry("Scadenza", web._TEXT), _entry("Data", web._FIELD, tab=True),
+                         _entry("Giorno", 50016, tab=True), _entry("Mese", 50016, tab=True), _entry("Dopo", web._TEXT),
+                         _entry("Altro", web._FIELD, tab=True)])
+    voice = SimpleNamespace(spoken=[], speak=lambda: False)
+    voice.say = lambda text, interrupt=True, since=None: voice.spoken.append(text)
+    read_one, arrived = [], threading.Event()
+    p = web.Page(voice, SimpleNamespace(quick_ones=None), lambda d: d["nome"], {web._LINK: "link"},
+                 lambda event: (read_one.append(event), arrived.set()), engine=engine)
+    monkeypatch.setattr(web, "_rid", lambda value: value or ())
+    focus = {"rid": ("Scadenza",), "tipo": web._TEXT}
+    p.on_focus(focus, WINDOW)
+    assert arrived.wait(5)
+    p.ready_flag(*read_one[0][1:], focus)
+    return p
+
+
+def test_a_date_field_that_hands_the_focus_to_its_day_stays_in_browse_mode(monkeypatch):
+    """Edge: the arrows reach the date field, the reader focuses it, Edge moves the focus to its "day" part. That is
+    still the reader's doing: no focus mode, or the next arrow would change the day instead of reading on."""
+    page = _date_page(monkeypatch)
+    assert _press(page, "giu")[1] == [("focus", "Data")]
+    page.on_focus({"rid": ("Giorno",), "tipo": 50016}, WINDOW)
+    assert not page.typing and page.keys.quick_ones == web._NAVIGATION_KEYS
+    assert _press(page, "giu")[0] and page.index.voices[page.cursor].name == "Giorno"
+
+
+@pytest.mark.parametrize("inside", [True, False])
+def test_a_part_that_is_not_in_the_index_counts_if_the_browser_says_it_is_inside(monkeypatch, inside):
+    """Safari: the day of the date field is not in the index; the browser says whether the focus is inside the field."""
+    page = _date_page(monkeypatch)
+    _press(page, "giu")
+    page.engine.holding = "Data" if inside else None
+    page.engine.in_page = lambda index, d: True
+    page.on_focus({"rid": ("giorno di Safari",), "tipo": 50016}, WINDOW)
+    assert page.typing is not inside
+
+
+def test_the_parts_of_a_date_field_say_their_value(monkeypatch):
+    """Read with the arrows, the day of a date field is asked to the browser as it is now: its value is said."""
+    page = _date_page(monkeypatch)
+    _press(page, "giu")
+    assert _press(page, "giu")[0] == ["scheda di Giorno"]
+
+
+@pytest.mark.parametrize("inside", [True, False])
+def test_a_focus_far_from_the_element_reached_is_the_users_unless_inside_it(monkeypatch, inside):
+    """Safari puts groups between the date field and its day: the day is further than two elements, but inside it."""
+    page = _date_page(monkeypatch)
+    _press(page, "giu")
+    page.engine.holding = "Data" if inside else None
+    page.on_focus({"rid": ("Altro",), "tipo": web._FIELD}, WINDOW)  # four elements further
+    assert page.typing is not inside
 
 
 @pytest.mark.parametrize("read, now", [(web._TEXT, web._FIELD), (web._FIELD, web._TEXT)])

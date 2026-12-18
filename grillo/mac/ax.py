@@ -495,7 +495,7 @@ ROLES = {"AXButton": "pulsante", "AXMenuButton": "pulsante", "AXDisclosureTriang
          "AXCheckBox": "casella", "AXPopUpButton": "menu a tendina", "AXComboBox": "menu a tendina",
          "AXTextField": "campo di testo", "AXTextArea": "campo di testo", "AXLink": "link",
          "AXMenuItem": "voce di menu", "AXMenuBarItem": "voce di menu", "AXRadioButton": "opzione",
-         "AXRow": "riga", "AXCell": "voce", "AXIncrementor": "pulsante"}
+         "AXRow": "riga", "AXCell": "voce", "AXIncrementor": "pulsante", "AXDateTimeArea": "campo di testo"}
 SUBROLES = {"AXTabButton": "scheda", "AXSearchField": "campo di testo", "AXSecureTextField": "campo di testo",
             "AXOutlineRow": "riga", "AXTableRow": "riga"}
 TEXT_ROLES = {"AXStaticText", "AXHeading"}
@@ -515,7 +515,7 @@ def kind(role: str | None, subrole: str | None) -> str | None:
 # Windows (events.describe): so reader.py says an element of the Mac with the same words and rules.
 UIA_TYPES = {"AXButton": 50000, "AXDisclosureTriangle": 50000, "AXColorWell": 50000, "AXDockItem": 50000,
              "AXCheckBox": 50002, "AXPopUpButton": 50003, "AXComboBox": 50003, "AXTextField": 50004,
-             "AXDateField": 50004, "AXLink": 50005, "AXImage": 50006, "AXRow": 50007, "AXList": 50008,
+             "AXDateField": 50004, "AXDateTimeArea": 50004, "AXLink": 50005, "AXImage": 50006, "AXRow": 50007, "AXList": 50008,
              "AXMenu": 50009, "AXMenuBar": 50010, "AXMenuItem": 50011, "AXMenuBarItem": 50011,
              "AXProgressIndicator": 50012, "AXBusyIndicator": 50012, "AXLevelIndicator": 50012,
              "AXRadioButton": 50013, "AXScrollBar": 50014, "AXSlider": 50015, "AXIncrementor": 50016,
