@@ -320,6 +320,27 @@ def test_without_caps_lock_as_the_grillo_key_there_is_no_remap(fakes, key):
     assert not [c for c in calls if c[0] == "remap"]
 
 
+@pytest.mark.parametrize("missing", ["guardian", "accessibility"])
+def test_a_core_that_changes_nothing_still_puts_voiceover_back_as_at_start(fakes, monkeypatch, missing):
+    """A restarted core without its guardian (or a permission) changes nothing, but its final end still follows the
+    state the supervisor gave: VoiceOver was on when Grillo started, so it comes back on."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    state["voiceover"] = False  # turned off by the core before, which closed to restart
+
+    def start(hb):
+        raise OSError("no guardian")
+
+    if missing == "guardian":
+        monkeypatch.setattr(startup.guardian, "start", start)
+    else:
+        state["accessibility"] = False
+    session = begin(voiceover_at_start=True)
+    assert not [c for c in calls if c[0] in ("voiceover", "remap")]
+    session.end()
+    assert [c for c in calls if c[0] == "voiceover"] == [("voiceover", True)]
+
+
 def test_on_the_mac_the_grillo_key_is_caps_lock_by_default(settings_tmp):
     from grillo.settings import read
 

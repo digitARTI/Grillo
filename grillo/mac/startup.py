@@ -195,10 +195,13 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None, voiceover_a
     except Exception:
         log.exception("Permissions not checked")
         allowed = True  # not known: as before the check, the reader tries
+    # Nothing changed (a permission or the guardian missing): VoiceOver is still put back at the end as at the start
+    # of Grillo, which the supervisor gives to a restarted core (the one before may have left it off for a restart).
+    was_on = bool(voiceover_at_start)
     if not allowed:
         if _voiceover_running():
             say(_("VoiceOver stays on."))
-        return Session(heartbeat, False, False)
+        return Session(heartbeat, False, was_on)
     try:
         guard = guardian.start(heartbeat)
     except Exception:
@@ -209,7 +212,7 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None, voiceover_a
         else:
             say(_("The safety net of Grillo did not start."))
         _no_grillo_key(say)
-        return Session(heartbeat, False, False)
+        return Session(heartbeat, False, was_on)
     # The beat starts at once: the guardian is watching, and the steps below can take seconds.
     session = Session(heartbeat, False, False, guard)
     try:

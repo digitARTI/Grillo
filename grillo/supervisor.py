@@ -303,6 +303,20 @@ class Supervisor:
                 break
         f.guardian_pid = 0  # waited for once: start() does not wait for it again
 
+    def _voiceover_after_give_up(self) -> None:
+        """The Mac, no reader any more: VoiceOver is turned on if it is not running, whatever it was at the start. The
+        guardian of the last core does it, but a core that fell before starting its guardian left nobody. On its own
+        thread: it can take seconds."""
+        try:
+            from .mac import safety
+
+            if not safety.voiceover_running():
+                log.warning("No reader and no VoiceOver: turning VoiceOver on")
+                safety.voiceover(True)
+        except Exception:
+            unexpected.note()
+            log.exception("VoiceOver was not turned on after giving up on the reader")
+
     def _token(self) -> str:
         """Asked once: this supervisor's token, core_launch.token_kind()."""
         if self.token is None:
@@ -516,6 +530,8 @@ class Supervisor:
                 if who == "nucleo":
                     reset_touchpad()  # the reader does not come back to restore the touchpad gestures
                     self._tell_windows_soon(who)   # no reader: nothing of this Grillo reads the prompt either
+                    if sys.platform == "darwin":
+                        threading.Thread(target=self._voiceover_after_give_up, name="voiceover", daemon=True).start()
                 if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # just updated and already broken
                     threading.Thread(target=self.updater.fail, daemon=True).start()
                     continue

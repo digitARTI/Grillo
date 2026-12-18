@@ -124,6 +124,8 @@ def make(monkeypatch, log_file, tmp_path):
         s.spoken = spoken
         s.voiceover_on = [True]  # what the fake safety.voiceover_running() says: nothing real is asked
         monkeypatch.setattr(safety, "voiceover_running", lambda: s.voiceover_on[0])
+        s.voiceover_calls = []  # what the fake safety.voiceover() was asked
+        monkeypatch.setattr(safety, "voiceover", s.voiceover_calls.append)
         made.append(s)
         return s
 
@@ -651,6 +653,23 @@ def test_a_core_fallen_before_pronto_waits_for_the_guardian_it_had_started(make,
     t, _result = run_in_thread(s)
     assert wait_for(lambda: lines(log_file).count("nucleo start") == 2, 15)
     assert starts_after_guardian(log_file)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+@pytest.mark.parametrize("running, asked", [(False, [True]), (True, [])])
+def test_giving_up_on_the_core_turns_voiceover_on(make, log_file, monkeypatch, running, asked):
+    """A core that keeps falling before its guardian starts leaves nobody to turn VoiceOver on: the Mac must never be
+    left silent, whatever the state of the start."""
+    monkeypatch.setattr(supervisor, "GUARDIAN_WAIT", 0.5)
+    s = make(["nucleo"], {"nucleo": "crash"})
+    s.voiceover_on[0] = running
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: s.children["nucleo"].give_up, 30)
+    assert wait_for(lambda: s.voiceover_calls == asked, 5)
+    time.sleep(0.3)
+    assert s.voiceover_calls == asked
     s.exit.set()
     t.join(20)
     assert not t.is_alive()

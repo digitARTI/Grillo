@@ -86,7 +86,8 @@ leave the Mac silent.
 - Grillo + N opens the Grillo menu, Grillo + 1 the window with the commands, Grillo + U says that on the Mac Grillo is
   updated from its source code.
 - If the screen reader closes by mistake, VoiceOver speaks at once and Grillo starts the reader again (after a few
-  seconds it turns VoiceOver off). If it keeps closing, the system voice says so and VoiceOver stays on. If the
+  seconds it turns VoiceOver off). If it keeps closing, the system voice says so and VoiceOver stays on:
+  Grillo turns it on if it is not running, even if it was off when Grillo started. If the
   Mac was handed to VoiceOver with Grillo + F5, it stays so.
 - A known defect: after the screen reader has restarted, the first Grillo + F5 can be lost. If nothing happens,
   press it again.
