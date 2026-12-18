@@ -109,6 +109,8 @@ class Guide(QWizard):
                 self.voice.addItem(row)
             self.voice.setCurrentRow(self._current_voice(found))
             self._voice_shown = self.voice.currentRow()
+            if not WINDOWS and self.voice.currentItem().data(Qt.UserRole)[0] != read("reader.engine"):
+                self._voice_shown = None   # opened on a row of another engine (no Piper voice on disk): leaving it saves it
             name_widget(self.voice, _("Voice"))
             p.form.addRow(_("&Voice:"), self.voice)
             self.addPage(p)

@@ -134,3 +134,14 @@ def test_assistant_text_does_not_name_windows_on_mac(guide):
     page = next(w.page(i) for i in w.pageIds() if w.page(i).title() == "The assistant")
     assert "credentials of your user" in page.text
     assert "Windows" not in page.text
+
+
+def test_apple_row_shown_without_piper_voices_is_saved_when_left_selected(guide, settings_tmp, monkeypatch):
+    from grillo import voices
+
+    monkeypatch.setattr(voices, "piper_present", lambda folder: [])
+    w = guide()
+    assert _rows(w) == ["Alice (Apple)", "Luca (Apple)"]
+    w.accept()
+    assert settings_tmp.value("reader.engine") == "apple"
+    assert settings_tmp.value("reader.voice_apple") == APPLE[0]["id"]
