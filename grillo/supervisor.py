@@ -67,6 +67,9 @@ def reset_touchpad() -> None:
 
 
 class Child:
+    guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
+    handed_over = False
+
     def __init__(self, who: str):
         self.who = who
         self.process: subprocess.Popen | None = None
@@ -87,6 +90,8 @@ class Child:
 
 class Supervisor:
     _signal_before = None   # SIGUSR1's handler before ours (the Mac); class-level: tests build one without __init__
+    voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
+    _voiceover_looked = False  # the Mac: voiceover_at_start was looked for (once, even if it failed)
 
     def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
         self.processes = processes if processes is not None else self._to_start()
@@ -115,7 +120,6 @@ class Supervisor:
         self.token: str | None = None  # core_launch.token_kind(): only "limited" starts the core with the launcher
         self._fallback_lock = threading.Lock()  # "pronto" and "collegato" arrive on different threads
         self._round_at = time.monotonic()  # the last check round (to notice suspension)
-        self.voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
         # avvio.py says it (updated, rolled back...): GRILLO_NOTICE, or GRILLO_AVVISO from the avvio.py of
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
@@ -201,6 +205,10 @@ class Supervisor:
     def start(self, who: str, restarting: bool = False) -> None:
         f = self.children[who]
         core_launch.forget_start_file(f.process)   # the old launcher's, if its core never read it
+        if who == "nucleo" and sys.platform == "darwin":
+            self._wait_for_guardian(f, voiceover=False)  # a deliberate restart whose old core had to be killed
+            if self.exit.is_set():
+                return
         extra = self.hub.environment()
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
@@ -241,7 +249,9 @@ class Supervisor:
         """The Mac: what a core must know of VoiceOver, which the supervisor keeps across its falls. Whether it was on
         when Grillo started, looked at once before the first core (the guardian of a core that fell turns it on); and
         whether the core before had the Mac in VoiceOver's hands (Grillo+F5)."""
-        if self.voiceover_at_start is None:
+        if not self._voiceover_looked:
+            # Once, even if it fails: looked at again after a fall, the guardian's VoiceOver would pass for the start's.
+            self._voiceover_looked = True
             try:
                 from .mac import safety
 
@@ -256,28 +266,33 @@ class Supervisor:
             extra["GRILLO_HANDED_OVER"] = "1"
         return extra
 
-    def _wait_for_guardian(self, f: Child) -> None:
-        """The Mac, a core has fallen: its guardian puts Caps Lock back and turns VoiceOver on. The new core starts
-        when the guardian has ended and VoiceOver runs, at most GUARDIAN_WAIT seconds: otherwise the new core would
-        find VoiceOver still off, and the guardian would turn it on after it."""
+    def _wait_for_guardian(self, f: Child, voiceover: bool) -> None:
+        """The Mac, before a core starts after another: the guardian of the one before (killed, or fallen) puts Caps
+        Lock back and turns VoiceOver on, and doing it after the new core's start it would take the Grillo key away
+        and add a second voice. The new core starts when that guardian has ended, at most GUARDIAN_WAIT seconds.
+        voiceover (after a fall): also when VoiceOver runs, so the new core finds it on and turns it off. With no
+        guardian reported (the core fell before "pronto") there is nothing to wait for: VoiceOver may never come."""
+        if not f.guardian_pid:
+            return
         from .mac import guardian, safety
 
         end = time.monotonic() + GUARDIAN_WAIT
         while True:
             try:
-                done = not (f.guardian_pid and guardian._alive(f.guardian_pid)) and safety.voiceover_running()
+                done = not guardian._alive(f.guardian_pid) and (not voiceover or safety.voiceover_running())
             except Exception:
                 unexpected.note()
-                log.exception("The guardian of the core that fell was not looked at")
-                return
+                log.exception("The guardian of the core before was not looked at")
+                break
             if done:
-                return
+                break
             if time.monotonic() >= end:
-                log.warning("The guardian of the core that fell has not finished in %.0f s: starting the core anyway",
+                log.warning("The guardian of the core before has not finished in %.0f s: starting the core anyway",
                             GUARDIAN_WAIT)
-                return
+                break
             if self.exit.wait(GUARDIAN_POLL):
-                return
+                break
+        f.guardian_pid = 0  # waited for once: start() does not wait for it again
 
     def _token(self) -> str:
         """Asked once: this supervisor's token, core_launch.token_kind()."""
@@ -492,7 +507,8 @@ class Supervisor:
                 self._send_pid()
                 continue
             if who == "nucleo" and sys.platform == "darwin":
-                self._wait_for_guardian(f)
+                # Under self._lock: a restart() or stop() asked meanwhile waits too, at most GUARDIAN_WAIT seconds.
+                self._wait_for_guardian(f, voiceover=True)
                 if self.exit.is_set():
                     continue
             self.start(who, restarting=True)

@@ -39,7 +39,7 @@ done = threading.Event()
 
 def on_message(msg, data):
     t = msg.get("t")
-    if t == "esci":
+    if t == "esci" and not mode.startswith("stubborn:"):  # a stubborn core must be killed
         done.set()
     elif t == "apri":
         note("apri " + msg.get("cosa", ""))
@@ -52,7 +52,19 @@ if who == "nucleo":
     time.sleep(0.5)
     note("ready")
     # "fall:<falls>:<guardian's seconds>:<handed over>": the first <falls> starts fall after "pronto", each leaving
-    # behind a guardian that lives that long.
+    # behind a guardian that lives that long. "stubborn:<guardian's seconds>": the first start does not close on
+    # "esci" (it is killed) and has a guardian that lives that long.
+    if mode.startswith("stubborn:"):
+        with open(path) as f:
+            first = f.read().splitlines().count("nucleo start") == 1
+        if first:
+            import subprocess
+            guard = subprocess.Popen(
+                [sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[1])); "
+                 "open(sys.argv[2], 'a').write('guardian end\\n')", mode.split(":")[1], path], start_new_session=True)
+            note(f"guardian {guard.pid}")
+            link.send({"t": "pronto", "a": "supervisore", "guardiano": guard.pid})
+            time.sleep(60)
     if mode.startswith("fall:"):
         falls, guard_for, handed = mode.split(":")[1:]
         with open(path) as f:
@@ -509,3 +521,56 @@ def test_a_supervisor_built_without_init_still_closes_and_looks(monkeypatch):
     monkeypatch.setattr(supervisor.sys, "platform", "win32")
     monkeypatch.setattr(supervisor, "reset_touchpad", lambda: None)
     s2.close()
+
+
+def test_a_restart_that_kills_the_core_waits_for_its_guardian(make, log_file, monkeypatch):
+    """A deliberate restart whose old core had to be killed: its guardian puts Caps Lock and VoiceOver back, and the
+    new core starts only after that. Only the guardian is waited for: after a clean exit VoiceOver may stay off."""
+    monkeypatch.setattr(supervisor, "GUARDIAN_WAIT", 10.0)
+    s = make(["nucleo"], {"nucleo": "stubborn:5"})
+    s.voiceover_on[0] = False
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: s.children["nucleo"].guardian_pid != 0)
+    asked = time.monotonic()
+    threading.Thread(target=s.restart, args=("nucleo",), daemon=True).start()
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2, 15)
+    took = time.monotonic() - asked
+    assert starts_after_guardian(log_file)
+    assert took < 8.0  # the guardian ends about 5 s after it started; VoiceOver (off) is not waited for
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_a_core_fallen_before_pronto_restarts_at_once(make, log_file, monkeypatch):
+    """No guardian was reported, VoiceOver is off: nobody will turn it on, there is nothing to wait for."""
+    monkeypatch.setattr(supervisor, "GUARDIAN_WAIT", 10.0)
+    s = make(["nucleo"], {"nucleo": "crash"})
+    s.voiceover_on[0] = False
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo start") >= 2, 4)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_voiceover_at_start_is_measured_once_even_if_it_fails(monkeypatch):
+    """A failed look is final: looked at again after a fall it would see the guardian's VoiceOver as the start's."""
+    asked = []
+
+    def running():
+        asked.append(1)
+        if len(asked) == 1:
+            raise RuntimeError("no answer")
+        return True
+
+    monkeypatch.setattr(safety, "voiceover_running", running)
+    monkeypatch.setattr(supervisor.unexpected, "note", lambda *a, **k: None)
+    s = supervisor.Supervisor(processes=[])
+    try:
+        f = supervisor.Child("nucleo")
+        assert "GRILLO_VOICEOVER_AT_START" not in s._voiceover_environment(f)
+        assert "GRILLO_VOICEOVER_AT_START" not in s._voiceover_environment(f)
+        assert len(asked) == 1
+    finally:
+        s.hub.close()
