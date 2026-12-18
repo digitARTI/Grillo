@@ -371,6 +371,10 @@ msgid "Appearance"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Apple is fast and reads the languages of the Mac; RapidOCR is the reserve."
+msgstr ""
+
+#: grillo/settings.py
 msgid "Apple voice"
 msgstr ""
 

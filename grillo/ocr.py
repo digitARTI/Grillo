@@ -85,18 +85,25 @@ def read(rect: tuple[int, int, int, int], engine: str | None = None) -> list[tup
 
 
 def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str | None = None,
-               gap: float | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
+               gap: float | None = None, hires: bool | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
     """Like read, on an image already captured (also from the test bench). Engines (OCR_ENGINE):
     windows   Windows OCR: fast (0.2-0.4 s), skips isolated digits and symbols
+    apple     Apple Vision, on the Mac: fast, with the languages of the Mac
     rapidocr  PaddleOCR PP-OCRv5 Latin via onnxruntime: also reads digits and acronyms, 1-3 s on the CPU
-    gap: the distance that separates two texts on the same line, in line heights (GAP if missing)."""
+    gap: the distance that separates two texts on the same line, in line heights (GAP if missing).
+    hires: reserved for the Mac (not used yet)."""
     from .config import CONFIG
 
     t0 = time.monotonic()
     engine = engine or CONFIG.ocr_engine
-    if sys.platform != "win32":
-        engine = "rapidocr"  # Windows OCR is only on Windows
-    segments = _reading_order(_rapid(img, origin) if engine == "rapidocr" else _windows(img, origin, gap or GAP))
+    if sys.platform == "darwin" and engine in ("apple", "windows"):
+        engine = "apple" if _apple_module() is not None else "rapidocr"
+    elif sys.platform != "win32":
+        engine = "rapidocr"  # Windows OCR is only on Windows, Apple Vision only on the Mac
+    if engine == "apple":
+        segments = _reading_order(_apple(img, origin, hires))
+    else:
+        segments = _reading_order(_rapid(img, origin) if engine == "rapidocr" else _windows(img, origin, gap or GAP))
     log.info("OCR %s: %d texts in %.2fs", engine, len(segments), time.monotonic() - t0)
     return segments
 
@@ -116,6 +123,36 @@ def _reading_order(segments: list[tuple[str, tuple[int, int, int, int]]]) -> lis
                 continue
         rows.append([s])
     return [s for row in rows for s in sorted(row, key=lambda s: s[1][0])]
+
+
+_apple_failed = False
+
+
+def _apple_import():
+    from .mac import vision_ocr
+
+    return vision_ocr
+
+
+def _apple_module():
+    """The Apple OCR module, or None (with one line in the log, the first time) if Vision is not there."""
+    global _apple_failed
+    try:
+        return _apple_import()
+    except ImportError:
+        if not _apple_failed:
+            _apple_failed = True
+            log.info("Apple OCR not available: using RapidOCR")
+        return None
+
+
+def _apple(img: Image.Image, origin: tuple[int, int], hires: bool | None = None) -> list:
+    """Apple Vision: Grillo's language first, then English."""
+    module = _apple_module()
+    if module is None:
+        return _rapid(img, origin)
+    languages = list(dict.fromkeys([language(), "en-US"]))
+    return module.read(img, origin, languages)
 
 
 _rapid_engine = None
