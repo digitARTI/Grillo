@@ -6,12 +6,14 @@ through with the keys. How they are found is in review.py."""
 import logging
 import threading
 
-from . import command_gate, review
+from . import command_gate, platform, review
 from .i18n import _, ngettext
 from .keys import CTRL, SHIFT, VK
 from .reader_text import _review_kind, character
 
 log = logging.getLogger("grillo.reader")
+
+_F10 = 0x79
 
 class ScreenReview:
     """The part of Reader (reader.py) about the screen review: it uses its voice, its keys and its window."""
@@ -101,6 +103,8 @@ class ScreenReview:
             return self._exit_review(_("The window has changed: screen review closed"))
         i = self._rev_i
         shift, ctrl = bool(self.keys._down & SHIFT), bool(self.keys._down & CTRL)
+        if platform.MAC and vk == _F10 and shift:  # a Mac keyboard has no Applications key: Shift+F10 is its other name
+            vk, shift = 0x5D, False
         if vk in (VK["giu"], VK["destra"]) or (vk == VK["tab"] and not shift):
             self._go_review(i + 1)
         elif vk in (VK["su"], VK["sinistra"]) or vk == VK["tab"]:

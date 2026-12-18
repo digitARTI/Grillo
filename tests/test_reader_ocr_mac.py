@@ -105,3 +105,38 @@ def test_the_warm_up_runs_off_the_reader_thread(monkeypatch, caplog):
     assert threads and threads[0] is not threading.current_thread()
     assert threads[0].name == "vision" and threads[0].daemon
     assert not t.is_alive()
+
+
+def _in_review(monkeypatch, shift: bool):
+    from grillo import review
+    from grillo.keys import SHIFT, VK
+
+    r = _reader(monkeypatch, True)
+    button = review.Element("Conferma", "scritta", (60, 170, 200, 210))
+    r._rev = (7, (0, 0, 500, 300), [button], [0])
+    r._rev_i = 0
+    r._front = lambda: 7
+    r.keys = type("Keys", (), {"_down": {next(iter(SHIFT))} if shift else set()})()
+    r._leave_keys = lambda: None
+    clicks = []
+    monkeypatch.setattr(review, "click", lambda e, w, how_many=1, right=False: clicks.append((e.text, how_many, right))
+                        or "")
+    return r, clicks, VK
+
+
+def test_shift_f10_is_the_right_click_of_the_review_on_the_mac(monkeypatch):
+    # A Mac keyboard has no Applications key: Shift+F10 is its other name, as in the menus of Windows.
+    r, clicks, VK = _in_review(monkeypatch, shift=True)
+
+    r._review_key(0x79, "")   # F10
+
+    assert clicks == [("Conferma", 1, True)]
+    assert r.voice.spoken[-1] == _("Right click on") + " Conferma"
+
+
+def test_f10_alone_does_not_click(monkeypatch):
+    r, clicks, VK = _in_review(monkeypatch, shift=False)
+
+    r._review_key(0x79, "")
+
+    assert clicks == []
