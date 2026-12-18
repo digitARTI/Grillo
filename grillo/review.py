@@ -203,15 +203,16 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
     from . import detect, ocr
 
     t0 = time.perf_counter()
+    hires = None
     if img is None:
-        img = ocr.grab(rect)
+        img, hires = ocr.grab_hires(rect)
     x0, y0 = rect[0], rect[1]
 
     def screen(b):
         return x0 + b[0], y0 + b[1], x0 + b[2], y0 + b[3]
 
     elements = [Element(" ".join(t.split()), "scritta", r)
-                for t, r in ocr.read_image(img, (x0, y0), gap=GAP) if t.strip()]
+                for t, r in ocr.read_image(img, (x0, y0), gap=GAP, hires=hires) if t.strip()]
     t_ocr = time.perf_counter() - t0
     crops = 0
     ink = _ink(img)

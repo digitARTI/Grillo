@@ -114,3 +114,22 @@ def test_area_never_goes_below_the_bottom_of_the_window(window, monkeypatch):
     assert review.area(7) == (100, 650, 900, 650)
     monkeypatch.setattr(ax, "frame", lambda p, s: (0, 0, 10, -100))
     assert review.area(7) == (100, 50, 900, 650)
+
+
+def test_the_review_reads_the_full_retina_picture(monkeypatch):
+    from PIL import Image
+
+    from grillo import ocr
+
+    small, full = Image.new("RGB", (200, 100), "white"), Image.new("RGB", (400, 200), "white")
+    monkeypatch.setattr(ocr, "grab_hires", lambda rect: (small, full))
+    seen = []
+
+    def read_image(img, origin=(0, 0), engine=None, gap=None, hires=None):
+        seen.append((img, origin, hires))
+        return [("Salva", (120, 70, 160, 80))]
+
+    monkeypatch.setattr(ocr, "read_image", read_image)
+    elements = review.read((100, 50, 300, 150))
+    assert seen[0] == (small, (100, 50), full)
+    assert [e.text for e in elements] == ["Salva"]

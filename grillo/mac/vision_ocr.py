@@ -29,9 +29,11 @@ def to_rect(box: tuple[float, float, float, float], size: tuple[int, int],
     return (left, top, right, bottom)
 
 
-def read(img: Image.Image, origin: tuple[int, int], languages: list[str]) -> list[tuple[str, tuple[int, int, int, int]]]:
-    """The texts of an image: (text, rectangle in points on the screen). Slow (it asks Vision): not for the
-    reader's thread."""
+def read(img: Image.Image, origin: tuple[int, int], languages: list[str],
+         size: tuple[int, int] | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """The texts of an image: (text, rectangle in points on the screen). size: the image's size in points, when
+    it has more pixels than points (a Retina picture); its own size if missing. Slow (it asks Vision): not for
+    the reader's thread."""
     if img.width < 1 or img.height < 1:
         return []
     buffer = io.BytesIO()
@@ -55,7 +57,8 @@ def read(img: Image.Image, origin: tuple[int, int], languages: list[str]) -> lis
         if not text:
             continue
         box = observation.boundingBox()
-        out.append((text, to_rect((box.origin.x, box.origin.y, box.size.width, box.size.height), img.size, origin)))
+        out.append((text, to_rect((box.origin.x, box.origin.y, box.size.width, box.size.height), size or img.size,
+                                    origin)))
     return out
 
 

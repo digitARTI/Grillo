@@ -37,12 +37,18 @@ def grab(rect: tuple[int, int, int, int]) -> Image.Image:
     """Image of an area of the screen (screen coordinates). On macOS the coordinates are points and the screen
     gives two pixels per point on a Retina display: the image is brought back to one pixel per point, so the
     places that OCR finds are where the mouse clicks."""
+    return grab_hires(rect)[0]
+
+
+def grab_hires(rect: tuple[int, int, int, int]) -> tuple[Image.Image, Image.Image | None]:
+    """Like grab, and on a Retina Mac also the picture at full resolution (None when it is the same): the Apple
+    OCR reads small text better there (measured: text of 7 and 8 points, 3 errors fewer in 144 words)."""
     img = ImageGrab.grab(bbox=rect, all_screens=True)
     if sys.platform == "darwin":
         size = (rect[2] - rect[0], rect[3] - rect[1])
         if img.size != size and size[0] > 0 and size[1] > 0:
-            img = img.resize(size, Image.LANCZOS)
-    return img
+            return img.resize(size, Image.LANCZOS), img
+    return img, None
 
 
 def language() -> str:
@@ -81,17 +87,19 @@ async def _recognize(img: Image.Image):
 
 def read(rect: tuple[int, int, int, int], engine: str | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
     """Texts in the screen area, in reading order: (text, rectangle on the screen)."""
-    return read_image(grab(rect), (rect[0], rect[1]), engine)
+    img, hires = grab_hires(rect)
+    return read_image(img, (rect[0], rect[1]), engine, hires=hires)
 
 
 def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str | None = None,
-               gap: float | None = None, hires: bool | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
+               gap: float | None = None, hires: Image.Image | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
     """Like read, on an image already captured (also from the test bench). Engines (OCR_ENGINE):
     windows   Windows OCR: fast (0.2-0.4 s), skips isolated digits and symbols
     apple     Apple Vision, on the Mac: fast, with the languages of the Mac
     rapidocr  PaddleOCR PP-OCRv5 Latin via onnxruntime: also reads digits and acronyms, 1-3 s on the CPU
     gap: the distance that separates two texts on the same line, in line heights (GAP if missing).
-    hires: reserved for the Mac (not used yet)."""
+    hires: the same picture at full resolution (grab_hires, a Retina Mac): the Apple OCR reads that one, and the
+    places stay in the points of img."""
     from .config import CONFIG
 
     t0 = time.monotonic()
@@ -146,10 +154,13 @@ def _apple_module():
         return None
 
 
-def _apple(img: Image.Image, origin: tuple[int, int], hires: bool | None = None) -> list:
-    """Apple Vision: Grillo's language first, then English."""
+def _apple(img: Image.Image, origin: tuple[int, int], hires: Image.Image | None = None) -> list:
+    """Apple Vision: Grillo's language first, then English. With hires it reads the full picture, and its boxes
+    (relative to the picture) are measured on img, in points."""
     module = _apple_import()
     languages = list(dict.fromkeys([language(), "en-US"]))
+    if hires is not None:
+        return module.read(hires, origin, languages, size=img.size)
     return module.read(img, origin, languages)
 
 
