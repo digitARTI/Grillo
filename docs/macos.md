@@ -57,6 +57,10 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
 - What the reader does for single Windows programs: the charts of Task Manager (Grillo + Shift + G), the position
   in Audacity (Grillo + P), LibreOffice, and Java programs through their bridge.
 
+In the whole Grillo the keys that ask the assistant's model are there, but they have not been tried yet on a Mac with
+a model's key and a microphone: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary
+(Grillo + R), the answer to a written question (Grillo + G), and talking to the assistant (Grillo + V).
+
 ## Starting it
 
 Python 3.12 and the libraries of `requirements-mac.txt`, then Grillo from Terminal:
@@ -69,7 +73,10 @@ python3.12 -m venv .venv
 
 This is the normal start: the screen reader speaks within a couple of seconds, then the icon appears in the menu bar
 (Grillo has no icon in the Dock) and the assistant starts. Only one Grillo runs at a time. Control C in Terminal, or
-Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock and VoiceOver go back as they were.
+Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock goes back as it was, and so does VoiceOver,
+with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or Grillo gave up restarting a reader that
+kept closing, VoiceOver stays on after Grillo closes, even if it was off when Grillo started: turning it off would
+leave the Mac silent.
 
 - The first time the **first-start guide** opens by itself: the voice, the speed, the assistant's service and key,
   the microphone. Grillo + N, "Guided setup", opens it again.
@@ -81,6 +88,8 @@ Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock and VoiceO
 - If the screen reader closes by mistake, VoiceOver speaks at once and Grillo starts the reader again (after a few
   seconds it turns VoiceOver off). If it keeps closing, the system voice says so and VoiceOver stays on. If the
   Mac was handed to VoiceOver with Grillo + F5, it stays so.
+- A known defect: after the screen reader has restarted, the first Grillo + F5 can be lost. If nothing happens,
+  press it again.
 
 For development, `--console` and `--overlay` start the assistant alone, with the console or the glass card, and
 `--reader` the screen reader alone, which needs no API key. The API key and the models are set as on Windows (in the
@@ -113,6 +122,8 @@ connected by the same channel (`channel.py`): on the Mac a Unix socket in a fold
 same random key. The single instance is a lock on `grillo.lock` in the data folder. The supervisor keeps whether
 VoiceOver was on when Grillo started, and gives it to each core it starts (`GRILLO_VOICEOVER_AT_START`,
 `GRILLO_HANDED_OVER`); after a fall it starts the new core only when the guardian of the old one has put Caps Lock and
-VoiceOver back.
+VoiceOver back, also when the old core fell before it was ready (the guardian is found by its command line). A core
+closed to start again (a reader setting, Finish in the guide) does not turn VoiceOver on: the new one would turn it
+off again, and two voices would speak meanwhile.
 
 The tests that need macOS (`tests/test_mac_*.py` and a few others) are skipped on Windows.
