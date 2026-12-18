@@ -34,12 +34,13 @@ def test_on_the_mac_the_default_engine_is_apple(monkeypatch):
 
 
 def test_without_vision_it_falls_back_to_rapidocr(monkeypatch, caplog):
+    import grillo.mac
     from grillo import ocr
 
-    def broken():
-        raise ImportError("no Vision")
-
-    monkeypatch.setattr(ocr, "_apple_import", broken)
+    # Really without pyobjc-Vision: the import fails, and the module is not kept from another test.
+    monkeypatch.setitem(sys.modules, "Vision", None)
+    monkeypatch.delitem(sys.modules, "grillo.mac.vision_ocr", raising=False)
+    monkeypatch.delattr(grillo.mac, "vision_ocr", raising=False)
     monkeypatch.setattr(ocr, "_apple_failed", False)
     monkeypatch.setattr(ocr, "_rapid", lambda img, origin: [("Ciao", (1, 1, 5, 5))])
     with caplog.at_level(logging.INFO, logger="grillo.ocr"):

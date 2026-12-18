@@ -9,6 +9,8 @@ normalized to the image, with the origin at the bottom left: to_rect brings it t
 import io
 import logging
 
+import Foundation  # at the top on purpose: without pyobjc-Vision the import fails and ocr.py falls back
+import Vision
 from PIL import Image
 
 log = logging.getLogger("grillo.mac.vision_ocr")
@@ -30,9 +32,6 @@ def to_rect(box: tuple[float, float, float, float], size: tuple[int, int],
 def read(img: Image.Image, origin: tuple[int, int], languages: list[str]) -> list[tuple[str, tuple[int, int, int, int]]]:
     """The texts of an image: (text, rectangle in points on the screen). Slow (it asks Vision): not for the
     reader's thread."""
-    import Foundation
-    import Vision
-
     if img.width < 1 or img.height < 1:
         return []
     buffer = io.BytesIO()

@@ -148,9 +148,7 @@ def _apple_module():
 
 def _apple(img: Image.Image, origin: tuple[int, int], hires: bool | None = None) -> list:
     """Apple Vision: Grillo's language first, then English."""
-    module = _apple_module()
-    if module is None:
-        return _rapid(img, origin)
+    module = _apple_import()
     languages = list(dict.fromkeys([language(), "en-US"]))
     return module.read(img, origin, languages)
 
