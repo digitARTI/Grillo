@@ -175,3 +175,23 @@ def test_the_default_audio_device_is_not_windows_on_mac(monkeypatch):
     settings_window.fill_devices(w, "input", "auto", "")
     assert w.itemText(0) == _("The system default")
 
+
+def test_enter_opens_the_chosen_item_of_the_grillo_menu():
+    """Live test 18/12: on the Mac a list activates its item with Command+O, not Enter, so Enter in the Grillo menu
+    (Grillo+N) opened nothing."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from grillo import overlay
+    from grillo.ui import windows
+
+    overlay.app()
+    opened = []
+    menu = windows.MenuGrillo(types.SimpleNamespace(open_=opened.append))
+    menu.listing.setCurrentRow(1)
+    QTest.keyClick(menu.listing, Qt.Key.Key_Return)
+    assert opened == ["comandi"]
+    menu = windows.MenuGrillo(types.SimpleNamespace(open_=opened.append))
+    QTest.keyClick(menu.listing, Qt.Key.Key_Enter)
+    assert opened == ["comandi", "impostazioni"]

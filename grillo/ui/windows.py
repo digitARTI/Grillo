@@ -8,7 +8,7 @@ import logging
 import threading
 import time
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
@@ -49,8 +49,17 @@ class MenuGrillo(QDialog):
             self.listing.addItem(voice)
         self.listing.setCurrentRow(0)
         self.listing.itemActivated.connect(self._choice)
+        self.listing.installEventFilter(self)
         v.addWidget(self.listing)
         self.resize(320, 300)
+
+    def eventFilter(self, obj, ev) -> bool:
+        # Enter opens the item everywhere: on the Mac a list would activate it only with Command+O.
+        if (obj is self.listing and ev.type() == QEvent.Type.KeyPress and ev.key() in (Qt.Key_Return, Qt.Key_Enter)
+                and self.listing.currentItem() is not None):
+            self._choice(self.listing.currentItem())
+            return True
+        return super().eventFilter(obj, ev)
 
     def _choice(self, voice: QListWidgetItem) -> None:
         key = voice.data(Qt.UserRole)
