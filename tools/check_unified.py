@@ -26,7 +26,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
 sys.path.append(str(Path(__file__).resolve().parent))
 
 import outcome  # noqa: E402
@@ -34,12 +33,21 @@ import outcome  # noqa: E402
 if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
-TMP = Path(tempfile.mkdtemp(prefix="grillo-unica-"))
-os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
-os.environ["GRILLO_POLICIES"] = "none"
-os.environ["GRILLO_MUTE"] = "1"
-(TMP / "settings.json").write_text('{"version": 2, "values": {"keyboard.grillo_key": "insert", '
+TMP: Path
+
+
+def prepare() -> None:
+    """The temporary folder and the environment: only when the test runs, never at import (the tests of the flags
+    import this file, and must leave no folder and no variable behind)."""
+    global TMP
+    os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
+    TMP = Path(tempfile.mkdtemp(prefix="grillo-unica-"))
+    os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+    os.environ["GRILLO_POLICIES"] = "none"
+    os.environ["GRILLO_MUTE"] = "1"
+    (TMP / "settings.json").write_text('{"version": 2, "values": {"keyboard.grillo_key": "insert", '
                                        '"general.first_start_done": true}}', encoding="utf-8")
+
 
 import numpy as np  # noqa: E402
 
@@ -373,6 +381,7 @@ def main() -> None:
     add_flag(p, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     a = p.parse_args()
     try:
+        prepare()
         import logging
 
         logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s: %(message)s")

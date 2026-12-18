@@ -11,6 +11,8 @@ settings are in a temporary folder. The test with the real reader and real keys
 (bench_settings) is another matter and needs the owner away from the keyboard.
 """
 
+from __future__ import annotations
+
 import argparse
 
 from cliflags import add_flag
@@ -21,7 +23,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
 sys.path.append(str(Path(__file__).resolve().parent))
 
 import outcome  # noqa: E402
@@ -29,20 +30,30 @@ import outcome  # noqa: E402
 if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
-TMP = Path(tempfile.mkdtemp(prefix="grillo-finestre-"))
-os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
-os.environ["GRILLO_POLICIES"] = "none"
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
-for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in development the .env would pin them: here they are tried from the interface
-    os.environ[name] = ""
-for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # as on a colleague's PC: the package has no keys
-    os.environ[name] = ""
+TMP: Path
 
-from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit,  # noqa: E402
-                               QListWidget, QPlainTextEdit, QTableWidget, QTreeWidget, QWidget)
 
-from grillo import settings as I  # noqa: E402
-from grillo import overlay  # noqa: E402
+def prepare() -> None:
+    """The temporary folder, the environment and the imports that read it: only when the test runs, never at import
+    (the tests of the flags import this file, and must leave no folder and no variable behind)."""
+    global TMP, I, overlay
+    global QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget
+    global QTreeWidget, QWidget
+    os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
+    TMP = Path(tempfile.mkdtemp(prefix="grillo-finestre-"))
+    os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+    os.environ["GRILLO_POLICIES"] = "none"
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in development the .env would pin them: here they are tried from the interface
+        os.environ[name] = ""
+    for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # as on a colleague's PC: the package has no keys
+        os.environ[name] = ""
+
+    from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget,
+                                   QPlainTextEdit, QTableWidget, QTreeWidget, QWidget)
+
+    from grillo import settings as I
+    from grillo import overlay
 
 outcomes: list[dict] = []
 
@@ -350,6 +361,7 @@ def main() -> None:
     add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     try:
+        prepare()
         tries()
         print(f"\n{sum(e['ok'] for e in outcomes)} of {len(outcomes)}", flush=True)
     except BaseException as e:
