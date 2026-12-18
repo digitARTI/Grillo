@@ -871,3 +871,20 @@ def test_the_page_already_read_is_the_text_of_the_window(mac):
     assert understand.text(SAFARI, mac.web) == (
         f"Benvenuti\n{heading}\n{said(LINK)}\nNote, {reader.ROLES[web._FIELD]}", "uia")
     assert mac.context()["pagina"]["titoli"] == [heading]
+
+
+def test_rotor_move_in_page_steps_by_words_without_arrows(mac, monkeypatch):
+    mac.focus(PAGE)
+    arrows, steps = [], []
+    monkeypatch.setattr(reader, "_mac_tap", lambda *a: arrows.append(a))
+    monkeypatch.setattr(mac.web, "step", lambda *a: steps.append(a))
+    mac.rotor.context("web")
+    for _turn in range(len(mac.rotor.valid())):
+        if mac.rotor.chosen().key == "parole":
+            break
+        mac.rotor.run(+1)
+    assert mac.rotor.chosen().key == "parole"
+    mac._rotor_move(False)
+    mac._rotor_move(True)
+    assert [(unit, back) for unit, back, _t in steps] == [(events.WORD, False), (events.WORD, True)]
+    assert arrows == []

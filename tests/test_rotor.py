@@ -26,8 +26,14 @@ def test_the_mode_is_remembered_per_context():
     r.run(+1)  # links
     r.context("testo")
     assert r.chosen().key == "caratteri"
+    r.run(+1)
     r.context("web")
-    assert r.chosen().key == "collegamenti"
+    assert r.chosen().key == "parole"  # valid in the page too: it stays
+    r.context("testo")
+    r.context("altro")
+    assert r.chosen().key == "velocita"
+    r.context("web")
+    assert r.chosen().key == "parole"  # the one remembered for the page
 
 
 def test_chosen_setting_stays_when_changing_context():
@@ -69,3 +75,11 @@ def test_context_never_set_is_other():
     r = Rotor()
     assert [m.key for m in r.valid()] == ["velocita", "volume", "eco_caratteri", "eco_parole"]
     assert r.run(+1).key == "volume"
+
+
+def test_rotor_web_has_characters_and_words():
+    r = Rotor()
+    r.context("web")
+    keys = [m.key for m in r.valid()]
+    assert keys[:7] == ["titoli", "collegamenti", "campi", "pulsanti", "riferimenti", "caratteri", "parole"]
+    assert "righe" not in keys

@@ -6,7 +6,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
-from test_web_engine import WINDOW, FakeEngine, _entry
+from test_web_engine import TITLE, WINDOW, FakeEngine, _entry
 
 from grillo import events, text_units, web
 from grillo.i18n import _
@@ -126,3 +126,79 @@ def test_navigation_keys_include_arrows():
 def test_text_units():
     assert text_units.char_starts("a👍🏽b") == [0, 1, 3]
     assert text_units.word_starts("  Ciao, mondo ") == [2, 6, 8]
+
+
+def _reindexed(page, entries):
+    """The page read again, as the reader's thread hands it over: through ready_flag."""
+    fresh = web.Index(WINDOW, TITLE)
+    for entry in entries:
+        fresh.by_rid[entry.rid] = len(fresh.voices)
+        fresh.voices.append(entry)
+    page.ready_flag(WINDOW, fresh, None)
+
+
+def test_reindex_keeps_position_when_same_element_moves(monkeypatch):
+    page = _make(monkeypatch, [_entry("abcdef", web._TEXT), _entry("xyz", web._TEXT)])
+    page._at = 3
+    _reindexed(page, [_entry("new", web._TEXT), _entry("abcdef", web._TEXT), _entry("xyz", web._TEXT)])
+    assert page.cursor == 1 and page._at == 3
+
+
+def test_reindex_resets_position_when_another_element_lands_there(monkeypatch):
+    page = _make(monkeypatch, [_entry("abcdef", web._TEXT), _entry("xyz", web._TEXT)])
+    page._at = 3
+    _reindexed(page, [_entry("other", web._TEXT), _entry("xyz", web._TEXT)])
+    assert page.cursor == 0 and page._at == 0
+
+
+def test_page_change_resets_position(page, monkeypatch):
+    page._at = 3
+    monkeypatch.setattr(page, "_request", lambda hwnd: None)
+    monkeypatch.setattr(page.engine, "window_title", lambda hwnd: "another page")
+    assert page._changed(page.index, 0.0)
+    assert page.index is None and page._at == 0
+
+
+def test_focus_moved_by_someone_else_resets_position(page):
+    page._at = 3
+    page.on_focus({"rid": ("S\u00ec",), "tipo": web._LINK}, WINDOW)
+    assert page.cursor == 2 and page._at == 0
+
+
+def test_text_at_units(monkeypatch):
+    page = _make(monkeypatch, [_entry("Ciao mondo", web._TEXT)])
+    page._at = 5
+    assert page.text_at(events.CHARACTER) == "m"
+    assert page.text_at(events.WORD) == "mondo"
+    assert page.text_at(events.LINE) == "Ciao mondo"
+    page._at = 2  # inside a word: the whole word, without its spaces
+    assert page.text_at(events.WORD) == "Ciao"
+
+
+def test_text_at_empty_name_and_no_cursor(monkeypatch):
+    page = _make(monkeypatch, [_entry("", web._IMAGE)])
+    assert [page.text_at(u) for u in (events.CHARACTER, events.WORD, events.LINE)] == ["", "", ""]
+    page.cursor = -1
+    assert page.text_at(events.LINE) is None
+
+
+def test_text_at_none_when_typing(page):
+    page.typing = True
+    assert page.text_at(events.WORD) is None
+
+
+def test_text_at_none_outside_the_page(page):
+    page.inside = False
+    assert page.text_at(events.WORD) is None
+
+
+def test_module_text_at_cursor_uses_page(page, monkeypatch):
+    from grillo.app_modules import Module
+    from grillo.app_modules.web import WebModule
+
+    module = WebModule(SimpleNamespace(web=page))
+    page._at = 5
+    assert module.text_at_cursor({}, events.WORD) == "mondo"
+    monkeypatch.setattr(page, "text_at", lambda unit: None)
+    monkeypatch.setattr(Module, "text_at_cursor", lambda self, d, unit: ("base", unit))
+    assert module.text_at_cursor({}, events.WORD) == ("base", events.WORD)

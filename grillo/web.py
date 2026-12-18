@@ -105,7 +105,7 @@ _UP, _DOWN, _LEFT, _RIGHT, _ENTER, _SPACE, _ESC = (VK["su"], VK["giu"], VK["sini
 _NAVIGATION_KEYS = frozenset({(False, vk) for vk in (*WHICH, _UP, _DOWN, _ENTER, _SPACE)}
                                | {(True, vk) for vk in (_UP, _DOWN, _LEFT, _RIGHT)}
                                | {(kind, vk) for kind in ("bare", "word") for vk in (_LEFT, _RIGHT)})
-_CHARACTER, _WORD = events.CHARACTER, events.WORD  # taken now: the tests close the road to the system
+_CHARACTER, _WORD = events.CHARACTER, events.WORD  # read at import: the test fixtures set web.events to None
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
@@ -486,10 +486,14 @@ class Page:
             return  # the whole page is already there (even if old): the start is not needed
         if same_word and 0 <= self.cursor < len(old_value.voices):
             # Same page reread, or completed after the start: we stay on the same element.
-            before = self.cursor
-            self.cursor = index.by_rid.get(old_value.voices[self.cursor].rid, min(self.cursor, len(index.voices) - 1))
-            if self.cursor != before:
-                self._at = 0  # (a position beyond a shorter text is brought back inside it when it is used: see step)
+            # The position in the text stays only if it is the same element (it may have moved); otherwise the
+            # number may now be another element's. (A position beyond a shorter text is brought back inside it
+            # when it is used: see step.)
+            pos = index.by_rid.get(old_value.voices[self.cursor].rid)
+            if pos is None:
+                self.cursor, self._at = min(self.cursor, len(index.voices) - 1), 0
+            else:
+                self.cursor = pos
         else:
             self.cursor, self._at = -1, 0
         self.index = index
@@ -722,6 +726,23 @@ class Page:
         self._at = starts[goal]
         self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit))
 
+    def text_at(self, unit: int) -> str | None:
+        """The letter, word (without its spaces) or whole text of the element where we are, at the position the arrows
+        have reached in it. None outside the page, when typing, or with no element: the caller asks the application."""
+        index = self.index
+        if index is None or not self.inside or self.typing or not 0 <= self.cursor < len(index.voices):
+            return None
+        text = index.voices[self.cursor].name
+        if unit not in (_CHARACTER, _WORD):
+            return text
+        starts = (text_units.word_starts if unit == _WORD else text_units.char_starts)(text)
+        if not starts:
+            return ""
+        i = max(bisect.bisect_right(starts, self._at) - 1, 0)  # (beyond a shorter text: brought back inside it)
+        if unit == _WORD:
+            return text_units.WORDS.match(text, starts[i]).group().strip()
+        return text[starts[i]:starts[i + 1] if i + 1 < len(starts) else len(text)]
+
     @staticmethod
     def _unit_said(text: str, starts: list[int], i: int, unit: int) -> str:
         """The letter (as the reader says it) or the word, without its spaces, that begins at starts[i]."""
@@ -744,7 +765,7 @@ class Page:
         if self.engine.window_title(index.hwnd) == index.title:
             return False
         self.voice.say(_("Page loading"), since=t)
-        self.index, self.cursor = None, -1
+        self.index, self.cursor, self._at = None, -1, 0
         self.outside()
         self._request(index.hwnd)
         return True

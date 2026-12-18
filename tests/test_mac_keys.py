@@ -407,3 +407,19 @@ def test_arrows_of_the_web_with_and_without_option(keys):
     assert keys._key(True, RIGHT, 0, RIGHT_ARROW) is True
     assert keys._key(True, RIGHT, OPTION, RIGHT_ARROW) is True
     assert quick == [(VK["destra"], False, False), (VK["destra"], False, True)]
+
+
+def test_right_held_in_browse_mode_gives_one_quick_per_repeat(keys):
+    from grillo import web
+
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append(vk)
+    keys.quick_ones = web._NAVIGATION_KEYS
+
+    def down(repeat):
+        e = _from_keyboard(RIGHT, True)
+        Q.CGEventSetIntegerValueField(e, Q.kCGKeyboardEventAutorepeat, repeat)
+        return keys._callback(None, Q.kCGEventKeyDown, e, None)
+
+    assert down(0) is None and down(1) is None and down(1) is None
+    assert quick == [VK["destra"]] * 3

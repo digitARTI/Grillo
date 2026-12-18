@@ -43,5 +43,10 @@ class WebModule(Module):
             return "testo"
         return super().rotor_context(d, window)
 
+    def text_at_cursor(self, d: dict, unit: int) -> str | None:
+        # In browse mode the cursor is the reader's own, in the text of the element: not the application's.
+        text = self.l.web.text_at(unit)
+        return text if text is not None else super().text_at_cursor(d, unit)
+
     def read_from_here(self) -> bool:
         return self.l.web.read_from_here()

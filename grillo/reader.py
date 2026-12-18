@@ -1555,6 +1555,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._key_at, self._read, self._word = t, None, ""
             self.web.from_rotor(_ROTOR_WEB[mode.key], up, t)
             self._rotor_show()
+        elif mode.key in ("caratteri", "parole") and self.rotor_context() == "web":
+            # In the page the letters and words are the reader's own (no arrow goes to the application).
+            self._key_at, self._read, self._word = t, None, ""
+            self.web.step(_ROTOR_TEXT[mode.key][2], up, t)
+            self._rotor_show()
         else:
             arrows, ctrl, unit = _ROTOR_TEXT[mode.key]
             vk = arrows[0 if up else 1]
