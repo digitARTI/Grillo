@@ -21,6 +21,11 @@ from .. import overlay
 from ..i18n import _
 from ..overlay import MAC, Theme
 
+try:
+    from ..overlay import _user32  # Windows: the DLL (the tests of the disc patch it here)
+except ImportError:  # the Mac has none: the paths that use it are Windows only
+    _user32 = None
+
 DIAMETER = 320       # logical px
 MARGIN = 8          # around the circle, so the edge is not cut off
 DURATION_MS = 1500     # without messages, then it disappears
@@ -36,7 +41,7 @@ def _without_taking_foreground(w: QWidget) -> None:
     if MAC:
         overlay.GlassCard._exclude_from_captures_mac(w)
         return
-    if not overlay._user32.SetWindowDisplayAffinity(int(w.winId()), overlay._WDA_EXCLUDEFROMCAPTURE):
+    if not _user32.SetWindowDisplayAffinity(int(w.winId()), overlay._WDA_EXCLUDEFROMCAPTURE):
         overlay.log.warning("Windows does not exclude the disc from captures")
 
 
@@ -145,7 +150,7 @@ class Disc(_Window):
         if MAC:  # no foreground window to ask: the screen the mouse is on
             s = QGuiApplication.screenAt(QCursor.pos())
             return s if s is not None else QGuiApplication.primaryScreen()
-        hwnd = overlay._user32.GetForegroundWindow()
+        hwnd = _user32.GetForegroundWindow()
         if hwnd:
             left, top, right, low = overlay._window_rect(hwnd)
             s = QGuiApplication.screenAt(QPoint((left + right) // 2, (top + low) // 2))
