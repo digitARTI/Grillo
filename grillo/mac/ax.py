@@ -362,29 +362,31 @@ def _window_of(el):
     return el if attr(el, "AXRole") == "AXWindow" else attr(el, "AXWindow")
 
 
-def _top_pid(x: int, y: int) -> int:
-    """The app of the first on-screen window (front to back) that contains the point, or 0. The windows of the
-    menu bar, the Dock and the like (layer other than 0) are left out."""
+def _top_window(x: int, y: int) -> tuple[int, tuple[int, int, int, int]]:
+    """The app and the frame (left, top, right, bottom) of the first on-screen window (front to back) that
+    contains the point, or (0, (0, 0, 0, 0)). The Dock and the menu bar (layer 20 and above) are left out; a
+    floating panel (a lower layer) is not."""
     import Quartz
 
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
         try:
-            if w.get("kCGWindowLayer", 0) != 0:
+            if w.get("kCGWindowLayer", 0) >= 20:
                 continue
             b = w.get("kCGWindowBounds") or {}
             left, top = b.get("X", 0), b.get("Y", 0)
-            if left <= x < left + b.get("Width", 0) and top <= y < top + b.get("Height", 0):
-                return int(w.get("kCGWindowOwnerPID", 0))
+            right, bottom = left + b.get("Width", 0), top + b.get("Height", 0)
+            if left <= x < right and top <= y < bottom:
+                return int(w.get("kCGWindowOwnerPID", 0)), (int(left), int(top), int(right), int(bottom))
         except Exception:
             unexpected.note()
-    return 0
+    return 0, (0, 0, 0, 0)
 
 
 @_pooled
 def is_window_at(w: int, x: int, y: int) -> bool:
     """True if the window number w is the one under the point (x, y). When the element there does not say its
     window (remote desktops, Java, virtual machines, apps drawn by hand), it decides by the app: the element
-    is the reviewed app's, the point is in the window's frame and no window of another app is above it."""
+    is the reviewed app's, the point is in the window's frame and no other window is above it (the first one there has the app and the frame of the window)."""
     el = element(w)
     if el is None:
         return False
@@ -401,7 +403,9 @@ def is_window_at(w: int, x: int, y: int) -> bool:
     left, top, right, bottom = rect(w)
     if not (left <= x < right and top <= y < bottom):
         return False
-    return _top_pid(x, y) == p
+    top_pid, top_frame = _top_window(x, y)
+    # the same app is not enough: a second window of it (another VM, a dialog) can be on top
+    return top_pid == p and all(abs(a - b) <= 2 for a, b in zip(top_frame, (left, top, right, bottom)))
 
 
 def exists(w: int) -> bool:

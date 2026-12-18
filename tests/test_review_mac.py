@@ -93,10 +93,11 @@ def _bare(monkeypatch, owner, top, hit_ok=True):
     monkeypatch.setattr(ax, "_window_of", lambda hit: None)
     monkeypatch.setattr(ax, "pid_of", lambda e: e.owner)
     monkeypatch.setattr(ax, "pid", lambda w: 500)
-    monkeypatch.setattr(ax, "_top_pid", lambda x, y: top)
+    monkeypatch.setattr(ax, "_top_window", lambda x, y: (top, FRAME))
     return calls
 
 
+FRAME = (100, 50, 900, 650)
 INSIDE = types.SimpleNamespace(center=(400, 300))  # in the frame (100, 50, 900, 650) of the window
 
 
@@ -123,7 +124,7 @@ def test_without_an_element_the_window_list_decides(window, monkeypatch):
     assert review.click(INSIDE, 7) == ""
     assert calls == [(400, 300, 1, False)]
     calls.clear()
-    monkeypatch.setattr(ax, "_top_pid", lambda x, y: 600)
+    monkeypatch.setattr(ax, "_top_window", lambda x, y: (600, FRAME))
     assert review.click(INSIDE, 7) != ""
     assert calls == []
 
@@ -132,6 +133,21 @@ def test_point_outside_the_frame_is_not_clicked(window, monkeypatch):
     calls = _bare(monkeypatch, 500, 500)
     assert review.click(types.SimpleNamespace(center=(2000, 60)), 7) != ""
     assert calls == []
+
+
+def _listed(monkeypatch, *windows):
+    import Quartz
+
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", lambda *a: [
+        {"kCGWindowLayer": layer, "kCGWindowOwnerPID": pid,
+         "kCGWindowBounds": {"X": 100, "Y": 50, "Width": 800, "Height": 600}} for layer, pid in windows])
+
+
+def test_a_floating_panel_of_another_app_is_seen(monkeypatch):
+    _listed(monkeypatch, (3, 600), (0, 500))
+    assert ax._top_window(400, 300)[0] == 600
+    _listed(monkeypatch, (25, 700), (0, 500))  # the menu bar or the Dock is not a window to click
+    assert ax._top_window(400, 300)[0] == 500
 
 
 def test_understand_rectangle_and_title_on_the_mac(monkeypatch):
