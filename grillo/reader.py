@@ -1958,6 +1958,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.voice.say(_("Stopping the assistant"))
 
     def update(self) -> None:
+        if platform.MAC:
+            self.voice.say(_("On the Mac Grillo is updated from its source code: git pull."))
+            return
         if not (self.channel and self.ui_alive):
             self.voice.say(_("Updates only work when Grillo is started normally"))
             return

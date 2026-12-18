@@ -2367,6 +2367,10 @@ msgstr ""
 msgid "Ollama, on the PC"
 msgstr ""
 
+#: grillo/reader.py
+msgid "On the Mac Grillo is updated from its source code: git pull."
+msgstr ""
+
 #: grillo/commands.py
 msgid ""
 "On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "

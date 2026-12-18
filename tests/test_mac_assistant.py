@@ -315,3 +315,53 @@ def test_a_press_the_app_has_not_answered_is_not_done_again(monkeypatch):
     monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXConfirm"])
     monkeypatch.setattr(ax.AS, "AXUIElementPerformAction", lambda el, action: done.append(action) or ax.CANNOT_COMPLETE)
     assert ax.press("el", "pulsante") is True and done == ["AXPress"]
+
+
+# --- the assistant inside the whole Grillo ---------------------------------------------
+
+def test_assistant_main_runs_the_run_loop_on_mac(monkeypatch):
+    import sys as _sys
+    import threading
+
+    from grillo import assistant, route, stt
+
+    loops, made, links = [], [], []
+
+    class FakeRunLoop:
+        def runUntilDate_(self, date):
+            loops.append(threading.current_thread())
+            if len(loops) >= 3 and links:  # the supervisor asks to quit, once the assistant has its channel
+                links[0].callback({"t": "esci"}, b"")
+
+    class FakeLink:
+        def __init__(self, name, callback, on_closed=None):
+            self.callback = callback
+            links.append(self)
+
+        def send(self, *a, **k):
+            pass
+
+        ask = reply = send
+
+    class FakeGrillo:
+        def __init__(self, **kw):
+            made.append(threading.current_thread())
+            self.brain = SimpleNamespace(cancel=lambda: None)
+            self.speaker = SimpleNamespace(stop=lambda: None)
+
+    foundation = SimpleNamespace(
+        NSRunLoop=SimpleNamespace(currentRunLoop=lambda: FakeRunLoop()),
+        NSDate=SimpleNamespace(dateWithTimeIntervalSinceNow_=lambda s: s))
+    monkeypatch.setitem(_sys.modules, "Foundation", foundation)
+    monkeypatch.setattr(assistant.platform, "MAC", True)
+    monkeypatch.setattr(assistant, "Link", FakeLink)
+    monkeypatch.setattr(stt, "whisper_missing", lambda: False)
+    monkeypatch.setattr(route, "prepare", lambda: None)
+    monkeypatch.setattr(assistant.settings, "read", lambda key: False if key != "decider.engine" else "cloud")
+    monkeypatch.setattr(assistant, "Pronunciation", lambda: SimpleNamespace(load=lambda: None))
+
+    assistant.main(FakeGrillo)
+
+    main = threading.main_thread()
+    assert len(loops) >= 3 and all(t is main for t in loops)
+    assert [t.name for t in made] == ["assistente"]
