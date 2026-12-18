@@ -69,6 +69,19 @@ def _alive(pid: int) -> bool:
     return True
 
 
+def watching(pid: int) -> int:
+    """The PID of the guardian that watches process pid, found by its command line (0: none). For the supervisor,
+    when a core falls before it could say its guardian's PID."""
+    import psutil
+
+    for p in psutil.process_iter(["cmdline"]):
+        command = p.info.get("cmdline") or []  # None for a process that is not ours or has just ended
+        if "grillo.mac.guardian" in command and "--pid" in command[:-1]:
+            if command[command.index("--pid") + 1] == str(pid):
+                return p.pid
+    return 0
+
+
 def _said_bye(heartbeat: Path) -> bool:
     try:
         return Path(heartbeat).read_text().strip() == BYE

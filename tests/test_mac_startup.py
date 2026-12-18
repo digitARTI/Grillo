@@ -43,8 +43,8 @@ def fakes(monkeypatch, tmp_path, settings_tmp):
     heartbeat = tmp_path / "reader.heartbeat"
     sessions = []
 
-    def begin():
-        s = startup.begin(said.append, heartbeat=heartbeat)
+    def begin(**options):
+        s = startup.begin(said.append, heartbeat=heartbeat, **options)
         sessions.append(s)
         return s
 
@@ -88,6 +88,213 @@ def test_voiceover_on_is_turned_off_and_said(fakes):
     assert [c for c in calls if c[0] == "voiceover"][-1] == ("voiceover", True)
 
 
+VOICEOVER_WAS_ON = "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
+
+
+def test_restarted_core_keeps_the_state_of_the_start(fakes, monkeypatch):
+    """The core fell, its guardian turned VoiceOver on: the new core turns it off again, but does not take it for the
+    state of the start, nor says it was on."""
+    from grillo.i18n import _
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=False)
+    assert ("voiceover", False) in calls
+    assert session.voiceover_was_on is False
+    assert _(VOICEOVER_WAS_ON) not in said
+
+
+@pytest.mark.parametrize("restarted, told", [(True, False), (False, True)])
+def test_voiceover_on_at_start_is_said_only_at_the_first_start(fakes, monkeypatch, restarted, told):
+    from grillo.i18n import _
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    if restarted:
+        monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    else:
+        monkeypatch.delenv("GRILLO_RESTARTED", raising=False)
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=True)
+    assert session.voiceover_was_on is True and ("voiceover", False) in calls
+    assert (_(VOICEOVER_WAS_ON) in said) is told
+
+
+def test_end_after_restart_puts_voiceover_as_at_start(fakes, monkeypatch):
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    state["voiceover"] = True  # turned on by the guardian of the core that fell
+    begin(voiceover_at_start=False).end()
+    assert [c for c in calls if c[0] == "voiceover"] == [("voiceover", False)]  # off at the start: off at the end
+
+
+def test_handed_over_core_leaves_voiceover_on(fakes, monkeypatch):
+    """The core fell while the Mac was in VoiceOver's hands (Grillo+F5): the new one does not take it away."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=False, handed_over=True)
+    assert ("voiceover", False) not in calls and state["voiceover"]
+    assert ("remap", True) in calls  # the Grillo key still works: Grillo+F5 brings Grillo back
+    session.end()
+    assert not [c for c in calls if c[0] == "voiceover"]
+
+
+def test_end_of_a_restart_leaves_voiceover_to_the_new_core(fakes):
+    """A deliberate restart (a reader setting, Finish in the guide): turning VoiceOver on here would give two voices
+    until the new core turns it off again. Caps Lock is still put back: the new core may not want it any more."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=True)
+    assert ("voiceover", False) in calls
+    session.restarting = True
+    session.end()
+    assert ("voiceover", True) not in calls and not state["voiceover"]
+    bye = calls.index(("bye", heartbeat))
+    assert ("remap", False) in calls[:bye]
+
+
+def test_the_final_end_still_puts_voiceover_back(fakes):
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=True)
+    assert session.restarting is False
+    session.end()
+    assert ("voiceover", True) in calls
+
+
+@pytest.mark.parametrize("msg, restarting", [({"t": "esci"}, False), ({"t": "esci", "riavvio": True}, True)])
+def test_exit_for_a_restart_reaches_the_reader_and_the_session(monkeypatch, msg, restarting):
+    import queue
+    from types import SimpleNamespace
+
+    from grillo import core, reader
+
+    c = core.Core.__new__(core.Core)
+    c.l = SimpleNamespace(_q=queue.Queue(), closing=threading.Event(), voice=None)
+    c.l.closing.set()
+    c.session = SimpleNamespace()
+    c._message(msg, b"")
+    assert c.l._q.get_nowait() == ("esci",)
+    assert getattr(c.l, "restarting", False) is restarting
+    assert getattr(c.session, "restarting", False) is restarting
+    assert reader.Reader.restarting is False  # the default, also for a reader built without __init__
+
+
+@pytest.mark.parametrize("restarting, said", [(False, "Grillo closed"), (True, None)])
+def test_a_core_closed_for_a_restart_does_not_say_grillo_closed(restarting, said):
+    from types import SimpleNamespace
+
+    from grillo import reader
+    from grillo.i18n import _
+
+    spoken = []
+    r = reader.Reader.__new__(reader.Reader)
+    r.channel = object()
+    r.closing, r.closed = threading.Event(), threading.Event()
+    r.receivers = SimpleNamespace(close=lambda: None)
+    r._turn_off_touchpad = lambda: None
+    r._meter, r.bars = None, None
+    r.voice = SimpleNamespace(say=lambda text, **k: spoken.append(text), wait_for=lambda seconds: None)
+    r.keys = SimpleNamespace(close=lambda: None)
+    r.restarting = restarting
+    r.close(from_outside=True)
+    assert r.closed.is_set()
+    assert spoken == ([_(said)] if said else [])
+
+
+def test_ready_carries_the_guardian_pid(monkeypatch):
+    from types import SimpleNamespace
+
+    from grillo import core, elevation
+
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: False)
+    sent = []
+    c = core.Core.__new__(core.Core)
+    c.col = SimpleNamespace(send=sent.append)
+    c.session = SimpleNamespace(guard=SimpleNamespace(pid=4321))
+    c.ready_flag()
+    c.session.guard = None  # no guardian (a permission missing, or it did not start)
+    c.ready_flag()
+    assert [m["guardiano"] for m in sent] == [4321, 0]
+    assert all(m["t"] == "pronto" and m["a"] == "supervisore" for m in sent)
+
+
+@pytest.mark.parametrize("environ, expected", [
+    ({"GRILLO_VOICEOVER_AT_START": "1", "GRILLO_HANDED_OVER": "1"}, (True, True)),
+    ({"GRILLO_VOICEOVER_AT_START": "0"}, (False, False)),
+])
+def test_the_core_takes_the_state_of_the_start_from_the_supervisor(monkeypatch, settings_tmp, environ, expected):
+    reader = pytest.importorskip("grillo.reader_start")
+    from grillo import core
+    from grillo.mac import startup
+
+    seen, readers = [], []
+
+    class Session:
+        alive = None
+
+        def end(self):
+            pass
+
+    def begin(say, voiceover_at_start=None, handed_over=False):
+        seen.append((voiceover_at_start, handed_over))
+        return Session()
+
+    class Reader:
+        def __init__(self, *a, **k):
+            self.with_voiceover = False
+            self.closed = threading.Event()
+            self.closed.set()
+            readers.append(self)
+
+    class Core:
+        def __init__(self, reader, session=None):
+            self.session = session
+
+        def ready_flag(self):
+            pass
+
+    for name in ("GRILLO_VOICEOVER_AT_START", "GRILLO_HANDED_OVER"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(core, "channel_key_present", lambda: True)
+    monkeypatch.setattr(core, "Core", Core)
+    monkeypatch.setattr(startup, "begin", begin)
+    monkeypatch.setattr(reader, "Reader", Reader)
+    monkeypatch.setattr(reader, "_reader_lock", lambda: object())
+    reader.main(with_channel=True)
+    assert seen == [expected]
+    assert readers[0].with_voiceover is expected[1]  # handed over: Grillo stays silent until Grillo+F5
+
+
+def test_the_reader_alone_deduces_the_state_of_the_start(monkeypatch, settings_tmp):
+    reader = pytest.importorskip("grillo.reader_start")
+    from grillo.mac import startup
+
+    seen = []
+
+    class Session:
+        alive = None
+
+        def end(self):
+            pass
+
+    class Reader:
+        def __init__(self, *a, **k):
+            self.closed = threading.Event()
+            self.closed.set()
+
+    monkeypatch.setenv("GRILLO_VOICEOVER_AT_START", "1")
+    monkeypatch.setenv("GRILLO_HANDED_OVER", "1")
+    monkeypatch.setattr(startup, "begin", lambda say, **options: seen.append(options) or Session())
+    monkeypatch.setattr(reader, "Reader", Reader)
+    monkeypatch.setattr(reader, "_reader_lock", lambda: object())
+    reader.main()
+    assert seen == [{}]  # without the supervisor's channel the variables are not its own
+
+
 def test_voiceover_off_stays_off(fakes):
     startup, begin, calls, state, said, heartbeat = fakes
     begin().end()
@@ -111,6 +318,27 @@ def test_without_caps_lock_as_the_grillo_key_there_is_no_remap(fakes, key):
     settings.SETTINGS.set("keyboard.grillo_key", key)
     begin().end()
     assert not [c for c in calls if c[0] == "remap"]
+
+
+@pytest.mark.parametrize("missing", ["guardian", "accessibility"])
+def test_a_core_that_changes_nothing_still_puts_voiceover_back_as_at_start(fakes, monkeypatch, missing):
+    """A restarted core without its guardian (or a permission) changes nothing, but its final end still follows the
+    state the supervisor gave: VoiceOver was on when Grillo started, so it comes back on."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setenv("GRILLO_RESTARTED", "1")
+    state["voiceover"] = False  # turned off by the core before, which closed to restart
+
+    def start(hb):
+        raise OSError("no guardian")
+
+    if missing == "guardian":
+        monkeypatch.setattr(startup.guardian, "start", start)
+    else:
+        state["accessibility"] = False
+    session = begin(voiceover_at_start=True)
+    assert not [c for c in calls if c[0] in ("voiceover", "remap")]
+    session.end()
+    assert [c for c in calls if c[0] == "voiceover"] == [("voiceover", True)]
 
 
 def test_on_the_mac_the_grillo_key_is_caps_lock_by_default(settings_tmp):
@@ -470,6 +698,52 @@ def test_hand_to_voiceover_does_not_hold_the_reader(monkeypatch, settings_tmp):
         assert _until(lambda: switched == [True] and l.with_voiceover)
     finally:
         released.set()
+        l.close()
+        assert l.closed.wait(3)
+
+
+def test_hand_over_is_told_to_the_supervisor(monkeypatch, settings_tmp):
+    """Each Grillo+F5 that worked is told to the supervisor, which passes it to a core started after a fall; one that
+    failed is not."""
+    reader = pytest.importorskip("grillo.reader")
+    from grillo import platform
+    from grillo.keys import VK
+    from grillo.mac import safety
+
+    class Keys(_Engine):
+        pass
+
+    switched, failing = [], [False]
+
+    def voiceover(on):
+        if failing[0]:
+            raise OSError("VoiceOver did not answer")
+        switched.append(on)
+
+    monkeypatch.setattr(safety, "voiceover", voiceover)
+    monkeypatch.setattr(reader, "Keys", Keys)
+    monkeypatch.setattr(platform.events, "Signals", _Engine)
+    monkeypatch.setattr(platform.events, "Announcements", _Engine)
+    monkeypatch.setattr(platform.events, "focus_now", lambda: {"nome": "OK", "tipo": 50000})
+    monkeypatch.setattr(reader, "_foreground", lambda: 0)
+    l = reader.Reader(voice=_Voice(), with_receivers=False)
+    sent = []
+    try:
+        assert l.ready_flag(1)
+        l.channel = type("Channel", (), {"send": staticmethod(sent.append)})()
+        f5 = next(e for e in _Engine.made if isinstance(e, Keys) and e.callbacks[1] == l._on_command).callbacks[1]
+        told = lambda: [m for m in sent if m.get("t") == "consegnato"]  # noqa: E731
+        f5(False, False, VK["f5"], False)
+        assert _until(lambda: told() == [{"t": "consegnato", "a": "supervisore", "v": True}])
+        f5(False, False, VK["f5"], False)
+        assert _until(lambda: len(told()) == 2) and told()[1]["v"] is False
+        failing[0] = True
+        f5(False, False, VK["f5"], False)
+        assert _until(lambda: not l._voiceover_switch.is_alive())
+        time.sleep(0.3)
+        assert len(told()) == 2
+    finally:
+        l.channel = None
         l.close()
         assert l.closed.wait(3)
 

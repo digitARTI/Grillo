@@ -380,6 +380,10 @@ msgstr "Rispondo"
 msgid "Appearance"
 msgstr "Aspetto"
 
+#: grillo/settings.py
+msgid "Apple voice"
+msgstr "Voce Apple"
+
 #: grillo/commands.py
 msgid "Applications key"
 msgstr "Tasto Applicazioni"
@@ -694,6 +698,10 @@ msgstr ""
 "Si sceglie tra le voci che ci sono in modelli\\piper. Serve anche quando Kokoro non parte, e al "
 "lettore quando la sua voce Piper è «come l'assistente»."
 
+#: grillo/settings.py
+msgid "Choose from the voices of macOS in your language. Default: the best one."
+msgstr "Scegli tra le voci di macOS nella tua lingua. Predefinita: la migliore."
+
 #: grillo/ui/settings_window.py
 msgid "Choose the brain model."
 msgstr "Scegli il modello del cervello."
@@ -715,6 +723,14 @@ msgstr ""
 "Scegli la voce con cui parla Grillo, tra quelle trovate in Windows: spostati con le frecce e "
 "Grillo ne legge i nomi. Altre voci, tra cui Piper, sono nelle impostazioni: menu di Grillo, "
 "Impostazioni, Voce del lettore."
+
+#: grillo/ui/guide.py
+msgid ""
+"Choose the voice Grillo speaks with: move with the arrows and Grillo reads their names. Other "
+"voices are in the settings: Grillo menu, Settings, Reader voice."
+msgstr ""
+"Scegli la voce con cui parla Grillo: spostati con le frecce e Grillo ne legge i nomi. Altre voci "
+"sono nelle impostazioni: menu di Grillo, Impostazioni, Voce del lettore."
 
 #: grillo/ui/settings_window.py
 msgid "Clear"
@@ -963,6 +979,10 @@ msgstr "Predefinito"
 #: grillo/ui/windows.py
 msgid "Default key restored"
 msgstr "Tasto di base ripristinato"
+
+#: grillo/ui/settings_window.py
+msgid "Default: the best one"
+msgstr "Predefinita: la migliore"
 
 #: grillo/voices.py
 msgid "Default: the first voice in your language"
@@ -2501,6 +2521,10 @@ msgstr "Spento"
 msgid "Ollama, on the PC"
 msgstr "Ollama, sul PC"
 
+#: grillo/reader.py
+msgid "On the Mac Grillo is updated from its source code: git pull."
+msgstr "Su Mac Grillo si aggiorna dal suo codice sorgente: git pull."
+
 #: grillo/commands.py
 msgid ""
 "On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "
@@ -2673,12 +2697,12 @@ msgid ""
 "Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
 "most responsive. Windows SAPI5: the Microsoft \"Desktop\" voices. Custom SAPI5: those installed "
 "by other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
-"missing, Windows OneCore is used."
+"missing, Windows OneCore is used. On the Mac, Apple: the voices of macOS."
 msgstr ""
 "Piper: voce neurale sul PC, la più naturale. Windows OneCore: le voci moderne di Windows, le più "
 "pronte. Windows SAPI5: le voci «Desktop» di Microsoft. SAPI5 personalizzate: quelle installate da"
 " altri programmi, come Eloquence o Vocalizer. Se il motore scelto non ha voci, o Piper non c'è, "
-"si usa Windows OneCore."
+"si usa Windows OneCore. Sul Mac, Apple: le voci di macOS."
 
 #: grillo/settings.py
 #, python-brace-format
@@ -3700,6 +3724,20 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid ""
+"The assistant understands what you ask by voice and does it on the Mac: it needs an artificial "
+"intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
+"here and press Test the connection. The key stays in the credentials of your user. To use the "
+"assistant, check the check box: what it needs and is missing is downloaded in the background "
+"after Finish. Without it Grillo stays a screen reader, without the network."
+msgstr ""
+"L'assistente capisce quello che chiedi a voce e lo fa sul Mac: serve un servizio di intelligenza "
+"artificiale con la tua chiave personale, che ti dà chi ti ha dato Grillo. Scrivila qui e premi "
+"Prova il collegamento. La chiave resta nelle credenziali del tuo utente. Per usare l'assistente, "
+"metti la spunta: quello che gli serve e manca si scarica in sottofondo dopo Fine. Senza, Grillo "
+"resta un lettore di schermo, senza rete."
+
+#: grillo/ui/guide.py
+msgid ""
 "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
 "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
 "here and press Test the connection. The key stays in the Windows credentials of your user. To use"
@@ -3957,6 +3995,10 @@ msgstr "Il servizio"
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"
 msgstr "Il supervisore non risponde"
+
+#: grillo/ui/settings_window.py
+msgid "The system default"
+msgstr "Quello predefinito del sistema"
 
 #: grillo/__main__.py
 msgid "The text is long: read it and confirm it here"

@@ -170,3 +170,22 @@ def test_the_guardian_says_ready_and_leaves_no_file_behind(tmp_path, monkeypatch
     monkeypatch.setattr(guardian, "watch", lambda *a, **k: said.append(capsys.readouterr().out) or "bye")
     guardian.main(["--pid", "1", "--heartbeat", str(hb)])
     assert said == ["ready\n"] and not hb.exists()
+
+
+def test_the_guardian_of_a_process_is_found_by_its_command_line():
+    """The supervisor's way to the guardian of a core that fell before saying its PID."""
+    me = os.getpid()
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "-m", "grillo.mac.guardian",
+                          "--pid", str(me), "--heartbeat", "x"])
+    try:
+        import time
+
+        end = time.monotonic() + 5
+        while guardian.watching(me) != p.pid and time.monotonic() < end:
+            time.sleep(0.05)
+        assert guardian.watching(me) == p.pid
+        assert guardian.watching(me + 100000) == 0
+    finally:
+        p.kill()
+        p.wait()
+    assert guardian.watching(me) == 0

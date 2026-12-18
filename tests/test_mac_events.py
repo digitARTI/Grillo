@@ -522,6 +522,26 @@ def test_only_dialogs_say_their_texts(fake_ax, monkeypatch):
     assert events.dialog_texts(7, 258) == []
 
 
+def test_a_dialog_says_each_text_once(fake_ax, monkeypatch):
+    """Live test 18/12, Grillo's first-start guide (Qt): the page title is both a label's value and the title label,
+    and the window's title is a text of its own; each was said twice."""
+    window = Node("AXWindow", AXSubrole="AXDialog", children=[
+        _text("Benvenuto in Grillo", 60), _text("Benvenuto in Grillo", 40), _text("Grillo: primo avvio", 0)])
+    monkeypatch.setattr(ax, "element", lambda w: window)
+    assert events.dialog_texts(7, 258) == ["Grillo: primo avvio", "Benvenuto in Grillo"]
+
+
+def test_a_qt_combo_says_its_label_and_its_value(fake_ax):
+    """Live test 18/12: a QComboBox is an AXMenuButton titled with the chosen item; its label is AXTitleUIElement.
+    Only "OpenAI, menu button" was said, without which field it is."""
+    label = Node("AXStaticText", AXValue="Servizio:")
+    d = card("AXMenuButton", AXTitle="OpenAI", AXTitleUIElement=label)
+    assert d["nome"] == "Servizio" and d["ha_valore"] and d["valore"] == "OpenAI"
+    assert d["tipo"] == 50003  # a combo box, which says its value (reader_text.states)
+    plain = card("AXMenuButton", AXTitle="Azione")  # a menu button with no label stays as it was
+    assert plain["nome"] == "Azione" and not plain["ha_valore"]
+
+
 @pytest.fixture
 def watching(observers):
     """Signals and Announcements with what they say in lists; stopped at the end of the test."""

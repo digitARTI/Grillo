@@ -46,8 +46,9 @@ MENU_ITEMS = [
     ("guida", N_("&Guided setup…")),
     # Windows only: the Mac downloads its models as before.
     *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
-    ("aggiorna", N_("&Update Grillo")),
-    ("indietro", N_("Go &back to the previous version")),
+    # Windows only: on the Mac the update and the way back are not there yet.
+    *([("aggiorna", N_("&Update Grillo")),
+       ("indietro", N_("Go &back to the previous version"))] if sys.platform == "win32" else []),
     ("esci", N_("&Exit Grillo")),
 ]
 
@@ -58,6 +59,12 @@ def bring_to_front(w) -> None:
     ignores fake keys, so it does not announce it)."""
     w.show()
     w.raise_()
+    if sys.platform == "darwin":
+        import AppKit
+
+        AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        w.activateWindow()
+        return
     user32 = ctypes.windll.user32
     user32.keybd_event(0x12, 0, 0, 0)
     user32.keybd_event(0x12, 0, 2, 0)
@@ -79,7 +86,10 @@ def ask(title: str, text: str, question: bool = True) -> bool:
 
 def announce_qt(text: str) -> None:
     """An announcement for the screen readers that listen to Qt events (NVDA, Narrator, JAWS).
-    First the announcement event (Qt 6.8 and later), otherwise the changed widget description."""
+    First the announcement event (Qt 6.8 and later), otherwise the changed widget description.
+    On the Mac Grillo's core says it: the reader is Grillo itself."""
+    if sys.platform == "darwin":
+        return
     try:
         from PySide6 import QtGui
         from PySide6.QtWidgets import QApplication
@@ -341,6 +351,12 @@ class _SettingsOnly:
 def main(settings_only: bool = False) -> int:
     app = overlay.app()
     app.setQuitOnLastWindowClosed(settings_only)
+    if sys.platform == "darwin":
+        # No Dock icon, like Windows has no taskbar button: only the icon in the menu bar.
+        import AppKit
+
+        AppKit.NSApplication.sharedApplication().setActivationPolicy_(
+            AppKit.NSApplicationActivationPolicyAccessory)
     if settings_only or not channel.present():
         from .settings_window import SettingsWindow
 

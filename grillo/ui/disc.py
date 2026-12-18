@@ -14,12 +14,17 @@ the reader already speaks.
 import math
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .. import overlay
 from ..i18n import _
-from ..overlay import Theme, _user32
+from ..overlay import MAC, Theme
+
+try:
+    from ..overlay import _user32  # Windows: the DLL (the tests of the disc patch it here)
+except ImportError:  # the Mac has none: the paths that use it are Windows only
+    _user32 = None
 
 DIAMETER = 320       # logical px
 MARGIN = 8          # around the circle, so the edge is not cut off
@@ -33,6 +38,9 @@ ACCENT = QColor(10, 132, 255)
 def _without_taking_foreground(w: QWidget) -> None:
     """The behavior of a glass card (GlassCard): never active, outside captures."""
     overlay.GlassCard.set_noactivate(w, True)
+    if MAC:
+        overlay.GlassCard._exclude_from_captures_mac(w)
+        return
     if not _user32.SetWindowDisplayAffinity(int(w.winId()), overlay._WDA_EXCLUDEFROMCAPTURE):
         overlay.log.warning("Windows does not exclude the disc from captures")
 
@@ -139,6 +147,9 @@ class Disc(_Window):
 
     def _screen(self):
         """The screen that holds the center of the foreground window, or the main one."""
+        if MAC:  # no foreground window to ask: the screen the mouse is on
+            s = QGuiApplication.screenAt(QCursor.pos())
+            return s if s is not None else QGuiApplication.primaryScreen()
         hwnd = _user32.GetForegroundWindow()
         if hwnd:
             left, top, right, low = overlay._window_rect(hwnd)

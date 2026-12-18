@@ -13,13 +13,14 @@ Why a process of its own and not the core: who would restart the core if it fell
 import ctypes
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
 import time
 
-from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, model_fetch, secure_settings,
-               settings, updater, channel)
+from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, instance, model_fetch,
+               secure_settings, settings, unexpected, updater, channel)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -46,11 +47,17 @@ MODEL_KEYS = model_fetch.KEYS
 # not a policy of the machine nor the environment.
 OWN_ORIGINS = ("utente", "predefinita")
 BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to finish before restarting it
+# The Mac: the most seconds a fallen core's restart waits for its guardian to have put VoiceOver back (then it starts
+# anyway: better two voices for a moment than none), and between two looks.
+GUARDIAN_WAIT = 5.0
+GUARDIAN_POLL = 0.1
 
 
 def reset_touchpad() -> None:
     """The core fell in touchpad mode and will not restart: the Windows gestures come back from here. It
     never raises: the supervisor must stay up."""
+    if sys.platform != "win32":
+        return
     try:
         from . import touchpad  # only here: user32 and hid.dll, nothing heavy, but needed only now
 
@@ -60,6 +67,9 @@ def reset_touchpad() -> None:
 
 
 class Child:
+    guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
+    handed_over = False
+
     def __init__(self, who: str):
         self.who = who
         self.process: subprocess.Popen | None = None
@@ -74,15 +84,22 @@ class Child:
         self.restarting = False         # how it was last started (start(restarting=...)): the fallbacks keep it
         self.restart_pending = False    # asked to restart, but the old process is still alive: next round
         self.pending_since = 0.0        # when that wait began (time.monotonic)
+        self.guardian_pid = 0           # the Mac, the core: its guardian, from "pronto" (0: none, or not said yet)
+        self.handed_over = False        # the Mac, the core: the Mac is in VoiceOver's hands (Grillo+F5, "consegnato")
 
 
 class Supervisor:
+    _signal_before = None   # SIGUSR1's handler before ours (the Mac); class-level: tests build one without __init__
+    voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
+    _voiceover_looked = False  # the Mac: voiceover_at_start was looked for (once, even if it failed)
+
     def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
         self.processes = processes if processes is not None else self._to_start()
         # The installer asked for the assistant's models (first_run.prepare): the downloads start without asking.
         self.download_asked = download_asked
         self.children = {who: Child(who) for who in self.processes}
         self.exit = threading.Event()
+        self._open_pending = threading.Event()   # the settings were asked for and the interface was not linked yet
         self.core_ready = threading.Event()
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
@@ -188,10 +205,17 @@ class Supervisor:
     def start(self, who: str, restarting: bool = False) -> None:
         f = self.children[who]
         core_launch.forget_start_file(f.process)   # the old launcher's, if its core never read it
+        if who == "nucleo" and sys.platform == "darwin":
+            self._wait_for_guardian(f, voiceover=False)  # a deliberate restart whose old core had to be killed
+            if self.exit.is_set():
+                return
         extra = self.hub.environment()
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
+        if who == "nucleo" and sys.platform == "darwin":
+            extra.update(self._voiceover_environment(f))
         f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
+        f.guardian_pid = 0
         f.restarting, f.restart_pending = restarting, False
         launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
         if launcher and self._token() == "elevated":
@@ -212,12 +236,86 @@ class Supervisor:
                 log.error("The uiAccess launcher did not start (%s): starting the core without it", e)
                 self._ui_access_failed()
         if f.process is None:
-            f.process = subprocess.Popen(self._command(who), cwd=ROOT, env={**os.environ, **extra})
+            # On the Mac a child of its own session: the Ctrl+C of the Terminal reaches the supervisor, which closes them
+            f.process = subprocess.Popen(self._command(who), cwd=ROOT, env={**os.environ, **extra},
+                                         start_new_session=sys.platform != "win32")
         f.starts.append(time.monotonic())
         f.connected = False
         f.heartbeat = 0.0
         log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
+
+    def _voiceover_environment(self, f: Child) -> dict[str, str]:
+        """The Mac: what a core must know of VoiceOver, which the supervisor keeps across its falls. Whether it was on
+        when Grillo started, looked at once before the first core (the guardian of a core that fell turns it on); and
+        whether the core before had the Mac in VoiceOver's hands (Grillo+F5)."""
+        if not self._voiceover_looked:
+            # Once, even if it fails: looked at again after a fall, the guardian's VoiceOver would pass for the start's.
+            self._voiceover_looked = True
+            try:
+                from .mac import safety
+
+                self.voiceover_at_start = safety.voiceover_running()
+            except Exception:
+                unexpected.note()
+                log.exception("Whether VoiceOver is on was not found out: each core finds it out by itself")
+        extra = {}
+        if self.voiceover_at_start is not None:
+            extra["GRILLO_VOICEOVER_AT_START"] = "1" if self.voiceover_at_start else "0"
+        if f.handed_over:
+            extra["GRILLO_HANDED_OVER"] = "1"
+        return extra
+
+    def _wait_for_guardian(self, f: Child, voiceover: bool) -> None:
+        """The Mac, before a core starts after another: the guardian of the one before (killed, or fallen) puts Caps
+        Lock back and turns VoiceOver on, and doing it after the new core's start it would take the Grillo key away
+        and add a second voice. The new core starts when that guardian has ended, at most GUARDIAN_WAIT seconds.
+        voiceover (after a fall): also when VoiceOver runs, so the new core finds it on and turns it off. A core
+        that fell before "pronto" did not say its guardian's PID, but it may have started one (begin() starts it
+        first): it is looked for by its command line. With none there is nothing to wait for: VoiceOver may never
+        come."""
+        from .mac import guardian, safety
+
+        pid = f.guardian_pid
+        if not pid and f.process is not None:
+            try:
+                pid = guardian.watching(f.process.pid)
+            except Exception:
+                unexpected.note()
+                log.exception("The guardian of the core before was not looked for")
+        if not pid:
+            return
+        end = time.monotonic() + GUARDIAN_WAIT
+        while True:
+            try:
+                done = not guardian._alive(pid) and (not voiceover or safety.voiceover_running())
+            except Exception:
+                unexpected.note()
+                log.exception("The guardian of the core before was not looked at")
+                break
+            if done:
+                break
+            if time.monotonic() >= end:
+                log.warning("The guardian of the core before has not finished in %.0f s: starting the core anyway",
+                            GUARDIAN_WAIT)
+                break
+            if self.exit.wait(GUARDIAN_POLL):
+                break
+        f.guardian_pid = 0  # waited for once: start() does not wait for it again
+
+    def _voiceover_after_give_up(self) -> None:
+        """The Mac, no reader any more: VoiceOver is turned on if it is not running, whatever it was at the start. The
+        guardian of the last core does it, but a core that fell before starting its guardian left nobody. On its own
+        thread: it can take seconds."""
+        try:
+            from .mac import safety
+
+            if not safety.voiceover_running():
+                log.warning("No reader and no VoiceOver: turning VoiceOver on")
+                safety.voiceover(True)
+        except Exception:
+            unexpected.note()
+            log.exception("VoiceOver was not turned on after giving up on the reader")
 
     def _token(self) -> str:
         """Asked once: this supervisor's token, core_launch.token_kind()."""
@@ -313,12 +411,17 @@ class Supervisor:
             return
         self.start(f.who, restarting=restarting)
 
-    def _stop(self, f: Child, wait: float = EXIT_TIME) -> None:
+    def _stop(self, f: Child, wait: float = EXIT_TIME, restart: bool = False) -> None:
         """Asks the process to close ("esci" on the channel), waits up to wait seconds, then tries kill(): a core
-        with uiAccess cannot be stopped from here, its guard (core.py, Core.watchdog) does it."""
+        with uiAccess cannot be stopped from here, its guard (core.py, Core.watchdog) does it. restart: on the Mac the
+        core is told it closes to start again, so it neither turns VoiceOver on (the new core would turn it off again,
+        seconds later: two voices) nor says that Grillo closed."""
         if f.process is None:
             return
-        self.hub.send(f.who, {"t": "esci"})
+        msg = {"t": "esci"}
+        if restart and f.who == "nucleo" and sys.platform == "darwin":
+            msg["riavvio"] = True
+        self.hub.send(f.who, msg)
         if wait > 0:
             try:
                 f.process.wait(wait)
@@ -336,9 +439,40 @@ class Supervisor:
             except OSError as e:
                 log.warning("%s was not stopped: %s", f.who, e)
 
+    def _say_without_core(self, text: str) -> None:
+        """The Mac, no reader to speak: the system's `say`, with the Apple voice of Grillo's language if there is one
+        (otherwise the system's own voice), and the Terminal shows it. It never waits for the voice."""
+        print(text, flush=True)  # the supervisor ends with os._exit: unflushed, a redirected output loses it
+        command = ["say", text]
+        try:
+            from . import languages
+            from .mac import apple_voice
+
+            import AVFoundation
+
+            voice = apple_voice._pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), languages.profile().code)
+            if voice is not None:
+                command = ["say", "-v", str(voice.name()), text]
+        except Exception:
+            unexpected.note()
+            log.warning("No Apple voice found for the message without a reader: using the system's voice")
+        try:
+            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as e:
+            log.warning("The message without a reader was not spoken: %s", e)
+
     def _say(self, text: str) -> None:
-        """The core says it, if there is one; the interface shows it."""
-        self.hub.send("nucleo", {"t": "parla", "testo": text, "canale": "avvisi"})
+        """The core says it, if there is one; the interface shows it. On the Mac, with no reader ready (not yet, or
+        given up) the system's voice says it, and the core does not: one linked but not ready yet would say it too."""
+        to_core = True
+        if sys.platform == "darwin":
+            nucleo = self.children.get("nucleo")
+            if not self.core_ready.is_set() or (nucleo is not None and nucleo.give_up):
+                self._say_without_core(text)
+                to_core = False
+        if to_core:
+            self.hub.send("nucleo", {"t": "parla", "testo": text, "canale": "avvisi"})
         self.hub.send("interfaccia", {"t": "avviso", "msg": text})
 
     def _look(self) -> None:
@@ -396,6 +530,8 @@ class Supervisor:
                 if who == "nucleo":
                     reset_touchpad()  # the reader does not come back to restore the touchpad gestures
                     self._tell_windows_soon(who)   # no reader: nothing of this Grillo reads the prompt either
+                    if sys.platform == "darwin":
+                        threading.Thread(target=self._voiceover_after_give_up, name="voiceover", daemon=True).start()
                 if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # just updated and already broken
                     threading.Thread(target=self.updater.fail, daemon=True).start()
                     continue
@@ -403,6 +539,11 @@ class Supervisor:
                              "Look at the diagnostics in the Grillo menu.").format(who=self._who_says(who)))
                 self._send_pid()
                 continue
+            if who == "nucleo" and sys.platform == "darwin":
+                # Under self._lock: a restart() or stop() asked meanwhile waits too, at most GUARDIAN_WAIT seconds.
+                self._wait_for_guardian(f, voiceover=True)
+                if self.exit.is_set():
+                    continue
             self.start(who, restarting=True)
             if who != "nucleo":  # the core, when it restarts, says by itself that it restarted
                 self._say(_("{who} restarted.").format(who=self._who_says(who)))
@@ -425,7 +566,10 @@ class Supervisor:
         f.give_up = False
         f.starts.clear()
         if f.process and f.process.poll() is None:
-            self._stop(f)
+            if sys.platform == "darwin":
+                self._stop(f, restart=True)
+            else:  # as before: the Windows tests replace _stop with a function that takes only f and wait
+                self._stop(f)
         self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:
@@ -451,6 +595,7 @@ class Supervisor:
             self.hub.send(since, {"t": "pid", "pid": self.pid()})
             if since == "interfaccia":
                 self._say_fallback()
+                self._open_settings_now()
         elif t == "scollegato":
             if since in self.children:
                 self.children[since].connected = False
@@ -462,6 +607,7 @@ class Supervisor:
             if f is not None:
                 f.ready = True
                 f.ui_access = f.with_launcher and bool(msg.get("ui_access"))
+                f.guardian_pid = int(msg.get("guardiano") or 0)
             if f is not None and f.with_launcher and not msg.get("ui_access"):
                 log.error("The core started with the uiAccess launcher has no uiAccess: starting it without")
                 self._ui_access_failed()
@@ -470,6 +616,10 @@ class Supervisor:
                 return
             self.core_ready.set()
             self._say_fallback()
+        elif t == "consegnato" and since == "nucleo":
+            f = self.children.get("nucleo")
+            if f is not None:
+                f.handed_over = bool(msg.get("v"))
         elif t == "impostazioni_cambiate":
             self._settings_changed(set(msg.get("chiavi") or []))
         elif t == "esci":
@@ -507,7 +657,9 @@ class Supervisor:
         its reader runs, and asks the system task for the copy of the settings that the reduced reader will use.
         Off (by the setting or because the reader does not run) with this install's key registered, the copy is
         asked too, once, with reader.secure_desktop off: if Windows starts it anyway (a value 3 left by a crash, or
-        a Win+U that did not arrive) it exits with 144. A failed copy goes in the log."""
+        a Win+U that did not arrive) it exits with 144. A failed copy goes in the log. Nothing outside Windows."""
+        if sys.platform != "win32":
+            return
         with self._secure_lock:
             if self.exit.is_set():
                 return
@@ -527,7 +679,7 @@ class Supervisor:
 
     def _tell_windows_soon(self, who: str) -> None:
         """The reader was stopped or started (the interface, general.start_reader): Windows hears it."""
-        if who == "nucleo" and not self.exit.is_set():
+        if who == "nucleo" and sys.platform == "win32" and not self.exit.is_set():
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
 
     def _ask_copy(self, secure: bool = True) -> bool:
@@ -652,33 +804,61 @@ class Supervisor:
             if k.WaitForSingleObject(ctypes.c_void_p(event), 1000) == 0:
                 self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"})
 
+    def _open_settings_now(self) -> None:
+        """The interface opens the window; if it is not linked yet, the request waits for it (_message)."""
+        if sys.platform != "win32" and self._open_pending.is_set() and self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"}):
+            self._open_pending.clear()
+
+    def _settings_from_signal(self) -> None:
+        """The Mac: `python -m grillo --settings` sends SIGUSR1 to the running Grillo, and the interface opens the window.
+        Only the main thread can install a handler; the work goes to a thread, out of the signal's own context. A
+        request that came before (main() holds it from the lock on) or before the interface is linked is kept."""
+        def ask() -> None:
+            self._open_pending.set()
+            self._open_settings_now()
+
+        def opened(number, frame):
+            threading.Thread(target=ask, name="settings-signal", daemon=True).start()
+
+        try:
+            self._signal_before = signal.signal(signal.SIGUSR1, opened)
+        except ValueError:   # not the main thread
+            log.warning("Not in the main thread: the settings cannot be opened by signal")
+            return
+        if _early_request.is_set():
+            _early_request.clear()
+            opened(signal.SIGUSR1, None)
+
     # --- life ----------------------------------------------------------------------------------
 
     def run(self) -> int:
         # The reader first, which must speak right away; interface and assistant when the reader is ready
         # (or after CORE_WAIT seconds): Qt and the models would take the processor from the reader that is
         # getting ready (measured: Piper loads in 2.5 s alone, in 9 with the others starting together).
-        for who in self.processes:
-            if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
-                t0 = time.monotonic()
-                ready_flag = self._wait_for_core(t0 + CORE_WAIT)
-                log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
-                         time.monotonic() - t0)
-            if self.exit.is_set():
-                break
-            with self._lock:
-                self.start(who)
-        threading.Thread(target=self._settings_from_start_menu, name="evento-impostazioni", daemon=True).start()
-        threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
-        self._start_models()
-        threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
-        if self._notice:
-            self._say(self._notice)
         try:
+            for who in self.processes:
+                if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
+                    t0 = time.monotonic()
+                    ready_flag = self._wait_for_core(t0 + CORE_WAIT)
+                    log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
+                             time.monotonic() - t0)
+                if self.exit.is_set():
+                    break
+                with self._lock:
+                    self.start(who)
+            if sys.platform == "win32":
+                threading.Thread(target=self._settings_from_start_menu, name="evento-impostazioni", daemon=True).start()
+                threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
+            else:
+                self._settings_from_signal()
+            self._start_models()
+            threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
+            if self._notice:
+                self._say(self._notice)
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()
-        except KeyboardInterrupt:
+        except KeyboardInterrupt:   # also in the middle of the start: whoever has started closes with the rest
             pass
         self.close()
         return 0
@@ -710,9 +890,19 @@ class Supervisor:
                 continue
             self._stop(f, max(0.1, end - time.monotonic()))
         reset_touchpad()  # a reader stopped by force has not restored the touchpad gestures
+        if self._signal_before is not None:
+            try:
+                signal.signal(signal.SIGUSR1, self._signal_before)
+            except ValueError:
+                pass
+            self._signal_before = None
+        if sys.platform != "win32":
+            self.hub.close()   # the socket and its folder (a pipe needs nothing)
 
 
 def already_open() -> bool:
+    if sys.platform != "win32":
+        return instance.holder() != 0
     handle = ctypes.windll.kernel32.OpenMutexW(0x00100000, False, INSTANCE_MUTEX)  # SYNCHRONIZE
     if handle:
         ctypes.windll.kernel32.CloseHandle(handle)
@@ -723,6 +913,16 @@ def open_settings_in_grillo() -> bool:
     """If Grillo is open, asks it to open the settings. False if Grillo is not there."""
     if not already_open():
         return False
+    if sys.platform != "win32":
+        # Only a supervisor takes the signal: a console Grillo has no handler for it and SIGUSR1 would end it
+        pid, role = instance.holder_role()
+        if role != "supervisor":
+            return False
+        try:
+            os.kill(pid, signal.SIGUSR1)
+        except OSError:
+            return False
+        return True
     k = ctypes.windll.kernel32
     k.OpenEventW.restype = ctypes.c_void_p
     event = k.OpenEventW(0x0002, False, SETTINGS_EVENT)  # EVENT_MODIFY_STATE
@@ -734,17 +934,31 @@ def open_settings_in_grillo() -> bool:
 
 
 _mutex = None
+_early_request = threading.Event()   # SIGUSR1 came while main() was still getting ready
 
 
 def main() -> int:
     global _mutex
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _mutex = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
-    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+    if sys.platform == "win32":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        _mutex = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
+        already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+    else:
+        # Kept open as long as this process lives: the system releases it at the end. The handler comes at once:
+        # SIGUSR1's default action ends the process, and the start (permissions, first run) takes time.
+        _mutex = instance.lock(role="supervisor")
+        already = _mutex is None
+        if not already:
+            signal.signal(signal.SIGUSR1, lambda number, frame: _early_request.set())
+    if already:
         log.info("Grillo is already open: not starting another one")
         print(_("Grillo is already open."))
         return 0
+    if sys.platform == "darwin":
+        from .__main__ import mac_permissions   # prints what is missing; Grillo starts anyway
+
+        mac_permissions()
     log.info("Starting Grillo from %s", ROOT)
     # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
     # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).

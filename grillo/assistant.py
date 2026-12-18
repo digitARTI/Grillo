@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-from . import understand, settings, route, provider, screen, tools
+from . import platform, understand, settings, route, provider, screen, tools
 from .channel import Link
 from .dictionary import Pronunciation
 from .i18n import _
@@ -195,7 +195,28 @@ class Remote:
 
 
 def main(Grillo) -> None:
-    """Grillo: the class of __main__ (passed in from there: importing __main__ a second time would redo it)."""
+    """Grillo: the class of __main__ (passed in from there: importing __main__ a second time would redo it).
+    On macOS the work is done in a thread and the main thread turns the system's run loop: without it macOS ignores
+    the requests to bring an app to the front and NSWorkspace does not learn which app is in front (see
+    __main__.console_with_run_loop)."""
+    if not platform.MAC:
+        _run(Grillo)
+        return
+    from Foundation import NSDate, NSRunLoop
+
+    def work() -> None:
+        try:
+            _run(Grillo)
+        except BaseException:
+            log.exception("The assistant stopped with an error")
+
+    worker = threading.Thread(target=work, name="assistente", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.2))
+
+
+def _run(Grillo) -> None:
     end = threading.Event()
     # error: why the assistant did not start, said at Grillo plus V; a function when it is read at that moment
     state: dict = {"grillo": None, "error": ""}

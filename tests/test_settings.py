@@ -29,8 +29,9 @@ def test_the_defaults_of_windows_and_of_the_mac():
     assert settings.SCHEMA["reader.engine"].default == ("onecore" if sys.platform == "win32" else "piper")
 
 
-def test_the_secure_desktop_switch_is_offered_only_for_all_users():
+def test_the_secure_desktop_switch_is_offered_only_for_all_users(monkeypatch):
     """The per-user install sees no change: the switch for Windows prompts is only where it works."""
+    monkeypatch.setattr(settings.sys, "platform", "win32")  # on the Mac it is never offered (windows_only)
     spec = settings.SCHEMA["reader.secure_desktop"]
     assert settings.offered(spec, all_users=lambda: True) is True
     assert settings.offered(spec, all_users=lambda: False) is False

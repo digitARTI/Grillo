@@ -229,7 +229,9 @@ def _dialog_texts(window: int, d: dict) -> list[str]:
     if not platform.MAC:
         return []
     rect = d.get("rect")
-    return events.dialog_texts(window, rect[1] if rect else None)
+    # The focus on the dialog itself (Qt's native alert): all its texts, none is above it.
+    on_itself = d.get("tipo") == 50032
+    return events.dialog_texts(window, rect[1] if rect and not on_itself else None)
 
 
 def _describe(el) -> dict:
@@ -296,6 +298,10 @@ def _turns(closed: threading.Event):
 class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     """The reader: the queue of what happens, and what it says. Four parts of it are in files of their own
     (reader_braille.py, reader_chart.py, reader_progress.py, reader_review.py); its start and its end are in reader_start.py."""
+
+    # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
+    # Class-level: the tests build a Reader without __init__.
+    restarting = False
 
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -411,6 +417,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.channel = None
         self.assistant_alive = False
         self.ui_alive = False
+        self.grillo_pids: set[int] = set()    # the processes of the whole Grillo (message "pid"): their windows count on the Mac
         self._speaking = False                # Grillo+V held: the assistant is listening
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered
@@ -932,11 +939,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         context = ""
         if window != self._window:
             self._window = window
-            question = _dialog_texts(window, d)
+            title = _title(window)
+            question = [s for s in _dialog_texts(window, d) if s != title]  # a Qt dialog shows its title as a text
             if question:
                 text = " ".join([s if s[-1] in ".?!…" else s + "." for s in question] + [text])
                 self._dialog_at = time.perf_counter()
-            title = _title(window)
             if title and title != d.get("nome"):
                 text = f"{title}. {text}"
                 context = title
@@ -1958,6 +1965,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.voice.say(_("Stopping the assistant"))
 
     def update(self) -> None:
+        if platform.MAC:
+            self.voice.say(_("On the Mac Grillo is updated from its source code: git pull."))
+            return
         if not (self.channel and self.ui_alive):
             self.voice.say(_("Updates only work when Grillo is started normally"))
             return
@@ -2616,7 +2626,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._voiceover_switch.start()
 
     def _voiceover_switched(self, on: bool, done: bool) -> None:
-        """The end of hand_to_voiceover's switch, back on the reader's thread."""
+        """The end of hand_to_voiceover's switch, back on the reader's thread. One that worked is told to the
+        supervisor: a core started after a fall leaves the Mac in the same hands."""
+        if done and self.channel:
+            self.channel.send({"t": "consegnato", "a": "supervisore", "v": on})
         if on and done:
             self.with_voiceover = True
             self._leave_page()
@@ -2665,7 +2678,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._meter.stop(wait=False)
         if self.bars:
             self.bars.stop()  # the bar is left free for another reader
-        self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
+        if not self.restarting:  # restarting: the new core says it has restarted
+            self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
         self.keys.close()
         self.closed.set()

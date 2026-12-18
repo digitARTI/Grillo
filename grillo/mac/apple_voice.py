@@ -30,6 +30,7 @@ _NORMAL_WPM = 180   # NSSpeechSynthesizer's normal rate, in words per minute
 
 _chosen = None                 # the chosen AVSpeechSynthesisVoice and its identifier, once found
 _voice_id: str | None = None
+_chosen_for: str | None = None  # the reader.voice_apple the cache was made for: another one makes a new choice
 _voice_lock = threading.Lock()
 _ns = None                     # the NSSpeechSynthesizer and its temporary file, made on first use
 _ns_file: str | None = None
@@ -55,26 +56,69 @@ def _pick(voices: list, code: str, default_id: str | None = None):
     return max(ours, key=rank) if ours else None
 
 
+def _wanted() -> str:
+    from ..settings import read
+
+    try:
+        return str(read("reader.voice_apple") or "")
+    except Exception:
+        log.debug("reader.voice_apple not readable", exc_info=True)
+        return ""
+
+
 def _voice():
-    """The AVSpeechSynthesisVoice of Grillo's language, chosen once. None: the system's default voice."""
+    """The AVSpeechSynthesisVoice of reader.voice_apple if it exists, else the one of Grillo's language, chosen
+    once for each value of the setting. None: the system's default voice."""
     import AVFoundation
 
     from ..languages import profile
 
-    global _chosen, _voice_id
+    global _chosen, _voice_id, _chosen_for
+    wanted = _wanted()
     with _voice_lock:
-        if _chosen is not None or _voice_id is not None:
+        if (_chosen is not None or _voice_id is not None) and _chosen_for == wanted:
             return _chosen
-        code = profile().code
-        default = AVFoundation.AVSpeechSynthesisVoice.voiceWithLanguage_(code)
-        voice = _pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), code,
-                      str(default.identifier()) if default is not None else None)
+        if _chosen_for is not None and _chosen_for != wanted:
+            _reset_synth()
+        voices = list(AVFoundation.AVSpeechSynthesisVoice.speechVoices())
+        voice = next((v for v in voices if wanted and str(v.identifier()) == wanted), None)
+        if wanted and voice is None:
+            log.warning("The Apple voice chosen in the settings is not there: using the best one of the language")
         if voice is None:
-            log.warning("No Apple voice for the language %s: using the system's default voice", code)
-            voice = AVFoundation.AVSpeechSynthesisVoice.voiceWithLanguage_(None)
+            code = profile().code
+            default = AVFoundation.AVSpeechSynthesisVoice.voiceWithLanguage_(code)
+            voice = _pick(voices, code, str(default.identifier()) if default is not None else None)
+            if voice is None:
+                log.warning("No Apple voice for the language %s: using the system's default voice", code)
+                voice = AVFoundation.AVSpeechSynthesisVoice.voiceWithLanguage_(None)
         # Even the system's default can be missing: then NSSpeechSynthesizer chooses ("" = chosen, none).
-        _chosen, _voice_id = voice, (str(voice.identifier()) if voice is not None else "")
+        _chosen, _voice_id, _chosen_for = voice, (str(voice.identifier()) if voice is not None else ""), wanted
         return voice
+
+
+def _reset_synth() -> None:
+    """The NSSpeechSynthesizer was made with the old voice: the next sentence makes a new one."""
+    global _ns
+    _ns = None
+
+
+def listing(code: str) -> list[dict]:
+    """The voices of the language, as {"id", "nome", "lingua"}, best first (the order of _pick)."""
+    import AVFoundation
+
+    default = AVFoundation.AVSpeechSynthesisVoice.voiceWithLanguage_(code)
+    default_id = str(default.identifier()) if default is not None else None
+
+    def language(v) -> str:
+        return str(v.language()).replace("_", "-").split("-")[0].lower()
+
+    def rank(v):
+        ident = str(v.identifier())
+        return (int(v.quality()), ident.startswith("com.apple.voice."), ident == default_id)
+
+    ours = sorted((v for v in AVFoundation.AVSpeechSynthesisVoice.speechVoices() if language(v) == code),
+                  key=rank, reverse=True)
+    return [{"id": str(v.identifier()), "nome": str(v.name()), "lingua": str(v.language())} for v in ours]
 
 
 def voice_name() -> str:
@@ -90,7 +134,6 @@ def voice_name() -> str:
 def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
     """NSSpeechSynthesizer to a temporary file, read back with AVAudioFile as 16-bit samples."""
     import AppKit
-    import AVFoundation
     import Foundation
 
     global _ns, _ns_file
@@ -105,6 +148,17 @@ def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
         atexit.register(_remove, _ns_file)
     _ns.setRate_(_NORMAL_WPM * _factor(rate))
     url = Foundation.NSURL.fileURLWithPath_(_ns_file)
+    try:
+        return _speak_and_read(text, url)
+    finally:
+        # Removed at once: the reader ends with os._exit, which skips the atexit, and each start left a file.
+        _remove(_ns_file)
+
+
+def _speak_and_read(text: str, url) -> tuple[np.ndarray, int]:
+    """The sentence written by _ns to url, read back as 16-bit samples."""
+    import AVFoundation
+
     if not _ns.startSpeakingString_toURL_(text, url):
         raise RuntimeError("the Apple voice did not start")
     end = time.monotonic() + WAIT

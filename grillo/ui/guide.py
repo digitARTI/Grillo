@@ -26,6 +26,10 @@ from .settings_window import fill_devices, name_widget
 
 log = logging.getLogger("grillo.ui")
 
+WINDOWS = sys.platform == "win32"
+# The setting that holds the voice of each reader engine the wizard offers (the Windows ones are in voices.FAMILIES).
+VOICE_SETTINGS = {**V.FAMILIES, "piper": "reader.voice_piper", "apple": "reader.voice_apple"}
+
 
 class _Result(QObject):
     ready_flag = Signal(str)
@@ -87,33 +91,45 @@ class Guide(QWizard):
         self.voice, self._voice_shown = None, None
         found = self._found_voices() if I.SETTINGS.origin("reader.engine") == "predefinita" else []
         if found:
-            p = _Page(self, _("Grillo's voice"), _("Choose the voice Grillo speaks with, among those found in Windows: "
-                        "move with the arrows and Grillo reads their names. Other voices, Piper among them, are in "
-                        "the settings: Grillo menu, Settings, Reader voice."))
+            if WINDOWS:
+                text = _("Choose the voice Grillo speaks with, among those found in Windows: "
+                         "move with the arrows and Grillo reads their names. Other voices, Piper among them, are in "
+                         "the settings: Grillo menu, Settings, Reader voice.")
+            else:
+                text = _("Choose the voice Grillo speaks with: move with the arrows and Grillo reads their names. "
+                         "Other voices are in the settings: Grillo menu, Settings, Reader voice.")
+            p = _Page(self, _("Grillo's voice"), text)
             self.voice = QListWidget()
             names = [e["nome"] for e in found]
             for e in found:
                 twice = names.count(e["nome"]) > 1   # the same name in two engines: the engine says which one
-                row = QListWidgetItem(f"{e['nome']} ({self._engine_name(e['famiglia'])})" if twice else e["nome"])
-                row.setData(Qt.UserRole, (e["famiglia"], e["nome"]))
+                label = e.get("etichetta") or (f"{e['nome']} ({self._engine_name(e['famiglia'])})" if twice else e["nome"])
+                row = QListWidgetItem(label)
+                row.setData(Qt.UserRole, (e["famiglia"], e["voice_id"] if "voice_id" in e else e["nome"]))
                 self.voice.addItem(row)
             self.voice.setCurrentRow(self._current_voice(found))
             self._voice_shown = self.voice.currentRow()
+            if not WINDOWS and self.voice.currentItem().data(Qt.UserRole)[0] != read("reader.engine"):
+                self._voice_shown = None   # opened on a row of another engine (no Piper voice on disk): leaving it saves it
             name_widget(self.voice, _("Voice"))
             p.form.addRow(_("&Voice:"), self.voice)
             self.addPage(p)
 
-        p = _Page(self, _("The Grillo key"), _("Held down together with another key, it gives commands to Grillo, "
-                    "as in NVDA. For example Grillo plus T reads the window title. If you also use NVDA, JAWS or "
-                    "Narrator, choose the Applications key or Scroll Lock: the other readers use Insert and "
-                    "Caps Lock."))
-        self.key = QComboBox()
-        for key, (__, name) in GRILLO_KEYS.items():
-            self.key.addItem(name, key)
-        self.key.setCurrentIndex(list(GRILLO_KEYS).index(read("keyboard.grillo_key")))
-        name_widget(self.key, _("Grillo key"))
-        p.form.addRow(_("&Grillo key:"), self.key)
-        self.addPage(p)
+        # On the Mac only Caps Lock works as the Grillo key: with one choice there is nothing to choose.
+        self.key = None
+        key_names = {k: name for k, (__, name) in GRILLO_KEYS.items() if k in self._grillo_keys()}
+        if len(key_names) > 1:
+            p = _Page(self, _("The Grillo key"), _("Held down together with another key, it gives commands to Grillo, "
+                        "as in NVDA. For example Grillo plus T reads the window title. If you also use NVDA, JAWS or "
+                        "Narrator, choose the Applications key or Scroll Lock: the other readers use Insert and "
+                        "Caps Lock."))
+            self.key = QComboBox()
+            for key, name in key_names.items():
+                self.key.addItem(name, key)
+            self.key.setCurrentIndex(self.key.findData(read("keyboard.grillo_key")))
+            name_widget(self.key, _("Grillo key"))
+            p.form.addRow(_("&Grillo key:"), self.key)
+            self.addPage(p)
 
         p = _Page(self, _("Speech rate"), _("From minus 10 to 10. Choose, and press Try to hear it."))
         self.speed = QSpinBox()
@@ -127,23 +143,35 @@ class Guide(QWizard):
         p.form.addRow(trial)
         self.addPage(p)
 
-        p = _Page(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
-        self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
-        self.avvio.setChecked(read("general.start_with_windows"))
-        p.form.addRow(self.avvio)
-        self.aggiorna = QCheckBox(_("&Check every day for a new version of Grillo"))
-        self.aggiorna.setChecked(read("updates.mode") != "off")
-        name_widget(self.aggiorna, _("Check every day for a new version of Grillo"),
-               _("An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."))
-        p.form.addRow(self.aggiorna)
-        self.addPage(p)
+        # Starting at sign-in and the updates are Windows only (not on the Mac).
+        self.avvio = self.aggiorna = None
+        if WINDOWS:
+            p = _Page(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
+            self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
+            self.avvio.setChecked(read("general.start_with_windows"))
+            p.form.addRow(self.avvio)
+            self.aggiorna = QCheckBox(_("&Check every day for a new version of Grillo"))
+            self.aggiorna.setChecked(read("updates.mode") != "off")
+            name_widget(self.aggiorna, _("Check every day for a new version of Grillo"),
+                   _("An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."))
+            p.form.addRow(self.aggiorna)
+            self.addPage(p)
 
-        p = _AssistantPage(self, _("The assistant"), _(
-            "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
-            "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it here "
-            "and press Test the connection. The key stays in the Windows credentials of your user. To use the "
-            "assistant, check the check box: what it needs and is missing is downloaded in the background after "
-            "Finish. Without it Grillo stays a screen reader, without the network."))
+        if WINDOWS:
+            about = _(
+                "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
+                "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it here "
+                "and press Test the connection. The key stays in the Windows credentials of your user. To use the "
+                "assistant, check the check box: what it needs and is missing is downloaded in the background after "
+                "Finish. Without it Grillo stays a screen reader, without the network.")
+        else:
+            about = _(
+                "The assistant understands what you ask by voice and does it on the Mac: it needs an artificial "
+                "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it here "
+                "and press Test the connection. The key stays in the credentials of your user. To use the "
+                "assistant, check the check box: what it needs and is missing is downloaded in the background after "
+                "Finish. Without it Grillo stays a screen reader, without the network.")
+        p = _AssistantPage(self, _("The assistant"), about)
         self.assistant = QCheckBox()
         self.assistant.setChecked(read("general.start_assistant"))
         self.assistant.setText(self.assistant_text())
@@ -213,10 +241,10 @@ class Guide(QWizard):
 
     @staticmethod
     def _found_voices() -> list[dict]:
-        """The Windows voices found (voices.listing): those of Grillo's language first, each group by engine and
-        name. None off Windows, where the Mac keeps its voice."""
-        if sys.platform != "win32":
-            return []
+        """The voices found: on Windows those of voices.listing, those of Grillo's language first, each group by
+        engine and name; on the Mac the Piper voices on the disk and the Apple ones."""
+        if not WINDOWS:
+            return Guide._mac_voices()
         try:
             found = [e for e in V.listing() if e.get("nome") and e.get("famiglia") in V.FAMILIES]
         except Exception:
@@ -225,6 +253,35 @@ class Guide(QWizard):
         families = list(V.FAMILIES)
         return sorted(found, key=lambda e: (not is_voice_language(str(e.get("lingua") or "")),
                                             str(e["nome"]).casefold(), families.index(e["famiglia"])))
+
+    @staticmethod
+    def _mac_voices() -> list[dict]:
+        """The rows of the Mac's voice page: the Piper voices already on the disk, then the Apple ones of Grillo's
+        language, as "Name (Piper)" and "Name (Apple)"."""
+        from ..config import CONFIG
+        from .settings_window import _piper_name
+
+        found = []
+        try:
+            for name in V.piper_present(CONFIG.models_dir / "piper"):
+                found.append({"nome": name, "voice_id": name, "famiglia": "piper",
+                              "etichetta": f"{_piper_name(name)} (Piper)"})
+        except Exception:
+            log.exception("Piper voices not listed")
+        try:
+            from ..mac import apple_voice
+
+            for v in apple_voice.listing(profile().code):
+                found.append({"nome": v["nome"], "voice_id": v["id"], "famiglia": "apple",
+                              "etichetta": f"{v['nome']} (Apple)"})
+        except Exception:
+            log.exception("Apple voices not listed")
+        return found
+
+    @staticmethod
+    def _grillo_keys() -> tuple:
+        """The Grillo keys that work here: all on Windows, Caps Lock only on the Mac."""
+        return tuple(GRILLO_KEYS) if WINDOWS else ("capslock",)
 
     @staticmethod
     def _engine_name(family: str) -> str:
@@ -239,7 +296,11 @@ class Guide(QWizard):
         rows = [i for i, e in enumerate(found) if e["famiglia"] == family]
         if not rows:
             return 0
-        position = V.locate([found[i]["nome"] for i in rows], str(read(V.FAMILIES[family]) or ""))
+        wanted = str(read(VOICE_SETTINGS[family]) or "")
+        if family == "piper":   # empty: the reader uses the assistant's voice, or the default of Grillo's language
+            wanted = wanted or str(read("assistant.voice_piper") or "") or profile().piper_voice
+        position = next((n for n, i in enumerate(rows) if found[i].get("voice_id") == wanted), None) \
+            if family in ("piper", "apple") else V.locate([found[i]["nome"] for i in rows], wanted)
         return rows[position or 0]
 
     def _voice_choice(self) -> dict:
@@ -248,7 +309,7 @@ class Guide(QWizard):
         if self.voice is None or self.voice.currentItem() is None or self.voice.currentRow() == self._voice_shown:
             return {}
         family, name = self.voice.currentItem().data(Qt.UserRole)
-        return {"reader.engine": family, V.FAMILIES[family]: name}
+        return {"reader.engine": family, VOICE_SETTINGS[family]: name}
 
     def assistant_text(self) -> str:
         """The assistant's box, with the megabytes it downloads if ticking it brings a download (finishing the guide
@@ -351,12 +412,15 @@ class Guide(QWizard):
 
     def _choices(self) -> dict:
         service = self.service.currentData()
-        out = {"keyboard.grillo_key": self.key.currentData(), "reader.rate": self.speed.value(),
-               "general.start_with_windows": self.avvio.isChecked(),
-               "updates.mode": "ask" if self.aggiorna.isChecked() else "off",
+        out = {"reader.rate": self.speed.value(),
                "general.start_assistant": self.assistant.isChecked(),
                "engines.brain.service": service, "listening.microphone": self.microphone.currentData(),
                "audio.speech_output": self.output.currentData()}
+        if self.key is not None:
+            out["keyboard.grillo_key"] = self.key.currentData()
+        if self.avvio is not None:
+            out["general.start_with_windows"] = self.avvio.isChecked()
+            out["updates.mode"] = "ask" if self.aggiorna.isChecked() else "off"
         return {**out, **self._voice_choice(), **self._engine()}
 
     def _engine(self) -> dict:

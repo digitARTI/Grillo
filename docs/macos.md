@@ -1,7 +1,8 @@
 # Grillo on macOS (preview)
 
-Grillo is a Windows program. On a Mac the **voice assistant** works, in the console or with the glass overlay, and
-part of the **screen reader**. Both are started from the source code: the installer and the updates are Windows only.
+Grillo is a Windows program. On a Mac the **whole Grillo** starts from the source code: the screen reader, the voice
+assistant and the icon in the menu bar, with the Grillo menu, the settings and the first-start guide. The installer
+and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
 
 ## What the assistant does
 
@@ -49,29 +50,51 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
 - Screen review (Grillo + Shift + R) and the text read from the pixels (Grillo + Shift + B).
 - The rotor on the touchpad (Grillo + Shift + T). The rotor with the arrow keys works.
 - The status bar (Grillo + End).
-- The model's answers: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary
-  (Grillo + R), a question about the screen (Grillo + G).
-- The keys that need the whole Grillo, because on the Mac the reader starts alone: talking to the assistant
-  (Grillo + V), its last answer (Grillo + H), stopping it (Grillo + Esc), the Grillo menu (Grillo + N) and the
-  updates (Grillo + U). Grillo + 1 says the commands aloud instead of opening the window.
+- With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
+  N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
 - Giving a name to an element (Grillo + E, Grillo + Shift + E) when its app gives it no identifier.
 - Braille displays.
 - What the reader does for single Windows programs: the charts of Task Manager (Grillo + Shift + G), the position
   in Audacity (Grillo + P), LibreOffice, and Java programs through their bridge.
 
+In the whole Grillo the keys that ask the assistant's model are there, but they have not been tried yet on a Mac with
+a model's key and a microphone: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary
+(Grillo + R), the answer to a written question (Grillo + G), and talking to the assistant (Grillo + V).
+
 ## Starting it
 
-Python 3.12 and the libraries of `requirements-mac.txt`:
+Python 3.12 and the libraries of `requirements-mac.txt`, then Grillo from Terminal:
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-mac.txt
-.venv/bin/python -m grillo --console
+.venv/bin/python -m grillo
 ```
 
-`--overlay` starts it with the glass card instead of the console, `--reader` starts the screen reader alone, which
-needs no API key. The API key and the models are set as on Windows
-(`.env`, see [configuration.md](configuration.md)).
+This is the normal start: the screen reader speaks within a couple of seconds, then the icon appears in the menu bar
+(Grillo has no icon in the Dock) and the assistant starts. Only one Grillo runs at a time. Control C in Terminal, or
+Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock goes back as it was, and so does VoiceOver,
+with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or Grillo gave up restarting a reader that
+kept closing, VoiceOver stays on after Grillo closes, even if it was off when Grillo started: turning it off would
+leave the Mac silent.
+
+- The first time the **first-start guide** opens by itself: the voice, the speed, the assistant's service and key,
+  the microphone. Grillo + N, "Guided setup", opens it again.
+- **The voice**: Piper, if its voice is on the disk, or one of the **Apple voices** of Grillo's language (Alice,
+  Federica, Luca…). It is chosen in the guide or in the settings, Reader voice.
+- `python -m grillo --settings` opens the settings: in the Grillo that is running, or alone if Grillo is closed.
+- Grillo + N opens the Grillo menu, Grillo + 1 the window with the commands, Grillo + U says that on the Mac Grillo is
+  updated from its source code.
+- If the screen reader closes by mistake, VoiceOver speaks at once and Grillo starts the reader again (after a few
+  seconds it turns VoiceOver off). If it keeps closing, the system voice says so and VoiceOver stays on:
+  Grillo turns it on if it is not running, even if it was off when Grillo started. If the
+  Mac was handed to VoiceOver with Grillo + F5, it stays so.
+- A known defect: after the screen reader has restarted, the first Grillo + F5 can be lost. If nothing happens,
+  press it again.
+
+For development, `--console` and `--overlay` start the assistant alone, with the console or the glass card, and
+`--reader` the screen reader alone, which needs no API key. The API key and the models are set as on Windows (in the
+settings, or `.env`, see [configuration.md](configuration.md)).
 
 ## Permissions
 
@@ -94,5 +117,14 @@ Mac only: `ax.py` (windows and controls with AXUIElement, the same kinds of cont
 and `permissions.py`. For the reader: `events.py` (the focus, the text and the notifications of the app in front),
 `keys.py` (the Grillo key and the keys heard) and `web.py` (the web pages). On Windows nothing changes: the tools
 and the reader still call the same Windows functions.
+
+The whole Grillo is the same four processes as on Windows (`supervisor.py`, the core, the interface, the assistant),
+connected by the same channel (`channel.py`): on the Mac a Unix socket in a folder only the user can open, with the
+same random key. The single instance is a lock on `grillo.lock` in the data folder. The supervisor keeps whether
+VoiceOver was on when Grillo started, and gives it to each core it starts (`GRILLO_VOICEOVER_AT_START`,
+`GRILLO_HANDED_OVER`); after a fall it starts the new core only when the guardian of the old one has put Caps Lock and
+VoiceOver back, also when the old core fell before it was ready (the guardian is found by its command line). A core
+closed to start again (a reader setting, Finish in the guide) does not turn VoiceOver on: the new one would turn it
+off again, and two voices would speak meanwhile.
 
 The tests that need macOS (`tests/test_mac_*.py` and a few others) are skipped on Windows.

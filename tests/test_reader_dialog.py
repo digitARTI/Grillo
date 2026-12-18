@@ -54,3 +54,20 @@ def test_the_text_a_dialog_selects_does_not_silence_the_question(dialog, reader,
     dialog._selected = ""
     dialog._selection_by_mouse(t + 5)  # later it is the user's mouse
     assert len(dialog.voice.spoken) == len(before) + 1
+
+
+def test_a_dialog_with_the_focus_on_itself_says_all_its_texts(reader, monkeypatch):
+    """Live test 18/12: Qt's native alert (QMessageBox on the Mac) takes the focus on its own window; with the texts
+    only above the focus nothing was said but "alert, window"."""
+    asked = []
+    monkeypatch.setattr(reader.platform, "MAC", True)
+    monkeypatch.setattr(reader.events, "dialog_texts", lambda w, above: asked.append(above) or [], raising=False)
+    reader._dialog_texts(8, {"nome": "alert", "tipo": 50032, "rect": (300, 200, 400, 150)})
+    reader._dialog_texts(8, dict(FIELD))
+    assert asked == [None, 258]
+
+
+def test_the_window_title_is_not_said_twice(dialog, reader, monkeypatch):
+    monkeypatch.setattr(reader, "_dialog_texts", lambda w, d: ["Senza nome.rtf", "Vuoi conservare il documento?"])
+    dialog._focus(dict(FIELD), time.perf_counter())
+    assert dialog.voice.spoken[-1].count("Senza nome.rtf") == 1

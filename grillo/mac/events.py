@@ -62,6 +62,7 @@ _VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTria
 # Lists where the arrows move the selection and the focus stays on the list (Finder): the selected row counts.
 _SELECTING = {"AXOutline", "AXTable", "AXList", "AXGrid"}
 _DOCUMENT = 50030
+_COMBO_BOX = 50003
 _MENU_LEVEL = 101  # of the window of an open menu (NSPopUpMenuWindowLevel)
 _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are looked for, for its name
 
@@ -97,6 +98,12 @@ def _card(el, values: list) -> dict:
     if window is not None and d["pid"]:
         d["hwnd"] = ax.number(d["pid"], window)
     number = _number(value)
+    if role == "AXMenuButton" and title_el is not None and ax.text(title):
+        # A Qt combo box: titled with the chosen item, its label is AXTitleUIElement. The label is its name.
+        label = ax.text(ax.attr(title_el, "AXValue")) or ax.text(ax.attr(title_el, "AXTitle"))
+        if label:
+            d["nome"] = " ".join(label.replace("&", "").rstrip(":").split())
+            d["ha_valore"], d["valore"], d["tipo"] = True, ax.text(title), _COMBO_BOX
     if role in _FIELD_ROLES or role == "AXPopUpButton":
         if kind != _DOCUMENT:  # a document's value is all its text: read with the arrows, not said on arrival
             d["ha_valore"] = True
@@ -254,7 +261,11 @@ def _dialog_texts_here(w: int, above: float | None) -> list[str]:
                 found.append(((p[1], p[0]) if p else (0.0, 0.0), t))
         elif depth < _DIALOG_DEPTH:
             stack += [(c, depth + 1) for c in children or []]
-    return [t for _place, t in sorted(found)][:_DIALOG_TEXTS]
+    texts = []
+    for _place, t in sorted(found):
+        if t not in texts:  # a Qt page title is both a label's value and the title label
+            texts.append(t)
+    return texts[:_DIALOG_TEXTS]
 
 
 def focus_now() -> dict | None:

@@ -370,6 +370,10 @@ msgstr ""
 msgid "Appearance"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Apple voice"
+msgstr ""
+
 #: grillo/commands.py
 msgid "Applications key"
 msgstr ""
@@ -670,6 +674,10 @@ msgid ""
 "the reader when its Piper voice is \"same as the assistant\"."
 msgstr ""
 
+#: grillo/settings.py
+msgid "Choose from the voices of macOS in your language. Default: the best one."
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "Choose the brain model."
 msgstr ""
@@ -687,6 +695,12 @@ msgid ""
 "Choose the voice Grillo speaks with, among those found in Windows: move with the arrows and "
 "Grillo reads their names. Other voices, Piper among them, are in the settings: Grillo menu, "
 "Settings, Reader voice."
+msgstr ""
+
+#: grillo/ui/guide.py
+msgid ""
+"Choose the voice Grillo speaks with: move with the arrows and Grillo reads their names. Other "
+"voices are in the settings: Grillo menu, Settings, Reader voice."
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -935,6 +949,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "Default key restored"
+msgstr ""
+
+#: grillo/ui/settings_window.py
+msgid "Default: the best one"
 msgstr ""
 
 #: grillo/voices.py
@@ -2367,6 +2385,10 @@ msgstr ""
 msgid "Ollama, on the PC"
 msgstr ""
 
+#: grillo/reader.py
+msgid "On the Mac Grillo is updated from its source code: git pull."
+msgstr ""
+
 #: grillo/commands.py
 msgid ""
 "On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "
@@ -2529,7 +2551,7 @@ msgid ""
 "Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
 "most responsive. Windows SAPI5: the Microsoft \"Desktop\" voices. Custom SAPI5: those installed "
 "by other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
-"missing, Windows OneCore is used."
+"missing, Windows OneCore is used. On the Mac, Apple: the voices of macOS."
 msgstr ""
 
 #: grillo/settings.py
@@ -3526,6 +3548,15 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid ""
+"The assistant understands what you ask by voice and does it on the Mac: it needs an artificial "
+"intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
+"here and press Test the connection. The key stays in the credentials of your user. To use the "
+"assistant, check the check box: what it needs and is missing is downloaded in the background "
+"after Finish. Without it Grillo stays a screen reader, without the network."
+msgstr ""
+
+#: grillo/ui/guide.py
+msgid ""
 "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
 "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
 "here and press Test the connection. The key stays in the Windows credentials of your user. To use"
@@ -3759,6 +3790,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"
+msgstr ""
+
+#: grillo/ui/settings_window.py
+msgid "The system default"
 msgstr ""
 
 #: grillo/__main__.py
