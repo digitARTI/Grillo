@@ -321,8 +321,7 @@ def click(e: Element, window: int, how_many: int = 1, right: bool = False) -> st
     if not WINDOWS:
         from .mac import ax, keyboard
 
-        el = ax.element(window)
-        if el is None or ax.window_at(x, y) != ax.identity(el):
+        if not ax.is_window_at(window, x, y):
             return _("Another window is now at that point")
         keyboard.click(x, y, count=how_many, right=right)
         return ""

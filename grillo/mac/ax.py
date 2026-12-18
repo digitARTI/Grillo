@@ -347,18 +347,61 @@ def rect(w: int) -> tuple[int, int, int, int]:
     return frame(attr(el, "AXPosition"), attr(el, "AXSize")) or (0, 0, 1, 1)
 
 
-@_pooled
-def window_at(x: int, y: int) -> int:
-    """The window under the point (x, y) of the screen, as identity() numbers it, or 0 if there is none."""
+def _hit(x: int, y: int):
+    """The accessibility element under the point (x, y) of the screen, or None."""
     try:
         err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), x, y, None)
     except Exception:
         unexpected.note()
-        return 0
-    if err != 0 or el is None:
-        return 0
-    window = el if attr(el, "AXRole") == "AXWindow" else attr(el, "AXWindow")
-    return identity(window) if window is not None else 0
+        return None
+    return el if err == 0 else None
+
+
+def _window_of(el):
+    """The window an element belongs to (the element itself if it is one), or None if it does not say."""
+    return el if attr(el, "AXRole") == "AXWindow" else attr(el, "AXWindow")
+
+
+def _top_pid(x: int, y: int) -> int:
+    """The app of the first on-screen window (front to back) that contains the point, or 0. The windows of the
+    menu bar, the Dock and the like (layer other than 0) are left out."""
+    import Quartz
+
+    for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
+        try:
+            if w.get("kCGWindowLayer", 0) != 0:
+                continue
+            b = w.get("kCGWindowBounds") or {}
+            left, top = b.get("X", 0), b.get("Y", 0)
+            if left <= x < left + b.get("Width", 0) and top <= y < top + b.get("Height", 0):
+                return int(w.get("kCGWindowOwnerPID", 0))
+        except Exception:
+            unexpected.note()
+    return 0
+
+
+@_pooled
+def is_window_at(w: int, x: int, y: int) -> bool:
+    """True if the window number w is the one under the point (x, y). When the element there does not say its
+    window (remote desktops, Java, virtual machines, apps drawn by hand), it decides by the app: the element
+    is the reviewed app's, the point is in the window's frame and no window of another app is above it."""
+    el = element(w)
+    if el is None:
+        return False
+    hit = _hit(x, y)
+    owner = None
+    if hit is not None:
+        window = _window_of(hit)
+        if window is not None:
+            return identity(window) == identity(el)
+        owner = pid_of(hit)
+    p = pid(w)
+    if not p or (owner is not None and owner != p):
+        return False
+    left, top, right, bottom = rect(w)
+    if not (left <= x < right and top <= y < bottom):
+        return False
+    return _top_pid(x, y) == p
 
 
 def exists(w: int) -> bool:

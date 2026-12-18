@@ -42,7 +42,11 @@ def test_area_leaves_out_the_title_bar(window, monkeypatch):
 
 def _clicks(monkeypatch, at):
     calls = []
-    monkeypatch.setattr(ax, "window_at", lambda x, y: at)
+    reviewed = ax.element(7)
+    other = object()
+    monkeypatch.setattr(ax, "_hit", lambda x, y: Hit(500))
+    monkeypatch.setattr(ax, "_window_of", lambda hit: reviewed if at == 70 else other)
+    monkeypatch.setattr(ax, "identity", lambda e: 70 if e is reviewed else 99)
     monkeypatch.setattr(keyboard, "click", lambda x, y, count=1, right=False: calls.append((x, y, count, right)))
     return calls
 
@@ -72,6 +76,61 @@ def test_no_click_when_another_window_is_there(window, monkeypatch):
 def test_no_click_when_the_window_was_forgotten(window, monkeypatch):
     calls = _clicks(monkeypatch, 70)
     assert review.click(E, 8) == _("Another window is now at that point")
+    assert calls == []
+
+
+class Hit:
+    """A fake element under the point: no AXWindow, owned by an app."""
+
+    def __init__(self, owner):
+        self.owner = owner
+
+
+def _bare(monkeypatch, owner, top, hit_ok=True):
+    """The element under the point has no AXWindow; top is the pid of the first on-screen window there."""
+    calls = _clicks(monkeypatch, 0)
+    monkeypatch.setattr(ax, "_hit", lambda x, y: Hit(owner) if hit_ok else None)
+    monkeypatch.setattr(ax, "_window_of", lambda hit: None)
+    monkeypatch.setattr(ax, "pid_of", lambda e: e.owner)
+    monkeypatch.setattr(ax, "pid", lambda w: 500)
+    monkeypatch.setattr(ax, "_top_pid", lambda x, y: top)
+    return calls
+
+
+INSIDE = types.SimpleNamespace(center=(400, 300))  # in the frame (100, 50, 900, 650) of the window
+
+
+def test_element_without_a_window_of_the_same_app_is_clicked(window, monkeypatch):
+    calls = _bare(monkeypatch, 500, 500)
+    assert review.click(INSIDE, 7) == ""
+    assert calls == [(400, 300, 1, False)]
+
+
+def test_element_without_a_window_of_another_app_is_not_clicked(window, monkeypatch):
+    calls = _bare(monkeypatch, 600, 500)
+    assert review.click(INSIDE, 7) == _("Another window is now at that point")
+    assert calls == []
+
+
+def test_another_app_on_top_in_the_window_list_is_not_clicked(window, monkeypatch):
+    calls = _bare(monkeypatch, 500, 600)
+    assert review.click(INSIDE, 7) == _("Another window is now at that point")
+    assert calls == []
+
+
+def test_without_an_element_the_window_list_decides(window, monkeypatch):
+    calls = _bare(monkeypatch, 500, 500, hit_ok=False)
+    assert review.click(INSIDE, 7) == ""
+    assert calls == [(400, 300, 1, False)]
+    calls.clear()
+    monkeypatch.setattr(ax, "_top_pid", lambda x, y: 600)
+    assert review.click(INSIDE, 7) != ""
+    assert calls == []
+
+
+def test_point_outside_the_frame_is_not_clicked(window, monkeypatch):
+    calls = _bare(monkeypatch, 500, 500)
+    assert review.click(types.SimpleNamespace(center=(2000, 60)), 7) != ""
     assert calls == []
 
 
