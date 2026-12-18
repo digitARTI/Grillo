@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import subprocess
+import time
 
 log = logging.getLogger("grillo.mac")
 
@@ -24,6 +25,9 @@ _EMPTY = re.compile(r"\(null\)|\(\s*\)|")  # what hidutil says when there are no
 
 
 QUIT_WITHIN = 3  # seconds to end VoiceOver: the guardian is already watching while the reader starts
+# Measured 18/12/2026: a VoiceOver just started ignores SIGTERM for 2-3 s (once 15 s), so it is sent again.
+OFF_WITHIN = 20.0   # seconds at most to see VoiceOver gone
+AGAIN_EVERY = 0.5   # seconds between two signals
 
 
 def _run(args: list[str], timeout: float = 15) -> str:
@@ -76,17 +80,27 @@ def voiceover_running() -> bool:
 
 
 def voiceover(on: bool) -> None:
-    """Turns VoiceOver on or off. Off ends its process, within QUIT_WITHIN seconds: an AppleScript "quit" would ask
-    the user for the Automation permission and wait for the answer. VoiceOver already off is not an error; raises
-    subprocess.SubprocessError if it could not be ended."""
+    """Turns VoiceOver on or off. Off ends its process, each command within QUIT_WITHIN seconds: an AppleScript
+    "quit" would ask the user for the Automation permission and wait for the answer. A VoiceOver just started (by the
+    guardian, after a fall of the reader) ignores the signal for a while: it is sent again until VoiceOver has gone,
+    at most OFF_WITHIN seconds. VoiceOver already off is not an error; raises subprocess.SubprocessError if it could
+    not be ended."""
     if on:
         _run(["open", "-b", "com.apple.VoiceOver"])
         return
-    try:
-        _run(["pkill", "-x", "VoiceOver"], timeout=QUIT_WITHIN)
-    except subprocess.CalledProcessError as e:
-        if e.returncode != 1:  # 1: no such process, VoiceOver is already off
-            raise
+    end = time.monotonic() + OFF_WITHIN
+    while True:
+        try:
+            _run(["pkill", "-x", "VoiceOver"], timeout=QUIT_WITHIN)
+        except subprocess.CalledProcessError as e:
+            if e.returncode != 1:  # 1: no such process, VoiceOver is already off
+                raise
+            return
+        time.sleep(AGAIN_EVERY)
+        if not voiceover_running():
+            return
+        if time.monotonic() > end:
+            raise subprocess.SubprocessError(f"VoiceOver still running after {OFF_WITHIN:.0f} s")
 
 
 def restore() -> None:

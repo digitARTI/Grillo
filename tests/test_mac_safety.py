@@ -90,7 +90,8 @@ def test_voiceover_commands(runs):
     from grillo.mac import safety
     safety.voiceover(True)
     safety.voiceover(False)
-    assert runs.calls == [["open", "-b", "com.apple.VoiceOver"], ["pkill", "-x", "VoiceOver"]]
+    assert runs.calls[:2] == [["open", "-b", "com.apple.VoiceOver"], ["pkill", "-x", "VoiceOver"]]
+    assert all(c == ["pgrep", "-x", "VoiceOver"] for c in runs.calls[2:])
 
 
 def test_voiceover_is_turned_off_quickly_and_without_an_automation_prompt(runs):
@@ -100,6 +101,29 @@ def test_voiceover_is_turned_off_quickly_and_without_an_automation_prompt(runs):
     safety.voiceover(False)
     assert not [c for c in runs.calls if c[0] == "osascript"]
     assert 0 < runs.timeouts[("pkill", "-x", "VoiceOver")] <= 3 and safety.QUIT_WITHIN <= 3
+
+
+def test_a_voiceover_just_started_is_ended_too(runs, monkeypatch):
+    """Live test 18/12: VoiceOver just started by the guardian ignores the first SIGTERM (it ended 2-20 s later, or
+    never), so the core restarted after a fall left it on and two voices spoke. The signal is sent again until it
+    has gone."""
+    from grillo.mac import safety
+    monkeypatch.setattr(safety.time, "sleep", lambda s: None)
+    alive = iter(["123\n"] * 3 + [""])
+    runs.answers[("pgrep", "-x", "VoiceOver")] = None
+    monkeypatch.setattr(safety, "voiceover_running", lambda: bool(next(alive)))
+    safety.voiceover(False)
+    assert runs.calls.count(["pkill", "-x", "VoiceOver"]) >= 2
+
+
+def test_a_voiceover_that_never_ends_raises(runs, monkeypatch):
+    from grillo.mac import safety
+    clock = iter(range(0, 1000))
+    monkeypatch.setattr(safety.time, "sleep", lambda s: None)
+    monkeypatch.setattr(safety.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(safety, "voiceover_running", lambda: True)
+    with pytest.raises(subprocess.SubprocessError):
+        safety.voiceover(False)
 
 
 def test_voiceover_already_off_is_not_an_error(runs):
