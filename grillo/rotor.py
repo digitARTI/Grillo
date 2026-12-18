@@ -62,10 +62,11 @@ class Rotor:
         self._fallback = False
 
     def context(self, c: Context) -> None:
-        """Enters a context: the chosen mode stays if it is valid, otherwise it goes back to the remembered one."""
+        """Enters a context: a setting stays if it is valid, any other mode goes back to the one remembered for this
+        context (the modes of the page and of the text do not carry over, even those valid in both)."""
         self._context = c
         valid = self.valid()
-        if self._chosen in valid and not self._fallback:
+        if self._chosen in valid and not self._fallback and self._chosen.contexts == _ALL:
             self._remembered[c] = self._chosen
             return
         remembered = self._remembered.get(c)
