@@ -225,3 +225,37 @@ def item_text(segments: list[str]) -> str:
         words = [p for p in pieces if len(p) > 2 or p.isalpha()]
         pieces = words or pieces
     return " ".join(pieces)[:OCR_ITEM_MAX].rstrip()
+
+
+DIALOG_TEXT = 50020   # the kind of the texts a dialog shows (its message, its explanation)
+DIALOG_TEXTS = 4      # texts said at most when a dialog opens
+# The fields a text can name in a classic dialog (the label before them): edit, combo box, list, check box, radio
+# button, spinner, slider, tree, document. Not the panes: a task dialog's panes can carry the message as their name.
+_LABELLED = {50004, 50003, 50008, 50002, 50013, 50016, 50015, 50023, 50030}
+# Where a dialog's question is not looked for: list, tree, table, data grid, header, tool bar, menu, menu bar, status
+# bar, document, edit, combo box. Their texts are files, folders, cells and items (the Save dialog's list of files,
+# above its name field), not what the dialog asks.
+DIALOG_SKIPPED = {50008, 50023, 50036, 50028, 50034, 50021, 50009, 50010, 50017, 50030, 50004, 50003}
+
+
+def dialog_question(elements: list[dict], above: int | None) -> list[str]:
+    """What a Windows dialog asks, from its elements (tipo, nome, rect): its texts in the order they are seen, those
+    that start above `above` (the top of the element with the focus; None: the focus is on the dialog, all of them),
+    without the labels of the fields: those that end with a colon, and those that give the name to another element
+    (the field says its own). The buttons are not texts: a message box says its message, then the button."""
+    named = {plain(d.get("nome")) for d in elements if d.get("tipo") in _LABELLED}
+    found = []
+    for d in elements:
+        if d.get("tipo") != DIALOG_TEXT:
+            continue
+        t = " ".join(plain(d.get("nome")).split())
+        rect = d.get("rect") or ()
+        if (not t or t.endswith(":") or t in named
+                or above is not None and len(rect) == 4 and rect[1] >= above):
+            continue
+        found.append(((rect[1], rect[0]) if len(rect) == 4 else (0, 0), t))
+    texts = []
+    for _place, t in sorted(found, key=lambda x: x[0]):
+        if t not in texts:
+            texts.append(t)
+    return texts[:DIALOG_TEXTS]

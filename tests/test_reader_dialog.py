@@ -71,3 +71,13 @@ def test_the_window_title_is_not_said_twice(dialog, reader, monkeypatch):
     monkeypatch.setattr(reader, "_dialog_texts", lambda w, d: ["Senza nome.rtf", "Vuoi conservare il documento?"])
     dialog._focus(dict(FIELD), time.perf_counter())
     assert dialog.voice.spoken[-1].count("Senza nome.rtf") == 1
+
+
+def test_on_windows_the_message_of_a_dialog_is_asked_too(reader, monkeypatch):
+    """Users' report 18/12: in some Windows dialogs only the buttons were said, never the message."""
+    asked = []
+    monkeypatch.setattr(reader.platform, "MAC", False)
+    monkeypatch.setattr(reader, "WINDOWS", True)
+    monkeypatch.setattr(reader.events, "dialog_texts", lambda w, above: asked.append((w, above)) or [], raising=False)
+    reader._dialog_texts(8, {"nome": "OK", "tipo": 50000, "rect": (300, 240, 80, 24)})
+    assert asked == [(8, 240)]
