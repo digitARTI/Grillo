@@ -23,7 +23,6 @@ suggestion lists, no status bar.
 
 import logging
 import queue
-import re
 import threading
 import time
 from dataclasses import dataclass
@@ -37,6 +36,7 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate, unexpected
+from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
 from . import ax, load_now
@@ -386,7 +386,7 @@ def _selection_here() -> str | None:
         return None
 
 
-_WORDS = re.compile(r"\w+[^\S\n]*|[^\w\s]+[^\S\n]*|\s+")  # a word with the spaces after it, as UI Automation
+_WORDS = WORDS  # a word with the spaces after it, as UI Automation
 
 
 def _text_at_cursor_here(unit: int) -> str | None:

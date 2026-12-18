@@ -346,7 +346,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 each=receivers.EVERY if with_receivers else 0)
             self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
-                           lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+                           lambda ca, m, vk, word=False: self._q.put(("rapido", ca, m, vk, time.perf_counter(), word)))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
         engine = None   # the page's own: UI Automation
         if platform.MAC:
@@ -1452,18 +1452,18 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(_("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you "
                          "leave it with Tab."), interrupt=False)
 
-    def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
+    def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float, word: bool = False) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What
         is said also goes on the bar, as a line to read: it is where we arrived in the page."""
-        self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t), reading=True)
+        self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t, word), reading=True)
 
-    def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
+    def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float, word: bool = False) -> None:
         if self.web is None:
             return
         self._key_at, self._read, self._word = t, None, ""
         self._pressed = None
         self.voice.origin = t
-        to_activate = self.web.quick(ctrl_alt, shift, vk, t)
+        to_activate = self.web.quick(ctrl_alt, shift, vk, t, word)
         if to_activate is not None:
             self._nav = to_activate
             before = _describe(to_activate) if platform.MAC else None  # once pressed, it may have changed already

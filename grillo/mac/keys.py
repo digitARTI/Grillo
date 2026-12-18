@@ -29,7 +29,7 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRu
                             kCFRunLoopDefaultMode)
 
 from . import keymap, load_now
-from ..keys import ALT, CTRL, DOUBLE, GRILLO_KEYS, SHIFT, WIN
+from ..keys import ALT, CTRL, DOUBLE, GRILLO_KEYS, SHIFT, WIN, quick_match
 from ..settings import read
 
 log = logging.getLogger("grillo.mac")
@@ -139,11 +139,11 @@ class Keys:
     on_secure: Callable[[], None] | None = None
 
     def __init__(self, on_key: Callable[[int, str], None], on_command: Callable[[bool, bool, int, bool], None],
-                 also_injected: bool = False, on_quick: Callable[[bool, bool, int], None] | None = None):
+                 also_injected: bool = False, on_quick: Callable[[bool, bool, int, bool], None] | None = None):
         self.on_key, self.on_command, self.on_quick = on_key, on_command, on_quick
         # In web pages: the keys (with Ctrl+Alt, key) that go to the reader instead of the browser, without the
         # Grillo key. Whoever sets it replaces it whole: the tap reads it from another thread.
-        self.quick_ones: frozenset[tuple[bool, int]] | None = None
+        self.quick_ones: frozenset[tuple[bool | str, int]] | None = None
         self.also_injected = also_injected  # for tests: it also reacts to keys sent by a program
         self.grillo, self.grillo_name = GRILLO_KEYS[read("keyboard.grillo_key")]
         # The release of a key given as a command (Grillo+V held: speaks to the assistant as long as you hold it).
@@ -341,11 +341,12 @@ class Keys:
             return True
         quick_ones = self.quick_ones
         if quick_ones and self.on_quick and not modifier and not cmd:
-            if ctrl == alt and (ctrl, vk) in quick_ones:  # Ctrl or Option alone are shortcuts of the browser
+            taken = quick_match(quick_ones, ctrl, alt, shift, vk, mac=True)
+            if taken is not None:  # Ctrl or Option alone are shortcuts of the browser
                 held = repeated and vk in self._swallowed
                 self._swallowed.add(vk)
                 if not (held and vk in _ONCE):
-                    self.on_quick(ctrl, shift, vk)
+                    self.on_quick(taken[0], shift, vk, taken[1])
                 return True
         if repeated and vk in self._swallowed:
             return True  # its press was not for the app: nor are its repeats, whoever has the keys now
