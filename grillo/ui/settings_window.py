@@ -37,23 +37,30 @@ def _secret_missing() -> str:
 
 
 _MODEL = re.compile(r"(engines|services)\.[a-z]+\.model")  # the model fields, with the model search
-# The fields that apply only with a certain engine: shown only when that engine is chosen.
-DEPENDS_ON = {
-    "reader.voice_piper": ("reader.engine", {"piper"}),
-    "reader.piper_threads": ("reader.engine", {"piper"}),
-    "reader.voice_apple": ("reader.engine", {"apple"}),
-    **{key: ("reader.engine", {f}) for f, key in voices.FAMILIES.items()},
-    "assistant.voice_kokoro": ("assistant.voice_engine", {"kokoro"}),
-    "assistant.voice_piper": ("assistant.voice_engine", {"piper"}),
-    "decider.local_model": ("decider.engine", {"local"}),
-    "decider.timeout": ("decider.engine", {"llm", "jev"}),
-    "decider.typesafe_url": ("decider.engine", {"jev"}),
-    "decider.typesafe_key": ("decider.engine", {"jev"}),
-    "decider.jev_model": ("decider.engine", {"jev"}),
-    # The role's service is used only by the decider ("The decider engine").
-    **{I.engine_key("decisore", field): ("decider.engine", {"llm"})
-       for field in ("service", "model", "url", "key", "reasoning")},
-}
+
+def _depends_on(platform: str) -> dict:
+    """The fields that apply only with a certain engine: shown only when that engine is chosen. The Apple voice is
+    not there on Windows, where it does not exist."""
+    return {
+        "reader.voice_piper": ("reader.engine", {"piper"}),
+        "reader.piper_threads": ("reader.engine", {"piper"}),
+        **({} if platform == "win32" else {"reader.voice_apple": ("reader.engine", {"apple"})}),
+        **{key: ("reader.engine", {f}) for f, key in voices.FAMILIES.items()},
+        "assistant.voice_kokoro": ("assistant.voice_engine", {"kokoro"}),
+        "assistant.voice_piper": ("assistant.voice_engine", {"piper"}),
+        "decider.local_model": ("decider.engine", {"local"}),
+        "decider.timeout": ("decider.engine", {"llm", "jev"}),
+        "decider.typesafe_url": ("decider.engine", {"jev"}),
+        "decider.typesafe_key": ("decider.engine", {"jev"}),
+        "decider.jev_model": ("decider.engine", {"jev"}),
+        # The role's service is used only by the decider ("The decider engine").
+        **{I.engine_key("decisore", field): ("decider.engine", {"llm"})
+           for field in ("service", "model", "url", "key", "reasoning")},
+    }
+
+
+DEPENDS_ON = _depends_on(sys.platform)
+
 
 def engine_options(spec) -> list[tuple[str, str]]:
     """The choices of a combo with the names the person reads. On the Mac the reader's engines of Windows are not

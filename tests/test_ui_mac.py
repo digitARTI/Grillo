@@ -122,3 +122,15 @@ def test_the_apple_voice_shows_only_with_the_apple_engine():
     from grillo.ui.settings_window import DEPENDS_ON
 
     assert DEPENDS_ON["reader.voice_apple"] == ("reader.engine", {"apple"})
+
+
+def test_depends_on_points_to_existing_choices_on_each_platform():
+    pytest.importorskip("PySide6")
+    from grillo import settings
+    from grillo.ui.settings_window import _depends_on
+
+    for platform in ("win32", "darwin"):
+        schema = settings._schema(platform)
+        for key, (engine, apply) in _depends_on(platform).items():
+            assert key in schema and apply <= set(schema[engine].choices), (platform, key)
+    assert "reader.voice_apple" not in _depends_on("win32")
