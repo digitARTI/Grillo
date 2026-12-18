@@ -140,6 +140,69 @@ def test_handed_over_core_leaves_voiceover_on(fakes, monkeypatch):
     assert not [c for c in calls if c[0] == "voiceover"]
 
 
+def test_end_of_a_restart_leaves_voiceover_to_the_new_core(fakes):
+    """A deliberate restart (a reader setting, Finish in the guide): turning VoiceOver on here would give two voices
+    until the new core turns it off again. Caps Lock is still put back: the new core may not want it any more."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=True)
+    assert ("voiceover", False) in calls
+    session.restarting = True
+    session.end()
+    assert ("voiceover", True) not in calls and not state["voiceover"]
+    bye = calls.index(("bye", heartbeat))
+    assert ("remap", False) in calls[:bye]
+
+
+def test_the_final_end_still_puts_voiceover_back(fakes):
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    session = begin(voiceover_at_start=True)
+    assert session.restarting is False
+    session.end()
+    assert ("voiceover", True) in calls
+
+
+@pytest.mark.parametrize("msg, restarting", [({"t": "esci"}, False), ({"t": "esci", "riavvio": True}, True)])
+def test_exit_for_a_restart_reaches_the_reader_and_the_session(monkeypatch, msg, restarting):
+    import queue
+    from types import SimpleNamespace
+
+    from grillo import core, reader
+
+    c = core.Core.__new__(core.Core)
+    c.l = SimpleNamespace(_q=queue.Queue(), closing=threading.Event(), voice=None)
+    c.l.closing.set()
+    c.session = SimpleNamespace()
+    c._message(msg, b"")
+    assert c.l._q.get_nowait() == ("esci",)
+    assert getattr(c.l, "restarting", False) is restarting
+    assert getattr(c.session, "restarting", False) is restarting
+    assert reader.Reader.restarting is False  # the default, also for a reader built without __init__
+
+
+@pytest.mark.parametrize("restarting, said", [(False, "Grillo closed"), (True, None)])
+def test_a_core_closed_for_a_restart_does_not_say_grillo_closed(restarting, said):
+    from types import SimpleNamespace
+
+    from grillo import reader
+    from grillo.i18n import _
+
+    spoken = []
+    r = reader.Reader.__new__(reader.Reader)
+    r.channel = object()
+    r.closing, r.closed = threading.Event(), threading.Event()
+    r.receivers = SimpleNamespace(close=lambda: None)
+    r._turn_off_touchpad = lambda: None
+    r._meter, r.bars = None, None
+    r.voice = SimpleNamespace(say=lambda text, **k: spoken.append(text), wait_for=lambda seconds: None)
+    r.keys = SimpleNamespace(close=lambda: None)
+    r.restarting = restarting
+    r.close(from_outside=True)
+    assert r.closed.is_set()
+    assert spoken == ([_(said)] if said else [])
+
+
 def test_ready_carries_the_guardian_pid(monkeypatch):
     from types import SimpleNamespace
 

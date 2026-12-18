@@ -123,6 +123,10 @@ class Core:
             # They touch the reader's state (echo, keys, dictionary): on its thread, like everything else.
             self.l._q.put(("impostazioni_cambiate", set(msg.get("chiavi") or [])))
         elif t == "esci":
+            if msg.get("riavvio"):  # macOS: closed to start again, see Reader.restarting and Session.restarting
+                self.l.restarting = True
+                if self.session is not None:
+                    self.session.restarting = True
             self._exit()
 
     def _exit(self) -> None:

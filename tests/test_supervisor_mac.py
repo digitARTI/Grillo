@@ -363,6 +363,44 @@ def test_say_goes_without_core_only_when_the_core_is_not_ready(monkeypatch):
         s.hub.close()
 
 
+class _Running:
+    """A child process that closes as soon as it is asked."""
+    pid = 4242
+
+    def __init__(self):
+        self.code = None
+
+    def poll(self):
+        return self.code
+
+    def wait(self, timeout=None):
+        self.code = 0
+        return 0
+
+    def kill(self):
+        self.code = -9
+
+
+def test_a_restart_tells_the_core_it_is_a_restart_and_a_stop_does_not(monkeypatch):
+    """The core closed to start again must not turn VoiceOver on nor say «Grillo closed»: it is told so."""
+    s = supervisor.Supervisor(processes=["nucleo"])
+    try:
+        sent = []
+        monkeypatch.setattr(s.hub, "send", lambda who, msg: sent.append((who, msg)) or True)
+        monkeypatch.setattr(s, "_start_when_gone", lambda f, restarting: None)
+        monkeypatch.setattr(s, "_tell_windows_soon", lambda who: None)
+        f = s.children["nucleo"]
+        f.process = _Running()
+        s.restart("nucleo")
+        assert sent == [("nucleo", {"t": "esci", "riavvio": True})]
+        sent.clear()
+        f.process = _Running()
+        s.stop("nucleo")
+        assert sent[0] == ("nucleo", {"t": "esci"})
+    finally:
+        s.hub.close()
+
+
 def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
     monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
     assert not supervisor.already_open()

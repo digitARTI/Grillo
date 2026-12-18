@@ -51,7 +51,10 @@ def handed_over(reader) -> Callable[[], bool]:
 class Session:
     """What begin() changed, to put back in end(). alive: asked before each beat (None: always alive); handed_over:
     whether VoiceOver must stay on. Set them once the reader is there, see alive() and handed_over(). guard: the
-    guardian's process (None: there is none)."""
+    guardian's process (None: there is none). restarting: the supervisor closes this core to start another at once
+    (core.py), see end()."""
+
+    restarting = False
 
     def __init__(self, heartbeat: Path, remapped: bool, voiceover_was_on: bool,
                  guard: subprocess.Popen | None = None):
@@ -114,7 +117,10 @@ class Session:
     def end(self) -> None:
         """The reader leaves on purpose: Caps Lock is put back, VoiceOver comes back if it was on when Grillo started,
         then the beat stops and the guardian is told bye. If a step fails, or Ctrl+C cuts it, there is no bye: when
-        the process has gone the guardian puts everything back. Never raises; a second call does nothing."""
+        the process has gone the guardian puts everything back. Never raises; a second call does nothing.
+        When restarting VoiceOver is not turned on: the new core would find it on and turn it off, seconds later, and
+        meanwhile two voices speak. It gets from the supervisor whether VoiceOver was on at the start, and puts it back
+        at its own end. Caps Lock is put back all the same: the new core remaps it if its Grillo key still needs it."""
         if self._ended:
             return
         self._ended = True
@@ -122,7 +128,7 @@ class Session:
         steps = []
         if self.remapped:
             steps.append(lambda: safety.remap_caps_lock(False))
-        if self.voiceover_was_on:
+        if self.voiceover_was_on and not self.restarting:
             steps.append(lambda: safety.voiceover(True))
         done = True
         with self._changing:

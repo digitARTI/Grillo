@@ -388,12 +388,17 @@ class Supervisor:
             return
         self.start(f.who, restarting=restarting)
 
-    def _stop(self, f: Child, wait: float = EXIT_TIME) -> None:
+    def _stop(self, f: Child, wait: float = EXIT_TIME, restart: bool = False) -> None:
         """Asks the process to close ("esci" on the channel), waits up to wait seconds, then tries kill(): a core
-        with uiAccess cannot be stopped from here, its guard (core.py, Core.watchdog) does it."""
+        with uiAccess cannot be stopped from here, its guard (core.py, Core.watchdog) does it. restart: on the Mac the
+        core is told it closes to start again, so it neither turns VoiceOver on (the new core would turn it off again,
+        seconds later: two voices) nor says that Grillo closed."""
         if f.process is None:
             return
-        self.hub.send(f.who, {"t": "esci"})
+        msg = {"t": "esci"}
+        if restart and f.who == "nucleo" and sys.platform == "darwin":
+            msg["riavvio"] = True
+        self.hub.send(f.who, msg)
         if wait > 0:
             try:
                 f.process.wait(wait)
@@ -533,7 +538,10 @@ class Supervisor:
         f.give_up = False
         f.starts.clear()
         if f.process and f.process.poll() is None:
-            self._stop(f)
+            if sys.platform == "darwin":
+                self._stop(f, restart=True)
+            else:  # as before: the Windows tests replace _stop with a function that takes only f and wait
+                self._stop(f)
         self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:

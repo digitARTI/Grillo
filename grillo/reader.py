@@ -299,6 +299,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     """The reader: the queue of what happens, and what it says. Four parts of it are in files of their own
     (reader_braille.py, reader_chart.py, reader_progress.py, reader_review.py); its start and its end are in reader_start.py."""
 
+    # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
+    # Class-level: the tests build a Reader without __init__.
+    restarting = False
+
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
         """secure: the copy on the secure desktop (reader.main_secure): no receivers, no BRLTTY, a bar looked for
@@ -2674,7 +2678,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._meter.stop(wait=False)
         if self.bars:
             self.bars.stop()  # the bar is left free for another reader
-        self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
+        if not self.restarting:  # restarting: the new core says it has restarted
+            self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
         self.keys.close()
         self.closed.set()
