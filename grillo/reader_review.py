@@ -19,6 +19,8 @@ class ScreenReview:
     def review(self) -> None:
         if self._question_waiting():
             return
+        if not self._screen_allowed():
+            return
         window = self._front()
         self.voice.say(_("Reviewing the screen"))
         self._open_request += 1

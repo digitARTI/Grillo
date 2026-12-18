@@ -4318,6 +4318,14 @@ msgid "To go back to the previous version an administrator is needed."
 msgstr "Per tornare alla versione precedente serve un amministratore."
 
 #: grillo/reader.py
+msgid ""
+"To read the screen Grillo needs the Screen Recording permission, in System Settings, Privacy and "
+"Security."
+msgstr ""
+"Per leggere lo schermo Grillo ha bisogno del permesso Registrazione schermo, in Impostazioni di "
+"Sistema, Privacy e sicurezza."
+
+#: grillo/reader.py
 msgid "Too long to spell"
 msgstr "Troppo lungo da compitare"
 
