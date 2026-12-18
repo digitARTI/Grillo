@@ -108,6 +108,8 @@ def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str |
         engine = "apple" if _apple_module() is not None else "rapidocr"
     elif sys.platform != "win32":
         engine = "rapidocr"  # Windows OCR is only on Windows, Apple Vision only on the Mac
+    elif engine == "apple":
+        engine = "windows"  # a forced "apple" (env, hand-edited file) on Windows: Windows OCR, not an error
     if engine == "apple":
         segments = _reading_order(_apple(img, origin, hires))
     else:
