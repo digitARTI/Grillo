@@ -31,9 +31,10 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
 **Windows that show only pixels** (a remote desktop, a virtual machine, a program drawn by hand) are read with
 the Apple OCR (Vision), on the Mac and without a model: Grillo + Shift + B reads their text, Grillo + Shift + R turns
 the window into a list of texts, icons and boxes to go through with the arrows and click with Enter (Shift + Enter
-double click, Shift + F10 right click), and Grillo + B goes to the pixels by itself when a window exposes almost no
-text. It needs the Screen Recording permission: without it Grillo says where to give it. Measured on a Mac with
-Apple silicon: the first text after about 0.5-0.8 seconds, the review ready in about half a second.
+double click, Control + Enter right click, as Control + click is on the Mac; also Shift + F10, which on an Apple
+keyboard needs Fn, because F10 alone mutes the Mac), and Grillo + B goes to the pixels by itself when a window
+exposes almost no text. It needs the Screen Recording permission: without it Grillo says where to give it. Measured
+on a Mac with Apple silicon: the first text after about 0.5-0.8 seconds, the review ready in about half a second.
 
 **Web pages** are read in Safari, Chrome and Firefox. Edge is handled as Chrome, but it has not been tried.
 

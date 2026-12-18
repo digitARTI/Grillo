@@ -132,7 +132,7 @@ On the Mac the Alt key is Option: in tables you press Control + Option + arrow k
 - **Space**: moves only the mouse over the element, for the tooltips that appear
 - **Enter**: clicks the element
 - **Shift plus Enter**: double click
-- **Applications key**: right click (on the Mac Shift + F10)
+- **Applications key**: right click (on the Mac Control + Enter, or Fn + Shift + F10 on an Apple keyboard)
 - **Esc**: leaves the review
 
 **Chart exploration, without the Grillo key** (after Grillo + Shift + G, until you leave)
@@ -366,7 +366,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - Keys, while in review: down and up arrow (or Tab and Shift+Tab) the element after and before; Home and End
     the first and the last; Page down and Page up the line after and before; a letter the next text that starts
     with it; Space moves only the mouse over it (for tooltips); Enter clicks, Shift+Enter double-clicks, the
-    Applications key (on the Mac Shift+F10) right-clicks; Esc leaves.
+    Applications key (on the Mac Control+Enter, or Fn+Shift+F10) right-clicks; Esc leaves.
   - After a click you leave the review, because the screen changes or you type into the app: to review it
     again, press Grillo+Shift+R again. You also leave if the foreground window changes.
   - Only the inside of the window is read, not the title bar. Live test: `tools\check_review.py` (16 steps,

@@ -148,6 +148,15 @@ def test_capture_takes_every_key(keys):
     assert got == [(VK["s"], "s")] and keys.r.keys == []
 
 
+def test_ctrl_is_held_for_the_capture(keys):
+    # The screen review reads Ctrl from the keys held: Ctrl+Enter is its right click on the Mac.
+    got = []
+    keys.capture = lambda vk, ch: got.append((vk, ch, bool(keys._down & {0xA2, 0xA3})))
+    keys._flags_changed(59, Q.kCGEventFlagMaskControl | 0x01, False)
+    assert keys._key(True, 36, Q.kCGEventFlagMaskControl | 0x01, "\r") is True
+    assert got == [(VK["invio"], "", True)]
+
+
 def test_esc_goes_to_on_esc(keys):
     seen = []
     keys.on_esc = lambda: seen.append(1)

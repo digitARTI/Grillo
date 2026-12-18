@@ -132,7 +132,7 @@ Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frec
 - **Spazio**: porta solo il mouse sopra l'elemento, per i suggerimenti che compaiono
 - **Invio**: clicca l'elemento
 - **Maiuscolo più Invio**: doppio clic
-- **Tasto Applicazioni**: clic destro (sul Mac Maiuscolo + F10)
+- **Tasto Applicazioni**: clic destro (sul Mac Control + Invio, o Fn + Maiuscolo + F10 su una tastiera Apple)
 - **Esc**: esce dalla revisione
 
 **Esplorazione dei grafici, senza tasto Grillo** (dopo Grillo + Maiuscolo + G, finché non si esce)
@@ -374,7 +374,8 @@ touchpad](#il-rotore-sul-touchpad))
   - Tasti, finché si è in revisione: frecce giù e su (o Tab e Maiuscolo+Tab) l'elemento dopo e
     prima; Inizio e Fine il primo e l'ultimo; Pag giù e Pag su la riga dopo e prima; una lettera
     la prossima scritta che comincia così; Spazio porta solo il mouse sopra (per i suggerimenti);
-    Invio clicca, Maiuscolo+Invio fa doppio clic, il tasto menu (sul Mac Maiuscolo+F10) clic destro; Esc esce.
+    Invio clicca, Maiuscolo+Invio fa doppio clic, il tasto menu (sul Mac Control+Invio, o Fn+Maiuscolo+F10)
+    clic destro; Esc esce.
   - Dopo un clic si esce dalla revisione, perché la schermata cambia o si scrive nell'app: per
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:

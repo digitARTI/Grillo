@@ -107,16 +107,18 @@ def test_the_warm_up_runs_off_the_reader_thread(monkeypatch, caplog):
     assert not t.is_alive()
 
 
-def _in_review(monkeypatch, shift: bool):
+def _in_review(monkeypatch, shift: bool, ctrl: bool = False):
     from grillo import review
-    from grillo.keys import SHIFT, VK
+    from grillo.keys import CTRL, SHIFT, VK
 
     r = _reader(monkeypatch, True)
     button = review.Element("Conferma", "scritta", (60, 170, 200, 210))
     r._rev = (7, (0, 0, 500, 300), [button], [0])
     r._rev_i = 0
     r._front = lambda: 7
-    r.keys = type("Keys", (), {"_down": {next(iter(SHIFT))} if shift else set()})()
+    down = ({0xA0} if shift else set()) | ({0xA2} if ctrl else set())
+    assert not down or down <= SHIFT | CTRL
+    r.keys = type("Keys", (), {"_down": down})()
     r._leave_keys = lambda: None
     clicks = []
     monkeypatch.setattr(review, "click", lambda e, w, how_many=1, right=False: clicks.append((e.text, how_many, right))
@@ -140,3 +142,21 @@ def test_f10_alone_does_not_click(monkeypatch):
     r._review_key(0x79, "")
 
     assert clicks == []
+
+
+def test_ctrl_enter_is_the_right_click_of_the_review_on_the_mac(monkeypatch):
+    # Ctrl+click is the Mac's own right click; Shift+F10 mutes the Mac on an Apple keyboard without Fn.
+    r, clicks, VK = _in_review(monkeypatch, shift=False, ctrl=True)
+
+    r._review_key(VK["invio"], "")
+
+    assert clicks == [("Conferma", 1, True)]
+    assert r.voice.spoken[-1] == _("Right click on") + " Conferma"
+
+
+def test_enter_alone_is_still_the_left_click(monkeypatch):
+    r, clicks, VK = _in_review(monkeypatch, shift=False)
+
+    r._review_key(VK["invio"], "")
+
+    assert clicks == [("Conferma", 1, False)]
