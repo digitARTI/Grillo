@@ -724,6 +724,14 @@ msgstr ""
 "Grillo ne legge i nomi. Altre voci, tra cui Piper, sono nelle impostazioni: menu di Grillo, "
 "Impostazioni, Voce del lettore."
 
+#: grillo/ui/guide.py
+msgid ""
+"Choose the voice Grillo speaks with: move with the arrows and Grillo reads their names. Other "
+"voices are in the settings: Grillo menu, Settings, Reader voice."
+msgstr ""
+"Scegli la voce con cui parla Grillo: spostati con le frecce e Grillo ne legge i nomi. Altre voci "
+"sono nelle impostazioni: menu di Grillo, Impostazioni, Voce del lettore."
+
 #: grillo/ui/settings_window.py
 msgid "Clear"
 msgstr "Cancella"
@@ -3713,6 +3721,20 @@ msgid ""
 msgstr ""
 "L'assistente si annota le schermate e le azioni riuscite in memoria\\ per fare prima la volta "
 "dopo."
+
+#: grillo/ui/guide.py
+msgid ""
+"The assistant understands what you ask by voice and does it on the Mac: it needs an artificial "
+"intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
+"here and press Test the connection. The key stays in the credentials of your user. To use the "
+"assistant, check the check box: what it needs and is missing is downloaded in the background "
+"after Finish. Without it Grillo stays a screen reader, without the network."
+msgstr ""
+"L'assistente capisce quello che chiedi a voce e lo fa sul Mac: serve un servizio di intelligenza "
+"artificiale con la tua chiave personale, che ti dà chi ti ha dato Grillo. Scrivila qui e premi "
+"Prova il collegamento. La chiave resta nelle credenziali del tuo utente. Per usare "
+"l'assistente, metti la spunta: quello che gli serve e manca si scarica in sottofondo dopo Fine. "
+"Senza, Grillo resta un lettore di schermo, senza rete."
 
 #: grillo/ui/guide.py
 msgid ""
