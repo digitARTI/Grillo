@@ -531,6 +531,16 @@ def test_a_dialog_says_each_text_once(fake_ax, monkeypatch):
     assert events.dialog_texts(7, 258) == ["Grillo: primo avvio", "Benvenuto in Grillo"]
 
 
+def test_a_qt_combo_says_its_label_and_its_value(fake_ax):
+    """Live test 18/12: a QComboBox is an AXMenuButton titled with the chosen item; its label is AXTitleUIElement.
+    Only "OpenAI, menu button" was said, without which field it is."""
+    label = Node("AXStaticText", AXValue="Servizio:")
+    d = card("AXMenuButton", AXTitle="OpenAI", AXTitleUIElement=label)
+    assert d["nome"] == "Servizio" and d["ha_valore"] and d["valore"] == "OpenAI"
+    plain = card("AXMenuButton", AXTitle="Azione")  # a menu button with no label stays as it was
+    assert plain["nome"] == "Azione" and not plain["ha_valore"]
+
+
 @pytest.fixture
 def watching(observers):
     """Signals and Announcements with what they say in lists; stopped at the end of the test."""

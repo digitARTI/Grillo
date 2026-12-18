@@ -97,6 +97,12 @@ def _card(el, values: list) -> dict:
     if window is not None and d["pid"]:
         d["hwnd"] = ax.number(d["pid"], window)
     number = _number(value)
+    if role == "AXMenuButton" and title_el is not None and ax.text(title):
+        # A Qt combo box: titled with the chosen item, its label is AXTitleUIElement. The label is its name.
+        label = ax.text(ax.attr(title_el, "AXValue")) or ax.text(ax.attr(title_el, "AXTitle"))
+        if label:
+            d["nome"] = " ".join(label.replace("&", "").rstrip(":").split())
+            d["ha_valore"], d["valore"] = True, ax.text(title)
     if role in _FIELD_ROLES or role == "AXPopUpButton":
         if kind != _DOCUMENT:  # a document's value is all its text: read with the arrows, not said on arrival
             d["ha_valore"] = True
