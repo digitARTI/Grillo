@@ -1031,6 +1031,44 @@ def window_texts(hwnd: int) -> tuple[str, ...]:
     return _ask(read_them, (), PROGRESS_WAIT, _progress)
 
 
+_DIALOG_CLASS, _IS_DIALOG = "#32770", 30174  # the class of the classic dialogs; UI Automation's IsDialog (Win10 1809)
+_DIALOG_ELEMENTS, _DIALOG_DEPTH = 200, 6       # elements of a dialog looked at, and levels, at most
+
+
+def dialog_texts(hwnd: int, above: int | None = None) -> list[str]:
+    """The question of window hwnd if it is a dialog (a message box, a task dialog, a WPF or WinForms dialog): its texts
+    above `above` (see focus.dialog_question). [] for any other window, or if the program does not answer in time."""
+    def read_them() -> list[str]:
+        u = uia()
+        window = u.ElementFromHandle(hwnd)
+        if _class_name(hwnd) != _DIALOG_CLASS and not window.GetCurrentPropertyValue(_IS_DIALOG):
+            return []
+        visible, request = u.CreatePropertyCondition(_OFFSCREEN, False), cache()
+        elements, level = [], [window]
+        for _depth in range(_DIALOG_DEPTH):  # level by level, not inside lists and the like (focus.DIALOG_SKIPPED)
+            below = []
+            for el in level:
+                found = el.FindAllBuildCache(2, visible, request)  # 2 = the children
+                for i in range(found.Length):
+                    child = found.GetElement(i)
+                    d = describe(child)
+                    elements.append(d)
+                    if d.get("tipo") not in focus.DIALOG_SKIPPED:
+                        below.append(child)
+                if len(elements) >= _DIALOG_ELEMENTS:
+                    return focus.dialog_question(elements, above)
+            level = below
+        return focus.dialog_question(elements, above)
+
+    return _ask(read_them, [])
+
+
+def _class_name(hwnd: int) -> str:
+    buffer = ctypes.create_unicode_buffer(256)
+    ctypes.windll.user32.GetClassNameW(hwnd, buffer, 256)
+    return buffer.value
+
+
 def focus_probed() -> dict | None:
     """Like focus_now, for the thread of the progress bars: it does not hold the reader's own questions."""
     return _ask(_focus_now_here, None, PROGRESS_WAIT, _progress)

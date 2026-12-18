@@ -225,11 +225,12 @@ def _primary_button_down() -> bool:
 
 
 def _dialog_texts(window: int, d: dict) -> list[str]:
-    """The question of a dialog that opened with the focus on element d (macOS only: mac/events.py)."""
-    if not platform.MAC:
+    """The question of a dialog that opened with the focus on element d (events.py, mac/events.py): without it only
+    the title and the button were said, and the message of the dialog never."""
+    if not (platform.MAC or WINDOWS):
         return []
     rect = d.get("rect")
-    # The focus on the dialog itself (Qt's native alert): all its texts, none is above it.
+    # The focus on the dialog itself (Qt's native alert, a message box without buttons): all its texts.
     on_itself = d.get("tipo") == 50032
     return events.dialog_texts(window, rect[1] if rect and not on_itself else None)
 

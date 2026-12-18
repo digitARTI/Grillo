@@ -280,3 +280,35 @@ def test_a_short_item_alone_stays():
     assert f.item_text(["12"]) == "12"
     assert f.item_text(["", "  "]) == ""
     assert len(f.item_text(["parola " * 100])) <= f.OCR_ITEM_MAX
+
+
+# --- the question of a Windows dialog (focus.dialog_question) ------------------------------------------------------
+
+def _text(name, top, left=20):
+    return {"tipo": 50020, "nome": name, "rect": (left, top, 200, 16)}
+
+
+SAVE_CHANGES = [_text("Vuoi salvare le modifiche a Senza titolo?", 40), _text("Notepad", 5),
+                {"tipo": 50000, "nome": "Salva", "rect": (20, 120, 80, 24)},
+                {"tipo": 50000, "nome": "Non salvare", "rect": (110, 120, 80, 24)}]
+
+
+def test_a_message_box_says_its_message_and_not_its_buttons():
+    assert f.dialog_question(SAVE_CHANGES, 120) == ["Notepad", "Vuoi salvare le modifiche a Senza titolo?"]
+
+
+def test_only_the_texts_above_the_focus_unless_the_focus_is_on_the_dialog():
+    below = SAVE_CHANGES + [_text("Non chiedere più", 160)]
+    assert "Non chiedere più" not in f.dialog_question(below, 120)
+    assert "Non chiedere più" in f.dialog_question(below, None)
+
+
+def test_the_labels_of_the_fields_are_not_said():
+    texts = [_text("Trova:", 10), _text("Nome file", 40),
+             {"tipo": 50004, "nome": "Nome file", "rect": (90, 40, 200, 20)}, _text("Cerca nel testo", 70)]
+    assert f.dialog_question(texts, 200) == ["Cerca nel testo"]
+
+
+def test_at_most_four_texts_each_once_and_without_empty_ones():
+    many = [_text(f"Riga {i}", 10 * i) for i in range(1, 8)] + [_text("Riga 1", 90), _text("  ", 95)]
+    assert f.dialog_question(many, None) == ["Riga 1", "Riga 2", "Riga 3", "Riga 4"]
