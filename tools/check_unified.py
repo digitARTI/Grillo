@@ -18,6 +18,7 @@ import argparse
 from cliflags import add_flag
 import os
 import queue
+import shutil
 import sys
 import tempfile
 import threading
@@ -33,7 +34,7 @@ import outcome  # noqa: E402
 if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
-TMP: Path
+TMP: Path | None = None
 
 
 def prepare() -> None:
@@ -375,6 +376,12 @@ def check_whole() -> None:
           f"{time.monotonic() - t0:.1f} s")
 
 
+def tidy() -> None:
+    """Takes away the temporary folder of prepare(): every run of the tests made one, and none was ever removed."""
+    if TMP is not None:
+        shutil.rmtree(TMP, ignore_errors=True)  # a file still held by a process that did not close stays: never an error
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     add_flag(p, "--whole", "--intero", action="store_true", help="also the whole Grillo, with the model", dest='whole')
@@ -397,10 +404,13 @@ def main() -> None:
               + (f", {len(not_tried)} not tried" if not_tried else ""), flush=True)
     except BaseException as e:
         code = outcome.write(a.outcome, "unica", outcome.unique_names(outcomes), outcome.reason(e))
+        tidy()
         if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             os._exit(code)
         raise
-    os._exit(outcome.write(a.outcome, "unica", outcome.unique_names(outcomes)))
+    code = outcome.write(a.outcome, "unica", outcome.unique_names(outcomes))
+    tidy()
+    os._exit(code)
 
 
 if __name__ == "__main__":

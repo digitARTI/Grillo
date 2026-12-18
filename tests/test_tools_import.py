@@ -52,3 +52,28 @@ def test_importing_a_tool_makes_no_folder_and_changes_no_variable(tool, tmp_path
         pytest.skip(f"{tool} does not import here: {result['skip']}")
     assert result["changed"] == []
     assert list(temp.iterdir()) == []
+
+
+TIDY = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+module = __import__(sys.argv[2])
+module.prepare()
+assert module.TMP.is_dir()
+(module.TMP / "kept.txt").write_text("x")
+module.tidy()
+print("gone" if not module.TMP.exists() else "still there")
+"""
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_a_tool_takes_its_folder_away_at_the_end(tool, tmp_path):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    env = {**os.environ, "TMPDIR": str(temp), "TEMP": str(temp), "TMP": str(temp)}
+    run = subprocess.run([sys.executable, "-c", TIDY, str(ROOT / "tools"), tool], env=env, cwd=tmp_path,
+                         capture_output=True, text=True, timeout=120)
+    if run.returncode and ("ModuleNotFoundError" in run.stderr or "ImportError" in run.stderr):
+        pytest.skip(f"{tool} does not import here")
+    assert run.stdout.strip() == "gone", run.stderr
+    assert list(temp.iterdir()) == []

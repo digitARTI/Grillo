@@ -17,6 +17,7 @@ import argparse
 
 from cliflags import add_flag
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -30,7 +31,7 @@ import outcome  # noqa: E402
 if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
-TMP: Path
+TMP: Path | None = None
 
 
 def prepare() -> None:
@@ -356,6 +357,12 @@ def tries() -> None:
     check_models(app, ui, guide)
 
 
+def tidy() -> None:
+    """Takes away the temporary folder of prepare(): every run of the tests made one, and none was ever removed."""
+    if TMP is not None:
+        shutil.rmtree(TMP, ignore_errors=True)  # a file still held by a process that did not close stays: never an error
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
     add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
@@ -366,10 +373,13 @@ def main() -> None:
         print(f"\n{sum(e['ok'] for e in outcomes)} of {len(outcomes)}", flush=True)
     except BaseException as e:
         code = outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes), outcome.reason(e))
+        tidy()
         if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             os._exit(code)
         raise
-    os._exit(outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes)))
+    code = outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes))
+    tidy()
+    os._exit(code)
 
 
 if __name__ == "__main__":
