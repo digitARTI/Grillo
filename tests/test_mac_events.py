@@ -537,6 +537,7 @@ def test_a_qt_combo_says_its_label_and_its_value(fake_ax):
     label = Node("AXStaticText", AXValue="Servizio:")
     d = card("AXMenuButton", AXTitle="OpenAI", AXTitleUIElement=label)
     assert d["nome"] == "Servizio" and d["ha_valore"] and d["valore"] == "OpenAI"
+    assert d["tipo"] == 50003  # a combo box, which says its value (reader_text.states)
     plain = card("AXMenuButton", AXTitle="Azione")  # a menu button with no label stays as it was
     assert plain["nome"] == "Azione" and not plain["ha_valore"]
 

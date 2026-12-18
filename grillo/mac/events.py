@@ -62,6 +62,7 @@ _VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTria
 # Lists where the arrows move the selection and the focus stays on the list (Finder): the selected row counts.
 _SELECTING = {"AXOutline", "AXTable", "AXList", "AXGrid"}
 _DOCUMENT = 50030
+_COMBO_BOX = 50003
 _MENU_LEVEL = 101  # of the window of an open menu (NSPopUpMenuWindowLevel)
 _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are looked for, for its name
 
@@ -102,7 +103,7 @@ def _card(el, values: list) -> dict:
         label = ax.text(ax.attr(title_el, "AXValue")) or ax.text(ax.attr(title_el, "AXTitle"))
         if label:
             d["nome"] = " ".join(label.replace("&", "").rstrip(":").split())
-            d["ha_valore"], d["valore"] = True, ax.text(title)
+            d["ha_valore"], d["valore"], d["tipo"] = True, ax.text(title), _COMBO_BOX
     if role in _FIELD_ROLES or role == "AXPopUpButton":
         if kind != _DOCUMENT:  # a document's value is all its text: read with the arrows, not said on arrival
             d["ha_valore"] = True
