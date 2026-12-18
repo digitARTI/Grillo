@@ -148,6 +148,18 @@ def test_tab_reaches_every_control_on_mac():
     assert a.styleHints().tabFocusBehavior() == Qt.TabFocusBehavior.TabFocusAllControls
 
 
+def test_grillo_questions_are_qt_dialogs_on_mac():
+    """Live test 18/12: QMessageBox on the Mac is the system's alert, whose buttons Tab never reaches with the Mac's
+    keyboard navigation off: "Continue without a key?" could only be answered No (Enter) or closed (Escape)."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import Qt
+
+    from grillo import overlay
+
+    a = overlay.app()
+    assert a.testAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
+
+
 def test_the_default_audio_device_is_not_windows_on_mac(monkeypatch):
     """Live test 18/12: the guide's microphone and speech output said "The Windows default" on the Mac."""
     pytest.importorskip("PySide6")
@@ -162,3 +174,4 @@ def test_the_default_audio_device_is_not_windows_on_mac(monkeypatch):
     w = QComboBox()
     settings_window.fill_devices(w, "input", "auto", "")
     assert w.itemText(0) == _("The system default")
+

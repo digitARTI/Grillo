@@ -1111,6 +1111,9 @@ def app() -> QApplication:
         # Tab reaches buttons and check boxes too, as on Windows: Qt follows the Mac's "keyboard navigation",
         # off by default, and without it Tab only goes to the lists and the text fields.
         a.styleHints().setTabFocusBehavior(Qt.TabFocusBehavior.TabFocusAllControls)
+        # The questions (QMessageBox) drawn by Qt, not the system's alert: Tab does not reach the alert's buttons,
+        # so only its default answer could be given from the keyboard.
+        a.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
     return a
 
 
