@@ -972,6 +972,10 @@ msgstr "Predefinito"
 msgid "Default key restored"
 msgstr "Tasto di base ripristinato"
 
+#: grillo/ui/settings_window.py
+msgid "Default: the best one"
+msgstr "Predefinita: la migliore"
+
 #: grillo/voices.py
 msgid "Default: the first voice in your language"
 msgstr "Predefinita: la prima voce italiana"

@@ -89,3 +89,36 @@ def test_a_reader_for_tests_has_no_grillo_pids():
     from grillo.reader import Reader
 
     assert Reader.for_tests(voice=None).grillo_pids == set()
+
+
+# --- The reader's Apple voice in the settings window ----------------------------------------------
+
+def test_the_mac_engine_combo_offers_only_piper_and_apple(monkeypatch):
+    pytest.importorskip("PySide6")
+    from grillo import settings
+    from grillo.ui import settings_window as sw
+
+    monkeypatch.setattr(sw.sys, "platform", "darwin")
+    spec = settings.SCHEMA["reader.engine"]
+    assert [s for s, __ in sw.engine_options(spec)] == ["piper", "apple"]
+    monkeypatch.setattr(sw.sys, "platform", "win32")
+    assert "onecore" in [s for s, __ in sw.engine_options(spec)]  # not filtered there
+
+
+def test_the_apple_voice_combo_has_the_default_and_the_voices(monkeypatch):
+    pytest.importorskip("PySide6")
+    from grillo.mac import apple_voice
+    from grillo.ui import settings_window as sw
+
+    monkeypatch.setattr(apple_voice, "listing", lambda code: [
+        {"id": "a.1", "nome": "Alice", "lingua": "it-IT"}, {"id": "a.2", "nome": "Federica", "lingua": "it-IT"}])
+    rows = sw.apple_voice_rows("")
+    assert rows[0][0] == "" and [s for s, __ in rows[1:]] == ["a.1", "a.2"]
+    assert ("gone.1", "gone.1") in sw.apple_voice_rows("gone.1")   # a chosen voice no longer there is kept
+
+
+def test_the_apple_voice_shows_only_with_the_apple_engine():
+    pytest.importorskip("PySide6")
+    from grillo.ui.settings_window import DEPENDS_ON
+
+    assert DEPENDS_ON["reader.voice_apple"] == ("reader.engine", {"apple"})

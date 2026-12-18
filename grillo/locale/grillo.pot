@@ -945,6 +945,10 @@ msgstr ""
 msgid "Default key restored"
 msgstr ""
 
+#: grillo/ui/settings_window.py
+msgid "Default: the best one"
+msgstr ""
+
 #: grillo/voices.py
 msgid "Default: the first voice in your language"
 msgstr ""

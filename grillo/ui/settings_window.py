@@ -11,6 +11,7 @@ only says whether one is there.
 import json
 import logging
 import re
+import sys
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -40,6 +41,7 @@ _MODEL = re.compile(r"(engines|services)\.[a-z]+\.model")  # the model fields, w
 DEPENDS_ON = {
     "reader.voice_piper": ("reader.engine", {"piper"}),
     "reader.piper_threads": ("reader.engine", {"piper"}),
+    "reader.voice_apple": ("reader.engine", {"apple"}),
     **{key: ("reader.engine", {f}) for f, key in voices.FAMILIES.items()},
     "assistant.voice_kokoro": ("assistant.voice_engine", {"kokoro"}),
     "assistant.voice_piper": ("assistant.voice_engine", {"piper"}),
@@ -52,6 +54,31 @@ DEPENDS_ON = {
     **{I.engine_key("decisore", field): ("decider.engine", {"llm"})
        for field in ("service", "model", "url", "key", "reasoning")},
 }
+
+def engine_options(spec) -> list[tuple[str, str]]:
+    """The choices of a combo with the names the person reads. On the Mac the reader's engines of Windows are not
+    offered (they would silently speak with Piper): a stored one reads as the first, Piper."""
+    names = spec.choice_texts() or spec.choices
+    rows = list(zip(spec.choices, names))
+    if spec.key == "reader.engine" and sys.platform != "win32":
+        rows = [(s, name) for s, name in rows if s in ("piper", "apple")]
+    return rows
+
+
+def apple_voice_rows(value: str) -> list[tuple[str, str]]:
+    """The Apple voices of Grillo's language for the combo: the default (the best one) first, then each voice;
+    a chosen voice that is no longer there stays in the list, so saving does not lose it."""
+    rows = [("", _("Default: the best one"))]
+    try:
+        from ..mac import apple_voice
+
+        rows += [(v["id"], f'{v["nome"]} ({v["lingua"]})') for v in apple_voice.listing(profile().code)]
+    except Exception:
+        log.warning("The Apple voices cannot be listed", exc_info=True)
+    if value and value not in [s for s, __ in rows]:
+        rows.append((value, value))
+    return rows
+
 
 # The audio devices: (direction, the setting with the API they are listed from). See audio_devices.py.
 AUDIO_DEVICES = {"listening.microphone": ("input", "audio.microphone_api"),
@@ -248,9 +275,16 @@ class SettingsWindow(QDialog):
             w.setChecked(bool(value))
         elif spec.choices:
             w = QComboBox()
-            for s, name in zip(spec.choices, spec.choice_texts() or spec.choices):
+            options = engine_options(spec)
+            for s, name in options:
                 w.addItem(name, s)
-            w.setCurrentIndex(max(0, spec.choices.index(value) if value in spec.choices else 0))
+            keys = [s for s, __ in options]
+            w.setCurrentIndex(max(0, keys.index(value) if value in keys else 0))
+        elif spec.key == "reader.voice_apple":
+            w = QComboBox()
+            for saved_one, name in apple_voice_rows(str(value or "")):
+                w.addItem(name, saved_one)
+            w.setCurrentIndex(max(0, w.findData(str(value or ""))))
         elif spec.key in voices.FAMILIES.values():
             # The installed voices of this engine, from a list (see voices.py).
             family = next(f for f, k in voices.FAMILIES.items() if k == spec.key)
