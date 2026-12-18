@@ -119,6 +119,15 @@ def test_another_app_on_top_in_the_window_list_is_not_clicked(window, monkeypatc
     assert calls == []
 
 
+def test_another_window_of_the_same_app_on_top_is_not_clicked(window, monkeypatch):
+    calls = _bare(monkeypatch, 500, 500)
+    monkeypatch.setattr(ax, "_top_window", lambda x, y: (500, (200, 100, 600, 400)))  # a dialog of the same app
+    assert review.click(INSIDE, 7) == _("Another window is now at that point")
+    assert calls == []
+    monkeypatch.setattr(ax, "_top_window", lambda x, y: (500, (101, 51, 899, 651)))  # the window itself, 1 point off
+    assert review.click(INSIDE, 7) == ""
+
+
 def test_without_an_element_the_window_list_decides(window, monkeypatch):
     calls = _bare(monkeypatch, 500, 500, hit_ok=False)
     assert review.click(INSIDE, 7) == ""
