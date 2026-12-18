@@ -3792,6 +3792,10 @@ msgstr ""
 msgid "The supervisor does not answer"
 msgstr ""
 
+#: grillo/ui/settings_window.py
+msgid "The system default"
+msgstr ""
+
 #: grillo/__main__.py
 msgid "The text is long: read it and confirm it here"
 msgstr ""

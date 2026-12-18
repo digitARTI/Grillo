@@ -93,7 +93,7 @@ AUDIO_DEVICES = {"listening.microphone": ("input", "audio.microphone_api"),
 
 
 def fill_devices(w, kind: str, api: str, value: str) -> int:
-    """Fills the list with "The Windows default" and the API's devices; selects value. A name saved
+    """Fills the list with "The Windows default" ("The system default" on the Mac) and the API's devices; selects value. A name saved
     earlier (cut by MME, or from another API) selects the row of the same device and keeps the saved
     value, so it does not count as changed; an unplugged device stays, "not connected".
     Returns how many devices are in the list."""
@@ -106,7 +106,7 @@ def fill_devices(w, kind: str, api: str, value: str) -> int:
         log.warning("Audio devices not listed: %s", e)
         found, index = [], None
     w.clear()
-    w.addItem(_("The Windows default"), "")
+    w.addItem(_("The Windows default") if sys.platform == "win32" else _("The system default"), "")
     for d in found:
         w.addItem(d.name, d.name)
     if value and w.findData(value) < 0:

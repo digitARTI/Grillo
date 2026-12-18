@@ -146,3 +146,19 @@ def test_tab_reaches_every_control_on_mac():
 
     a = overlay.app()
     assert a.styleHints().tabFocusBehavior() == Qt.TabFocusBehavior.TabFocusAllControls
+
+
+def test_the_default_audio_device_is_not_windows_on_mac(monkeypatch):
+    """Live test 18/12: the guide's microphone and speech output said "The Windows default" on the Mac."""
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QComboBox
+
+    from grillo import audio_devices, overlay
+    from grillo.i18n import _
+    from grillo.ui import settings_window
+
+    overlay.app()
+    monkeypatch.setattr(audio_devices, "listing", lambda kind, api: [])
+    w = QComboBox()
+    settings_window.fill_devices(w, "input", "auto", "")
+    assert w.itemText(0) == _("The system default")

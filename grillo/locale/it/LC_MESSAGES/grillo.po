@@ -3732,9 +3732,9 @@ msgid ""
 msgstr ""
 "L'assistente capisce quello che chiedi a voce e lo fa sul Mac: serve un servizio di intelligenza "
 "artificiale con la tua chiave personale, che ti dà chi ti ha dato Grillo. Scrivila qui e premi "
-"Prova il collegamento. La chiave resta nelle credenziali del tuo utente. Per usare "
-"l'assistente, metti la spunta: quello che gli serve e manca si scarica in sottofondo dopo Fine. "
-"Senza, Grillo resta un lettore di schermo, senza rete."
+"Prova il collegamento. La chiave resta nelle credenziali del tuo utente. Per usare l'assistente, "
+"metti la spunta: quello che gli serve e manca si scarica in sottofondo dopo Fine. Senza, Grillo "
+"resta un lettore di schermo, senza rete."
 
 #: grillo/ui/guide.py
 msgid ""
@@ -3995,6 +3995,10 @@ msgstr "Il servizio"
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"
 msgstr "Il supervisore non risponde"
+
+#: grillo/ui/settings_window.py
+msgid "The system default"
+msgstr "Quello predefinito del sistema"
 
 #: grillo/__main__.py
 msgid "The text is long: read it and confirm it here"
