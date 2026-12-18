@@ -1012,7 +1012,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         at_cursor = bool(self._last_element) and self.module.reads_at_cursor(self._last_element)
         if not ch and vk in _MOVES and at_cursor:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
-            self._read = (_SELECTION if selecting else _MOVES[vk][0 if ctrl else 1], t)
+            # By word: Ctrl+arrow on Windows, Option+arrow on the Mac (there Ctrl+arrow changes Space).
+            by_word = alt if platform.MAC else ctrl
+            self._read = (_SELECTION if selecting else _MOVES[vk][0 if by_word else 1], t)
         elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
