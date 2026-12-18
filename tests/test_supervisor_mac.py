@@ -35,6 +35,21 @@ def note(text):
 note("start")
 if mode == "crash":
     sys.exit(3)
+if mode.startswith("early:"):
+    # "early:<guardian's seconds>": the first start falls before linking, after starting its guardian (as a core
+    # that falls while its voice loads), which is never reported with "pronto".
+    with open(path) as f:
+        first = f.read().splitlines().count("nucleo start") == 1
+    if first:
+        import subprocess
+        guard = subprocess.Popen(
+            [sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[1])); "
+             "open(sys.argv[2], 'a').write('guardian end\\n')", mode.split(":")[1], path,
+             "-m", "grillo.mac.guardian", "--pid", str(os.getpid())], start_new_session=True)
+        note(f"guardian {guard.pid}")
+        time.sleep(0.3)
+        note("fall")
+        os._exit(3)
 done = threading.Event()
 
 def on_message(msg, data):
@@ -603,6 +618,18 @@ def test_a_core_fallen_before_pronto_restarts_at_once(make, log_file, monkeypatc
     s.voiceover_on[0] = False
     t, _result = run_in_thread(s)
     assert wait_for(lambda: lines(log_file).count("nucleo start") >= 2, 4)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_a_core_fallen_before_pronto_waits_for_the_guardian_it_had_started(make, log_file, monkeypatch):
+    """The guardian starts long before "pronto": a core fallen in between left one, found by its command line."""
+    monkeypatch.setattr(supervisor, "GUARDIAN_WAIT", 10.0)
+    s = make(["nucleo"], {"nucleo": "early:2"})
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2, 15)
+    assert starts_after_guardian(log_file)
     s.exit.set()
     t.join(20)
     assert not t.is_alive()

@@ -270,16 +270,25 @@ class Supervisor:
         """The Mac, before a core starts after another: the guardian of the one before (killed, or fallen) puts Caps
         Lock back and turns VoiceOver on, and doing it after the new core's start it would take the Grillo key away
         and add a second voice. The new core starts when that guardian has ended, at most GUARDIAN_WAIT seconds.
-        voiceover (after a fall): also when VoiceOver runs, so the new core finds it on and turns it off. With no
-        guardian reported (the core fell before "pronto") there is nothing to wait for: VoiceOver may never come."""
-        if not f.guardian_pid:
-            return
+        voiceover (after a fall): also when VoiceOver runs, so the new core finds it on and turns it off. A core
+        that fell before "pronto" did not say its guardian's PID, but it may have started one (begin() starts it
+        first): it is looked for by its command line. With none there is nothing to wait for: VoiceOver may never
+        come."""
         from .mac import guardian, safety
 
+        pid = f.guardian_pid
+        if not pid and f.process is not None:
+            try:
+                pid = guardian.watching(f.process.pid)
+            except Exception:
+                unexpected.note()
+                log.exception("The guardian of the core before was not looked for")
+        if not pid:
+            return
         end = time.monotonic() + GUARDIAN_WAIT
         while True:
             try:
-                done = not guardian._alive(f.guardian_pid) and (not voiceover or safety.voiceover_running())
+                done = not guardian._alive(pid) and (not voiceover or safety.voiceover_running())
             except Exception:
                 unexpected.note()
                 log.exception("The guardian of the core before was not looked at")
