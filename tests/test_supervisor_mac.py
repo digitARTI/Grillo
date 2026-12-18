@@ -17,6 +17,7 @@ import pytest
 
 from grillo import instance, supervisor
 from grillo.i18n import _
+from grillo.mac import safety
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac's supervisor: not on Windows")
 
@@ -47,8 +48,27 @@ def on_message(msg, data):
 
 link = channel.Link(who, on_message)
 if who == "nucleo":
+    note("env " + os.environ.get("GRILLO_VOICEOVER_AT_START", "-") + " " + os.environ.get("GRILLO_HANDED_OVER", "-"))
     time.sleep(0.5)
     note("ready")
+    # "fall:<falls>:<guardian's seconds>:<handed over>": the first <falls> starts fall after "pronto", each leaving
+    # behind a guardian that lives that long.
+    if mode.startswith("fall:"):
+        falls, guard_for, handed = mode.split(":")[1:]
+        with open(path) as f:
+            starts = f.read().splitlines().count("nucleo start")
+        if starts <= int(falls):
+            import subprocess
+            guard = subprocess.Popen(
+                [sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[1])); "
+                 "open(sys.argv[2], 'a').write('guardian end\\n')", guard_for, path], start_new_session=True)
+            note(f"guardian {guard.pid}")
+            link.send({"t": "pronto", "a": "supervisore", "guardiano": guard.pid})
+            if handed == "1":
+                link.send({"t": "consegnato", "a": "supervisore", "v": True})
+            time.sleep(0.3)
+            note("fall")
+            os._exit(3)
     link.send({"t": "pronto", "a": "supervisore"})
 done.wait(30)
 link.close()
@@ -75,6 +95,8 @@ def make(monkeypatch, log_file, tmp_path):
         spoken: list[str] = []
         monkeypatch.setattr(s, "_say_without_core", spoken.append)
         s.spoken = spoken
+        s.voiceover_on = [True]  # what the fake safety.voiceover_running() says: nothing real is asked
+        monkeypatch.setattr(safety, "voiceover_running", lambda: s.voiceover_on[0])
         made.append(s)
         return s
 
@@ -86,6 +108,12 @@ def make(monkeypatch, log_file, tmp_path):
                 f.process.kill()
                 f.process.wait(5)
         s.hub.close()
+    for line in lines(log_file):  # the fake guardians left behind by the cores that fell
+        if line.startswith("nucleo guardian "):
+            try:
+                os.kill(int(line.split()[-1]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def lines(path) -> list[str]:
@@ -375,3 +403,86 @@ def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
         signal.signal(signal.SIGUSR1, before)
         supervisor._mutex.close()
         supervisor._mutex = None
+
+
+# --- VoiceOver across a fall of the core (the guardian of the core that fell puts it back on) -----------------------
+
+def starts_after_guardian(log) -> bool:
+    """Every core started after the first came after the guardian of the one that fell had ended."""
+    order = lines(log)
+    starts = [i for i, line in enumerate(order) if line == "nucleo start"]
+    return all("guardian end" in order[a:b] for a, b in zip(starts, starts[1:]))
+
+
+def test_restart_waits_for_the_old_guardian(make, log_file):
+    s = make(["nucleo"], {"nucleo": "fall:1:1:0"})
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo ready") == 2, 20)
+    order = lines(log_file)
+    assert order.index("guardian end") < len(order) - 1 - order[::-1].index("nucleo start")
+    assert starts_after_guardian(log_file)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_restart_waits_for_voiceover_to_be_back(make, log_file, monkeypatch):
+    s = make(["nucleo"], {"nucleo": "fall:1:0:0"})
+    s.voiceover_on[0] = False  # the guardian has ended, VoiceOver is still starting
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo fall" in lines(log_file))
+    time.sleep(1.5)
+    assert lines(log_file).count("nucleo start") == 1
+    s.voiceover_on[0] = True
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2, 5)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_restart_does_not_wait_forever(make, log_file, monkeypatch):
+    monkeypatch.setattr(supervisor, "GUARDIAN_WAIT", 1.5)
+    s = make(["nucleo"], {"nucleo": "fall:1:30:0"})  # a guardian that does not end
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo fall" in lines(log_file))
+    fell = time.monotonic()
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2, 10)
+    assert 1.0 < time.monotonic() - fell < 5.0
+    assert "guardian end" not in lines(log_file)
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_two_falls_in_a_row(make, log_file, monkeypatch):
+    s = make(["nucleo"], {"nucleo": "fall:2:1:0"})
+    together = []
+    start = s.start
+
+    def checked(who, restarting=False):
+        f = s.children[who]
+        together.append(f.process is not None and f.process.poll() is None)  # the one before is still alive
+        start(who, restarting)
+
+    monkeypatch.setattr(s, "start", checked)
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo ready") == 3, 30)
+    assert lines(log_file).count("guardian end") == 2 and starts_after_guardian(log_file)
+    assert together == [False, False, False]
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_handover_travels_to_the_new_core(make, log_file):
+    s = make(["nucleo"], {"nucleo": "fall:1:0:1"})
+    s.voiceover_on[0] = False  # off when Grillo started
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo fall" in lines(log_file))
+    s.voiceover_on[0] = True  # the guardian has turned it on
+    assert wait_for(lambda: lines(log_file).count("nucleo ready") == 2, 20)
+    envs = [line for line in lines(log_file) if line.startswith("nucleo env")]
+    assert envs == ["nucleo env 0 -", "nucleo env 0 1"]  # the state of the start does not change with a fall
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()

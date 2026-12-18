@@ -2616,7 +2616,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._voiceover_switch.start()
 
     def _voiceover_switched(self, on: bool, done: bool) -> None:
-        """The end of hand_to_voiceover's switch, back on the reader's thread."""
+        """The end of hand_to_voiceover's switch, back on the reader's thread. One that worked is told to the
+        supervisor: a core started after a fall leaves the Mac in the same hands."""
+        if done and self.channel:
+            self.channel.send({"t": "consegnato", "a": "supervisore", "v": on})
         if on and done:
             self.with_voiceover = True
             self._leave_page()

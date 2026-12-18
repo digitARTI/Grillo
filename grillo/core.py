@@ -52,8 +52,11 @@ def _terminate_self() -> None:
 
 
 class Core:
-    def __init__(self, reader):
+    session = None  # macOS: the reader's Session (mac/startup.py), whose guardian the supervisor waits for
+
+    def __init__(self, reader, session=None):
         self.l = reader
+        self.session = session
         self.col = Link("nucleo", self._message, on_closed=self._orphan)
         reader.channel = self.col
         reader.voice.on_spoken = lambda n, outcome: self.col.send({"t": "detto", "a": "assistente", "id": n,
@@ -83,8 +86,13 @@ class Core:
 
     def ready_flag(self) -> None:
         """Voice and keyboard ready: the supervisor can start the assistant (which loads its models and
-        would first take the processor away from the reader that is getting ready)."""
-        self.col.send({"t": "pronto", "a": "supervisore", "ui_access": elevation.has_ui_access()})
+        would first take the processor away from the reader that is getting ready). On the Mac it also carries the
+        PID of the guardian (0: none): after a fall the supervisor waits for it to have put VoiceOver back."""
+        msg = {"t": "pronto", "a": "supervisore", "ui_access": elevation.has_ui_access()}
+        if self.session is not None:
+            guard = self.session.guard
+            msg["guardiano"] = guard.pid if guard is not None else 0
+        self.col.send(msg)
 
     def _message(self, msg: dict, data: bytes) -> None:
         t, voice = msg.get("t"), self.l.voice

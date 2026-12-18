@@ -166,10 +166,17 @@ def _no_grillo_key(say: Callable[[str], None]) -> None:
               "press Control C where you started it."))
 
 
-def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
+def begin(say: Callable[[str], None], heartbeat: Path | None = None, voiceover_at_start: bool | None = None,
+          handed_over: bool = False) -> Session:
     """Gets the Mac ready for the reader. say: for what the user must hear (the reader's voice is not ready yet,
     so the caller says it later). heartbeat: the guardian's file, by default in the data folder. Without a
-    permission nothing is changed: the reader cannot read or cannot hear the keys, and VoiceOver stays the voice."""
+    permission nothing is changed: the reader cannot read or cannot hear the keys, and VoiceOver stays the voice.
+
+    The core of the whole Grillo gets two things from the supervisor, which outlives it. voiceover_at_start: whether
+    VoiceOver was on when Grillo started (None: the reader alone, it is what it finds now). After a fall the guardian
+    has turned VoiceOver on: the new core turns it off again, but puts it back at the end only if it was on at the
+    start, and says it was on only at the first start. handed_over: the core that fell had the Mac in VoiceOver's
+    hands (Grillo+F5): VoiceOver is not turned off, the reader starts silent."""
     if heartbeat is None:
         from ..install_mode import data_dir
 
@@ -200,10 +207,13 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
     # The beat starts at once: the guardian is watching, and the steps below can take seconds.
     session = Session(heartbeat, False, False, guard)
     try:
-        if safety.voiceover_running():
-            session.voiceover_was_on = True  # set first: if turning it off fails half way, end() turns it on
+        running = safety.voiceover_running()
+        # Set first: if turning it off fails half way, end() turns it on.
+        session.voiceover_was_on = running if voiceover_at_start is None else voiceover_at_start
+        if running and not handed_over:
             safety.voiceover(False)
-            say(_("VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."))
+            if session.voiceover_was_on and not os.environ.get("GRILLO_RESTARTED"):
+                say(_("VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."))
     except Exception:
         log.exception("VoiceOver not turned off")
         say(_("VoiceOver could not be turned off: two voices will overlap."))

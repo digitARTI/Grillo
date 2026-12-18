@@ -89,9 +89,16 @@ def main(with_channel: bool = False) -> None:
     from .mac import startup
 
     notes: list[str] = []  # what the start has to tell, said with the greeting (the voice is not ready before)
-    session = startup.begin(notes.append)  # permissions, VoiceOver off, Caps Lock remapped, the guardian
+    # The core of the whole Grillo: the state of VoiceOver when Grillo started, and whether the core before this one
+    # (fallen) had the Mac in VoiceOver's hands, are kept by the supervisor.
+    options = {}
+    if with_channel:
+        at_start = os.environ.get("GRILLO_VOICEOVER_AT_START")
+        options = {"voiceover_at_start": None if at_start is None else at_start == "1",
+                   "handed_over": os.environ.get("GRILLO_HANDED_OVER") == "1"}
+    session = startup.begin(notes.append, **options)  # permissions, VoiceOver off, Caps Lock remapped, the guardian
     try:
-        _serve(with_channel, notes, session)
+        _serve(with_channel, notes, session, handed_over=options.get("handed_over", False))
     finally:
         session.end()
 
@@ -109,9 +116,10 @@ def _wait_closed(closed: threading.Event, seconds: float) -> bool:
     return closed.wait(rest) if rest > 0 else closed.is_set()
 
 
-def _serve(with_channel: bool, notes: list[str], session=None) -> None:
+def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool = False) -> None:
     """The reader from its start to its exit. notes: sentences to say after the greeting. session: macOS, the
-    guardian's beat (mac/startup.py), which from now on follows the reader's thread."""
+    guardian's beat (mac/startup.py), which from now on follows the reader's thread. handed_over: macOS, the Mac is
+    in VoiceOver's hands (Grillo+F5 before the core fell): the reader stays silent until Grillo+F5."""
     before = reader_present(True)
     if not platform.MAC:  # NVDA, JAWS and the touchpad gestures are Windows things
         try:
@@ -124,6 +132,8 @@ def _serve(with_channel: bool, notes: list[str], session=None) -> None:
             log.exception("The touchpad gestures left from before were not restored")
     # GRILLO_ALSO_INJECTED=1: only for the live tests, which drive the reader with keys posted by a program.
     reader = Reader(also_injected=platform.MAC and os.environ.get("GRILLO_ALSO_INJECTED") == "1")
+    if handed_over:
+        reader.with_voiceover = True
     if session is not None:
         from .mac import startup
 
@@ -135,7 +145,7 @@ def _serve(with_channel: bool, notes: list[str], session=None) -> None:
     if with_channel:
         from .core import Core
 
-        core = Core(reader)
+        core = Core(reader, session)
     ready_flag, end = False, time.monotonic() + 15
     while not reader.closed.is_set() and time.monotonic() < end:  # also "esci" while it is getting ready
         if reader.ready_flag(0.2):

@@ -47,6 +47,10 @@ MODEL_KEYS = model_fetch.KEYS
 # not a policy of the machine nor the environment.
 OWN_ORIGINS = ("utente", "predefinita")
 BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to finish before restarting it
+# The Mac: the most seconds a fallen core's restart waits for its guardian to have put VoiceOver back (then it starts
+# anyway: better two voices for a moment than none), and between two looks.
+GUARDIAN_WAIT = 5.0
+GUARDIAN_POLL = 0.1
 
 
 def reset_touchpad() -> None:
@@ -77,6 +81,8 @@ class Child:
         self.restarting = False         # how it was last started (start(restarting=...)): the fallbacks keep it
         self.restart_pending = False    # asked to restart, but the old process is still alive: next round
         self.pending_since = 0.0        # when that wait began (time.monotonic)
+        self.guardian_pid = 0           # the Mac, the core: its guardian, from "pronto" (0: none, or not said yet)
+        self.handed_over = False        # the Mac, the core: the Mac is in VoiceOver's hands (Grillo+F5, "consegnato")
 
 
 class Supervisor:
@@ -108,6 +114,7 @@ class Supervisor:
         self.token: str | None = None  # core_launch.token_kind(): only "limited" starts the core with the launcher
         self._fallback_lock = threading.Lock()  # "pronto" and "collegato" arrive on different threads
         self._round_at = time.monotonic()  # the last check round (to notice suspension)
+        self.voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
         # avvio.py says it (updated, rolled back...): GRILLO_NOTICE, or GRILLO_AVVISO from the avvio.py of
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
@@ -196,7 +203,10 @@ class Supervisor:
         extra = self.hub.environment()
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
+        if who == "nucleo" and sys.platform == "darwin":
+            extra.update(self._voiceover_environment(f))
         f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
+        f.guardian_pid = 0
         f.restarting, f.restart_pending = restarting, False
         launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
         if launcher and self._token() == "elevated":
@@ -225,6 +235,48 @@ class Supervisor:
         f.heartbeat = 0.0
         log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
+
+    def _voiceover_environment(self, f: Child) -> dict[str, str]:
+        """The Mac: what a core must know of VoiceOver, which the supervisor keeps across its falls. Whether it was on
+        when Grillo started, looked at once before the first core (the guardian of a core that fell turns it on); and
+        whether the core before had the Mac in VoiceOver's hands (Grillo+F5)."""
+        if self.voiceover_at_start is None:
+            try:
+                from .mac import safety
+
+                self.voiceover_at_start = safety.voiceover_running()
+            except Exception:
+                unexpected.note()
+                log.exception("Whether VoiceOver is on was not found out: each core finds it out by itself")
+        extra = {}
+        if self.voiceover_at_start is not None:
+            extra["GRILLO_VOICEOVER_AT_START"] = "1" if self.voiceover_at_start else "0"
+        if f.handed_over:
+            extra["GRILLO_HANDED_OVER"] = "1"
+        return extra
+
+    def _wait_for_guardian(self, f: Child) -> None:
+        """The Mac, a core has fallen: its guardian puts Caps Lock back and turns VoiceOver on. The new core starts
+        when the guardian has ended and VoiceOver runs, at most GUARDIAN_WAIT seconds: otherwise the new core would
+        find VoiceOver still off, and the guardian would turn it on after it."""
+        from .mac import guardian, safety
+
+        end = time.monotonic() + GUARDIAN_WAIT
+        while True:
+            try:
+                done = not (f.guardian_pid and guardian._alive(f.guardian_pid)) and safety.voiceover_running()
+            except Exception:
+                unexpected.note()
+                log.exception("The guardian of the core that fell was not looked at")
+                return
+            if done:
+                return
+            if time.monotonic() >= end:
+                log.warning("The guardian of the core that fell has not finished in %.0f s: starting the core anyway",
+                            GUARDIAN_WAIT)
+                return
+            if self.exit.wait(GUARDIAN_POLL):
+                return
 
     def _token(self) -> str:
         """Asked once: this supervisor's token, core_launch.token_kind()."""
@@ -438,6 +490,10 @@ class Supervisor:
                              "Look at the diagnostics in the Grillo menu.").format(who=self._who_says(who)))
                 self._send_pid()
                 continue
+            if who == "nucleo" and sys.platform == "darwin":
+                self._wait_for_guardian(f)
+                if self.exit.is_set():
+                    continue
             self.start(who, restarting=True)
             if who != "nucleo":  # the core, when it restarts, says by itself that it restarted
                 self._say(_("{who} restarted.").format(who=self._who_says(who)))
@@ -498,6 +554,7 @@ class Supervisor:
             if f is not None:
                 f.ready = True
                 f.ui_access = f.with_launcher and bool(msg.get("ui_access"))
+                f.guardian_pid = int(msg.get("guardiano") or 0)
             if f is not None and f.with_launcher and not msg.get("ui_access"):
                 log.error("The core started with the uiAccess launcher has no uiAccess: starting it without")
                 self._ui_access_failed()
@@ -506,6 +563,10 @@ class Supervisor:
                 return
             self.core_ready.set()
             self._say_fallback()
+        elif t == "consegnato" and since == "nucleo":
+            f = self.children.get("nucleo")
+            if f is not None:
+                f.handed_over = bool(msg.get("v"))
         elif t == "impostazioni_cambiate":
             self._settings_changed(set(msg.get("chiavi") or []))
         elif t == "esci":
