@@ -229,7 +229,9 @@ def _dialog_texts(window: int, d: dict) -> list[str]:
     if not platform.MAC:
         return []
     rect = d.get("rect")
-    return events.dialog_texts(window, rect[1] if rect else None)
+    # The focus on the dialog itself (Qt's native alert): all its texts, none is above it.
+    on_itself = d.get("tipo") == 50032
+    return events.dialog_texts(window, rect[1] if rect and not on_itself else None)
 
 
 def _describe(el) -> dict:
@@ -933,11 +935,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         context = ""
         if window != self._window:
             self._window = window
-            question = _dialog_texts(window, d)
+            title = _title(window)
+            question = [s for s in _dialog_texts(window, d) if s != title]  # a Qt dialog shows its title as a text
             if question:
                 text = " ".join([s if s[-1] in ".?!…" else s + "." for s in question] + [text])
                 self._dialog_at = time.perf_counter()
-            title = _title(window)
             if title and title != d.get("nome"):
                 text = f"{title}. {text}"
                 context = title

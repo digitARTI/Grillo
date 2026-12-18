@@ -254,7 +254,11 @@ def _dialog_texts_here(w: int, above: float | None) -> list[str]:
                 found.append(((p[1], p[0]) if p else (0.0, 0.0), t))
         elif depth < _DIALOG_DEPTH:
             stack += [(c, depth + 1) for c in children or []]
-    return [t for _place, t in sorted(found)][:_DIALOG_TEXTS]
+    texts = []
+    for _place, t in sorted(found):
+        if t not in texts:  # a Qt page title is both a label's value and the title label
+            texts.append(t)
+    return texts[:_DIALOG_TEXTS]
 
 
 def focus_now() -> dict | None:
