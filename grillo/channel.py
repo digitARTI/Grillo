@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """The channel between Grillo's processes (phase 2 of the single-application plan).
 
-The supervisor opens a named pipe for the session and the children (core, assistant, interface) connect with
+The supervisor opens a named pipe (a Unix socket on the Mac) for the session and the children (core, assistant, interface) connect with
 the random key the supervisor passes them in the environment (GRILLO_CHANNEL).
 Authentication goes both ways (multiprocessing.connection): a program without the key
 can neither talk to Grillo nor pose as the supervisor.
@@ -19,7 +19,6 @@ Rules:
   the overlay, the display): the channel carries it, it does not invent it.
 """
 
-import ctypes
 import itertools
 import json
 import logging
@@ -27,6 +26,9 @@ import os
 import queue
 import re
 import secrets
+import shutil
+import sys
+import tempfile
 import threading
 from multiprocessing.connection import Client, Listener
 from typing import Callable
@@ -47,6 +49,24 @@ _started_by_supervisor = False  # known also after Link has removed the key from
 def present() -> bool:
     """This process was started by the supervisor."""
     return _started_by_supervisor or bool(os.environ.get(ENVIRONMENT))
+
+
+def address_family(address: str) -> str:
+    """The kind of address: a Windows named pipe, or else a Unix socket (macOS)."""
+    return "AF_PIPE" if address.startswith("\\\\.\\pipe\\") else "AF_UNIX"
+
+
+_SOCKET_LIMIT = 100  # the path of a Unix socket must fit in about 104 characters
+
+
+def _unix_address() -> str:
+    """A socket in a folder only we can enter: another user cannot reach or replace it."""
+    name = f"grillo-{os.getpid()}-{secrets.token_hex(4)}.sock"
+    folder = tempfile.mkdtemp(prefix="grillo-")  # 0700
+    if len(os.path.join(folder, name)) > _SOCKET_LIMIT:
+        shutil.rmtree(folder, ignore_errors=True)
+        folder = tempfile.mkdtemp(prefix="grillo-", dir="/tmp")
+    return os.path.join(folder, name)
 
 
 def _encode(msg: dict, data: bytes = b"") -> bytes:
@@ -105,19 +125,41 @@ class Hub:
     def __init__(self, on_message: Callable[[str, dict, bytes], None]):
         self.on_message = on_message
         self.key = secrets.token_bytes(32)
-        session = ctypes.c_ulong()
-        ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
-        user = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("USERNAME", "utente"))
-        # PID and a random part in the name: another program cannot open the pipe before us with
-        # a known name (and the key does the rest).
-        self.address = f"\\\\.\\pipe\\Grillo-{session.value}-{user}-{os.getpid()}-{secrets.token_hex(4)}"
-        self._listener = Listener(self.address, "AF_PIPE", authkey=self.key)
+        self._closed = False
+        if sys.platform == "win32":
+            import ctypes
+            session = ctypes.c_ulong()
+            ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
+            user = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("USERNAME", "utente"))
+            # PID and a random part in the name: another program cannot open the pipe before us with
+            # a known name (and the key does the rest).
+            self.address = f"\\\\.\\pipe\\Grillo-{session.value}-{user}-{os.getpid()}-{secrets.token_hex(4)}"
+        else:
+            self.address = _unix_address()
+        try:
+            self._listener = Listener(self.address, address_family(self.address), authkey=self.key)
+        except BaseException:
+            self._remove_folder()
+            raise
         self._children: dict[str, _Output] = {}
         self._lock = threading.Lock()
         threading.Thread(target=self._accept, name="canale-accetta", daemon=True).start()
 
     def environment(self) -> dict[str, str]:
         return {ENVIRONMENT: f"{self.address}|{self.key.hex()}"}
+
+    def close(self) -> None:
+        """Closes the listener (the accepting thread ends); on the Mac it removes the socket and its folder."""
+        self._closed = True
+        try:
+            self._listener.close()
+        except OSError:
+            pass
+        self._remove_folder()
+
+    def _remove_folder(self) -> None:
+        if address_family(self.address) == "AF_UNIX":
+            shutil.rmtree(os.path.dirname(self.address), ignore_errors=True)
 
     def linked(self) -> list[str]:
         with self._lock:
@@ -138,6 +180,8 @@ class Hub:
             try:
                 conn = self._listener.accept()
             except Exception as e:  # wrong key, client dropped halfway: wait for the next one
+                if self._closed:
+                    return
                 log.warning("Connection to the channel refused: %s: %s", type(e).__name__, e)
                 continue
             threading.Thread(target=self._serve, args=(conn,), name="canale-figlio", daemon=True).start()
@@ -201,7 +245,7 @@ class Link:
         self.who = who
         self.on_message, self.on_closed = on_message, on_closed
         self.closed = threading.Event()
-        self._conn = Client(address, "AF_PIPE", authkey=bytes.fromhex(key))
+        self._conn = Client(address, address_family(address), authkey=bytes.fromhex(key))
         self._output = _Output(self._conn, "supervisore", self._broken)
         self._waits: dict[int, list] = {}
         self._numbers = itertools.count(1)
