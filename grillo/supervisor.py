@@ -414,7 +414,7 @@ class Supervisor:
     def _say_without_core(self, text: str) -> None:
         """The Mac, no reader to speak: the system's `say`, with the Apple voice of Grillo's language if there is one
         (otherwise the system's own voice), and the Terminal shows it. It never waits for the voice."""
-        print(text)
+        print(text, flush=True)  # the supervisor ends with os._exit: unflushed, a redirected output loses it
         command = ["say", text]
         try:
             from . import languages

@@ -330,6 +330,22 @@ def test_say_without_core_uses_the_voice_of_the_language(monkeypatch, capsys):
         s.hub.close()
 
 
+def test_say_without_core_is_written_at_once(monkeypatch):
+    """Live test 18/12: the supervisor ends with os._exit, so a text printed without flush was lost when the
+    Terminal's output went to a file."""
+    import builtins
+
+    printed = []
+    monkeypatch.setattr(builtins, "print", lambda *a, **k: printed.append(k))
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: None)
+    s = supervisor.Supervisor(processes=[])
+    try:
+        s._say_without_core("Ciao")
+        assert printed and printed[0].get("flush") is True
+    finally:
+        s.hub.close()
+
+
 def test_say_goes_without_core_only_when_the_core_is_not_ready(monkeypatch):
     s = supervisor.Supervisor(processes=["nucleo"])
     try:
