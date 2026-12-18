@@ -381,6 +381,10 @@ msgid "Appearance"
 msgstr "Aspetto"
 
 #: grillo/settings.py
+msgid "Apple is fast and reads the languages of the Mac; RapidOCR is the reserve."
+msgstr "Apple è veloce e legge le lingue del Mac; RapidOCR è la riserva."
+
+#: grillo/settings.py
 msgid "Apple voice"
 msgstr "Voce Apple"
 
@@ -4312,6 +4316,14 @@ msgstr "Per chiudere Grillo premi di nuovo Grillo più Q"
 #: grillo/updater.py
 msgid "To go back to the previous version an administrator is needed."
 msgstr "Per tornare alla versione precedente serve un amministratore."
+
+#: grillo/reader.py
+msgid ""
+"To read the screen Grillo needs the Screen Recording permission, in System Settings, Privacy and "
+"Security."
+msgstr ""
+"Per leggere lo schermo Grillo ha bisogno del permesso Registrazione schermo, in Impostazioni di "
+"Sistema, Privacy e sicurezza."
 
 #: grillo/reader.py
 msgid "Too long to spell"

@@ -61,6 +61,10 @@ _DONT_KNOW = ("non so", "i don't know", "i do not know", "unknown", "sconosciuto
 
 
 def title(hwnd: int) -> str:
+    if not WINDOWS:
+        from . import desktop
+
+        return desktop.title(hwnd)
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     return buf.value.strip()
@@ -68,6 +72,10 @@ def title(hwnd: int) -> str:
 
 def _rectangle(hwnd: int) -> tuple[int, int, int, int]:
     """The window rectangle as UI Automation gives it: it is the one that matches the capture."""
+    if not WINDOWS:
+        from .mac import ax
+
+        return ax.rect(hwnd)
     try:
         r = events.uia().ElementFromHandle(hwnd).CurrentBoundingRectangle
         if r.right > r.left and r.bottom > r.top:

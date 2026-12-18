@@ -1850,13 +1850,31 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             # of silence the texts are read from the pixels.
             self._ocr(window)
 
+    def _screen_allowed(self) -> bool:
+        """Reading the pixels: on the Mac it needs the Screen Recording permission, and without it the person is told
+        where to give it (the picture would be of the desktop alone, and the reading would seem to find nothing).
+        On Windows there is no such permission."""
+        if not platform.MAC:
+            return True
+        from .mac import permissions
+
+        if permissions.screen_recording():
+            return True
+        self.voice.say(_("To read the screen Grillo needs the Screen Recording permission, in System Settings, "
+                         "Privacy and Security."))
+        return False
+
     def read_ocr(self) -> None:
+        if not self.secure and not self._screen_allowed():
+            return
         self.voice.say(_("Reading from the screen"))
         self._ocr(_foreground())
 
     def _ocr(self, window: int) -> None:
         if self.secure:
             return   # no OCR on the secure desktop: nothing reads the pixels there
+        if not self._screen_allowed():
+            return
 
         def work(hwnd: int) -> str:
             try:

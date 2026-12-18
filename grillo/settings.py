@@ -533,9 +533,14 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         advanced=True, windows_only=True)
 
     # --- Smart features ------------------------------------------------------------------------
-    add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
-        N_("Windows is fast; RapidOCR reads small text better but is slower."), process="tutti",
-        env=("OCR_ENGINE",), choices=("windows", "rapidocr"), choice_names=("Windows", "RapidOCR"))
+    if platform == "darwin":
+        add("smart.ocr", "testo", "apple", N_("OCR engine"), "intelligenti",
+            N_("Apple is fast and reads the languages of the Mac; RapidOCR is the reserve."), process="tutti",
+            env=("OCR_ENGINE",), choices=("apple", "rapidocr"), choice_names=("Apple", "RapidOCR"))
+    else:
+        add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
+            N_("Windows is fast; RapidOCR reads small text better but is slower."), process="tutti",
+            env=("OCR_ENGINE",), choices=("windows", "rapidocr"), choice_names=("Windows", "RapidOCR"))
 
     add("smart.classifier", "si_no", True, N_("Understand screen reader commands said in your own words"),
         "intelligenti", N_('"Which window am I in?" becomes Grillo+T without going through the model. When '

@@ -26,7 +26,7 @@ class Config:
 
     decider: str = read("decider.engine")                 # local | llm (the engine of the "decisore" role) | jev
     decider_timeout: float = read("decider.timeout")       # seconds
-    ocr_engine: str = read("smart.ocr")             # windows | rapidocr (see ocr.py)
+    ocr_engine: str = read("smart.ocr")             # windows | apple (Mac) | rapidocr (see ocr.py)
     typesafe_url: str = read("decider.typesafe_url")
     jev_model: str = read("decider.jev_model")
 

@@ -59,7 +59,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 **Schermo letto dai pixel ed etichette**
 
-- **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows)
+- **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows; sul Mac quello di Apple)
 - **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
   scorrere e cliccare
 - **Maiuscolo + G**: l'[esplorazione dei grafici](#tasti-senza-il-tasto-grillo): nella scheda Prestazioni di
@@ -132,7 +132,7 @@ Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frec
 - **Spazio**: porta solo il mouse sopra l'elemento, per i suggerimenti che compaiono
 - **Invio**: clicca l'elemento
 - **Maiuscolo più Invio**: doppio clic
-- **Tasto Applicazioni**: clic destro
+- **Tasto Applicazioni**: clic destro (sul Mac Control + Invio, o Fn + Maiuscolo + F10 su una tastiera Apple)
 - **Esc**: esce dalla revisione
 
 **Esplorazione dei grafici, senza tasto Grillo** (dopo Grillo + Maiuscolo + G, finché non si esce)
@@ -256,8 +256,8 @@ touchpad](#il-rotore-sul-touchpad))
     qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
-  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri la revisione dello schermo, le
-    scritte lette dai pixel, il rotore sul touchpad, la barra di stato, le domande al modello e la barra braille.
+  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri il rotore sul touchpad, la barra
+    di stato, le domande al modello e la barra braille.
     L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
@@ -366,7 +366,7 @@ touchpad](#il-rotore-sul-touchpad))
   per le finestre che UI Automation non vede dentro, come un'app in sessione remota (per esempio un gestionale), un
   programma Java senza il suo ponte acceso o uno disegnato a mano. Lì il lettore trova solo pixel: Grillo+B ne legge le
   scritte di fila, ma non ci si può fermare su una e cliccarla.
-  - Le scritte (OCR di Windows) e gli elementi senza testo (icone, caselle, campi vuoti) diventano
+  - Le scritte (OCR di Windows, sul Mac quello di Apple) e gli elementi senza testo (icone, caselle, campi vuoti) diventano
     un elenco nell'ordine di lettura. Tutto sul PC e senza modello: 0,2-1 s a schermata.
   - Il ruolo si dice solo quando lo riconosce una regola fissa ([grillo/roles.py](../../grillo/roles.py)):
     pulsante, campo, casella o opzione con lo stato (selezionata), tendina. Un'icona si nomina
@@ -374,7 +374,8 @@ touchpad](#il-rotore-sul-touchpad))
   - Tasti, finché si è in revisione: frecce giù e su (o Tab e Maiuscolo+Tab) l'elemento dopo e
     prima; Inizio e Fine il primo e l'ultimo; Pag giù e Pag su la riga dopo e prima; una lettera
     la prossima scritta che comincia così; Spazio porta solo il mouse sopra (per i suggerimenti);
-    Invio clicca, Maiuscolo+Invio fa doppio clic, il tasto menu clic destro; Esc esce.
+    Invio clicca, Maiuscolo+Invio fa doppio clic, il tasto menu (sul Mac Control+Invio, o Fn+Maiuscolo+F10)
+    clic destro; Esc esce.
   - Dopo un clic si esce dalla revisione, perché la schermata cambia o si scrive nell'app: per
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:

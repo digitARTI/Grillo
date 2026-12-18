@@ -14,7 +14,7 @@ import Quartz as Q
 from . import load_now
 
 load_now(Q, "CGEventCreateKeyboardEvent CGEventCreateMouseEvent CGEventGetFlags CGEventKeyboardSetUnicodeString "
-            "CGEventPost CGEventSetFlags")
+            "CGEventPost CGEventSetFlags CGEventSetIntegerValueField")
 
 # Virtual key codes of the ANSI keyboard (Carbon's Events.h).
 LETTERS = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
@@ -100,11 +100,19 @@ def write(text: str) -> None:
             time.sleep(0.005)
 
 
-def click(x: int, y: int) -> None:
-    """A left click with the mouse at (x, y) in points."""
-    for kind in (Q.kCGEventMouseMoved, Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp):
-        _post(Q.CGEventCreateMouseEvent(None, kind, (x, y), Q.kCGMouseButtonLeft))
-        time.sleep(0.02)
+def click(x: int, y: int, count: int = 1, right: bool = False) -> None:
+    """A click with the mouse at (x, y) in points: the left button, or the right one. count 2 is a double click: each
+    pair of down and up carries its number, as the system wants it."""
+    button, down, up = ((Q.kCGMouseButtonRight, Q.kCGEventRightMouseDown, Q.kCGEventRightMouseUp) if right
+                        else (Q.kCGMouseButtonLeft, Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp))
+    _post(Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, (x, y), button))
+    time.sleep(0.02)
+    for state in range(1, count + 1):
+        for kind in (down, up):
+            event = Q.CGEventCreateMouseEvent(None, kind, (x, y), button)
+            Q.CGEventSetIntegerValueField(event, Q.kCGMouseEventClickState, state)
+            _post(event)
+            time.sleep(0.02)
 
 
 # The media keys are system events of the NX kind, as the keyboard's own keys send them.

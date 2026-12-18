@@ -116,6 +116,22 @@ def _wait_closed(closed: threading.Event, seconds: float) -> bool:
     return closed.wait(rest) if rest > 0 else closed.is_set()
 
 
+def warm_vision() -> threading.Thread:
+    """macOS: the Apple OCR reads a blank picture once, so the first Grillo+Shift+B or Grillo+Shift+R does not wait for
+    Vision to load. In a thread of its own: it must not delay the start, and a failure only goes to the log."""
+    def run() -> None:
+        try:
+            from .mac import vision_ocr
+
+            vision_ocr.warm()
+        except Exception as e:
+            log.info("The Apple OCR was not warmed up: %s", e)
+
+    t = threading.Thread(target=run, name="vision", daemon=True)
+    t.start()
+    return t
+
+
 def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool = False) -> None:
     """The reader from its start to its exit. notes: sentences to say after the greeting. session: macOS, the
     guardian's beat (mac/startup.py), which from now on follows the reader's thread. handed_over: macOS, the Mac is
@@ -134,6 +150,8 @@ def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool
     reader = Reader(also_injected=platform.MAC and os.environ.get("GRILLO_ALSO_INJECTED") == "1")
     if handed_over:
         reader.with_voiceover = True
+    if platform.MAC:
+        warm_vision()
     if session is not None:
         from .mac import startup
 

@@ -8,7 +8,8 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
 
 - Talking and typing to the assistant, the voice (Kokoro, Piper) and the transcription on the Mac.
 - Reading the window in front (`read_screen`, `read_text`) and clicking its controls (`click`), through the
-  accessibility of macOS; `look_at_screen` and RapidOCR for what the accessibility does not show.
+  accessibility of macOS; `look_at_screen` and the Apple OCR (RapidOCR if Vision is missing) for what the
+  accessibility does not show.
 - Opening and closing apps (Italian and English names: "calcolatrice", "blocco note" opens TextEdit), listing the
   windows and bringing one to the front, pressing keys and writing text, searching files with Spotlight, the
   volume, the media keys, locking the Mac, sleep, restart and shut down (they ask first), the clipboard, opening
@@ -26,6 +27,14 @@ notices of the apps, with most of the commands of [the reader's guide](reader.md
 [listed below](#not-yet-in-the-mac-reader). The Grillo key is Caps Lock. While the
 reader runs VoiceOver is off: Grillo turns it off at the start and turns it on again when it closes, if it was on.
 Grillo + F5 hands the Mac to VoiceOver, and back.
+
+**Windows that show only pixels** (a remote desktop, a virtual machine, a program drawn by hand) are read with
+the Apple OCR (Vision), on the Mac and without a model: Grillo + Shift + B reads their text, Grillo + Shift + R turns
+the window into a list of texts, icons and boxes to go through with the arrows and click with Enter (Shift + Enter
+double click, Control + Enter right click, as Control + click is on the Mac; also Shift + F10, which on an Apple
+keyboard needs Fn, because F10 alone mutes the Mac), and Grillo + B goes to the pixels by itself when a window
+exposes almost no text. It needs the Screen Recording permission: without it Grillo says where to give it. Measured
+on a Mac with Apple silicon: the first text after about 0.5-0.8 seconds, the review ready in about half a second.
 
 **Web pages** are read in Safari, Chrome and Firefox. Edge is handled as Chrome, but it has not been tried.
 
@@ -47,7 +56,6 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
 ### Not yet in the Mac reader
 
 - Reading the text of a page by character and by word, and the pages that other apps show (Mail, Teams, Slack).
-- Screen review (Grillo + Shift + R) and the text read from the pixels (Grillo + Shift + B).
 - The rotor on the touchpad (Grillo + Shift + T). The rotor with the arrow keys works.
 - The status bar (Grillo + End).
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
@@ -104,7 +112,8 @@ macOS gives the permissions to the program you start Grillo from (Terminal), not
 - **Accessibility**: to read the windows and press keys. Without it the assistant talks, but does not act, and the
   reader cannot read.
 - **Input monitoring**: for the reader, to hear the keys.
-- **Screen recording**: for `look_at_screen` and OCR.
+- **Screen recording**: for `look_at_screen`, the text read from the pixels (Grillo + Shift + B) and screen
+  review (Grillo + Shift + R).
 - **Microphone**: macOS asks by itself the first time Grillo listens.
 
 Grillo says at start which one is missing and opens its page. After turning it on, start Grillo again.
@@ -115,7 +124,8 @@ Grillo says at start which one is missing and opens its page. After turning it o
 Mac only: `ax.py` (windows and controls with AXUIElement, the same kinds of control as UI Automation),
 `keyboard.py` (keys, text and clicks with Quartz events), `system.py` (apps, volume, lock, shutdown, Spotlight)
 and `permissions.py`. For the reader: `events.py` (the focus, the text and the notifications of the app in front),
-`keys.py` (the Grillo key and the keys heard) and `web.py` (the web pages). On Windows nothing changes: the tools
+`keys.py` (the Grillo key and the keys heard), `web.py` (the web pages) and `vision_ocr.py` (the Apple OCR, which
+reads the picture at full Retina resolution and answers in points). On Windows nothing changes: the tools
 and the reader still call the same Windows functions.
 
 The whole Grillo is the same four processes as on Windows (`supervisor.py`, the core, the interface, the assistant),

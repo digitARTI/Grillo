@@ -21,3 +21,4 @@ pyobjc-framework-Quartz
 pyobjc-framework-Cocoa
 pyobjc-framework-Security
 pyobjc-framework-AVFoundation
+pyobjc-framework-Vision
