@@ -59,7 +59,7 @@ also has a short explanation, and you can change its key.
 
 **Reading the screen as an image, and labels**
 
-- **Shift + B**: the text in the window, read from the pixels (Windows OCR)
+- **Shift + B**: the text in the window, read from the pixels (Windows OCR; on the Mac the Apple one)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
   and click
 - **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, the
@@ -132,7 +132,7 @@ On the Mac the Alt key is Option: in tables you press Control + Option + arrow k
 - **Space**: moves only the mouse over the element, for the tooltips that appear
 - **Enter**: clicks the element
 - **Shift plus Enter**: double click
-- **Applications key**: right click
+- **Applications key**: right click (on the Mac Shift + F10)
 - **Esc**: leaves the review
 
 **Chart exploration, without the Grillo key** (after Grillo + Shift + G, until you leave)
@@ -251,8 +251,8 @@ touchpad](#the-rotor-on-the-touchpad))
     the end, as in a chat, you hear only that. The urgent ones interrupt the voice.
   - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
-  - Not all the commands of this guide work on the Mac: screen review, the text read from the pixels, the touchpad
-    rotor, the status bar, the questions to the model and the braille display are among those missing. The whole list
+  - Not all the commands of this guide work on the Mac: the touchpad rotor, the status bar, the questions to the
+    model and the braille display are among those missing. The whole list
     is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
@@ -358,7 +358,7 @@ touchpad](#the-rotor-on-the-touchpad))
   cannot see inside, like an app in a remote session (for example a management program), a Java program
   without its bridge on, or one drawn by hand. There the reader finds only pixels: Grillo+B reads their text in
   a row, but you cannot stop on one piece and click it.
-  - The text (Windows OCR) and the elements without text (icons, boxes, empty fields) become a list in reading
+  - The text (Windows OCR, on the Mac the Apple one) and the elements without text (icons, boxes, empty fields) become a list in reading
     order. All on the PC and without a model: 0.2-1 s per screen.
   - The role is said only when a fixed rule recognizes it ([grillo/roles.py](../grillo/roles.py)): button,
     field, check box or option with its state (selected), drop-down. An icon is named from the text next to it
@@ -366,7 +366,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - Keys, while in review: down and up arrow (or Tab and Shift+Tab) the element after and before; Home and End
     the first and the last; Page down and Page up the line after and before; a letter the next text that starts
     with it; Space moves only the mouse over it (for tooltips); Enter clicks, Shift+Enter double-clicks, the
-    Applications key right-clicks; Esc leaves.
+    Applications key (on the Mac Shift+F10) right-clicks; Esc leaves.
   - After a click you leave the review, because the screen changes or you type into the app: to review it
     again, press Grillo+Shift+R again. You also leave if the foreground window changes.
   - Only the inside of the window is read, not the title bar. Live test: `tools\check_review.py` (16 steps,
