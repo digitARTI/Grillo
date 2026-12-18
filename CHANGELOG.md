@@ -3,6 +3,14 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## 0.2.14 (2026-12-18)
+
+- macOS: `python -m grillo` starts the whole Grillo, as on Windows: reader, assistant, the icon in the menu bar, the
+  settings window and the first-start wizard. Grillo plus N, Grillo plus 1, Grillo plus H and the assistant's keys work
+  on the Mac too. If the reader stops it starts again, and VoiceOver is left as it was.
+- macOS: an Apple voice can be the reader's voice.
+- macOS: Tab reaches every control of Grillo's windows, and combo boxes say their label and value.
+
 ## 0.2.13 (2026-12-17)
 
 - Windows: in copies and installations Grillo says how far the progress bar is, every 10%, then how it ended and where
