@@ -152,6 +152,7 @@ class Setting:
     advanced: bool = False       # in the interface it goes under "Advanced" of its category
     all_users_only: bool = False  # the interface offers it only with the all-users install (offered())
     windows_only: bool = False   # about Windows alone: the interface hides it on the Mac (offered())
+    mac_only: bool = False       # about the Mac alone: the interface hides it on Windows (offered())
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
@@ -301,13 +302,18 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
            'most responsive. Windows SAPI5: the Microsoft "Desktop" voices. Custom SAPI5: those installed by '
            "other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
-           "missing, Windows OneCore is used."), process="lettore", env=("READER_ENGINE", "LETTORE_MOTORE"),
-        choices=("piper", "onecore", "sapi5", "sapi5_other"),
-        choice_names=("Piper", "Windows OneCore", "Windows SAPI5", N_("Custom SAPI5")),
+           "missing, Windows OneCore is used. On the Mac, Apple: the voices of macOS."),
+        process="lettore", env=("READER_ENGINE", "LETTORE_MOTORE"),
+        # On the Mac the Windows values stay valid (a settings file may come from a PC): speech.py ignores them.
+        choices=("piper", "onecore", "sapi5", "sapi5_other") + (() if windows else ("apple",)),
+        choice_names=("Piper", "Windows OneCore", "Windows SAPI5", N_("Custom SAPI5")) + (() if windows else ("Apple",)),
         alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_other", "personalizzate": "sapi5_other"})
     add("reader.voice_piper", "testo", "", N_("Piper voice"), "voce_lettore",
         N_("Choose from the Piper voices already on the PC, or one to download."),
         process="lettore", env=("READER_PIPER_VOICE", "LETTORE_PIPER"))
+    add("reader.voice_apple", "testo", "", N_("Apple voice"), "voce_lettore",
+        N_("Choose from the voices of macOS in your language. Default: the best one."),
+        process="lettore", mac_only=True)
     add("reader.voice_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
         N_("Choose from the modern voices installed in Windows. Default: the first voice in your language."),
         process="lettore", env=("READER_VOICE", "LETTORE_VOCE"), windows_only=True)
@@ -1106,6 +1112,8 @@ def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
 
         return len(spelling.load(current_language())["alphabets"]) > 1
     if spec.windows_only and sys.platform != "win32":
+        return False
+    if spec.mac_only and sys.platform == "win32":
         return False
     if not spec.all_users_only:
         return True

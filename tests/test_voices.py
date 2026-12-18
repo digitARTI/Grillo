@@ -109,7 +109,7 @@ def test_the_settings_understand_the_previous_engines():
 
     engine, assistant = I.SCHEMA["reader.engine"], I.SCHEMA["assistant.voice_engine"]
     assert engine.convert("windows")[0] == "onecore" and engine.convert("SAPI")[0] == "sapi5"
-    assert engine.choices == ("piper", "onecore", "sapi5", "sapi5_other")
+    assert engine.choices[:4] == ("piper", "onecore", "sapi5", "sapi5_other")  # the Mac adds "apple"
     assert assistant.convert("windows")[0] == "reader" and "windows" not in assistant.choices
     assert set(v.FAMILIES.values()) <= set(I.SCHEMA) and v.OLD not in I.SCHEMA
 

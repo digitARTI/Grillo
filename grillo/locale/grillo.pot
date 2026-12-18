@@ -370,6 +370,10 @@ msgstr ""
 msgid "Appearance"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Apple voice"
+msgstr ""
+
 #: grillo/commands.py
 msgid "Applications key"
 msgstr ""
@@ -668,6 +672,10 @@ msgstr ""
 msgid ""
 "Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
 "the reader when its Piper voice is \"same as the assistant\"."
+msgstr ""
+
+#: grillo/settings.py
+msgid "Choose from the voices of macOS in your language. Default: the best one."
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -2533,7 +2541,7 @@ msgid ""
 "Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
 "most responsive. Windows SAPI5: the Microsoft \"Desktop\" voices. Custom SAPI5: those installed "
 "by other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
-"missing, Windows OneCore is used."
+"missing, Windows OneCore is used. On the Mac, Apple: the voices of macOS."
 msgstr ""
 
 #: grillo/settings.py

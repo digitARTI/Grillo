@@ -484,10 +484,10 @@ class Speaker:
             hz, backup, backup_name = self._start_mac()
         # On the Mac there are no Windows engines to choose: the voice is Piper, the Apple voices the backup.
         engine = read("reader.engine")
-        if not WINDOWS and engine != "piper":
+        if not WINDOWS and engine not in ("piper", "apple"):
             log.info("The engine %s is only on Windows: using Piper", engine)
         piper = None
-        if engine == "piper" or not WINDOWS:
+        if engine == "piper" or (not WINDOWS and engine != "apple"):
             piper = self._load_piper_in_time()
         self.engine = "piper" if piper else self._family if WINDOWS else "apple"
         if not WINDOWS and not piper and self._late_piper is None:

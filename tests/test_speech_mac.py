@@ -176,3 +176,84 @@ def test_if_piper_then_fails_the_backup_voice_stays(slow_piper):
     arrived.set()
     speaker.say("dopo")
     assert _said(speaker, "dopo") and "dopo" in backup and speaker.engine == "apple"
+
+
+# --- The Apple voices as the reader's voice -----------------------------------------------------
+
+class FakeVoice:
+    def __init__(self, ident, name, language="it-IT", quality=1):
+        self._i, self._n, self._l, self._q = ident, name, language, quality
+
+    def identifier(self):
+        return self._i
+
+    def name(self):
+        return self._n
+
+    def language(self):
+        return self._l
+
+    def quality(self):
+        return self._q
+
+
+def _fake_av(monkeypatch, voices):
+    """AVFoundation with the given voices; no real speech framework is touched."""
+    av = SimpleNamespace(AVSpeechSynthesisVoice=SimpleNamespace(
+        speechVoices=lambda: voices, voiceWithLanguage_=lambda code: voices[0] if voices else None))
+    monkeypatch.setitem(sys.modules, "AVFoundation", av)
+    monkeypatch.setattr(apple_voice, "_chosen", None)
+    monkeypatch.setattr(apple_voice, "_voice_id", None)
+    monkeypatch.setattr(apple_voice, "_chosen_for", None, raising=False)
+
+
+def test_apple_engine_skips_piper(settings, monkeypatch):
+    settings["reader.engine"] = "apple"
+    loaded = []
+    monkeypatch.setattr(speech.Speaker, "_load_piper_in_time", lambda self: loaded.append(1))
+    monkeypatch.setattr(apple_voice, "synthesize", lambda text, rate, hz: np.full(hz // 100, 1000, np.int16))
+    monkeypatch.setattr(apple_voice, "voice_name", lambda: "Alice finta")
+    speaker = speech.Speaker(mute=True)
+    assert speaker._ready.wait(5)
+    assert speaker.engine == "apple" and not loaded
+    speaker.say("ciao")
+    assert _said(speaker, "ciao")
+
+
+def test_chosen_apple_voice_is_used(settings, monkeypatch):
+    voices = [FakeVoice("a.1", "Alice", quality=3), FakeVoice("a.2", "Federica", quality=1)]
+    _fake_av(monkeypatch, voices)
+    settings["reader.voice_apple"] = "a.2"
+    monkeypatch.setattr("grillo.settings.read", lambda key: settings[key])
+    assert apple_voice._voice() is voices[1]
+    settings["reader.voice_apple"] = "a.1"   # a changed setting takes effect
+    assert apple_voice._voice() is voices[0]
+
+
+def test_missing_apple_voice_falls_back(settings, monkeypatch):
+    voices = [FakeVoice("a.1", "Alice", quality=3), FakeVoice("a.2", "Federica", quality=1)]
+    _fake_av(monkeypatch, voices)
+    settings["reader.voice_apple"] = "does.not.exist"
+    monkeypatch.setattr("grillo.settings.read", lambda key: settings[key])
+    assert apple_voice._voice() is voices[0]
+
+
+def test_listing_orders_like_pick(monkeypatch):
+    voices = [FakeVoice("x.low", "Bassa", quality=1), FakeVoice("x.en", "Anna", "en-US", 3),
+              FakeVoice("com.apple.voice.hi", "Alta", quality=3)]
+    _fake_av(monkeypatch, voices)
+    listed = apple_voice.listing("it")
+    assert [v["id"] for v in listed] == ["com.apple.voice.hi", "x.low"]
+    assert listed[0] == {"id": "com.apple.voice.hi", "nome": "Alta", "lingua": "it-IT"}
+
+
+def test_engine_choices_per_platform():
+    from grillo import settings as s
+    mac = s._schema("darwin")
+    assert mac["reader.engine"].choices == ("piper", "onecore", "sapi5", "sapi5_other", "apple") and mac["reader.engine"].default == "piper"
+    win = s._schema("win32")
+    assert win["reader.engine"].choices == ("piper", "onecore", "sapi5", "sapi5_other")
+    assert win["reader.engine"].default == "onecore"
+    assert "reader.voice_apple" in mac
+    from grillo.settings import offered
+    assert offered(mac["reader.voice_apple"]) == (sys.platform != "win32")
