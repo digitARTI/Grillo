@@ -32,7 +32,7 @@ log = logging.getLogger("grillo.mac")
 load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
              "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
-             "AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
+             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
              "AXValueCreate AXValueGetType AXValueGetValue")
 
@@ -344,6 +344,20 @@ def title(w: int) -> str:
 def rect(w: int) -> tuple[int, int, int, int]:
     el = element(w)
     return frame(attr(el, "AXPosition"), attr(el, "AXSize")) or (0, 0, 1, 1)
+
+
+@_pooled
+def window_at(x: int, y: int) -> int:
+    """The window under the point (x, y) of the screen, as identity() numbers it, or 0 if there is none."""
+    try:
+        err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), x, y, None)
+    except Exception:
+        unexpected.note()
+        return 0
+    if err != 0 or el is None:
+        return 0
+    window = el if attr(el, "AXRole") == "AXWindow" else attr(el, "AXWindow")
+    return identity(window) if window is not None else 0
 
 
 def exists(w: int) -> bool:

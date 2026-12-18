@@ -317,6 +317,14 @@ def click(e: Element, window: int, how_many: int = 1, right: bool = False) -> st
     if not command_gate.input_allowed():
         return _("In apps started as administrator, give this command from the keyboard.")
     x, y = e.center
+    if not WINDOWS:
+        from .mac import ax, keyboard
+
+        el = ax.element(window)
+        if el is None or ax.window_at(x, y) != ax.identity(el):
+            return _("Another window is now at that point")
+        keyboard.click(x, y, count=how_many, right=right)
+        return ""
     below = user32.WindowFromPoint(wintypes.POINT(x, y))
     root = user32.GetAncestor(below, 2) if below else None  # GA_ROOT
     if not root or int(root) != int(window):
@@ -333,6 +341,13 @@ def area(window: int) -> tuple[int, int, int, int]:
     """The inner part of the window, on the screen: without invisible borders, shadow and title
     bar. Grillo+T already says the title, and the Minimize and Close buttons among the elements to click
     would just be a trap."""
+    if not WINDOWS:
+        from .mac import ax
+
+        left, top, right, bottom = ax.rect(window)
+        button = ax.attr(ax.element(window), "AXCloseButton")
+        frame = ax.frame(ax.attr(button, "AXPosition"), ax.attr(button, "AXSize")) if button is not None else None
+        return left, (frame[3] + 6 if frame else top + 28), right, bottom
     r = wintypes.RECT()
     user32.GetClientRect(window, ctypes.byref(r))
     p = wintypes.POINT(0, 0)
