@@ -486,3 +486,26 @@ def test_handover_travels_to_the_new_core(make, log_file):
     s.exit.set()
     t.join(20)
     assert not t.is_alive()
+
+
+def test_a_supervisor_built_without_init_still_closes_and_looks(monkeypatch):
+    """The Windows tests build one with object.__new__ and set only what they use: close() and _look() must not
+    need what __init__ makes for the Mac."""
+    from types import SimpleNamespace
+
+    s = object.__new__(supervisor.Supervisor)
+    s.exit = threading.Event()
+    s._round_at = time.monotonic()
+    s.hub = SimpleNamespace(to_all=lambda msg: None, send=lambda who, msg: True, close=lambda: None)
+    s._secure_lock, s.secure_notified = threading.Lock(), False
+    s.children = {}
+    s._look()
+    s.close()
+    assert s.exit.is_set()
+    # and with a hub that only has what the touchpad test gives it
+    s2 = object.__new__(supervisor.Supervisor)
+    s2.exit, s2._secure_lock, s2.secure_notified, s2.children = threading.Event(), threading.Lock(), False, {}
+    s2.hub = SimpleNamespace(to_all=lambda msg: None)
+    monkeypatch.setattr(supervisor.sys, "platform", "win32")
+    monkeypatch.setattr(supervisor, "reset_touchpad", lambda: None)
+    s2.close()

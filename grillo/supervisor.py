@@ -86,13 +86,14 @@ class Child:
 
 
 class Supervisor:
+    _signal_before = None   # SIGUSR1's handler before ours (the Mac); class-level: tests build one without __init__
+
     def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
         self.processes = processes if processes is not None else self._to_start()
         # The installer asked for the assistant's models (first_run.prepare): the downloads start without asking.
         self.download_asked = download_asked
         self.children = {who: Child(who) for who in self.processes}
         self.exit = threading.Event()
-        self._signal_before = None   # SIGUSR1's handler before ours (the Mac), put back when closing
         self._open_pending = threading.Event()   # the settings were asked for and the interface was not linked yet
         self.core_ready = threading.Event()
         self._lock = threading.Lock()
@@ -753,7 +754,7 @@ class Supervisor:
 
     def _open_settings_now(self) -> None:
         """The interface opens the window; if it is not linked yet, the request waits for it (_message)."""
-        if self._open_pending.is_set() and self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"}):
+        if sys.platform != "win32" and self._open_pending.is_set() and self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"}):
             self._open_pending.clear()
 
     def _settings_from_signal(self) -> None:
@@ -843,7 +844,8 @@ class Supervisor:
             except ValueError:
                 pass
             self._signal_before = None
-        self.hub.close()
+        if sys.platform != "win32":
+            self.hub.close()   # the socket and its folder (a pipe needs nothing)
 
 
 def already_open() -> bool:
