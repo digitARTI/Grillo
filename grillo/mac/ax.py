@@ -32,7 +32,8 @@ log = logging.getLogger("grillo.mac")
 load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
              "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
-             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
+             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetPid "
+             "AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
              "AXValueCreate AXValueGetType AXValueGetValue")
 

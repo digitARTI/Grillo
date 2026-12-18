@@ -7,7 +7,8 @@ import types
 
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="the Mac side of the review")
+if sys.platform != "darwin":
+    pytest.skip("the Mac side of the review", allow_module_level=True)
 
 from grillo import command_gate, review, understand  # noqa: E402
 from grillo.i18n import _  # noqa: E402
@@ -93,3 +94,23 @@ def test_keyboard_double_click_sets_the_click_state(monkeypatch):
     assert len(downs) == len(ups) == 2
     assert [v for ev, v in fields if ev in downs] == [1, 2]
     assert [v for ev, v in fields if ev in ups] == [1, 2]
+
+
+def test_keyboard_right_click_uses_the_right_button(monkeypatch):
+    posted, made = [], []
+    monkeypatch.setattr(keyboard.Q, "CGEventCreateMouseEvent",
+                        lambda src, kind, pt, button: made.append((kind, button)) or ("ev", kind))
+    monkeypatch.setattr(keyboard.Q, "CGEventSetIntegerValueField", lambda ev, field, v: None)
+    monkeypatch.setattr(keyboard, "_post", posted.append)
+    monkeypatch.setattr(keyboard.time, "sleep", lambda s: None)
+    keyboard.click(5, 6, right=True)
+    Q = keyboard.Q
+    assert [k for k, __ in made] == [Q.kCGEventMouseMoved, Q.kCGEventRightMouseDown, Q.kCGEventRightMouseUp]
+    assert {b for __, b in made} == {Q.kCGMouseButtonRight}
+
+
+def test_area_never_goes_below_the_bottom_of_the_window(window, monkeypatch):
+    monkeypatch.setattr(ax, "frame", lambda p, s: (0, 0, 10, 5000))
+    assert review.area(7) == (100, 650, 900, 650)
+    monkeypatch.setattr(ax, "frame", lambda p, s: (0, 0, 10, -100))
+    assert review.area(7) == (100, 50, 900, 650)

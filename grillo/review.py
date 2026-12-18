@@ -347,7 +347,8 @@ def area(window: int) -> tuple[int, int, int, int]:
         left, top, right, bottom = ax.rect(window)
         button = ax.attr(ax.element(window), "AXCloseButton")
         frame = ax.frame(ax.attr(button, "AXPosition"), ax.attr(button, "AXSize")) if button is not None else None
-        return left, (frame[3] + 6 if frame else top + 28), right, bottom
+        bar = frame[3] + 6 if frame else top + 28
+        return left, min(max(bar, top), bottom), right, bottom
     r = wintypes.RECT()
     user32.GetClientRect(window, ctypes.byref(r))
     p = wintypes.POINT(0, 0)
