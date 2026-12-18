@@ -134,7 +134,6 @@ def voice_name() -> str:
 def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
     """NSSpeechSynthesizer to a temporary file, read back with AVAudioFile as 16-bit samples."""
     import AppKit
-    import AVFoundation
     import Foundation
 
     global _ns, _ns_file
@@ -149,6 +148,17 @@ def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
         atexit.register(_remove, _ns_file)
     _ns.setRate_(_NORMAL_WPM * _factor(rate))
     url = Foundation.NSURL.fileURLWithPath_(_ns_file)
+    try:
+        return _speak_and_read(text, url)
+    finally:
+        # Removed at once: the reader ends with os._exit, which skips the atexit, and each start left a file.
+        _remove(_ns_file)
+
+
+def _speak_and_read(text: str, url) -> tuple[np.ndarray, int]:
+    """The sentence written by _ns to url, read back as 16-bit samples."""
+    import AVFoundation
+
     if not _ns.startSpeakingString_toURL_(text, url):
         raise RuntimeError("the Apple voice did not start")
     end = time.monotonic() + WAIT

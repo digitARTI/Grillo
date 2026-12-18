@@ -94,6 +94,17 @@ def test_apple_voice_gives_int16_audio():
     assert pcm.dtype == np.int16 and len(pcm) > 0
 
 
+def test_the_apple_voice_leaves_no_file_behind():
+    """Live test 18/12: the reader ends with os._exit, so the atexit that removed the voice's temporary file never
+    ran, and every start of the reader left a grillo-voice-*.aiff in the temporary folder."""
+    import os
+
+    pytest.importorskip("AVFoundation")
+    apple_voice.synthesize("prova", 0, 22050)
+    assert apple_voice._ns_file and not os.path.exists(apple_voice._ns_file)
+    assert len(apple_voice.synthesize("ancora", 0, 22050)) > 0  # the same path is written again
+
+
 def test_the_apple_voice_speaks_from_the_voice_thread():
     """The reader calls it from its voice thread: each sentence its own audio (the file is reused)."""
     pytest.importorskip("AVFoundation")
