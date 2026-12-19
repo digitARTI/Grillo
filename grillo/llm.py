@@ -61,7 +61,7 @@ It is now {now}.{where}{plan}{journal}"""
 # On a Mac the same prompt, with the Mac and its shortcuts: the model would otherwise press ctrl+c and look for
 # PowerShell, which is turned off there (tools._NOT_ON_MAC).
 _MAC_NOTE = ("\n\nThis computer is a Mac: shortcuts use cmd where Windows uses ctrl (cmd+c, cmd+v, cmd+f, cmd+w), "
-             "there is no PowerShell, and web pages are read with read_screen and read_text.")
+             "and there is no PowerShell.")
 
 
 def system_prompt() -> str:
@@ -658,7 +658,7 @@ class Brain:
                     change = screen.delta(before, after)
                 except Exception:
                     log.exception("Cannot see the effect of %s", name)
-        if wait and not desktop.MAC:  # the web pages are read only on Windows
+        if wait:
             from . import page
 
             page.changed()

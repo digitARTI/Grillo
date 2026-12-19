@@ -124,7 +124,7 @@ def test_old_page_readings_are_shortened(brain):
     assert len(brain._history[1]["content"]) > 3000
 
 
-@pytest.mark.parametrize("name, mac, forgotten", [("click", False, 1), ("read_screen", False, 0), ("click", True, 0)])
+@pytest.mark.parametrize("name, mac, forgotten", [("click", False, 1), ("read_screen", False, 0), ("click", True, 1)])
 def test_after_an_action_the_kept_page_is_forgotten(brain, monkeypatch, name, mac, forgotten):
     calls = []
     monkeypatch.setattr(page, "changed", lambda: calls.append(1), raising=False)

@@ -166,9 +166,10 @@ def test_the_mac_shortcuts_that_close_send_or_delete_ask_first(keys, monkeypatch
     assert tools._sends({"keys": keys})
 
 
-def test_powershell_and_the_web_pages_are_off_on_the_mac():
+def test_powershell_is_off_on_the_mac_and_the_web_pages_are_on():
     names = {s["function"]["name"] for s in tools.schemas()}
-    assert not names & {"run_powershell", "read_page", "ask_page", "browse_goal"}
+    assert "run_powershell" not in names
+    assert {"read_page", "ask_page", "browse_goal"} <= names
     assert {"press_keys", "read_screen", "click", "open_program"} <= names
     assert "cmd" in tools.TOOLS["press_keys"]["schema"]["function"]["description"]
 

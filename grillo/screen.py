@@ -628,21 +628,20 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     if not key:
         return "", None, f"Unknown control [{n}]: read the screen again"
     hwnd, kind, name, rect = key
-    if not MAC:  # the pages are read with UI Automation: not yet on macOS
-        from . import page
+    from . import page
 
-        element = page.resolve(n)
-        if element is not None:
-            try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
-                live = " ".join((element.CurrentName or "").split())
-            except Exception:
-                unexpected.note()
-                live = ""
-            if live and live != name and commits(live, kind):
-                name = live
-            # An element of a page, read with read_page: it is in hand, and reading the window
-            # again would be slow and ambiguous (a page has many links with the same name).
-            return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
+    element = page.resolve(n)
+    if element is not None:
+        try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
+            live = " ".join((_live_name_mac(element) if MAC else element.CurrentName or "").split())
+        except Exception:
+            unexpected.note()
+            live = ""
+        if live and live != name and commits(live, kind):
+            name = live
+        # An element of a page, read with read_page: it is in hand, and reading the window
+        # again would be slow and ambiguous (a page has many links with the same name).
+        return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
 
     if kind == _LABEL and desktop.foreground() != hwnd:
         # A text is reread only from the pixels of the foreground window: for the confirmation
@@ -659,6 +658,14 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
         return snap.title, None, (f"Control [{n}] {kind_name(kind)} «{name}» is no longer there {where}: "
                                   "read the screen again")
     return snap.title, c, ""
+
+
+def _live_name_mac(el) -> str:
+    """The name of a page element as it is now, asked to the accessibility as mac/web.py names it: the title, the
+    description, the value (a button of a page has its words there in some browsers)."""
+    from .mac import ax
+
+    return ax.text(ax.attr(el, "AXTitle")) or ax.text(ax.attr(el, "AXDescription")) or ax.text(ax.attr(el, "AXValue"))
 
 
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
@@ -865,13 +872,24 @@ def _point_on_page(el, hwnd: int) -> tuple[int, int] | None:
 def _click_mac(c: Control) -> str:
     from .mac import ax, keyboard
 
-    if c.element is not None:
+    el = c.element
+    # An element of a web page has no rectangle of its own (see page.py): its place is asked only if needed.
+    on_page = el is not None and (c.rect[2] <= c.rect[0] or c.rect[3] <= c.rect[1])
+    if on_page and c.kind == "campo di testo" and ax.set_value(el, "AXFocused", True):
+        return "ax"
+    if el is not None:
         try:
-            if ax.press(c.element, c.kind):
+            if ax.press(el, c.kind):
                 return "ax"
         except Exception:
             log.warning("No accessibility command for %s", said(c.label()), exc_info=True)
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
+    if on_page:
+        key = _where.get(c.id)
+        point = _point_on_page_mac(el, key[0] if key else desktop.foreground())
+        if not point:
+            return _GONE
+        x, y = point
     for hook in before_mouse:
         try:
             hook(x, y)
@@ -879,6 +897,27 @@ def _click_mac(c: Control) -> str:
             log.exception("Error before the click")
     keyboard.click(x, y)
     return "mouse"
+
+
+def _point_on_page_mac(el, w: int) -> tuple[int, int] | None:
+    """The center of a page element on the screen, as _point_on_page: asked to the accessibility, brought into view
+    if it is outside its window; None if it has no place there (gone, hidden): then there is no click at all."""
+    from .mac import ax
+
+    try:
+        window = desktop.rect(w)
+        for attempt in range(2):
+            place = ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize"))
+            if place and place[2] > place[0] and place[3] > place[1]:
+                x, y = (place[0] + place[2]) // 2, (place[1] + place[3]) // 2
+                if window[0] <= x < window[2] and window[1] <= y < window[3]:
+                    return x, y
+            if attempt or not ax.perform(el, "AXScrollToVisible"):
+                return None
+            time.sleep(0.1)
+    except Exception:
+        unexpected.note()
+    return None
 
 
 # --- tools -----------------------------------------------------------------------
