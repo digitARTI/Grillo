@@ -276,6 +276,11 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("What Grillo says by itself of the progress bars: a copy, an installation."), process="lettore",
         immediately=True, choices=("voice", "end", "off"),
         choice_names=(N_("Voice every 10%"), N_("Only the end"), N_("Off")))
+    add("reader.watch_fields", "si_no", True, N_("Say what changes in programs without their own support"),
+        "generale",
+        N_("In a program that draws its own controls, after a key Grillo says what changed in the texts next "
+           "to them (a position, a total, a status), when the focus says nothing by itself."),
+        process="lettore", immediately=True, windows_only=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),

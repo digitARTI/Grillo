@@ -1220,6 +1220,15 @@ msgstr "Prima linea"
 msgid "First start wizard already done"
 msgstr "Procedura del primo avvio già fatta"
 
+#: grillo/reader.py
+msgid "Following elements is not available here"
+msgstr "Seguire gli elementi qui non è disponibile"
+
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "Following {element}"
+msgstr "Seguo {element}"
+
 #: grillo/settings.py grillo/spelling.py
 msgid "Footballers"
 msgstr "Calciatori"
@@ -1333,6 +1342,10 @@ msgstr ""
 #: grillo/commands.py
 msgid "Grillo"
 msgstr "Grillo"
+
+#: grillo/reader.py
+msgid "Grillo already has its own support for this program"
+msgstr "Grillo ha già un supporto suo per questo programma"
 
 #: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
@@ -2006,6 +2019,24 @@ msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
 msgid "In a field or a document, reads the word with the cursor."
 msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
 
+#: grillo/commands.py
+msgid ""
+"In a program that does not say what changes, follows the element you have reached by exploring, "
+"or the one with focus: after each key, if it changed, Grillo says it, and Grillo plus P reads it."
+" Pressed on an element already followed, stops."
+msgstr ""
+"In un programma che non dice cosa cambia, segue l'elemento raggiunto esplorando, "
+"o quello con il focus: dopo ogni tasto, se è cambiato, Grillo lo dice, e Grillo più P lo "
+"legge. Premuto su un elemento già seguito, smette."
+
+#: grillo/settings.py
+msgid ""
+"In a program that draws its own controls, after a key Grillo says what changed in the texts next "
+"to them (a position, a total, a status), when the focus says nothing by itself."
+msgstr ""
+"In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato "
+"nei testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
+
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
 msgstr "Nelle app da amministratore questo comando si dà dalla tastiera."
@@ -2418,6 +2449,11 @@ msgstr "Nessun elemento da guardare"
 #, python-brace-format
 msgid "No element with {text}"
 msgstr "Nessun elemento con {text}"
+
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "No longer following {element}"
+msgstr "Non seguo più {element}"
 
 #: grillo/reader.py
 msgid "No next element"
@@ -3128,6 +3164,10 @@ msgid "Saves a file with the settings, without the keys"
 msgstr "Salva un file con le impostazioni, senza le chiavi"
 
 #: grillo/settings.py
+msgid "Say what changes in programs without their own support"
+msgstr "Dire cosa cambia nei programmi senza un supporto proprio"
+
+#: grillo/settings.py
 msgid "Says each character you type. You can also change it with Grillo+2."
 msgstr "Dice ogni carattere scritto. Si cambia anche con Grillo+2."
 
@@ -3331,6 +3371,10 @@ msgstr "Maiuscolo più K"
 #: grillo/commands.py
 msgid "Shift plus O"
 msgstr "Maiuscolo più O"
+
+#: grillo/commands.py
+msgid "Shift plus P"
+msgstr "Maiuscolo più P"
 
 #: grillo/commands.py
 msgid "Shift plus R"
@@ -4275,6 +4319,10 @@ msgstr ""
 #: grillo/ui/windows.py
 msgid "This command already has its default key"
 msgstr "Questo comando ha già il suo tasto di base"
+
+#: grillo/app_modules/watch.py
+msgid "This element cannot be followed"
+msgstr "Questo elemento non si può seguire"
 
 #: grillo/understand.py
 msgid "This feature needs the model's key in Grillo's settings."
@@ -5268,6 +5316,10 @@ msgstr "campo"
 #: grillo/web.py
 msgid "focus mode"
 msgstr "modalità scrittura"
+
+#: grillo/commands.py
+msgid "follows the current element: says it when a key changes it"
+msgstr "segue l'elemento corrente: lo dice quando un tasto lo cambia"
 
 #: grillo/web.py
 msgid "footer"
