@@ -110,6 +110,7 @@ class Grillo:
         # The microphone of the conversation is muted while a voice of Grillo plays: the core's (any voice that
         # comes out of it, "voce_nucleo") or the assistant's own answer (_speak_only, also without the core).
         self._voice_lock = threading.Lock()
+        self._confirm_lock = threading.Lock()  # a confirmation that ends and a conversation that is published
         self._core_voice_on = False
         self._own_speaking = False
         self._toggles = 0           # presses of Grillo+V for the conversation not yet done
@@ -213,12 +214,14 @@ class Grillo:
             conv = Conversation(port, silence_seconds=float(settings.read("assistant.conversation_silence")),
                                 headphones=bool(settings.read("assistant.headphones")))
             port.conv = conv
-            if self._awaiting_confirm:  # opened during a confirmation: it does not listen until it ends
-                conv.confirming(True)
-            with self._voice_lock:
+            # Published and told about a confirmation in one step: a confirmation that ends meanwhile (_confirm)
+            # waits for it, then tells this conversation that it ended. Opened during one, it does not listen.
+            with self._confirm_lock, self._voice_lock:
                 self._core_voice_on = False  # the core says it again when it is asked (open_mic)
                 self.conversation = conv
                 conv.voice(self._own_speaking)
+                if self._awaiting_confirm:
+                    conv.confirming(True)
         conv.toggle()
 
     def conversation_setting_changed(self) -> None:
@@ -413,7 +416,8 @@ class Grillo:
         if self.overlay:
             self.overlay.confirm(what, CONFIG.confirm_wait)
         print("\n" + _(">>> Do you confirm? {what}  [y/n]").format(what=what))
-        conv = self.conversation  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
+        with self._confirm_lock:  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
+            conv = self.conversation
         if conv is not None:
             conv.confirming(True)
         try:
@@ -423,8 +427,10 @@ class Grillo:
         else:
             expired = False
         finally:
-            self._awaiting_confirm = False
-            for c in {conv, self.conversation} - {None}:  # also one opened meanwhile (_toggle_conversation)
+            with self._confirm_lock:
+                self._awaiting_confirm = False
+                current = self.conversation
+            for c in {conv, current} - {None}:  # also one opened meanwhile (_toggle_conversation)
                 c.confirming(False)
         self._console_only = False
         done = getattr(self.overlay, "confirm_done", None)  # with the whole of Grillo: the core stops waiting for Y or N

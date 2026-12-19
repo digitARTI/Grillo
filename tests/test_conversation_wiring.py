@@ -568,3 +568,39 @@ def test_a_conversation_opened_during_a_confirmation_does_not_listen(grillo, mon
     g.handle({"t": "confirm", "v": False})
     t.join(3)
     assert out == [False] and until(lambda: not mic.muted)
+
+
+def test_grillo_v_as_a_confirmation_ends_does_not_leave_it_confirming(grillo, monkeypatch):
+    """The confirmation ends exactly while Grillo+V makes the new conversation, between reading that a confirmation
+    is pending and publishing the conversation: the new one must still hear that it ended."""
+    monkeypatch.setattr(main, "CONFIG", SimpleNamespace(confirm_wait=5))
+    g = grillo()
+    out = []
+    confirm = threading.Thread(target=lambda: out.append(g._confirm("cancello il file")), daemon=True)
+    confirm.start()
+    assert until(lambda: g._awaiting_confirm)
+    state = {"awaiting": True, "hooked": False}
+
+    class Racing(main.Grillo):
+        @property
+        def _awaiting_confirm(self):
+            value = state["awaiting"]  # read: still pending
+            if threading.current_thread().name == "conversazione-tasto" and not state["hooked"]:
+                state["hooked"] = True
+                g.handle({"t": "confirm", "v": False})  # and right after, the confirmation ends
+                confirm.join(0.3)
+            return value
+
+        @_awaiting_confirm.setter
+        def _awaiting_confirm(self, value):
+            state["awaiting"] = value
+
+    g.__class__ = Racing
+    g.handle({"t": "talk", "s": "down"})
+    confirm.join(3)
+    assert out == [False] and state["hooked"]
+    assert until(lambda: g.conversation is not None and g.conversation.is_open)
+    mic = g.mics[-1]
+    assert until(lambda: not mic.muted)
+    mic.on_utterance(np.zeros(16000, np.float32))  # it listens: the sentence is asked
+    assert until(lambda: g.brain.asked == ["che ore sono"])
