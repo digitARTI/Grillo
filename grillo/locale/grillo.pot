@@ -905,12 +905,12 @@ msgstr ""
 msgid "Copying files… {done} of {total} MB"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cursor at {time}"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cursor at {time}, selection {duration}"
 msgstr ""
@@ -923,7 +923,7 @@ msgstr ""
 msgid "Custom SAPI5 voice"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cut {duration}. Cursor at {time}"
 msgstr ""
@@ -2303,7 +2303,7 @@ msgstr ""
 msgid "No search made"
 msgstr ""
 
-#: grillo/reader.py
+#: grillo/app_modules/mp3directcut.py grillo/reader.py
 msgid "No selection"
 msgstr ""
 
@@ -2537,7 +2537,7 @@ msgstr ""
 msgid "Panel disconnected"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Pasted at {time}"
 msgstr ""
@@ -2586,6 +2586,10 @@ msgstr ""
 
 #: grillo/settings.py grillo/spelling.py
 msgid "Politicians of the First Republic"
+msgstr ""
+
+#: grillo/app_modules/mp3directcut.py
+msgid "Position"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -3059,6 +3063,10 @@ msgstr ""
 msgid "Selected: {text}"
 msgstr ""
 
+#: grillo/app_modules/mp3directcut.py
+msgid "Selection"
+msgstr ""
+
 #: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Selection {duration}"
@@ -3356,7 +3364,7 @@ msgstr ""
 msgid "Start {start}, end {end}"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Start {start}, end {end}, length {duration}"
 msgstr ""
@@ -4138,6 +4146,11 @@ msgstr ""
 msgid "Too long to spell"
 msgstr ""
 
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Total {duration}"
+msgstr ""
+
 #: grillo/reader.py
 msgid "Touchpad mode did not start"
 msgstr ""
@@ -4241,7 +4254,7 @@ msgstr ""
 msgid "Understand screen reader commands said in your own words"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Undone. Cursor at {time}"
 msgstr ""
