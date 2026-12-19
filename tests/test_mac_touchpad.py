@@ -178,6 +178,55 @@ def test_an_error_in_the_frames_calls_on_crash(monkeypatch, pointer):
     assert crashed == [1] and not t.active and pointer == [True]
 
 
+def test_the_callback_outlives_the_mode():
+    """MultitouchSupport may call back after a failed unregister: the callback must never be freed with the mode."""
+    import gc
+    import weakref
+
+    got = []
+    t = mt.Touchpad(lambda d, t: got.append(d))
+    callback = weakref.ref(t._callback)
+    del t
+    gc.collect()
+    assert callback() is not None
+    assert callback()(21, None, 0, 0.0, 1) == 0  # no mode left: nothing done, and no crash
+
+
+def test_the_callback_reaches_the_mode():
+    got = []
+    t = mt.Touchpad(lambda d, t: got.append(d))
+    t._devices, t._active = [21], True
+    buf = finger(1, 4, 0.25, 0.75)
+    data = ctypes.create_string_buffer(buf, len(buf))
+    t._callback(21, ctypes.addressof(data), 1, 0.0, 1)
+    assert got == [{1: (0.25, 0.25)}]
+
+
+def test_finger_ids_of_two_trackpads_never_change():
+    """The identifiers are the trackpad's place times 1000 plus the finger's, also before the other one sends."""
+    got = []
+    t = mt.Touchpad(lambda d, t: got.append(d))
+    t._devices, t._active = [21, 22], True
+    buf = finger(3, 4, 0.25, 0.75)
+    data = ctypes.create_string_buffer(buf, len(buf))
+    t._contact_frame(22, ctypes.addressof(data), 1, 0.0, 1)  # the second trackpad first
+    t._contact_frame(21, ctypes.addressof(data), 1, 0.0, 2)
+    assert got == [{1003: (0.25, 0.25)}, {3: (0.25, 0.25), 1003: (0.25, 0.25)}]
+
+
+@MAC
+def test_the_tap_thread_finds_quartz_loaded():
+    """Every name of Quartz that the tap's thread reads is loaded before it starts (see mac.load_now)."""
+    import inspect
+    import re
+
+    names = set(mt._QUARTZ_NAMES.split())
+    used = set()
+    for fn in (mt.Touchpad._run, mt.Touchpad._on_event, mt.Touchpad._close_tap, mt._injected):
+        used |= set(re.findall(r"\b_?Q\.(\w+)", inspect.getsource(fn)))
+    assert used and used <= names, sorted(used - names)
+
+
 @MAC
 def test_the_tap_swallows_only_the_mouse_while_active(monkeypatch):
     Q = mt._quartz()

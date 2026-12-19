@@ -23,6 +23,7 @@ import logging
 import struct
 import threading
 import time
+import weakref
 from typing import Callable
 
 from ..gestures import Fingers
@@ -117,8 +118,13 @@ def available() -> str:
 _Q = None
 _quartz_lock = threading.Lock()
 # PyObjC loads a function the first time it is asked for, not safely between threads (see mac.load_now).
+# The constants too: the tap's thread reads them first.
 _QUARTZ_NAMES = ("CGAssociateMouseAndMouseCursorPosition CGEventTapCreate CGEventTapEnable CFMachPortInvalidate "
-                 "CGEventGetIntegerValueField CFMachPortCreateRunLoopSource CFRunLoopGetCurrent CFRunLoopAddSource CFRunLoopRunInMode CFRunLoopStop")
+                 "CGEventGetIntegerValueField CFMachPortCreateRunLoopSource CFRunLoopGetCurrent CFRunLoopAddSource "
+                 "CFRunLoopRunInMode CFRunLoopStop kCGEventTapDisabledByTimeout kCGEventTapDisabledByUserInput "
+                 "kCGEventSourceStateID kCGEventSourceStateHIDSystemState kCGEventSourceUnixProcessID kCGHIDEventTap "
+                 "kCGHeadInsertEventTap kCGEventTapOptionDefault kCFRunLoopCommonModes kCFRunLoopDefaultMode "
+                 "kCFRunLoopRunFinished")
 
 
 def _quartz():
@@ -165,6 +171,26 @@ def _mask() -> int:
     return mask
 
 
+# One callback for MultitouchSupport, never freed: if unregistering it fails, the framework may still call it after the
+# mode is gone, and a freed ctypes callback would crash the process. It passes the frames to the modes still alive.
+_modes: "weakref.WeakSet[Touchpad]" = weakref.WeakSet()
+_modes_lock = threading.Lock()
+
+
+def _contact_frame(dev, data, count, timestamp, frame) -> int:
+    try:
+        with _modes_lock:
+            modes = list(_modes)
+        for mode in modes:
+            mode._contact_frame(dev, data, count, timestamp, frame)
+    except Exception:
+        pass  # never raise into the framework
+    return 0
+
+
+_CALLBACK = _MT_CB(_contact_frame)
+
+
 # --- the mode ------------------------------------------------------------------------------------
 
 class Touchpad:
@@ -187,7 +213,9 @@ class Touchpad:
         self._error: str | None = None
         self._stopped = False                    # turn_off() called: the end of the thread is not a crash
         self._crashed = False
-        self._callback = _MT_CB(self._contact_frame)  # kept alive: MultitouchSupport calls it back
+        self._callback = _CALLBACK  # module-level: it outlives the mode (MultitouchSupport may call it back)
+        with _modes_lock:
+            _modes.add(self)
 
     @property
     def active(self) -> bool:
@@ -318,10 +346,9 @@ class Touchpad:
                 if dev not in self._devices:
                     return 0
                 self._frames[dev] = fingers
-                if len(self._frames) == 1:
-                    merged = fingers
-                else:  # more trackpads: their identifiers apart
-                    merged = {self._devices.index(d) * 1000 + i: p for d, f in self._frames.items() for i, p in f.items()}
+                # The trackpad's place times 1000 plus the finger's: the identifiers of more trackpads apart, and the
+                # same from the first frame, also when the second trackpad sends before the first.
+                merged = {self._devices.index(d) * 1000 + i: p for d, f in self._frames.items() for i, p in f.items()}
                 if not merged and self._sent_empty:
                     return 0
                 self._sent_empty = not merged
