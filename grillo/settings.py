@@ -276,6 +276,11 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("What Grillo says by itself of the progress bars: a copy, an installation."), process="lettore",
         immediately=True, choices=("voice", "end", "off"),
         choice_names=(N_("Voice every 10%"), N_("Only the end"), N_("Off")))
+    add("reader.watch_fields", "si_no", True, N_("Say what changes in programs without their own support"),
+        "generale",
+        N_("In a program that draws its own controls, after a key Grillo says what changed in the texts next "
+           "to them (a position, a total, a status), when the focus says nothing by itself."),
+        process="lettore", immediately=True, windows_only=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
@@ -365,6 +370,18 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("assistant.voice_piper", "testo", "", N_("Piper voice"), "voce_assistente",
         N_("Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
            'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
+    # The hands-free conversation (grillo/conversation.py): read at each Grillo+V and when it opens.
+    add("assistant.conversation", "si_no", False, N_("Grillo+V opens a conversation"), "voce_assistente",
+        N_("Instead of holding Grillo+V while you speak, you press it once: Grillo listens, answers and listens "
+           "again, until you press it again, say «that's all», or stay silent."), immediately=True)
+    add("assistant.conversation_silence", "intero", 60,
+        N_("Close the conversation after a silence of (seconds)"), "voce_assistente",
+        N_("From 15 to 600."), immediately=True, minimum=15, maximum=600)
+    add("assistant.headphones", "si_no", False, N_("I use headphones (I can interrupt Grillo by speaking)"),
+        "voce_assistente",
+        N_("In a conversation, without headphones the microphone does not listen while Grillo speaks, so that "
+           "it does not hear itself. With headphones it keeps listening, and speaking stops Grillo's voice."),
+        immediately=True)
 
     # --- Keyboard -------------------------------------------------------------------------------
     add("keyboard.grillo_key", "testo", "capslock" if platform == "darwin" else "both", N_("Grillo key"),

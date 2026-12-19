@@ -102,6 +102,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, True, VK["f3"]): ("find_previous", _("Shift plus F3"), _("the previous result")),
         (False, False, VK["spazio"]): ("change_mode", _("Space"), _("on web pages, browse mode or focus mode")),
         (False, False, VK["p"]): ("read_position", "P", _("position and selection in the program")),
+        (False, True, VK["p"]): ("follow_element", _("Shift plus P"),
+                                 _("follows the current element: says it when a key changes it")),
         (False, False, VK["canc"]): ("where_am_i", _("Delete"), _("where I am")),
         (False, False, VK["f12"]): ("read_time", "F12", _("the time and date")),
         (True, False, VK["su"]): ("faster", _("Control plus up arrow"), _("faster voice")),
@@ -111,7 +113,9 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, False, VK["2"]): ("change_character_echo", "2", _("character echo")),
         (False, False, VK["3"]): ("change_word_echo", "3", _("word echo")),
         (False, False, VK["s"]): ("change_voice", "S", _("speech on or off")),
-        (False, False, VK["v"]): ("talk_to_assistant", _("V, held down"), _("talk to the assistant while you hold it")),
+        (False, False, VK["v"]): ("talk_to_assistant", _("V, held down"),
+                                     _("talk to the assistant while you hold it; with the conversation on, press "
+                                       "it once")),
         (False, False, VK["h"]): ("repeat_answer", "H", _("repeats the assistant's last answer")),
         (False, False, VK["esc"]): ("cancel", "Esc", _("stops the assistant's work")),
         (False, False, VK["n"]): ("menu", "N", _("the Grillo menu: settings, history, exit")),
@@ -143,7 +147,7 @@ def _categories() -> list[tuple[str, list[str]]]:
     return [
         (_("Reading"), ["read_focus", "read_title", "read_window", "read_line", "read_from_here",
                         "read_selection", "read_word", "read_character", "spell_last",
-                        "read_status_bar", "read_position", "where_am_i", "read_time"]),
+                        "read_status_bar", "read_position", "follow_element", "where_am_i", "read_time"]),
         (_("Moving between elements"), ["object_next", "object_previous", "object_parent",
                                         "object_first_child", "object_current", "object_activate",
                                         "change_mode"]),
@@ -182,6 +186,9 @@ def _explanations() -> dict[str, str]:
                          "notices."),
         "read_position": _("In programs that have a position, like an audio editor, says where the cursor is and "
                            "what is selected. Press it twice in a row for the detail: start, end and length."),
+        "follow_element": _("In a program that does not say what changes, follows the element you have reached "
+                            "by exploring, or the one with focus: after each key, if it changed, Grillo says it, "
+                            "and Grillo plus P reads it. Pressed on an element already followed, stops."),
         "where_am_i": _("Says the window title and the element you are on, together."),
         "read_time": _("Says today's time and date."),
         "object_next": _("Explores the window without moving focus: goes to the element after the one you "
@@ -222,7 +229,9 @@ def _explanations() -> dict[str, str]:
         "change_word_echo": _("Turns on or off reading every word when you finish typing it. It stays that "
                                "way next time too."),
         "talk_to_assistant": _("Hold down the Grillo key and V, say what you want and let go: the assistant listens "
-                              "and answers, and can also act for you."),
+                              "and answers, and can also act for you. With «Grillo+V opens a conversation» on in the "
+                              "settings, press it once instead: Grillo listens, answers and listens again, until you "
+                              "press it again, say «that's all» or stay silent."),
         "ask": _("Type a question or a request to the assistant, who looks at the screen to answer."),
         "repeat_answer": _("Says the assistant's last answer again."),
         "cancel": _("Stops what the assistant is doing."),

@@ -33,6 +33,29 @@ def whisper_missing() -> bool:
             and model_files.find("whisper") is None)
 
 
+def open_input(callback, finished_callback=None) -> tuple[sd.InputStream, int]:
+    """The chosen microphone (see audio_devices.py) at 16 kHz; if that fails (WDM-KS opens only at its
+    own rate) at its own rate, and the caller brings the audio to 16 kHz; if it does not open, the Windows one."""
+    from . import audio_devices
+
+    device = audio_devices.resolve(audio_devices.INPUT, CONFIG.mic_device, CONFIG.mic_api)
+    tries = [(device, RATE)]
+    if device is not None and (rate := audio_devices.device_rate(device)) and rate != RATE:
+        tries.append((device, rate))
+    if device is not None:
+        tries.append((None, RATE))
+    for n, (d, rate) in enumerate(tries):
+        try:
+            return sd.InputStream(samplerate=rate, channels=audio_devices.input_channels(d), dtype="float32",
+                                  device=d, extra_settings=audio_devices.extra_settings(d),
+                                  callback=callback, finished_callback=finished_callback), rate
+        except Exception as e:
+            if n == len(tries) - 1:
+                raise
+            log.warning("Microphone %s at %d Hz not available (%s)", d, rate, e)
+    raise AssertionError("unreachable")
+
+
 class Recorder:
     """Records from the microphone between start() and stop()."""
 
@@ -48,30 +71,8 @@ class Recorder:
             if self._stream:
                 return
             self._chunks = []
-            self._stream, self._rate = self._open()
+            self._stream, self._rate = open_input(self._callback)
             self._stream.start()
-
-    def _open(self) -> tuple[sd.InputStream, int]:
-        """The chosen microphone (see audio_devices.py) at 16 kHz; if that fails (WDM-KS opens only at its
-        own rate) at its own rate, and stop() brings the audio to 16 kHz; if it does not open, the Windows one."""
-        from . import audio_devices
-
-        device = audio_devices.resolve(audio_devices.INPUT, CONFIG.mic_device, CONFIG.mic_api)
-        tries = [(device, RATE)]
-        if device is not None and (rate := audio_devices.device_rate(device)) and rate != RATE:
-            tries.append((device, rate))
-        if device is not None:
-            tries.append((None, RATE))
-        for n, (d, rate) in enumerate(tries):
-            try:
-                return sd.InputStream(samplerate=rate, channels=audio_devices.input_channels(d), dtype="float32",
-                                      device=d, extra_settings=audio_devices.extra_settings(d),
-                                      callback=self._callback), rate
-            except Exception as e:
-                if n == len(tries) - 1:
-                    raise
-                log.warning("Microphone %s at %d Hz not available (%s)", d, rate, e)
-        raise AssertionError("unreachable")
 
     def stop(self) -> np.ndarray:
         with self._lock:

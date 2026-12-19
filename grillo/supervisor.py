@@ -504,6 +504,8 @@ class Supervisor:
                     self._stop(f, wait=0)
                 continue
             f.last_code = code
+            if who == "assistente":
+                self.busy = False
             core_launch.forget_start_file(f.process)   # the launcher may have died before its core read it
             if f.restart_pending:  # asked to restart while the old one was still closing: now it is gone
                 self.start(who, restarting=f.restarting)
@@ -592,6 +594,8 @@ class Supervisor:
         if t == "collegato":
             if since in self.children:
                 self.children[since].connected = True
+            if since == "assistente":  # a new assistant starts idle (it sends "occupato" only on a change)
+                self.busy = False
             self.hub.send(since, {"t": "pid", "pid": self.pid()})
             if since == "interfaccia":
                 self._say_fallback()
@@ -599,6 +603,8 @@ class Supervisor:
         elif t == "scollegato":
             if since in self.children:
                 self.children[since].connected = False
+            if since == "assistente":  # an assistant that is gone is not working: its last "occupato" no longer counts
+                self.busy = False
         elif t == "vivo":
             if since in self.children:
                 self.children[since].heartbeat = time.monotonic()

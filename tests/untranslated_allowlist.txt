@@ -111,6 +111,7 @@ grillo/braille_translate.py: "ì"  # Italian letters of a braille character tabl
 grillo/assistant.py: "testo"  # key of the message between Grillo's processes (protocol, Task 8), not a message
 grillo/assistant.py: "parla"  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
 grillo/assistant.py: "errore"  # internal sound name, not a message
+grillo/conversation.py: "fatto"  # internal sound name, not spoken (the close of the conversation)
 grillo/assistant.py: "nuova"  # internal command names of the protocol between Grillo's processes, not a message
 grillo/understand.py: "non so"  # the model's «I don't know» in both languages, matched against its answer, not a message
 grillo/route.py: "àáèéìíòóùú"  # accented letters folded for matching, data, not a message

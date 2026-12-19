@@ -80,6 +80,10 @@ class LanguageProfile:
     action_verbs: frozenset[str]    # verbs asking to do something: the phrase is for the assistant
     fillers: tuple[str, ...]        # words dropped at the start of a phrase («Grillo», «ehm»...)
     trailing_fillers: tuple[str, ...]  # words dropped at the end («please», «thanks»...)
+    # The hands-free conversation (conversation.py): the whole phrases, after the same cleaning as the spoken
+    # commands, that close it and that stop the assistant's work.
+    conversation_end: tuple[str, ...]
+    conversation_stop: tuple[str, ...]
     stem_length: int                # letters of a word that must be in the examples of the command
     yes_words: frozenset[str]       # how the language writes yes and no (settings files, answers)
     no_words: frozenset[str]

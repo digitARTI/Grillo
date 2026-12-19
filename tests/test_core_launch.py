@@ -803,3 +803,21 @@ def test_the_log_says_the_core_uses_the_launcher(make, caplog):
     with caplog.at_level("INFO", logger="grillo.supervisor"):
         s.start("nucleo")
     assert launches.kinds() == ["shell"] and "with the uiAccess launcher" in caplog.text
+
+
+# --- the assistant's "occupato" --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("how", ["scollegato", "collegato", "stopped"])
+def test_the_assistant_busy_flag_does_not_outlive_it(make, how):
+    """An assistant that ends (or a new one that connects) is not working: an "occupato" true of the old one, sent
+    with a conversation open, must not hold back updates and model loads for ever."""
+    s, hub, launches = make(processes=("nucleo", "assistente"))
+    s.start("assistente")
+    s._message("assistente", {"t": "occupato", "v": True}, b"")
+    assert s.busy
+    if how == "stopped":
+        s.children["assistente"].process.returncode = 1
+        s._look()
+    else:
+        s._message("assistente", {"t": how}, b"")
+    assert s.busy is False

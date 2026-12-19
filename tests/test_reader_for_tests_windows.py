@@ -103,3 +103,32 @@ def test_the_module_can_give_the_status_bar(settings_tmp, monkeypatch):
     l.module = SimpleNamespace(status_bar=lambda window: None)   # none of its own: the reader looks for it
     l.read_status_bar()
     assert l.voice.spoken == ["module, window 7", "from UI Automation"]
+
+
+def test_follow_element_toggles_on_the_default_module(settings_tmp, monkeypatch):
+    from grillo import reader
+
+    l = reader.Reader.for_tests(Speaker())
+    monkeypatch.setattr(reader, "_foreground", lambda: 7)
+    d = {"id_auto": "161", "nome": "Posizione", "tipo": 50004}
+    monkeypatch.setattr(l, "_element_here", lambda: d)
+    asked = []
+    default = l.app_modules.default
+    monkeypatch.setattr(default, "toggle_follow", lambda el, window: asked.append((el, window)) or "Seguo Posizione")
+    monkeypatch.setattr(default, "fields", lambda window: [])
+    l.module = default
+    l.follow_element()
+    assert l.voice.spoken == ["Seguo Posizione"] and asked == [(d, 7)]
+
+
+def test_follow_element_in_a_program_with_its_own_module(settings_tmp, monkeypatch, language):
+    from grillo import reader
+    from grillo.i18n import _
+
+    l = reader.Reader.for_tests(Speaker())
+    monkeypatch.setattr(l, "_element_here", lambda: {"id_auto": "1"})
+    l.module = SimpleNamespace(name="audacity")
+    l.follow_element()
+    monkeypatch.setattr(l, "_element_here", lambda: None)
+    l.follow_element()
+    assert l.voice.spoken == [_("Grillo already has its own support for this program"), _("No element")]

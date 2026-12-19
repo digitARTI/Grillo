@@ -226,6 +226,8 @@ PROFILE = LanguageProfile(
     fillers=("hey", "um", "uh", "er", "erm", "so", "ok", "okay", "well", "listen", "sorry", "excuse me", "grillo",
              "please"),
     trailing_fillers=("please", "thanks", "thank you", "grillo"),
+    conversation_end=("that's all", "i'm done", "close the conversation", "end the conversation", "goodbye"),
+    conversation_stop=("stop", "cancel", "never mind"),
     # 5 like Italian. Measured with tools/bench_route.py on 5/12/2026: with 5, 2 errors leaving one example
     # out at a time and 38/55 new phrases recognized; with 4, 3 errors and 39/55. Both 0 wrong, 0 false.
     stem_length=5,

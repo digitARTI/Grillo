@@ -5,6 +5,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- Assistant, new and wanting testers' feedback: a hands-free conversation. With «Grillo+V opens a conversation» in the
+  settings (off by default) you press Grillo+V once and talk; it closes with «that's all», Grillo+V or a silence. It uses
+  Whisper on the computer; confirmations stay on the keyboard.
 - macOS: the assistant reads web pages as on Windows (read_page, ask_page, browse_goal, and click by their numbers);
   a field clicked in a page takes the focus; Grillo plus D and Shift plus D say when the Screen Recording permission
   is missing instead of describing the wallpaper.
@@ -14,6 +17,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - mp3DirectCut: after the arrows, Page Up and Down, Home and End Grillo says the new position; after B, N, Control plus
   A and the other selection keys the selection; after Delete what was cut. Grillo plus P, read selection and the status
   bar command work there too.
+- Programs without their own support, on Windows: after a key Grillo says what changed in the text fields and
+  short labels of the window, when the focus says nothing by itself (setting «Say what changes in programs without
+  their own support»). Grillo plus Shift plus P follows an element in a program: Grillo says it when a key changes it,
+  and Grillo plus P reads it.
 
 ## 0.2.16 (2026-12-19)
 

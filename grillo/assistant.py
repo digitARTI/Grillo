@@ -28,6 +28,8 @@ from .private_log import said
 
 log = logging.getLogger("grillo.assistant")
 
+EXIT_DRAIN = 1.0  # seconds, at most, for the last messages to leave when the assistant closes
+
 
 
 def suggestion() -> str:
@@ -44,6 +46,20 @@ def without_whisper() -> str:
                  "are ready.")
     return _("The assistant's models are missing. To download them, choose {item} in the Grillo menu.").format(
         item=_("Download the missing models"))
+
+
+def core_seen(g, before, pid: dict):
+    """"pid": returns the core's pid now, and tells Grillo when the core started again or went away."""
+    now = pid.get("nucleo")
+    if g is not None and now != before:
+        g.core_changed(now is not None)
+    return now
+
+
+def core_voice_message(g, msg: dict) -> None:
+    """"voce_nucleo": the core's voice started or stopped playing (asked with "ascolta_voce")."""
+    if g is not None:
+        g.core_voice_changed(bool(msg.get("on")))
 
 
 class AudioInCore:
@@ -131,6 +147,8 @@ class Remote:
         self.col, self.end = col, end
         self._phase = "idle"
         self._level_at = 0.0
+        self._working = False        # listening, thinking, speaking or confirming
+        self._conversation = False   # a conversation is open (Grillo+V with assistant.conversation)
 
     def _a(self, who: str, msg: dict) -> None:
         self.col.send({**msg, "a": who})
@@ -144,10 +162,8 @@ class Remote:
 
     def state(self, s: str, msg: str = "", icon: str = "") -> None:
         self._a("interfaccia", {"t": "stato", "s": s, "msg": msg, "icona": icon})
-        busy = s in ("listening", "thinking", "speaking", "confirm")
-        if busy != getattr(self, "_busy", False):  # the supervisor does not restart while the assistant is working
-            self._busy = busy
-            self._a("supervisore", {"t": "occupato", "v": busy})
+        self._working = s in ("listening", "thinking", "speaking", "confirm")
+        self._send_busy()
         if s == "listening":
             self._sound("ascolto")
         elif s == "thinking" and self._phase not in ("thinking", "confirm"):
@@ -173,6 +189,21 @@ class Remote:
         self._a("interfaccia", {"t": "avviso", "msg": msg})
         if msg != self.hint:
             self._say(msg)
+
+    def conversation_open(self, on: bool) -> None:
+        """An open conversation counts as busy: restarting the assistant would drop it without a word."""
+        self._conversation = on
+        self._send_busy()
+
+    def _send_busy(self) -> None:
+        busy = getattr(self, "_working", False) or getattr(self, "_conversation", False)
+        if busy != getattr(self, "_busy", False):  # the supervisor does not restart while the assistant is working
+            self._busy = busy
+            self._a("supervisore", {"t": "occupato", "v": busy})
+
+    def sound(self, name: str) -> None:
+        """A sound of the conversation (Grillo+V with assistant.conversation), played by the core."""
+        self._sound(name)
 
     def confirm(self, what: str, seconds: int = 30) -> None:
         self._a("interfaccia", {"t": "conferma", "testo": what, "secondi": seconds})
@@ -241,6 +272,7 @@ def _run(Grillo) -> None:
         elif t == "pid":
             pid = msg.get("pid") or {}
             audio.core = "nucleo" in pid
+            state["core"] = core_seen(g, state.get("core"), pid)
             screen.OWN.clear()
             screen.OWN.update(int(p) for p in pid.values())
         elif t == "esci":
@@ -251,6 +283,10 @@ def _run(Grillo) -> None:
             settings.SETTINGS.reload()
             if {"dizionario", "reader.english_words"} & set(msg.get("chiavi") or []):
                 pronunciation.load()
+            if g is not None and "assistant.conversation" in (msg.get("chiavi") or []):
+                g.conversation_setting_changed()
+        elif t == "voce_nucleo":
+            core_voice_message(g, msg)
         elif t == "capire":
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
         elif t in ("talk", "cancel", "confirm", "typed", "nuova", "ripeti"):
@@ -262,6 +298,13 @@ def _run(Grillo) -> None:
                 g.repeat()
             else:
                 g.handle({k: v for k, v in msg.items() if k not in ("a", "da")})
+
+    def listen_to_core_voice(on: bool) -> bool:
+        """Asks the core to say when its voice plays (True) or to stop (False). False: no core to ask."""
+        if on and not audio.core:
+            return False
+        col.send({"t": "ascolta_voce", "a": "nucleo", "on": on})
+        return True
 
     def route_to_core(text: str) -> bool:
         name = route.command(text)
@@ -286,6 +329,7 @@ def _run(Grillo) -> None:
             raise stt.WhisperMissing("Whisper is missing")
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
         g.route = route_to_core
+        g.core_voice = listen_to_core_voice
         state["grillo"] = g
         log.info("Assistant ready")
         route.prepare()  # the classifier of spoken commands, in the background (about 2 s)
@@ -313,5 +357,10 @@ def _run(Grillo) -> None:
     # supervisor takes care of it when the settings change.
     end.wait()
     if state["grillo"]:
+        try:  # «Conversation closed.», said by the core: the person does not go on talking to nobody
+            if state["grillo"].close_conversation():
+                col.drain(EXIT_DRAIN)  # the announcement and "occupato" false go out before the process ends
+        except Exception:
+            log.exception("The conversation did not close cleanly")
         state["grillo"].brain.cancel()
         state["grillo"].speaker.stop()

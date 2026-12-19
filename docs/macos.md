@@ -109,6 +109,9 @@ permission: without it Grillo says where to give it and sends nothing to the mod
 was `gemini-3.1-flash-lite` (an answer in about 6 seconds; `gemini-2.5-flash-lite` is no longer offered); the
 description of a real window has not been tried yet, because the Mac of the test had no Screen Recording permission.
 
+The hands-free conversation (the setting «Grillo+V opens a conversation», off by default) is new and not yet tried on a
+Mac by testers; see [the conversation](assistant.md#the-conversation).
+
 Talking to the assistant (Grillo + V) works: it was tried on a Mac with Apple silicon with `gemini-3.5-flash-lite`
 (`gpt-oss-120b` had reached its daily limit), and the conversation keeps its context from one question to the next.
 Whisper `small` runs on the processor: about 1-2.3 seconds for 2-3 seconds of speech. It misheard short sentences,
