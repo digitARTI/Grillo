@@ -5,7 +5,7 @@ spoken commands and the neutral words from grillo/route.py, the words of the loc
 the yes and no from grillo/settings.py, voices and braille table from the settings defaults.
 The measures (tools/bench_route.py) hold for these data: changing them means running the bench again."""
 
-from . import FileNameWords, LanguageProfile
+from . import DateWords, FileNameWords, LanguageProfile
 
 # the whole phrase (after cleaning) -> reader method (reader.COMMANDS)
 _PHRASES = {
@@ -184,6 +184,27 @@ _FILE_NAMES = FileNameWords(
     seconds=" e {second}",
 )
 
+_DATES = DateWords(
+    order="dmy",
+    months=_MONTHS,
+    month_abbreviations={"gen": 1, "feb": 2, "mar": 3, "apr": 4, "mag": 5, "giu": 6, "lug": 7, "ago": 8, "set": 9,
+                         "sett": 9, "ott": 10, "nov": 11, "dic": 12},
+    weekdays=("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"),
+    weekday_abbreviations={"lun": 0, "mar": 1, "mer": 2, "gio": 3, "ven": 4, "sab": 5, "dom": 6},
+    date="{day} {month} {year}",
+    date_no_year="{day} {month}",
+    month_year="{month} {year}",
+    first_day="primo",
+    time="{hour} e {minute}",
+    time_exact="{hour} in punto",
+    seconds=" e {second} secondi",
+    at=", ore ",
+    time_words=("ore", "alle", "dalle", "le", "h", "entro le", "verso le", "fino alle"),
+    until="alle",
+    range="da {start} a {end}",
+    am_pm=False,
+)
+
 PROFILE = LanguageProfile(
     code="it",
     whisper="it",
@@ -211,4 +232,5 @@ PROFILE = LanguageProfile(
     control_stopwords=_EMPTY,
     control_generic=_TYPES_AND_VERBS | _OBJECTS,
     file_names=_FILE_NAMES,
+    dates=_DATES,
 )

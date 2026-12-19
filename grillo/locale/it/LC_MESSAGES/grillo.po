@@ -2081,7 +2081,7 @@ msgstr ""
 #: grillo/reader_text.py
 #, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
-msgstr "Sono le {hour} e {minute:02d}, {weekday} {day} {month}"
+msgstr "Sono le {hour} e {minute}, {weekday} {day} {month}"
 
 #: grillo/settings.py
 msgid "Italian 6 dot"

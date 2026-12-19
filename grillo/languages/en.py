@@ -4,7 +4,7 @@
 speakers say them. The measures are in tools/bench_route.py (GRILLO_LANGUAGE=en): changing these
 lists means running the bench again."""
 
-from . import FileNameWords, LanguageProfile
+from . import DateWords, FileNameWords, LanguageProfile
 
 # The whole phrase (after cleaning: lower case, no punctuation, apostrophes as spaces) -> reader method.
 _PHRASES = {
@@ -184,6 +184,28 @@ _FILE_NAMES = FileNameWords(
     seconds=":{second:02d}",
 )
 
+_DATES = DateWords(
+    order="mdy",
+    months=_MONTHS,
+    month_abbreviations={"jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9,
+                         "sept": 9, "oct": 10, "nov": 11, "dec": 12},
+    weekdays=("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+    weekday_abbreviations={"mon": 0, "tue": 1, "tues": 1, "wed": 2, "thu": 3, "thur": 3, "thurs": 3, "fri": 4,
+                           "sat": 5, "sun": 6},
+    date="{month} {day}, {year}",
+    date_no_year="{month} {day}",
+    month_year="{month} {year}",
+    first_day="",
+    time="{hour}:{minute:02d}",
+    time_exact="{hour}:00",
+    seconds=":{second:02d}",
+    at=", at ",
+    time_words=("at", "by", "from", "until"),
+    until="to",
+    range="{start} to {end}",
+    am_pm=True,
+)
+
 PROFILE = LanguageProfile(
     code="en",
     whisper="en",
@@ -213,4 +235,5 @@ PROFILE = LanguageProfile(
     control_stopwords=_CONTROL_STOPWORDS,
     control_generic=_CONTROL_GENERIC,
     file_names=_FILE_NAMES,
+    dates=_DATES,
 )

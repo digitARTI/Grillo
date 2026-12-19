@@ -21,6 +21,7 @@ suggestion lists, no status bar.
   every POLL seconds, for when the main run loop does not run.
 """
 
+import datetime
 import logging
 import queue
 import re
@@ -57,7 +58,8 @@ _TICK_ROLES = {"AXCheckBox"}                                  # the value 0/1/2 
 _RANGE_ROLES = {"AXSlider", "AXIncrementor", "AXProgressIndicator", "AXLevelIndicator", "AXScrollBar",
                 "AXValueIndicator"}
 _WINDOW_ROLES = {"AXWindow", "AXSheet"}
-_VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle", "AXRow", "AXCell"}
+_VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle", "AXRow", "AXCell",
+                 "AXDateTimeArea"}
                 | _TICK_ROLES | _CHOICE_ROLES | _RANGE_ROLES | ax.TEXT_ROLES)
 # Lists where the arrows move the selection and the focus stays on the list (Finder): the selected row counts.
 _SELECTING = {"AXOutline", "AXTable", "AXList", "AXGrid"}
@@ -110,6 +112,10 @@ def _card(el, values: list) -> dict:
             d["valore"] = "" if password else (value if isinstance(value, str) else "")
         if role in _FIELD_ROLES:
             d["sola_lettura"] = not ax.settable(el, "AXValue")
+    elif role == "AXDateTimeArea":
+        # An AppKit date picker: its value is a date (an NSDate), not a text. Written as numbers, the reader says it
+        # in words (dates.py), and Up and Down say the new value as in any field (reader._spun_value).
+        d["ha_valore"], d["valore"] = True, date_text(value, ax.attr(el, "AXDateTimeComponents"))
     elif role in _TICK_ROLES or subrole == "AXToggle":
         d["ha_spunta"], d["spunta"] = True, int(number or 0)
     elif role in _CHOICE_ROLES:
@@ -129,6 +135,24 @@ def _card(el, values: list) -> dict:
         # key beyond those of events.describe.
         d["di_menu"] = [pgettext("menu item", "checked")]
     return d
+
+
+# The parts an AppKit date picker shows (AXDateTimeComponents, the bits of NSDatePickerElementFlags).
+_DAY, _YEAR_MONTH, _HOUR_MINUTE, _SECOND = 0x20, 0xC0, 0x0C, 0x02
+
+
+def date_text(value, components) -> str:
+    """The value of a date picker (an NSDate) written as numbers, in local time and with only the parts it shows:
+    2026-03-05, 03/2026, 09:05, 09:05:07 or both. "" if it is not a date. Zero seconds are left out."""
+    try:
+        when = datetime.datetime.fromtimestamp(float(value.timeIntervalSince1970()))
+    except (AttributeError, TypeError, ValueError, OverflowError, OSError):
+        return ""
+    parts = int(components) if isinstance(components, int) and components else _DAY | _YEAR_MONTH
+    day = "%Y-%m-%d" if parts & _DAY else "%m/%Y" if parts & _YEAR_MONTH else ""
+    # Safari's time fields declare the seconds also when they show only hours and minutes: zero seconds are not said.
+    hour = "%H:%M:%S" if parts & _SECOND and when.second else "%H:%M" if parts & _HOUR_MINUTE else ""
+    return when.strftime(" ".join(p for p in (day, hour) if p))
 
 
 def _number(v) -> int | float | None:

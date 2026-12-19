@@ -38,6 +38,7 @@ def _spoken_states() -> tuple[str, ...]:
 
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
 _SLIDERS = {50015, 50016}  # slider and spin box: what changes with the arrows is their value
+_DOCUMENT = 50030
 _DATA_ITEM = 50029  # a table cell (WinForms DataGridView): the name is the place, the content is the value
 _MENU_ITEM = 50011
 _CELL = 50029   # DataItem: cells of Excel, Word and web tables
@@ -137,6 +138,11 @@ def states(d: dict) -> list[str]:
         # of the page at every window change. The text is read with the arrows and the commands.
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else _("empty"))
+    elif kind == _DOCUMENT and d.get("sola_lettura") and d.get("ha_valore") and d.get("classe") == "Edit" \
+            and "\n" not in str(d.get("valore") or "") and 0 < len(str(d.get("valore") or "").strip()) <= 200:
+        # A read-only box of one line that UI Automation calls a document: the date of the Date and Time applet
+        # (timedate.cpl). A document's text is not said, but here it is all there is: the date.
+        out.append(" ".join(str(d["valore"]).split()))
     elif d.get("cella") and d.get("ha_valore"):  # a spreadsheet cell (app_modules/libreoffice.py): the content
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else pgettext("spreadsheet cell", "empty"))
@@ -146,7 +152,9 @@ def states(d: dict) -> list[str]:
     elif kind in _SLIDERS and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()):
         # The text of the value, when there is one: it says more than the number ("-0.1 dB", "center").
         # REAPER's sliders (OSARA's FX parameters, the faders) have only this.
-        out.append(" ".join(str(d["valore"]).split())[:200])
+        value = " ".join(str(d["valore"]).split())[:200]
+        # The parts of a date or time field (Edge: day "05", minutes "07") are numbers: "05" was said "zero five".
+        out.append(str(int(value)) if value.isdigit() and value.isascii() else value)
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         number = f"{d['intervallo']:g}"
         out.append(number.replace(".", ",") if current_language() == "it" else number)  # the decimal comma

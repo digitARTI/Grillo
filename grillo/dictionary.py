@@ -11,7 +11,8 @@ Under the user's there is a built-in list, risorse/pronuncia_inglese.json, in th
 the most common English words in programs, rewritten so that an Italian voice says them well. A word
 from the user always wins over the built-in one; the list is turned off with reader.english_words, and does not apply
 when Grillo speaks English (respell_english_words of the language profile).
-Before the words, file names are split so that the voice says them well (see file_names).
+Before the words, file names are split so that the voice says them well (see file_names), and dates and times
+are written in words (see dates).
 The text of a field or a document is read without the built-in list and without touching file names
 (see Speaker.say, written=True).
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 from . import migrate, settings
 from .i18n import _
 from .languages import profile
+from .dates import normalize as _dates
 from .file_names import normalize as _file_names
 
 log = logging.getLogger("grillo.dictionary")
@@ -124,7 +126,8 @@ class Pronunciation:
     def __call__(self, text: str, integrate: bool = True) -> str:
         """integrate=False: only the user's dictionary. Used for the text of a field or a
         document, where a rewritten English word would hide what is really written.
-        With integrate, file names are also split into words (file_names), before the dictionary."""
+        With integrate, file names are also split into words (file_names), before the dictionary.
+        Dates and times are always said in words (dates): 12/03/24 is a date also in a document."""
         if not integrate:
-            return _apply(self._own, text)
-        return _apply(self._all, _file_names(text))
+            return _apply(self._own, _dates(text))
+        return _apply(self._all, _dates(_file_names(text)))

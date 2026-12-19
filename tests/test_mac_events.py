@@ -1161,3 +1161,38 @@ def test_a_region_that_does_not_say_how_it_is_live_is_asked_once_more(quick, reg
     assert soon(lambda: len(asked) == 4)
     time.sleep(0.2)
     assert len(asked) == 4 and len(regions.said) == 1
+
+
+class FakeDate:
+    """An NSDate as PyObjC gives it: seconds since 1970."""
+
+    def __init__(self, when):
+        self.when = when
+
+    def timeIntervalSince1970(self):
+        return self.when.timestamp()
+
+
+@pytest.mark.parametrize("components, written", [
+    (0xE0, "2026-03-05"), (0xEE, "2026-03-05 09:05:07"), (0xEC, "2026-03-05 09:05"), (0x0C, "09:05"),
+    (0xC0, "03/2026"), (None, "2026-03-05")])
+def test_an_appkit_date_picker_says_its_date(fake_ax, components, written):
+    """NSDatePicker is an AXDateTimeArea whose value is a date, not a text: it was said with nothing at all."""
+    import datetime
+    picker = Node("AXDateTimeArea", AXDescription="Data", AXRoleDescription="date time area",
+                  AXValue=FakeDate(datetime.datetime(2026, 3, 5, 9, 5, 7)), AXDateTimeComponents=components)
+    d = events.describe(picker)
+    assert (d["nome"], d["tipo"], d["ha_valore"], d["valore"]) == ("Data", 50004, True, written)
+
+
+def test_zero_seconds_are_not_said(fake_ax):
+    """Safari's <input type=time> declares the seconds: "9 e 5 e 0 secondi" was said for 09:05."""
+    import datetime
+    picker = Node("AXDateTimeArea", AXDescription="Ora", AXValue=FakeDate(datetime.datetime(2026, 3, 5, 9, 5, 0)),
+                  AXDateTimeComponents=0x0E)
+    assert events.describe(picker)["valore"] == "09:05"
+
+
+def test_a_date_picker_without_a_date_has_no_value(fake_ax):
+    d = events.describe(Node("AXDateTimeArea", AXDescription="Data", AXValue=None))
+    assert d["valore"] == ""
