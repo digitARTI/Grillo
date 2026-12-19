@@ -279,15 +279,21 @@ _LABELLED = {50004, 50003, 50008, 50002, 50013, 50016, 50015, 50023, 50030}
 DIALOG_SKIPPED = {50008, 50023, 50036, 50028, 50034, 50021, 50009, 50010, 50017, 50030, 50004, 50003}
 
 
-def dialog_question(elements: list[dict], above: int | None) -> list[str]:
+DIALOG_GROUP, _BUTTON = 50026, 50000  # Gecko writes a dialog's question in a group (Thunderbird, Firefox)
+
+
+def dialog_question(elements: list[dict], above: int | None, groups: bool = False) -> list[str]:
     """What a Windows dialog asks, from its elements (tipo, nome, rect): its texts in the order they are seen, those
     that start above `above` (the top of the element with the focus; None: the focus is on the dialog, all of them),
     without the labels of the fields: those that end with a colon, and those that give the name to another element
     (the field says its own). The buttons are not texts: a message box says its message, then the button."""
     named = {plain(d.get("nome")) for d in elements if d.get("tipo") in _LABELLED}
+    kinds = {DIALOG_TEXT, DIALOG_GROUP} if groups else {DIALOG_TEXT}
+    if groups:  # a Gecko button has a group with its own name inside
+        named |= {plain(d.get("nome")) for d in elements if d.get("tipo") == _BUTTON}
     found = []
     for d in elements:
-        if d.get("tipo") != DIALOG_TEXT:
+        if d.get("tipo") not in kinds:
             continue
         t = " ".join(plain(d.get("nome")).split())
         rect = d.get("rect") or ()

@@ -1073,6 +1073,7 @@ def window_texts(hwnd: int) -> tuple[str, ...]:
 
 
 _DIALOG_CLASS, _IS_DIALOG = "#32770", 30174  # the class of the classic dialogs; UI Automation's IsDialog (Win10 1809)
+_GECKO_DIALOG = "MozillaDialogClass"  # Thunderbird's and Firefox's dialogs: the question is in a group
 _DIALOG_ELEMENTS, _DIALOG_DEPTH = 200, 6       # elements of a dialog looked at, and levels, at most
 
 
@@ -1081,8 +1082,9 @@ def dialog_texts(hwnd: int, above: int | None = None) -> list[str]:
     above `above` (see focus.dialog_question). [] for any other window, or if the program does not answer in time."""
     def read_them() -> list[str]:
         u = uia()
-        window = u.ElementFromHandle(hwnd)
-        if _class_name(hwnd) != _DIALOG_CLASS and not window.GetCurrentPropertyValue(_IS_DIALOG):
+        window, class_name = u.ElementFromHandle(hwnd), _class_name(hwnd)
+        gecko = class_name == _GECKO_DIALOG
+        if class_name != _DIALOG_CLASS and not gecko and not window.GetCurrentPropertyValue(_IS_DIALOG):
             return []
         visible, request = u.CreatePropertyCondition(_OFFSCREEN, False), cache()
         elements, level = [], [window]
@@ -1097,9 +1099,9 @@ def dialog_texts(hwnd: int, above: int | None = None) -> list[str]:
                     if d.get("tipo") not in focus.DIALOG_SKIPPED:
                         below.append(child)
                 if len(elements) >= _DIALOG_ELEMENTS:
-                    return focus.dialog_question(elements, above)
+                    return focus.dialog_question(elements, above, gecko)
             level = below
-        return focus.dialog_question(elements, above)
+        return focus.dialog_question(elements, above, gecko)
 
     return _ask(read_them, [])
 

@@ -309,6 +309,23 @@ def test_the_labels_of_the_fields_are_not_said():
     assert f.dialog_question(texts, 200) == ["Cerca nel testo"]
 
 
+CARET_BROWSING = [{"tipo": 50026, "nome": "", "rect": (10, 30, 600, 80)},
+                  {"tipo": 50026, "nome": "Premendo il tasto F7 è possibile attivare la Navigazione nel testo. Attivare?",
+                   "rect": (60, 40, 530, 50)},
+                  {"tipo": 50002, "nome": "Non chiedere nuovamente.", "rect": (60, 100, 200, 16)},
+                  {"tipo": 50000, "nome": "Sì", "rect": (440, 130, 75, 24)}, {"tipo": 50026, "nome": "Sì",
+                                                                             "rect": (440, 130, 75, 24)},
+                  {"tipo": 50000, "nome": "No", "rect": (525, 130, 75, 24)}, {"tipo": 50026, "nome": "No",
+                                                                             "rect": (525, 130, 75, 24)}]
+
+
+def test_a_gecko_dialog_says_the_question_written_in_a_group():
+    question = CARET_BROWSING[1]["nome"]
+    assert f.dialog_question(CARET_BROWSING, 130, groups=True) == [question]
+    assert f.dialog_question(CARET_BROWSING, None, groups=True) == [question]  # not the names of its buttons
+    assert f.dialog_question(CARET_BROWSING, 130) == []  # elsewhere a group is a pane, not a text
+
+
 def test_at_most_four_texts_each_once_and_without_empty_ones():
     many = [_text(f"Riga {i}", 10 * i) for i in range(1, 8)] + [_text("Riga 1", 90), _text("  ", 95)]
     assert f.dialog_question(many, None) == ["Riga 1", "Riga 2", "Riga 3", "Riga 4"]
