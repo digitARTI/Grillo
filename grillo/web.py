@@ -407,6 +407,7 @@ class Page:
     _elsewhere = False  # the engine has just said that the focus is outside the page (only on macOS: see in_page)
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
     _cell: Cell | None = None  # the last one said by Ctrl+Alt+arrows
+    app = ""  # macOS: the program of a page drawn by an app that is not a browser (Mail, Slack), set by the web module
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
         if engine is not None:
@@ -418,6 +419,8 @@ class Page:
         self.inside = False        # the focus is in the page (not in the browser's bar)
         self.typing = False
         self._a_mano = False       # the mode was chosen with the key: the focus does not change it
+        # The apps (Page.app) put in focus mode with Grillo+Space: their pages start in it, until Grillo closes.
+        self._typing_apps: set[str] = set()
         self._mine: tuple[tuple, float] = ((), 0.0)  # element the reader gave the focus to, and when
         self._focus_rid: tuple = ()  # the element that had the focus at the last look
         self._requests: queue.Queue = queue.Queue()
@@ -526,7 +529,10 @@ class Page:
         self.keys.quick_ones = None
 
     def _keys(self) -> None:
-        self.keys.quick_ones = None if not self.inside else _TYPING_KEYS if self.typing else _NAVIGATION_KEYS
+        # In focus mode in an app's page Esc is the app's (it closes a thread, a menu, the emoji): Grillo+Space
+        # goes back to browse mode.
+        typing = None if self.app else _TYPING_KEYS
+        self.keys.quick_ones = None if not self.inside else typing if self.typing else _NAVIGATION_KEYS
         if self.held:  # looked at after: it may have been set meanwhile
             self.keys.quick_ones = None
 
@@ -553,6 +559,8 @@ class Page:
         answer = self.engine.in_page(index, d) if rid and not known else None
         unlisted, self._elsewhere = bool(answer), answer is False
         self.inside = known or unlisted
+        if self.inside and not before[0] and self.app in self._typing_apps:
+            self.typing, self._a_mano = True, True  # an app put in focus mode by hand: its page starts in it
         # Cursor and mode are reviewed only when the focus really goes to another element. The
         # reader looks at the focus after every key too: if each time it brought the cursor back there, the
         # arrows would restart from the focus instead of from where we arrived; and the same field that
@@ -815,6 +823,11 @@ class Page:
             return
         self._suspended = self._resume = None
         self.typing, self._a_mano = not self.typing, True
+        if self.app:
+            if self.typing:
+                self._typing_apps.add(self.app)
+            else:
+                self._typing_apps.discard(self.app)
         self._keys()
         self.voice.say(_("focus mode") if self.typing else _("browse mode"))
 

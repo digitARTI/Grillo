@@ -202,3 +202,21 @@ def test_module_text_at_cursor_uses_page(page, monkeypatch):
     monkeypatch.setattr(page, "text_at", lambda unit: None)
     monkeypatch.setattr(Module, "text_at_cursor", lambda self, d, unit: ("base", unit))
     assert module.text_at_cursor({}, events.WORD) == ("base", events.WORD)
+
+
+def test_app_page_typing_keys_and_memory(page):
+    """A page of an app (Page.app, only on the Mac): in focus mode Esc is the app's, and Grillo+Space is remembered
+    for the app until the page is entered again. In a browser (app "") Esc stays Grillo's and nothing is kept."""
+    assert page.inside and page.keys.quick_ones == web._NAVIGATION_KEYS
+    page.change()
+    assert page.keys.quick_ones == web._TYPING_KEYS and page._typing_apps == set()
+    page.change()
+    page.app = "slack"
+    page.change()
+    assert page.typing and page.keys.quick_ones is None and page._typing_apps == {"slack"}
+    page.outside()
+    page.typing = False
+    page.on_focus({"rid": ("Ciao mondo",), "tipo": web._TEXT}, WINDOW)
+    assert page.inside and page.typing and page._a_mano and page.keys.quick_ones is None
+    page.change()
+    assert page._typing_apps == set() and page.keys.quick_ones == web._NAVIGATION_KEYS

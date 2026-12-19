@@ -25,8 +25,8 @@ from grillo.keys import VK  # noqa: E402
 from grillo.mac import ax, events  # noqa: E402
 from grillo.mac.web import AxEngine  # noqa: E402
 
-SAFARI, TEXTEDIT, OTHER_SAFARI = 7, 8, 9  # windows
-PROGRAMS = {SAFARI: "safari", TEXTEDIT: "textedit", OTHER_SAFARI: "safari"}
+SAFARI, TEXTEDIT, OTHER_SAFARI, SLACK, TEAMS = 7, 8, 9, 10, 11  # windows
+PROGRAMS = {SAFARI: "safari", TEXTEDIT: "textedit", OTHER_SAFARI: "safari", SLACK: "slack", TEAMS: "teams"}
 DOCUMENT, MENU_ITEM = 50030, 50011
 
 
@@ -888,3 +888,82 @@ def test_rotor_move_in_page_steps_by_words_without_arrows(mac, monkeypatch):
     mac._rotor_move(True)
     assert [(unit, back) for unit, back, _t in steps] == [(events.WORD, False), (events.WORD, True)]
     assert arrows == []
+
+
+# --- the web pages of the apps ------------------------------------------------------------
+
+def in_app(d, window, place="pagina"):
+    """The card of the focus in an app that is not a browser: its place (events.web_place) and its process."""
+    return {**d, "pid": window, "pagina_app": place}
+
+
+SIDEBAR = card(70, 50007, "Generale", classe="AXRow:AXOutlineRow")  # the app's own list, outside the page
+
+
+@pytest.fixture
+def apps(mac, monkeypatch):
+    """Slack and Teams: each window has the page of Safari's; the program of a process is that of its window."""
+    from grillo.app_modules import programs
+
+    monkeypatch.setattr(programs, "name", lambda pid: PROGRAMS.get(pid, ""))
+    whole, pages = mac.engine.index, {}
+    for w in (SLACK, TEAMS):
+        pages[w] = page = web.Index(w, whole.title)
+        page.voices, page.by_rid, page.doc_rid = whole.voices, whole.by_rid, whole.doc_rid
+    pages[SAFARI] = whole
+    mac.engine.build = mac.engine.build_start = lambda hwnd, *limits: mac.engine.reads.append(hwnd) or pages.get(hwnd)
+    return mac
+
+
+def test_app_page_uses_web_module(language, apps):
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    assert apps.module.name == "web" and apps.web.app == "slack" and apps.web.inside
+    assert apps.keys.quick_ones == web._NAVIGATION_KEYS
+    assert press(apps, "h") == [_("{name}, heading level {level}").format(name="Notizie", level=2)]
+
+
+def test_app_application_part_takes_no_keys(apps):
+    """A list box, a tree, a toolbar of the app drawn in its page: the arrows and the letters are the app's."""
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    apps.focus(in_app(LINK, SLACK, "applicazione"), SLACK)
+    assert apps.module.name != "web" and apps.keys.quick_ones is None and not apps.web.inside
+
+
+def test_app_typing_esc_goes_to_app(apps):
+    """In an app Esc closes a thread, a menu, the emoji: in focus mode it is the app's. In a browser it is Grillo's."""
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    apps.focus(in_app(NOTES, SLACK), SLACK)
+    assert apps.web.inside and apps.web.typing and apps.keys.quick_ones is None
+    apps.focus(PAGE)
+    apps.focus(NOTES)
+    assert apps.web.typing and apps.keys.quick_ones == web._TYPING_KEYS
+
+
+def test_app_typing_remembered(language, apps):
+    """Grillo+Space in an app's page: the app keeps focus mode while Grillo runs, also after the focus has been
+    outside the page; the other apps do not."""
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    apps.change_mode()
+    assert apps.voice.spoken[-1] == _("focus mode") and apps.keys.quick_ones is None
+    apps.focus(in_app(SIDEBAR, SLACK, ""), SLACK)  # Mail's or Slack's sidebar: the reader of the app
+    assert apps.module.name != "web" and apps.keys.quick_ones is None and not apps.web.inside
+    apps.focus(in_app(LINK, SLACK), SLACK)
+    assert apps.module.name == "web" and apps.web.inside and apps.web.typing and apps.keys.quick_ones is None
+    apps.focus(in_app(PAGE, TEAMS), TEAMS)
+    assert apps.web.inside and not apps.web.typing and apps.keys.quick_ones == web._NAVIGATION_KEYS
+    apps.focus(in_app(LINK, SLACK), SLACK)
+    assert apps.web.typing
+    apps.change_mode()  # back to browse mode: forgotten
+    apps.focus(in_app(SIDEBAR, SLACK, ""), SLACK)
+    apps.focus(in_app(LINK, SLACK), SLACK)
+    assert not apps.web.typing and apps.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_browser_unchanged(apps):
+    apps.focus(PAGE)
+    assert apps.module.name == "web" and apps.web.app == "" and apps.keys.quick_ones == web._NAVIGATION_KEYS
+    apps.change_mode()
+    assert apps.keys.quick_ones == web._TYPING_KEYS and apps.web._typing_apps == set()
+    apps.focus(card(60, DOCUMENT, "Testo"), TEXTEDIT)
+    apps.focus(LINK)
+    assert not apps.web.typing and apps.keys.quick_ones == web._NAVIGATION_KEYS

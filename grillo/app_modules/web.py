@@ -3,8 +3,10 @@
 """The module for web pages in the browsers: the browse mode of grillo/web.py (`reader.web`).
 
 It applies when the foreground window is one of the browsers in `web.BROWSER` (on macOS those of mac/web.py): the
-class is not enough, as it is the same as Teams and VS Code. When the focus moves to another module the page leaves
-browse mode and its quick keys turn off (`released`)."""
+class is not enough, as it is the same as Teams and VS Code. On macOS also in the page of an app that is not a browser
+(Mail, Slack, Teams), when the card of the focus says it is in one (`pagina_app`, see mac/events.web_place): not in
+the parts of the page whose keys are their own (lists, trees, menus, toolbars), nor outside it. When the focus moves
+to another module the page leaves browse mode and its quick keys turn off (`released`)."""
 
 from . import Module
 
@@ -26,7 +28,15 @@ class WebModule(Module):
         super().__init__(reader)
         self.programs = _browser()
 
+    def applies_to(self, d: dict) -> bool:
+        from .. import platform
+
+        return platform.MAC and d.get("pagina_app") == "pagina"
+
     def on_focus(self, d: dict, window: int) -> bool:
+        from . import programs
+
+        self.l.web.app = programs.name(d.get("pid") or 0) if d.get("pagina_app") == "pagina" else ""
         return self.l.web.on_focus(d, window)
 
     def released(self) -> None:

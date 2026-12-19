@@ -36,6 +36,7 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate, unexpected
+from ..app_modules import programs
 from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
@@ -65,6 +66,14 @@ _DOCUMENT = 50030
 _COMBO_BOX = 50003
 _MENU_LEVEL = 101  # of the window of an open menu (NSPopUpMenuWindowLevel)
 _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are looked for, for its name
+# (role, subrole) of the parts of a page whose keys are their own, as NVDA leaves them in focus mode: ARIA
+# application, listbox, tree, tablist, menu, menubar, toolbar. Seen live (2026-12-19, macOS 26) with a test page in
+# Safari 26 and Chrome: the same pairs in both. A list of contents (<ul>, role=list) is AXList with subrole
+# AXContentList, not here. ARIA grid is AXTable without a subrole, as a data table: the two cannot be told apart,
+# and a data table is read in browse mode, so a grid is too.
+_FOCUS_MODE_ROLES = frozenset({("AXGroup", "AXWebApplication"), ("AXList", None), ("AXOutline", None),
+                               ("AXTabGroup", None), ("AXMenu", None), ("AXMenuBar", None), ("AXToolbar", None)})
+_PLACE_LEVELS = 80  # how far up from the focus its web area is looked for
 
 
 # --- cards ----------------------------------------------------------------------------
@@ -280,7 +289,34 @@ def focus_now() -> dict | None:
 
 def _focus_now_here() -> dict | None:
     el = _focused()
-    return describe(el) if el is not None else None
+    if el is None:
+        return None
+    d = describe(el)
+    from .web import AxEngine  # (mac/web.py imports this module)
+
+    if programs.name(d["pid"]) not in AxEngine.browsers:
+        # An app that draws a web page (Mail, Slack, Teams, VS Code): the web module reads it as in a browser. Asked
+        # here, in the same question with its time limit, not again on the reader's thread.
+        d["pagina_app"] = web_place(el)
+    return d
+
+
+def web_place(el) -> str:
+    """Where el is: "pagina" in a web page, "applicazione" in a part of a page whose keys are its own (a list box,
+    a tree, tabs, menus, a toolbar, role=application: _FOCUS_MODE_ROLES), "" outside any page. Up from el (itself
+    included) to its window, at most _PLACE_LEVELS steps: the nearest web area counts."""
+    own_keys = False
+    for _level in range(_PLACE_LEVELS):
+        if el is None:
+            return ""
+        role, subrole, parent = ax.attrs(el, ["AXRole", "AXSubrole", "AXParent"])
+        if role == "AXWebArea":
+            return "applicazione" if own_keys else "pagina"
+        if role is None or role in _WINDOW_ROLES or role == "AXApplication":
+            return ""
+        own_keys = own_keys or (role, subrole or None) in _FOCUS_MODE_ROLES
+        el = parent
+    return ""
 
 
 def focus_element():

@@ -492,6 +492,77 @@ def test_an_element_that_is_gone_is_not_the_focus(fake_ax, monkeypatch):
     assert events._focused() is None
 
 
+# --- the web pages of the apps --------------------------------------------------------
+
+def test_web_place_page(fake_ax):
+    link = Node("AXLink", AXTitle="Leggi")
+    page = Node("AXWebArea", [Node("AXGroup", [link])])
+    Node("AXWindow", [Node("AXGroup", [page])])
+    assert events.web_place(link) == "pagina"
+    assert events.web_place(page) == "pagina"  # the element itself counts
+
+
+@pytest.mark.parametrize("role, subrole", sorted(events._FOCUS_MODE_ROLES, key=str))
+def test_web_place_application(fake_ax, role, subrole):
+    """A list box, a tree, tabs, menus, a toolbar, role=application: their keys are theirs, as with NVDA. A button or
+    a link inside one counts as the container."""
+    item = Node("AXLink", AXTitle="Uno")
+    container = Node(role, [Node("AXGroup", [item])], **({"AXSubrole": subrole} if subrole else {}))
+    Node("AXWindow", [Node("AXWebArea", [container])])
+    assert events.web_place(item) == "applicazione"
+    assert events.web_place(container) == "applicazione"
+
+
+def test_web_place_content_list_is_page(fake_ax):
+    """A list of contents (<ul>) and a data table are read in browse mode."""
+    link = Node("AXLink", AXTitle="Leggi")
+    cell = Node("AXCell", [Node("AXStaticText", AXValue="1")])
+    Node("AXWindow", [Node("AXWebArea", [Node("AXList", [Node("AXGroup", [link])], AXSubrole="AXContentList"),
+                                         Node("AXTable", [Node("AXRow", [cell])])])])
+    assert events.web_place(link) == "pagina"
+    assert events.web_place(cell) == "pagina"
+
+
+def test_web_place_native(fake_ax):
+    """Mail's sidebar: an outline of the app, no page above it."""
+    row = Node("AXRow", AXSubrole="AXOutlineRow")
+    Node("AXWindow", [Node("AXOutline", [row])])
+    assert events.web_place(row) == ""
+    assert events.web_place(None) == ""
+
+
+def test_web_place_stops(fake_ax):
+    """A chain of parents that goes back on itself, or one too long: it ends, and says no page."""
+    a, b = Node("AXGroup"), Node("AXGroup")
+    a.parent, b.parent = b, a
+    assert events.web_place(a) == ""
+    deep = Node("AXLink")
+    top = deep
+    for _ in range(100):
+        top = Node("AXGroup", [top])
+    Node("AXWindow", [Node("AXWebArea", [top])])
+    assert events.web_place(deep) == ""
+
+
+def test_focus_card_has_place_only_for_apps(fake_ax, monkeypatch):
+    from grillo.app_modules import programs
+
+    link = Node("AXLink", AXTitle="Leggi")
+    row = Node("AXRow", AXSubrole="AXOutlineRow")
+    Node("AXWindow", [Node("AXWebArea", [link]), Node("AXOutline", [row])])
+    focus = [link]
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=focus[0]))
+    program = ["slack"]
+    monkeypatch.setattr(programs, "name", lambda pid: program[0] if pid == 42 else "")
+    assert events.focus_now()["pagina_app"] == "pagina"
+    focus[0] = row
+    assert events.focus_now()["pagina_app"] == ""  # the app's own sidebar
+    program[0], focus[0] = "safari", link
+    assert "pagina_app" not in events.focus_now()  # a browser: the web module is its own already
+    program[0] = "slack"
+    assert "pagina_app" not in events.describe(link)  # only the card of the focus
+
+
 # --- the texts of a dialog ------------------------------------------------------------
 
 def _text(value, y, x=0):
