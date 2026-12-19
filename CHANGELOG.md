@@ -3,6 +3,15 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- macOS: the assistant reads web pages as on Windows (read_page, ask_page, browse_goal, and click by their numbers);
+  a field clicked in a page takes the focus; Grillo plus D and Shift plus D say when the Screen Recording permission
+  is missing instead of describing the wallpaper.
+- Assistant: a tool argument that the model leaves empty (null) takes its default, on Windows and on the Mac: some
+  models sent it so, and the tool failed.
+- The log says how long the recorded speech was and how long Whisper took to transcribe it (numbers only).
+
 ## 0.2.16 (2026-12-19)
 
 - Assistant: a click, Enter or Space on a button, a link or a menu item without a name asks first, and so does OK
@@ -18,13 +27,6 @@ What changed in each version, in short. The whole notes, in English and Italian,
   goes to the app, and Grillo plus Space is remembered for each app while Grillo runs.
 - macOS: Grillo plus End reads the texts at the bottom of the window, Grillo plus E names an element also without an
   identifier, and Grillo plus Shift plus T turns on the rotor on the trackpad.
-- macOS: the assistant reads web pages as on Windows (read_page, ask_page, browse_goal, and click by their numbers);
-  a field clicked in a page takes the focus; Grillo plus D and Shift plus D say when the Screen Recording permission
-  is missing instead of describing the wallpaper.
-- Assistant: a tool argument that the model leaves empty (null) takes its default, on Windows and on the Mac: some
-  models sent it so, and the tool failed.
-- The log says how long the recorded speech was and how long Whisper took to transcribe it (numbers only).
-
 ## 0.2.15 (2026-12-19)
 
 - Dates and times are said in words: «12/03/24» is «12 marzo 24», not «twelve slash zero three», with every separator,
