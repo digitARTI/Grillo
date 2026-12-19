@@ -338,3 +338,60 @@ def test_a_port_that_calls_back_from_another_thread_does_not_deadlock(entry):
     else:
         conv.toggle()
     assert done.is_set()
+
+
+def test_a_press_while_the_microphone_opens_closes_it_once_open():
+    conv, port, _clock = make()
+    port.open_mic = lambda: (port.calls.append(("open_mic",)), conv.toggle(), conv.toggle())
+    conv.toggle()
+    assert not conv.is_open
+    assert port.calls == [("open_mic",), ("close_mic",), ("announce", _("Conversation closed."))]
+    port.open_mic = lambda: port.calls.append(("open_mic",))
+    conv.toggle()
+    assert conv.is_open
+
+
+def test_a_microphone_that_fails_while_opening_ends_closed():
+    conv, port, _clock = make()
+    port.open_mic = lambda: (port.calls.append(("open_mic",)), conv.mic_failed("device lost"), conv.toggle())
+    conv.toggle()
+    assert not conv.is_open
+    assert port.calls == [("open_mic",), ("close_mic",), ("announce", _("I can't open the microphone."))]
+    conv.tick()
+    assert not conv.is_open
+
+
+def test_an_ask_that_raises_frees_the_brain(caplog):
+    conv, port, _clock = opened()
+
+    def broken(_text):
+        raise RuntimeError("channel closed")
+
+    port.ask = broken
+    conv.heard("apri word")
+    assert not conv.brain_busy
+    assert port.named("announce") == [("announce", _("Something went wrong."))]
+    assert "the brain did not take the request" in caplog.text
+    assert "apri word" not in caplog.text
+
+
+def test_a_phrase_that_is_only_a_filler_is_dropped():
+    conv, port, _clock = opened()
+    for noise in ("Grazie.", "Ehm.", "Grillo!", "..."):
+        conv.heard(noise)
+    assert port.calls == []
+
+
+def test_a_confirmation_that_starts_while_routing_drops_the_phrase():
+    conv, port, _clock = opened()
+    conv.heard("apri word")
+
+    def route(text):
+        port.calls.append(("route", text))
+        conv.confirming(True)
+        return False
+
+    port.route = route
+    conv.heard("apri excel")
+    assert not port.named("announce")
+    assert port.named("ask") == [("ask", "apri word")]

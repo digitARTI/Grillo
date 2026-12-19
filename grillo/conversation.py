@@ -33,15 +33,20 @@ log = logging.getLogger("grillo.conversation")
 
 
 class Port(Protocol):
-    """What the conversation can do. No method may block: the results come back through the inputs."""
+    """What the conversation can do. No method may block: the results come back through the inputs.
 
-    def open_mic(self) -> None: ...  # raises if there is no microphone
+    open_mic() raises if there is no microphone; a microphone it opens starts unmuted (the conversation does not
+    send mute(False) when it closes). After cancel() the Port must still end the job with answered() or failed():
+    until then the brain is busy, and the conversation neither takes a new request nor closes on silence.
+    """
+
+    def open_mic(self) -> None: ...
     def close_mic(self) -> None: ...
     def mute(self, on: bool) -> None: ...
     def transcribe(self, audio) -> None: ...  # -> Conversation.heard(text)
     def route(self, text: str) -> bool: ...  # True: a reader command, done by the core
     def ask(self, text: str) -> None: ...  # -> Conversation.answered(text) or failed(msg)
-    def cancel(self) -> None: ...
+    def cancel(self) -> None: ...  # the job still ends with answered() or failed()
     def say(self, text: str) -> None: ...  # the assistant's voice
     def stop_voice(self) -> None: ...
     def announce(self, msg: str) -> None: ...  # the reader's voice and the glass window
@@ -57,6 +62,8 @@ class Conversation:
         self._clock = clock
         self._lock = threading.Lock()
         self._open = False
+        # None, or open_mic() is running (outside the lock): "", or what happened meanwhile, "close" or "failed".
+        self._opening: str | None = None
         self._busy = False
         self._voice = False
         self._confirming = False
@@ -75,14 +82,16 @@ class Conversation:
 
     def toggle(self) -> None:
         with self._lock:
+            if self._opening is not None:  # a press while the microphone opens: it closes once open
+                if self._opening == "":
+                    self._opening = "close"
+                return
             if self._open:
                 calls = self._close(_("Conversation closed."))
-                opening = False
             else:
-                calls, opening = [], True
+                self._opening = ""
+                calls = [self._open_mic]
         self._run(calls)
-        if opening:
-            self._open_mic()
 
     def speech_started(self) -> None:
         with self._lock:
@@ -103,6 +112,8 @@ class Conversation:
             return
         p = profile()
         said = phrase(text)  # outside the lock: the first time it may decide the language
+        if not said or said in {phrase(f) for f in (*p.fillers, *p.trailing_fillers)}:
+            return  # «Grazie.», «Ehm.»: what Whisper often writes for a noise
         end = said in {phrase(f) for f in p.conversation_end}
         stop = said in {phrase(f) for f in p.conversation_stop}
         with self._lock:
@@ -121,11 +132,13 @@ class Conversation:
         if self._port.route(text):
             return
         with self._lock:
+            if not self._open or self._confirming:  # changed while route() ran: the phrase no longer counts
+                return
             if self._busy:
                 calls = [lambda: self._port.announce(_("Wait until I have finished."))]
             else:
                 self._busy = True
-                calls = [lambda: self._port.ask(text)]
+                calls = [lambda: self._ask(text)]
         self._run(calls)
 
     def answered(self, text: str) -> None:
@@ -167,6 +180,9 @@ class Conversation:
     def mic_failed(self, msg: str) -> None:
         log.warning("the microphone stopped: %s", msg)
         with self._lock:
+            if self._opening is not None:  # while opening: the opening fails
+                self._opening = "failed"
+                return
             if not self._open:
                 return
             calls = self._close(_("The microphone stopped: conversation closed."))
@@ -179,7 +195,19 @@ class Conversation:
             self._port.open_mic()
         except Exception as e:  # no microphone, or one that refuses: said, and the conversation stays closed
             log.warning("the microphone did not open: %s", type(e).__name__)
+            with self._lock:
+                self._opening = None
             self._port.announce(_("I can't open the microphone."))
+            return
+        with self._lock:
+            happened, self._opening = self._opening, None
+            if happened:  # closed or failed while it opened: it never opens with a dead or unwanted microphone
+                msg = _("I can't open the microphone.") if happened == "failed" else _("Conversation closed.")
+                calls = [self._port.close_mic, lambda: self._port.announce(msg)]
+            else:
+                calls = None
+        if calls is not None:
+            self._run(calls)
             return
         with self._lock:
             self._open = True
@@ -189,6 +217,13 @@ class Conversation:
                      lambda: self._port.announce(_("Conversation open: I'm listening.")),
                      *self._sync_mute()]
         self._run(calls)
+
+    def _ask(self, text: str) -> None:
+        try:
+            self._port.ask(text)
+        except Exception:  # the brain did not take it: not busy, and said like a failed answer
+            log.exception("the brain did not take the request")
+            self.failed(_("Something went wrong."))
 
     def _close(self, msg: str) -> list[Callable[[], None]]:
         """Under the lock: closes and gives the calls to make outside it."""

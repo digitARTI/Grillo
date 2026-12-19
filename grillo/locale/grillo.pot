@@ -3268,7 +3268,7 @@ msgstr ""
 msgid "Something went wrong while downloading the models."
 msgstr ""
 
-#: grillo/reader.py
+#: grillo/conversation.py grillo/reader.py
 msgid "Something went wrong."
 msgstr ""
 

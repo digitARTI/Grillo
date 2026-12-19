@@ -3430,7 +3430,7 @@ msgstr "Manca qualcosa nelle impostazioni. {details}"
 msgid "Something went wrong while downloading the models."
 msgstr "Qualcosa è andato storto scaricando i modelli."
 
-#: grillo/reader.py
+#: grillo/conversation.py grillo/reader.py
 msgid "Something went wrong."
 msgstr "Qualcosa è andato storto."
 
