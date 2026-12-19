@@ -7,6 +7,7 @@ faked: nothing touches the real desktop. Only on macOS (PyObjC)."""
 import itertools
 import re
 import sys
+import time
 
 import pytest
 
@@ -151,31 +152,80 @@ def test_click_page_field_focuses(monkeypatch, mouse):
     assert focused == [(el, "AXFocused", True)] and mouse == []
 
 
-def test_click_page_element_without_action_uses_its_rect(monkeypatch, mouse):
-    el = object()
+class Node:
+    """An AX element: its role, its parent and its place (left, top, right, bottom); places, if given, are the
+    places it has one after the other, the last one kept."""
+
+    def __init__(self, role, place=None, parent=None, places=()):
+        self.AXRole, self.AXParent, self.places = role, parent, list(places) or [place]
+
+    def where(self):
+        return self.places.pop(0) if len(self.places) > 1 else self.places[0]
+
+
+@pytest.fixture
+def tree(monkeypatch):
+    """Safari: window 0,0-1000,800 (tabs and address bar above 100), the page 0,100-1000,800 inside it."""
+    window = Node("AXWindow", (0, 0, 1000, 800))
+    area = Node("AXWebArea", (0, 100, 1000, 800), Node("AXScrollArea", (0, 100, 1000, 800), window))
+    monkeypatch.setattr(ax, "attr", lambda e, name: getattr(e, name, None) if name != "AXPosition" else e)
+    monkeypatch.setattr(ax, "frame", lambda node, size: node.where() if isinstance(node, Node) else None)
+    monkeypatch.setattr(ax, "element", lambda w: window if w == 5 else None)
+    monkeypatch.setattr(ax, "same", lambda a, b: a is b)
     monkeypatch.setattr(ax, "press", lambda e, kind: False)
-    monkeypatch.setattr(ax, "attr", lambda e, name: name if e is el else None)
-    monkeypatch.setattr(ax, "frame", lambda p, s: (10, 20, 30, 40) if (p, s) == ("AXPosition", "AXSize") else None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    return area
+
+
+def test_click_page_element_without_action_uses_its_rect(monkeypatch, mouse, tree):
+    el = Node("AXLink", (10, 200, 30, 220), tree)
     assert screen._click(_page_control(monkeypatch, "link", el)) == "mouse"
-    assert mouse == [(20, 30)]  # the center of the element, never the corner of the screen
+    assert mouse == [(20, 210)]  # the center of the element, never the corner of the screen
 
 
-def test_click_page_element_nowhere(monkeypatch, mouse):
-    monkeypatch.setattr(ax, "press", lambda e, kind: False)
-    monkeypatch.setattr(ax, "attr", lambda e, name: None)
+def test_click_page_element_nowhere(monkeypatch, mouse, tree):
     monkeypatch.setattr(ax, "perform", lambda e, action: False)
-    assert screen._click(_page_control(monkeypatch, "link", object())) == screen._GONE
+    assert screen._click(_page_control(monkeypatch, "link", Node("AXLink", None, tree))) == screen._GONE
     assert mouse == []
 
 
-def test_click_page_element_out_of_the_window_is_scrolled_to(monkeypatch, mouse):
-    el, place = object(), [(10, 2000, 30, 2020)]
-    monkeypatch.setattr(ax, "press", lambda e, kind: False)
-    monkeypatch.setattr(ax, "attr", lambda e, name: name)
-    monkeypatch.setattr(ax, "frame", lambda p, s: place[-1])
-    monkeypatch.setattr(ax, "perform", lambda e, action: place.append((10, 300, 30, 320)) or True)
+def test_click_page_element_out_of_the_window_is_scrolled_to(monkeypatch, mouse, tree):
+    el = Node("AXLink", parent=tree, places=[(10, 2000, 30, 2020)])
+    asked = []
+
+    def scroll(e, action):
+        asked.append(action)
+        # the browser scrolls a little later: two places on the way, then still
+        e.places = [(10, 1500, 30, 1520), (10, 700, 30, 720), (10, 300, 30, 320), (10, 300, 30, 320)]
+        return True
+
+    monkeypatch.setattr(ax, "perform", scroll)
     assert screen._click(_page_control(monkeypatch, "link", el)) == "mouse"
-    assert mouse == [(20, 310)]
+    assert asked == ["AXScrollToVisible"] and mouse == [(20, 310)]
+
+
+def test_click_page_element_above_the_page_is_not_clicked_in_the_toolbar(monkeypatch, mouse, tree):
+    """Its center is in the window but in the address bar, above the page: scrolled to, and if it stays there,
+    no click."""
+    el = Node("AXLink", (10, 40, 30, 60), tree)
+    asked = []
+    monkeypatch.setattr(ax, "perform", lambda e, action: asked.append(action) or True)
+    assert screen._click(_page_control(monkeypatch, "link", el)) == screen._GONE
+    assert asked == ["AXScrollToVisible"] and mouse == []
+
+
+def test_click_element_no_longer_in_the_window_is_not_clicked(monkeypatch, mouse, tree):
+    el = Node("AXLink", (10, 200, 30, 220), Node("AXWebArea", (0, 100, 1000, 800)))  # its parents end elsewhere
+    monkeypatch.setattr(ax, "perform", lambda e, action: True)
+    assert screen._click(_page_control(monkeypatch, "link", el)) == screen._GONE
+    assert mouse == []
+
+
+def test_click_page_element_above_the_page_scrolled_into_it(monkeypatch, mouse, tree):
+    el = Node("AXLink", parent=tree, places=[(10, 40, 30, 60)])
+    monkeypatch.setattr(ax, "perform", lambda e, action: e.places.extend([(10, 140, 30, 160)] * 2) or True)
+    assert screen._click(_page_control(monkeypatch, "link", el)) == "mouse"
+    assert mouse == [(20, 150)]
 
 
 def test_a_window_control_still_clicks_its_own_rect(monkeypatch, mouse):

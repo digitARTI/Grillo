@@ -900,24 +900,62 @@ def _click_mac(c: Control) -> str:
 
 
 def _point_on_page_mac(el, w: int) -> tuple[int, int] | None:
-    """The center of a page element on the screen, as _point_on_page: asked to the accessibility, brought into view
-    if it is outside its window; None if it has no place there (gone, hidden): then there is no click at all."""
+    """The center of a page element on the screen, as _point_on_page: asked to the accessibility, and inside the
+    page that holds it, not only inside its window: just above the page there are the tabs and the address bar (in
+    Mail the list of the mails), and a click there would go to something else. Outside the page it is brought into
+    view; None if it has no place there (gone, hidden): then there is no click at all."""
     from .mac import ax
 
+    def place():
+        return ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize"))
+
     try:
-        window = desktop.rect(w)
         for attempt in range(2):
-            place = ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize"))
-            if place and place[2] > place[0] and place[3] > place[1]:
-                x, y = (place[0] + place[2]) // 2, (place[1] + place[3]) // 2
-                if window[0] <= x < window[2] and window[1] <= y < window[3]:
+            if attempt:
+                if not ax.perform(el, "AXScrollToVisible"):
+                    return None
+                where = None
+                for __ in range(8):  # the browser scrolls a little later, and some pages slowly: until it is still
+                    before, where = where, place()
+                    if where is not None and where == before:
+                        break
+                    time.sleep(0.1)
+            else:
+                where = place()
+            bounds = _page_bounds_mac(el, w)
+            if where and bounds and where[2] > where[0] and where[3] > where[1]:
+                x, y = (where[0] + where[2]) // 2, (where[1] + where[3]) // 2
+                if bounds[0] <= x < bounds[2] and bounds[1] <= y < bounds[3]:
                     return x, y
-            if attempt or not ax.perform(el, "AXScrollToVisible"):
-                return None
-            time.sleep(0.1)
     except Exception:
         unexpected.note()
     return None
+
+
+_UP_TO_THE_PAGE = 200  # parents walked at most from an element to its page (real pages are deep, not that deep)
+
+
+def _page_bounds_mac(el, w: int) -> tuple[int, int, int, int] | None:
+    """What of the page around el shows on the screen: the outermost web area that holds it (as mac.web._page_around),
+    cut to its window. None if the element is in no page of the window, or the window is gone."""
+    from .mac import ax
+
+    window = ax.element(w)
+    page, seen = None, 0
+    up = ax.attr(el, "AXParent")
+    while up is not None and seen < _UP_TO_THE_PAGE:
+        if ax.same(up, window):
+            break
+        if ax.attr(up, "AXRole") == "AXWebArea":
+            page = up
+        up, seen = ax.attr(up, "AXParent"), seen + 1
+    else:
+        return None  # the walk did not reach the window: the element is not in it any more
+    area = ax.frame(ax.attr(page, "AXPosition"), ax.attr(page, "AXSize")) if page is not None else None
+    if area is None:
+        return None
+    left, top, right, bottom = desktop.rect(w)
+    return max(area[0], left), max(area[1], top), min(area[2], right), min(area[3], bottom)
 
 
 # --- tools -----------------------------------------------------------------------
