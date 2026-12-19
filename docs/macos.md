@@ -17,8 +17,16 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
 - The shortcuts follow the Mac: `cmd+c`, `cmd+v`, `cmd+f`. The ones that close, quit, send or move to the Trash
   (`cmd+w`, `cmd+q`, `cmd+enter`, `cmd+backspace`) ask for confirmation.
 
-Not yet on the Mac: PowerShell, and the three tools that read web pages as pages (`read_page`, `ask_page`,
-`browse_goal`). On a web page the assistant uses `read_screen` and `read_text`.
+- Web pages as on Windows: `read_page` reads the page in front with its links, fields and headings numbered, and
+  `click` uses those numbers (a field takes the focus, a link is followed, an element just outside the view is
+  scrolled to first and never clicked in the toolbar); `ask_page` answers a question from the text of the page,
+  `browse_goal` says whether a mission on a site has arrived. They read the page with the engine of browse mode, so
+  they should work also in the pages that apps show, but they have been tried only in Safari: on Wikipedia with
+  `gpt-oss-120b` a page was read in about 0.2 seconds, a step of the model took 1-4 seconds, `ask_page` about 6
+  seconds, `browse_goal` about 10. A text field clicked with `click` takes the focus, also when it was read with
+  `read_screen`: this too was checked only in Safari.
+
+Not on the Mac: PowerShell.
 
 ## What the reader does
 
@@ -94,9 +102,17 @@ What the reader does for single Windows programs is not on the Mac, by choice: t
 a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in
 Audacity (Grillo + P), LibreOffice through IAccessible2, and Java programs through their bridge.
 
-In the whole Grillo the keys that ask the assistant's model are there, but they have not been tried yet on a Mac with
-a model's key and a microphone: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary
-(Grillo + R), the answer to a written question (Grillo + G), and talking to the assistant (Grillo + V).
+In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
+service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary
+in about 4 seconds. Describing the screen (Grillo + D) and an image (Grillo + Shift + D) need the Screen Recording
+permission: without it Grillo says where to give it and sends nothing to the model. The model that sees the images
+was `gemini-3.1-flash-lite` (an answer in about 6 seconds; `gemini-2.5-flash-lite` is no longer offered); the
+description of a real window has not been tried yet, because the Mac of the test had no Screen Recording permission.
+
+Talking to the assistant (Grillo + V) works: it was tried on a Mac with Apple silicon with `gemini-3.5-flash-lite`
+(`gpt-oss-120b` had reached its daily limit), and the conversation keeps its context from one question to the next.
+Whisper `small` runs on the processor: about 1-2.3 seconds for 2-3 seconds of speech. It misheard short sentences,
+2 of 4.
 
 ## Starting it
 
@@ -141,8 +157,8 @@ macOS gives the permissions to the program you start Grillo from (Terminal), not
 - **Accessibility**: to read the windows and press keys. Without it the assistant talks, but does not act, and the
   reader cannot read.
 - **Input monitoring**: for the reader, to hear the keys.
-- **Screen recording**: for `look_at_screen`, the text read from the pixels (Grillo + Shift + B) and screen
-  review (Grillo + Shift + R).
+- **Screen recording**: for `look_at_screen`, the text read from the pixels (Grillo + Shift + B), screen
+  review (Grillo + Shift + R) and the descriptions of the model (Grillo + D, Grillo + Shift + D).
 - **Microphone**: macOS asks by itself the first time Grillo listens.
 
 Grillo says at start which one is missing and opens its page. After turning it on, start Grillo again.

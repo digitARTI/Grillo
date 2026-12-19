@@ -4,6 +4,7 @@
 downloads Whisper small or Kokoro by itself: only the supervisor does, when the person asked (model_fetch.py)."""
 
 import dataclasses
+import logging
 import sys
 import threading
 import time
@@ -259,3 +260,15 @@ def test_without_kokoro_the_reader_voice_answers(folders, monkeypatch, no_networ
     speaker.say("Ciao.")
     assert output.texts == ["Ciao."] and output.played == [22050]
     assert loaded == [str(piper / "it_IT-paola-medium.onnx")]
+
+
+def test_transcription_logs_its_times_and_not_the_words(caplog):
+    """The log says how long the audio was and how long Whisper took: numbers only, never what was said."""
+    stt = _import("stt")
+    t = stt.Transcriber.__new__(stt.Transcriber)
+    t._whisper = SimpleNamespace(transcribe=lambda *a, **k: ([SimpleNamespace(text=" ciao mondo ")], None))
+    with caplog.at_level(logging.INFO, logger="grillo.stt"):
+        assert t(np.zeros(stt.RATE * 2, dtype=np.float32)) == "ciao mondo"
+    line = next(r.getMessage() for r in caplog.records if "Transcribed" in r.getMessage())
+    assert "2.0 s of audio" in line
+    assert "ciao" not in line

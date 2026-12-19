@@ -263,8 +263,8 @@ touchpad](#the-rotor-on-the-touchpad))
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus
     mode, Esc goes to the app. Details in [macos.md](macos.md#web-pages-in-apps).
-  - Not all the commands of this guide work on the Mac: the questions to the model and the braille display are among
-    those missing. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
+  - Not all the commands of this guide work on the Mac: the braille display is missing, and with `--reader` alone also
+    the questions to the model. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,

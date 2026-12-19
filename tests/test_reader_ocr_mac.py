@@ -55,6 +55,36 @@ def test_without_screen_recording_review_says_it_too(monkeypatch):
     assert started == []
 
 
+@pytest.mark.parametrize("command", ["describe_screen", "describe_image"])
+def test_without_screen_recording_the_model_is_not_sent_the_desktop(monkeypatch, command):
+    """Grillo+D and Grillo+Shift+D without the permission: macOS gives the picture of the wallpaper alone, and the
+    model described a forest instead of Safari (seen on oldshark)."""
+    r = _reader(monkeypatch, False)
+    monkeypatch.setattr(reader, "_foreground", lambda: 5)
+    r._element_here = lambda: {"rect": (0, 0, 10, 10)}
+    r._in_background = lambda *a, **k: pytest.fail("nothing is sent to the model")
+
+    getattr(r, command)()
+
+    assert r.voice.spoken == [NO_PERMISSION]
+
+
+@pytest.mark.parametrize("command", ["describe_screen", "describe_image"])
+def test_without_screen_recording_the_running_assistant_is_not_asked(monkeypatch, command):
+    """With the whole Grillo the picture goes to the assistant's process: without the permission it is not sent."""
+    r = _reader(monkeypatch, False)
+    monkeypatch.setattr(reader, "_foreground", lambda: 5)
+    r.assistant_alive = True
+    r.channel = object()
+    r._element_here = lambda: {"rect": (0, 0, 10, 10)}
+    r._understand_remote = lambda kind: pytest.fail("nothing is sent to the assistant")
+    r._in_background = lambda *a, **k: pytest.fail("nothing is sent to the assistant")
+
+    getattr(r, command)()
+
+    assert r.voice.spoken == [NO_PERMISSION]
+
+
 def test_with_the_permission_shift_b_reads_in_the_background(monkeypatch):
     r = _reader(monkeypatch, True)
     gate = threading.Event()

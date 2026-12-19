@@ -4,6 +4,7 @@
 
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -13,6 +14,7 @@ import sounddevice as sd
 from . import model_files
 from .config import CONFIG
 from .languages import profile
+from .private_log import said
 
 log = logging.getLogger("grillo.stt")
 
@@ -122,5 +124,9 @@ class Transcriber:
     def __call__(self, audio: np.ndarray) -> str:
         if len(audio) < RATE * 0.4:  # under 0.4 s: accidental press
             return ""
+        start = time.monotonic()
         segments, _ = self._whisper.transcribe(audio, language=profile().whisper, beam_size=1, vad_filter=True)
-        return " ".join(s.text.strip() for s in segments).strip()
+        text = " ".join(s.text.strip() for s in segments).strip()   # the segments are a generator: this runs Whisper
+        log.info("Transcribed %.1f s of audio in %.1f s: %s", len(audio) / RATE, time.monotonic() - start,
+                 said(text))
+        return text

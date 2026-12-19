@@ -76,8 +76,8 @@ def off(name: str) -> bool:
     return name == "run_powershell" and not read("security.powershell")
 
 
-# Not yet on macOS: PowerShell is Windows's, and the web pages are read with UI Automation (page.py, web.py).
-_NOT_ON_MAC = {"run_powershell", "read_page", "ask_page", "browse_goal"}
+# Not on macOS: PowerShell is Windows's. The web pages are read there too (page.py, with mac/web.py).
+_NOT_ON_MAC = {"run_powershell"}
 
 
 # With the whole Grillo: asks the core for what the reader already knows (assistant.py sets it).

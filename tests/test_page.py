@@ -117,6 +117,7 @@ def test_a_partial_page_says_it_is_still_being_read(reading, monkeypatch):
 def window(monkeypatch):
     """index() on a fake window: what it keeps and when it reads again."""
     monkeypatch.setitem(sys.modules, "win32gui", types.SimpleNamespace(IsWindow=lambda h: h == 7))
+    monkeypatch.setattr(page, "MAC", False)  # the Windows branch, on every system (the Mac one: test_page_mac.py)
     state = {"builds": 0, "complete": True}
 
     def build(hwnd):

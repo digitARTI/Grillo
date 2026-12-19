@@ -640,21 +640,20 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     if not key:
         return "", None, f"Unknown control [{n}]: read the screen again"
     hwnd, kind, name, rect = key
-    if not MAC:  # the pages are read with UI Automation: not yet on macOS
-        from . import page
+    from . import page
 
-        element = page.resolve(n)
-        if element is not None:
-            try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
-                live = " ".join((element.CurrentName or "").split())
-            except Exception:
-                unexpected.note()
-                live = ""
-            if live and live != name and commits(live, kind):
-                name = live
-            # An element of a page, read with read_page: it is in hand, and reading the window
-            # again would be slow and ambiguous (a page has many links with the same name).
-            return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
+    element = page.resolve(n)
+    if element is not None:
+        try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
+            live = " ".join((_live_name_mac(element) if MAC else element.CurrentName or "").split())
+        except Exception:
+            unexpected.note()
+            live = ""
+        if live and live != name and commits(live, kind):
+            name = live
+        # An element of a page, read with read_page: it is in hand, and reading the window
+        # again would be slow and ambiguous (a page has many links with the same name).
+        return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
 
     if kind == _LABEL and desktop.foreground() != hwnd:
         # A text is reread only from the pixels of the foreground window: for the confirmation
@@ -671,6 +670,14 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
         return snap.title, None, (f"Control [{n}] {kind_name(kind)} «{name}» is no longer there {where}: "
                                   "read the screen again")
     return snap.title, c, ""
+
+
+def _live_name_mac(el) -> str:
+    """The name of a page element as it is now, asked to the accessibility as mac/web.py names it: the title, the
+    description, the value (a button of a page has its words there in some browsers)."""
+    from .mac import ax
+
+    return ax.text(ax.attr(el, "AXTitle")) or ax.text(ax.attr(el, "AXDescription")) or ax.text(ax.attr(el, "AXValue"))
 
 
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
@@ -926,13 +933,25 @@ def _point_on_page(el, hwnd: int) -> tuple[int, int] | None:
 def _click_mac(c: Control) -> str:
     from .mac import ax, keyboard
 
-    if c.element is not None:
+    el = c.element
+    # An element of a web page has no rectangle of its own (see page.py): its place is asked only if needed.
+    on_page = el is not None and (c.rect[2] <= c.rect[0] or c.rect[3] <= c.rect[1])
+    # A field takes the focus: AXPress does nothing to a field of a page (Safari), on a page or read with read_screen.
+    if el is not None and c.kind == "campo di testo" and ax.set_value(el, "AXFocused", True):
+        return "ax"
+    if el is not None:
         try:
-            if ax.press(c.element, c.kind):
+            if ax.press(el, c.kind):
                 return "ax"
         except Exception:
             log.warning("No accessibility command for %s", said(c.label()), exc_info=True)
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
+    if on_page:
+        key = _where.get(c.id)
+        point = _point_on_page_mac(el, key[0] if key else desktop.foreground())
+        if not point:
+            return _GONE
+        x, y = point
     for hook in before_mouse:
         try:
             hook(x, y)
@@ -940,6 +959,67 @@ def _click_mac(c: Control) -> str:
             log.exception("Error before the click")
     keyboard.click(x, y)
     return "mouse"
+
+
+def _point_on_page_mac(el, w: int) -> tuple[int, int] | None:
+    """The center of a page element on the screen, as _point_on_page: asked to the accessibility, and inside the
+    page that holds it, not only inside its window: just above the page there are the tabs and the address bar (in
+    Mail the list of the mails), and a click there would go to something else. Outside the page it is brought into
+    view; None if it has no place there (gone, hidden): then there is no click at all."""
+    from .mac import ax
+
+    def place():
+        return ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize"))
+
+    try:
+        for attempt in range(2):
+            if attempt:
+                if not ax.perform(el, "AXScrollToVisible"):
+                    return None
+                where = None
+                for __ in range(8):  # the browser scrolls a little later, and some pages slowly: until it is still
+                    before, where = where, place()
+                    if where is not None and where == before:
+                        break
+                    time.sleep(0.1)
+            else:
+                where = place()
+            bounds = _page_bounds_mac(el, w)
+            if where and bounds and where[2] > where[0] and where[3] > where[1]:
+                x, y = (where[0] + where[2]) // 2, (where[1] + where[3]) // 2
+                if bounds[0] <= x < bounds[2] and bounds[1] <= y < bounds[3]:
+                    return x, y
+    except Exception:
+        unexpected.note()
+    return None
+
+
+_UP_TO_THE_PAGE = 200  # parents walked at most from an element to its page (real pages are deep, not that deep)
+
+
+def _page_bounds_mac(el, w: int) -> tuple[int, int, int, int] | None:
+    """What of the page around el shows on the screen: the outermost web area that holds it (as mac.web._page_around),
+    cut to its window. None if the element is in no page of the window, or the window is gone."""
+    from .mac import ax
+
+    window = ax.element(w)
+    if window is None:
+        return None  # CFEqual with None kills the process (mac.web guards the same way)
+    page, seen = None, 0
+    up = ax.attr(el, "AXParent")
+    while up is not None and seen < _UP_TO_THE_PAGE:
+        if ax.same(up, window):
+            break
+        if ax.attr(up, "AXRole") == "AXWebArea":
+            page = up
+        up, seen = ax.attr(up, "AXParent"), seen + 1
+    else:
+        return None  # the walk did not reach the window: the element is not in it any more
+    area = ax.frame(ax.attr(page, "AXPosition"), ax.attr(page, "AXSize")) if page is not None else None
+    if area is None:
+        return None
+    left, top, right, bottom = desktop.rect(w)
+    return max(area[0], left), max(area[1], top), min(area[2], right), min(area[3], bottom)
 
 
 # --- tools -----------------------------------------------------------------------

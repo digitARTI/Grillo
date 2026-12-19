@@ -23,6 +23,7 @@ while it is fresh, and `find` narrows what is shown without reading again.
 
 import logging
 import re
+import sys
 import threading
 import time
 from collections import Counter
@@ -33,6 +34,8 @@ from .private_log import said
 
 log = logging.getLogger("grillo.page")
 
+MAC = sys.platform == "darwin"  # the page is read with mac.web.AxEngine, the engine of browse mode
+
 FRESH = 5.0      # seconds within which the same page is answered again without reading it
 SHOW = 150       # elements shown at most: the others are found with find
 SHOW_TEXT = 1500  # characters of the page's text shown at most (everything with read_text)
@@ -41,7 +44,7 @@ _NOTES = 300     # room kept for the notes after the list, so that the answer fi
 ASK_TEXT = 12000  # characters of the page's text sent to the model with ask_page (understand.TEXT_MAX)
 
 _last: dict[int, tuple] = {}  # hwnd -> (at, index)
-_elements: dict[int, object] = {}  # number -> the UI Automation element of the page
+_elements: dict[int, object] = {}  # number -> the element of the page (UI Automation; on macOS the AX one)
 _current: int = 0  # the last window whose page was read (see _window_to_read)
 _lock = threading.Lock()
 
@@ -88,6 +91,13 @@ def _window_to_read() -> int:
     browser window keeps its handle: the last window read is used, so the new page is read from it.
     The same when Grillo's own window is in front: after a request typed there Windows does not
     always give the foreground back to the browser, and Grillo's window is not a page."""
+    if MAC:  # the same choice, with the window numbers of mac/ax.py
+        fg = desktop.foreground()
+        if fg and desktop.exists(fg) and desktop.title(fg) and not screen.is_own(fg):
+            return fg
+        if _current and desktop.exists(_current):
+            return _current
+        return fg
     import win32gui
 
     fg = win32gui.GetForegroundWindow()
@@ -98,26 +108,42 @@ def _window_to_read() -> int:
     return fg
 
 
+def _engine():
+    """On macOS the engine of browse mode (mac/web.py), asked on the thread that calls: the assistant's."""
+    from .mac import web as mac_web
+
+    return mac_web.AxEngine()
+
+
 def index(hwnd: int = 0, force: bool = False):
     """The page of a window: the index of web.py, read again only when it is old or asked for."""
-    import win32gui
-
     global _current
     hwnd = hwnd or _window_to_read()
     if not hwnd:
         return 0, None
-    if win32gui.IsWindow(hwnd):
+    if MAC:
+        engine = _engine()
+        alive, title_of, build = desktop.exists(hwnd), engine.window_title, engine.build
+    else:
+        import win32gui
+
+        alive, title_of, build = win32gui.IsWindow(hwnd), web.window_title, web.build
+    if alive:
         _current = hwnd
     with _lock:
         kept = _last.get(hwnd)
     # A link click navigates in the same window: the handle does not change but the page does, so
     # the reading is answered again only while the window still shows the page that was read.
     if kept and not force and time.monotonic() - kept[0] < FRESH and kept[1].voices and kept[1].complete \
-            and web.window_title(hwnd) == kept[1].title:
+            and title_of(hwnd) == kept[1].title:
         return hwnd, kept[1]
     # build() is slow and must not run on the reader's thread (see web.py): it is read here,
     # on the thread that asked for it, and the result is kept for the next calls.
-    idx = web._with_patience(lambda: web.build(hwnd))
+    try:
+        idx = web._with_patience(lambda: build(hwnd))
+    except web.Unanswered:  # macOS: the browser hangs, asking again at once is no use
+        log.info("The browser did not answer: the page of window %s is not read", hwnd)
+        return hwnd, None
     if idx is None or not idx.voices:
         return hwnd, None
     with _lock:
