@@ -550,6 +550,11 @@ class Page:
         put there by the reader navigating (then it has already been said)."""
         if self.held:
             return False  # the focus goes through the menu: place and mode stay those of before it
+        if d.get("pagina_app", "pagina") != "pagina":
+            # macOS: in an app, a part of the page with its own keys (a toolbar, a list box) or outside it: the web
+            # module does not apply, also when an index arrives or is read again meanwhile.
+            self.outside()
+            return False
         index, rid = self.index, _rid(d.get("rid"))
         mine = self.moved_by_us(rid)
         before = (self.inside, self.typing)

@@ -967,3 +967,24 @@ def test_browser_unchanged(apps):
     apps.focus(card(60, DOCUMENT, "Testo"), TEXTEDIT)
     apps.focus(LINK)
     assert not apps.web.typing and apps.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_app_index_arriving_in_application_part_takes_no_keys(apps):
+    """The first reading ends after the person has gone to a toolbar of the page: the letters stay the app's."""
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    apps.focus(in_app(LINK, SLACK, "applicazione"), SLACK)
+    assert apps.module.name != "web" and apps.keys.quick_ones is None
+    apps.now[0] = in_app(LINK, SLACK, "applicazione")
+    apps._index(SLACK, apps.web.index)
+    assert apps.module.name != "web" and apps.keys.quick_ones is None and not apps.web.inside
+
+
+def test_app_page_read_again_in_application_part_takes_no_keys(apps):
+    """The page is read again (its title changed) while the focus is in a part with its own keys."""
+    apps.focus(in_app(PAGE, SLACK), SLACK)
+    apps.focus(in_app(LINK, SLACK, "applicazione"), SLACK)
+    apps.web._request(SLACK)
+    apps.pump()
+    assert apps.keys.quick_ones is None and not apps.web.inside
+    apps.focus(in_app(LINK, SLACK), SLACK)  # back in the page: its keys again
+    assert apps.keys.quick_ones == web._NAVIGATION_KEYS
