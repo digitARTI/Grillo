@@ -290,6 +290,18 @@ def test_word_and_character_at_cursor(text_field):
     assert events.text_at_cursor(events.CHARACTER) == "C"
 
 
+def test_right_after_a_word_the_word_is_read(text_field):
+    """Option+Right stops at the end of the word, on what follows it: the word is said, not the space or the mark."""
+    text_field.values.update(AXValue="Ora: 12 e 30, fine\nx")
+    for at, word in ((3, "Ora"), (7, "12 "), (12, "30"), (18, "fine"), (0, "Ora"), (5, "12 "), (13, ", ")):
+        text_field.values["AXSelectedTextRange"] = (at, 0)
+        assert events.text_at_cursor(events.WORD) == word, at
+    text_field.values.update(AXValue="Caro Mario", AXSelectedTextRange=(10, 0))  # the end of the text
+    assert events.text_at_cursor(events.WORD) == "Mario"
+    text_field.values.update(AXValue="", AXSelectedTextRange=(0, 0))
+    assert events.text_at_cursor(events.WORD) == ""
+
+
 def test_without_the_text_attributes_the_value_is_used(text_field, monkeypatch):
     """Some apps give only AXValue and AXSelectedTextRange: the lines are those between two line breaks."""
     monkeypatch.setattr(ax, "param", lambda el, name, arg: None)

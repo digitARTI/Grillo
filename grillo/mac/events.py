@@ -411,6 +411,7 @@ def _selection_here() -> str | None:
 
 
 _WORDS = re.compile(r"\w+[^\S\n]*|[^\w\s]+[^\S\n]*|\s+")  # a word with the spaces after it, as UI Automation
+_BARE_WORD = re.compile(r"\w+$")  # a word with no space after it: the cursor can be right at its end
 
 
 def _text_at_cursor_here(unit: int) -> str | None:
@@ -425,14 +426,21 @@ def _text_at_cursor_here(unit: int) -> str | None:
         line, begin = _line(el, start)
         if unit == LINE:
             return line
-        at = _chars(line, start - begin)
-        for m in _WORDS.finditer(line):
-            if m.start() <= at < m.end():
-                return m.group()
-        return ""
+        return _word_at(line, _chars(line, start - begin))
     except Exception:
         unexpected.note()
         return None
+
+
+def _word_at(line: str, at: int) -> str:
+    """The word of the line at the character at. Option+Right stops at the end of a word, not at the start of the next
+    one as on Windows: a cursor right after a word (on a space, a mark or the end of the line) is on that word."""
+    previous = None
+    for m in _WORDS.finditer(line):
+        if m.start() <= at < m.end():
+            return previous.group() if previous is not None and m.start() == at else m.group()
+        previous = m if _BARE_WORD.match(m.group()) else None
+    return previous.group() if previous is not None and at == len(line) else ""
 
 
 def _line_and_position_here() -> tuple[str, int] | None:
