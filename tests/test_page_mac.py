@@ -256,3 +256,19 @@ def test_tools_on_mac():
     for name in ("read_page", "ask_page", "browse_goal"):
         assert not tools.off(name)
     assert tools.off("run_powershell")
+
+
+def test_a_window_ax_no_longer_knows_is_not_compared(monkeypatch, mouse, tree):
+    """CFEqual with None kills the process: without the window's element there is no page to click in."""
+    compared = []
+
+    def same(a, b):
+        compared.append(b)
+        return a is b
+
+    monkeypatch.setattr(ax, "same", same)
+    monkeypatch.setattr(ax, "element", lambda w: None)
+    el = Node("AXLink", (10, 200, 30, 220), tree)
+    assert screen._click(_page_control(monkeypatch, "link", el)) == screen._GONE
+    assert mouse == []
+    assert None not in compared

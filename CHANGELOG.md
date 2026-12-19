@@ -27,6 +27,7 @@ What changed in each version, in short. The whole notes, in English and Italian,
   goes to the app, and Grillo plus Space is remembered for each app while Grillo runs.
 - macOS: Grillo plus End reads the texts at the bottom of the window, Grillo plus E names an element also without an
   identifier, and Grillo plus Shift plus T turns on the rotor on the trackpad.
+
 ## 0.2.15 (2026-12-19)
 
 - Dates and times are said in words: «12/03/24» is «12 marzo 24», not «twelve slash zero three», with every separator,

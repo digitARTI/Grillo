@@ -1003,6 +1003,8 @@ def _page_bounds_mac(el, w: int) -> tuple[int, int, int, int] | None:
     from .mac import ax
 
     window = ax.element(w)
+    if window is None:
+        return None  # CFEqual with None kills the process (mac.web guards the same way)
     page, seen = None, 0
     up = ax.attr(el, "AXParent")
     while up is not None and seen < _UP_TO_THE_PAGE:
