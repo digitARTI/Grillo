@@ -749,6 +749,11 @@ msgstr ""
 msgid "Click {control} in \"{window}\""
 msgstr ""
 
+#: grillo/screen.py
+#, python-brace-format
+msgid "Click {control} in \"{window}\", which asks: \"{question}\""
+msgstr ""
+
 #: grillo/installa.py grillo/overlay.py
 msgid "Close"
 msgstr ""
@@ -2617,6 +2622,11 @@ msgstr ""
 #: grillo/tools.py
 #, python-brace-format
 msgid "Press {keys} in \"{window}\", where it can start a program. The text is: \"{text}\""
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", which asks: \"{question}\""
 msgstr ""
 
 #: grillo/commands.py

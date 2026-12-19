@@ -770,17 +770,32 @@ def commits(name: str, kind: str = "pulsante") -> bool:
                 or _COMMITS.search(name) and (kind != "link" or words <= 3))
 
 
-def dialog_commits(hwnd: int) -> bool:
-    """The window is a dialog whose text asks about something that cannot be taken back: its OK commits to it.
-    Its title does not count: on Windows "Delete file" is also the title of a dialog that only reports."""
+QUESTION_MAX = 160  # characters of a dialog's question said in a confirmation
+
+
+def dialog_question(hwnd: int) -> str:
+    """The text of a dialog that asks about something that cannot be taken back ('' if the window is not such a
+    dialog): its OK commits to it, and the confirmation says it. Its title does not count: on Windows "Delete file" is
+    also the title of a dialog that only reports."""
     try:
         if not desktop.is_dialog(hwnd):
-            return False
+            return ""
     except Exception:
         unexpected.note()
-        return False
+        return ""
     snap = last if last and last.hwnd == hwnd else capture(hwnd)
-    return any(_RISKY_QUESTION.search(t) for t in snap.texts)
+    question = next((t for t in snap.texts if _RISKY_QUESTION.search(t)), "")
+    question = " ".join(question.split())
+    return question if len(question) <= QUESTION_MAX else question[:QUESTION_MAX - 1] + "…"
+
+
+def dialog_commits(hwnd: int) -> bool:
+    return bool(dialog_question(hwnd))
+
+
+def goes_ahead(name: str, kind: str = "pulsante") -> bool:
+    """A button that only says yes to the question of a dialog: OK, Continue."""
+    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "", name.replace("&", "").strip().lower()) in _GO_AHEAD
 
 
 def asks_to_press(kind: str, name: str, hwnd: int) -> bool:
@@ -790,8 +805,7 @@ def asks_to_press(kind: str, name: str, hwnd: int) -> bool:
         return True
     if commits(name, kind):
         return True
-    alone = re.sub(r"[\s.…!]+$", "", name.replace("&", "").strip().lower())
-    return kind == "pulsante" and alone in _GO_AHEAD and dialog_commits(hwnd)
+    return goes_ahead(name, kind) and dialog_commits(hwnd)
 
 
 def _dangerous(args: dict) -> bool:
@@ -806,6 +820,11 @@ def _dangerous(args: dict) -> bool:
 def _describe(args: dict) -> str:
     title, c, __ = _target(args)
     what = _spoken_label(c) if c else args.get("goal")
+    if c and goes_ahead(c.name, c.kind):
+        key = _where.get(c.id)
+        if question := dialog_question(key[0] if key else desktop.foreground()):
+            return _('Click {control} in "{window}", which asks: "{question}"').format(
+                control=what, window=title[:50], question=question)
     return _('Click {control} in "{window}"').format(control=what, window=title[:50])
 
 

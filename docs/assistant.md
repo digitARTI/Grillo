@@ -153,7 +153,7 @@ clicking normally do not ask, but some cases do: each item says so.
   window, Open in Explorer, or a downloaded program**: **asks first**
 - **Clicking a button, a link or a menu item without a name, which could be anything, or OK (Continue, Proceed) in a
   dialog that asks about deleting, replacing, losing changes, sending, paying or uninstalling**: **asks first**. Enter and
-  Space on them ask too. The dialogs are recognized on the Mac and, on Windows, the standard ones: not yet those of WPF,
+  Space on them ask too, and the confirmation says the dialog's question. The dialogs are recognized on the Mac and, on Windows, the standard ones: not yet those of WPF,
   WinForms and the Store apps
 - **Pressing Enter, or writing several lines, where that can start a program (a terminal, the Run dialog, Start,
   Explorer, Finder, Spotlight, an editor with a terminal), and clicking there after typing**: **asks first**. With
