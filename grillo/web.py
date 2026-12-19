@@ -722,6 +722,8 @@ class Page:
         # Where we are in the text: a position left beyond a text that has become shorter is brought back inside it.
         now = bisect.bisect_right(starts, self._at) - 1
         goal = now - 1 if back else now + 1
+        if back and unit == _WORD and now >= 0 and self._at > starts[now]:
+            goal = now  # from inside a word, back is its start: as Control+left arrow in a field, and in NVDA
         if 0 <= goal < len(starts):
             self._at = starts[goal]
             self.voice.say(self._unit_said(text, starts, goal, unit), since=t)

@@ -70,6 +70,17 @@ def test_word_steps(page):
     assert page.cursor == 2
 
 
+def test_word_back_from_inside_a_word_goes_to_its_start(monkeypatch):
+    """As Control+left arrow in a field (and in NVDA): from inside a word, the word back is that word, not the one
+    before it. Seen live in Edge: from the last letter of «cinque» it said the word of the element before."""
+    page = _make(monkeypatch, [_entry("tre quattro", web._LINK, tab=True), _entry(" cinque.", web._TEXT)])
+    page.cursor, page._at = 1, len(" cinque") - 1
+    assert _step(page, events.WORD, back=True) == ["cinque"]
+    assert page.cursor == 1 and page._at == 1
+    assert _step(page, events.WORD, back=True) == ["quattro"]
+    assert page.cursor == 0
+
+
 def test_end_of_page(page):
     page.cursor, page._at = 2, 1
     assert _step(page, events.CHARACTER) == [_("End of page")]
