@@ -3,6 +3,17 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Web pages, in browse mode: Right and Left read the text of the element a letter at a time, Control plus the arrows
+  (Option on the Mac) a word at a time; Grillo plus K, Shift plus K and L read there, and the rotor has characters and
+  words. Shift with the arrows still selects. On Windows this is the only change: Right, Left and Control plus the
+  arrows in browse mode are now Grillo's, as in NVDA.
+- macOS: browse mode in the pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion); in focus mode Esc
+  goes to the app, and Grillo plus Space is remembered for each app while Grillo runs.
+- macOS: Grillo plus End reads the texts at the bottom of the window, Grillo plus E names an element also without an
+  identifier, and Grillo plus Shift plus T turns on the rotor on the trackpad.
+
 ## 0.2.14 (2026-12-18)
 
 - macOS: `python -m grillo` starts the whole Grillo, as on Windows: reader, assistant, the icon in the menu bar, the

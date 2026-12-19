@@ -125,7 +125,7 @@ mode; with Shift the letters go backwards)
 
 On the Mac the Alt key is Option: in tables you press Control + Option + arrow keys. The word is Option + arrows
 because Control + arrows changes desktop on the Mac. Shift with the arrows stays with the browser, to select text. In
-the pages of an app (Mail, Teams, Slack) Esc goes to the app: Grillo + Space goes back to browse mode.
+the pages of an app (Mail, Teams, Slack), in focus mode, Esc goes to the app: Grillo + Space goes back to browse mode.
 
 **Screen review, without the Grillo key** (after Grillo + Shift + R, until you leave)
 
@@ -239,7 +239,13 @@ touchpad](#the-rotor-on-the-touchpad))
   almost coincide: the queues need more rounds.
 - **Web pages** (Edge and Chrome, [grillo/web.py](../grillo/web.py)): in browse mode the single-letter keys work
   as in NVDA, that is H headings, K links, F fields, B buttons, D landmarks, with Shift backwards (the full list
-  is in [Keys without the Grillo key](#keys-without-the-grillo-key)). The arrow keys move one element at a time.
+  is in [Keys without the Grillo key](#keys-without-the-grillo-key)). Up and down move one element at a time.
+  - Right and left read the text of the element a character at a time, Control + right and left a word at a time
+    (Option on the Mac): at the end of the text you go on to the next element that has text, an image without a name
+    is skipped. Up, down and the letters start again from the beginning of the element they reach. Shift with the
+    arrows stays with the browser, to select.
+  - Grillo + K, Grillo + Shift + K and Grillo + L read the word, the character and the whole text there, with the
+    same repetitions as in a field (twice it spells).
   - The page is read in two steps. First the beginning, so the keys work at once: on the test page with 2002
     elements, after 137 ms in Edge and 246 ms in Chrome, against 592 and 934 with a single read.
   - Then all the rest, in the background.
@@ -255,9 +261,10 @@ touchpad](#the-rotor-on-the-touchpad))
     the end, as in a chat, you hear only that. The urgent ones interrupt the voice.
   - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
-  - Not all the commands of this guide work on the Mac: the touchpad rotor, the status bar, the questions to the
-    model and the braille display are among those missing. The whole list
-    is in [macos.md](macos.md#not-yet-in-the-mac-reader).
+  - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus
+    mode, Esc goes to the app. Details in [macos.md](macos.md#web-pages-in-apps).
+  - Not all the commands of this guide work on the Mac: the questions to the model and the braille display are among
+    those missing. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,
@@ -604,8 +611,9 @@ is AltGr.
 
 The modes available depend on where you are:
 
-- **On a web page in browse mode**: headings, links, fields, buttons, landmarks. Up and down go to the previous
-  and the next one, like H, K, F, B and D with and without Shift.
+- **On a web page in browse mode**: headings, links, fields, buttons, landmarks, characters, words. Up and down go
+  to the previous and the next one, like H, K, F, B and D with and without Shift; with characters and words they move
+  in the text of the element, like the left and right arrow and the word key.
 - **In a text field** (or on a page in focus mode): characters, words, lines. Up and down are the left and right
   arrow (characters), Ctrl plus arrow (words), up and down arrow (lines), and you hear what that key would read.
 - **Always**: speed, volume, character echo, word echo. You hear the value at every step. Character and word
@@ -659,6 +667,11 @@ Limits:
 
 - It needs **Windows 11** and a **precision touchpad**. Otherwise Grillo says «Touchpad mode needs Windows 11» or
   «No precision touchpad: use the rotor from the keyboard», and the rotor stays the keyboard one.
+- **On the Mac** it needs a trackpad (the built-in one or a Magic Trackpad), and nothing else: Grillo reads the fingers
+  by itself, without changing the trackpad settings. Without one it says «No trackpad: use the rotor from the
+  keyboard». The gestures with three and four fingers stay with macOS. If Grillo falls while it is on, macOS frees the
+  pointer by itself. On the Mac it has been tried with real fingers. The limits below about the Windows gestures
+  and administrator windows are Windows only.
 - While it is on, Grillo turns off the Windows touchpad gestures (tap, tap and drag, two-finger tap, scrolling,
   zoom), so they do not get in the way of its own, and puts them back as they were when it leaves. If Grillo
   crashes while it is on, it puts them back at the next start.

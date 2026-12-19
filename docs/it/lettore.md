@@ -126,7 +126,7 @@ navigazione; con Maiuscolo le lettere vanno all'indietro)
 
 Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frecce. La parola è Opzione + frecce perché
 sul Mac Control + frecce cambia scrivania. Maiuscolo con le frecce resta al browser, per selezionare il testo. Nelle
-pagine di un'app (Mail, Teams, Slack) Esc va all'app: Grillo + Spazio torna alla navigazione.
+pagine di un'app (Mail, Teams, Slack), in modalità scrittura, Esc va all'app: Grillo + Spazio torna alla navigazione.
 
 **Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
 
@@ -244,7 +244,13 @@ touchpad](#il-rotore-sul-touchpad))
 - **Pagine web** (Edge e Chrome, [grillo/web.py](../../grillo/web.py)): in navigazione i tasti a una
   lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
   riferimento, con Maiuscolo all'indietro (l'elenco completo è in [Tasti senza il tasto
-  Grillo](#tasti-senza-il-tasto-grillo)). Le frecce si muovono un elemento alla volta.
+  Grillo](#tasti-senza-il-tasto-grillo)). Su e giù si muovono un elemento alla volta.
+  - Destra e sinistra leggono il testo dell'elemento una lettera alla volta, Control + destra e sinistra una parola
+    alla volta (Opzione sul Mac): alla fine del testo si passa all'elemento dopo che ha testo, un'immagine senza nome
+    si salta. Su, giù e le lettere ripartono dall'inizio dell'elemento dove arrivano. Maiuscolo con le frecce resta
+    al browser, per selezionare.
+  - Grillo + K, Grillo + Maiuscolo + K e Grillo + L leggono la parola, il carattere e tutto il testo lì, con le stesse
+    ripetizioni che in un campo (due volte compita).
   - La pagina si legge in due tempi. Prima l'inizio, così i tasti funzionano subito: sulla
     pagina di prova da 2002 elementi dopo 137 ms in Edge e 246 ms in Chrome, contro 592 e 934
     con una lettura sola.
@@ -261,9 +267,10 @@ touchpad](#il-rotore-sul-touchpad))
     qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
-  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri il rotore sul touchpad, la barra
-    di stato, le domande al modello e la barra braille.
-    L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
+  - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
+    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](../macos.md#web-pages-in-apps) (in inglese).
+  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri le domande al modello e la barra
+    braille. L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
@@ -625,8 +632,9 @@ tastiere italiane, è AltGr.
 
 I modi che ci sono dipendono da dove si è:
 
-- **In una pagina web in navigazione**: titoli, collegamenti, campi, pulsanti, punti di riferimento.
-  Su e giù vanno al precedente e al successivo, come H, K, F, B e D con e senza Maiuscolo.
+- **In una pagina web in navigazione**: titoli, collegamenti, campi, pulsanti, punti di riferimento, caratteri,
+  parole. Su e giù vanno al precedente e al successivo, come H, K, F, B e D con e senza Maiuscolo; con caratteri e
+  parole si muovono nel testo dell'elemento, come la freccia a sinistra e a destra e il tasto della parola.
 - **In un campo di testo** (o in una pagina in modalità scrittura): caratteri, parole, righe. Su e
   giù sono la freccia a sinistra e a destra (caratteri), Ctrl più freccia (parole), freccia su e giù
   (righe), e si sente quello che si leggerebbe con quel tasto.
@@ -687,6 +695,11 @@ Limiti:
 - Serve **Windows 11** e un **touchpad di precisione**. Altrimenti Grillo dice «La modalità touchpad
   vuole Windows 11» oppure «Nessun touchpad di precisione: il rotore si usa da tastiera», e il rotore
   resta quello da tastiera.
+- **Sul Mac** serve un trackpad (quello del portatile o un Magic Trackpad), e nient'altro: Grillo legge le dita da sé,
+  senza cambiare le impostazioni del trackpad. Senza, dice «Nessun trackpad: il rotore si usa da tastiera». I gesti a
+  tre e quattro dita restano di macOS. Se Grillo cade mentre è accesa, macOS libera il puntatore da sé. I limiti qui
+  sotto sui gesti di Windows e sulle finestre da amministratore valgono solo per Windows. Sul Mac è stata provata
+  con le dita vere.
 - Mentre è accesa Grillo spegne i gesti del touchpad di Windows (tocco, tocco e trascina, tocco con due
   dita, scorrimento, zoom), per non averli addosso ai suoi, e li rimette com'erano quando esce. Se Grillo cade mentre è accesa,
   li rimette al prossimo avvio.
