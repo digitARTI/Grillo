@@ -45,10 +45,16 @@ def signature(d: dict, window: int | None = None) -> str | None:
     rect = d.get("rect") or ()
     if len(rect) != 4:
         return None
-    r = wintypes.RECT()
-    user32.GetWindowRect(window or user32.GetForegroundWindow(), ctypes.byref(r))
+    if WINDOWS:
+        r = wintypes.RECT()
+        user32.GetWindowRect(window or user32.GetForegroundWindow(), ctypes.byref(r))
+        left, top = r.left, r.top
+    else:
+        from .mac import ax  # only here: Windows never imports the Mac side
+
+        left, top = ax.rect(window or ax.foreground())[:2]  # (left, top, right, bottom)
     sx, sy, w, h = rect
-    return f"{base}|{d.get('classe') or ''}|{(sx - r.left) // STEP},{(sy - r.top) // STEP},{w // STEP},{h // STEP}"
+    return f"{base}|{d.get('classe') or ''}|{(sx - left) // STEP},{(sy - top) // STEP},{w // STEP},{h // STEP}"
 
 
 class Labels:

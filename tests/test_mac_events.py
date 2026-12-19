@@ -406,7 +406,62 @@ def test_descendants_are_the_visible_elements_in_order(window):
 def test_find_looks_for_the_name_in_the_window(window):
     found = events.find(7, "INVIA")
     assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
+
+
+# --- the status bar: the texts in the strip at the bottom of the window ---------------------
+
+def _finder(monkeypatch, *children):
+    w = Node("AXWindow", AXPosition=(0, 0), AXSize=(800, 600), children=list(children))
+    monkeypatch.setattr(ax, "element", lambda n: w if n == 7 else None)
+    return w
+
+
+def _strip_text(value, x, y, w, h, key="AXValue"):
+    return Node("AXStaticText", AXPosition=(x, y), AXSize=(w, h), **{key: value})
+
+
+def test_status_bar_bottom_texts(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("100 GB disponibili", 300, 570, 120, 16), _strip_text("12 elementi", 10, 570, 80, 16),
+            _strip_text("12 elementi", 500, 570, 80, 16), _strip_text("Titolo", 10, 5, 80, 16),
+            _strip_text("Ultimo", 600, 570, 50, 16, key="AXTitle"))
+    assert events.status_bar(7) == "12 elementi, 100 GB disponibili, Ultimo"
+
+
+@pytest.mark.parametrize("container", ["AXList", "AXTable", "AXOutline", "AXScrollArea", "AXToolbar", "AXBrowser"])
+def test_status_bar_skips_lists(fake_ax, monkeypatch, container):
+    _finder(monkeypatch, Node(container, [_strip_text("Una riga", 10, 570, 80, 16)], AXPosition=(0, 0), AXSize=(800, 600)))
     assert events.status_bar(7) == ""
+
+
+def test_status_bar_strip_edges(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("sopra", 10, 550, 80, 16), _strip_text("fuori", 10, 590, 80, 16),
+            _strip_text("dentro", 10, 560, 80, 40))
+    assert events.status_bar(7) == "dentro"
+
+
+def test_status_bar_none(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("In alto", 10, 5, 80, 16), Node("AXButton", AXPosition=(10, 570), AXSize=(20, 16)))
+    assert events.status_bar(7) == ""
+    assert events.status_bar(9) == ""
+
+
+def test_status_bar_hung_app(fake_ax, monkeypatch):
+    _finder(monkeypatch)
+
+    def hung(el, names):
+        raise ax.Hung()
+
+    monkeypatch.setattr(ax, "attrs", hung)
+    assert events.status_bar(7) == ""
+
+
+def test_status_bar_visits_few(fake_ax, monkeypatch):
+    seen = []
+    _finder(monkeypatch, *[Node("AXGroup", AXPosition=(0, 0), AXSize=(1, 1)) for _ in range(1000)])
+    real = ax.attrs
+    monkeypatch.setattr(ax, "attrs", lambda el, names: seen.append(1) or real(el, names))
+    assert events.status_bar(7) == ""
+    assert len(seen) <= 400
 
 
 # --- the memory of the threads that never end ---------------------------------------------

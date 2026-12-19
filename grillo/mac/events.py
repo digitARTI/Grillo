@@ -656,9 +656,46 @@ def descendants(window: int, limit: int = 400) -> list[dict]:
     return out
 
 
+STATUS_STRIP = 40  # points at the bottom of a window where its status bar texts are looked for
+_STATUS_VISITS = 400  # elements visited at most
+_STATUS_SKIP = {"AXTable", "AXOutline", "AXList", "AXScrollArea", "AXToolbar", "AXBrowser"}  # content, not status
+
+
 def status_bar(window: int) -> str:
-    """The status bar of a window: macOS apps have no such role, so there is none to read."""
-    return ""
+    """The status bar of a window: macOS apps have no such role, so it is the static texts in the strip at the bottom
+    of the window (Finder: "12 items, 100 GB available"), left to right, joined as on Windows. Empty if there are none
+    or the app does not answer."""
+    return _ask(lambda: _status_bar_here(window), "")
+
+
+def _status_bar_here(window: int) -> str:
+    root = ax.element(window)
+    if root is None:
+        return ""
+    try:
+        bounds = ax.frame(ax.attr(root, "AXPosition"), ax.attr(root, "AXSize"))
+        if bounds is None:
+            return ""
+        found: list[tuple[int, str]] = []
+        stack, seen = [root], 0
+        while stack and seen < _STATUS_VISITS:
+            el = stack.pop()
+            seen += 1
+            values = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXTitle", "AXValue", "AXChildren"])
+            role = values[0]
+            if el is not root and role in _STATUS_SKIP:
+                continue
+            if role == "AXStaticText":
+                r = ax.frame(values[1], values[2])
+                text = ax.text(values[4]) or ax.text(values[3])
+                if text and r is not None and r[1] >= bounds[3] - STATUS_STRIP and r[3] <= bounds[3] + 1:
+                    found.append((r[0], text))
+            stack.extend(reversed(list(values[5] or [])))
+        found.sort(key=lambda t: t[0])  # stable: texts at the same x stay in the window's order
+        return ", ".join(dict.fromkeys(text for _x, text in found))
+    except ax.Hung:
+        log.info("App does not answer: no status bar read")
+        return ""
 
 
 
