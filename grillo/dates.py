@@ -203,3 +203,17 @@ def normalize(text: str, language: str | None = None) -> str:
     if not out:
         return text
     return "".join(out) + text[at:]
+
+
+def said_date(day: datetime.date, language: str | None = None, weekday: bool = True) -> str:
+    """A date the program gives as numbers (a calendar's chosen day), in words: "giovedì 5 marzo 2026"."""
+    w = profile(language).dates
+    said = w.date.format(day=_day(day.day, w), month=w.months[day.month - 1], year=day.year)
+    return f"{w.weekdays[day.weekday()]} {said}" if weekday else said
+
+
+def said_range(start: datetime.date, end: datetime.date, language: str | None = None) -> str:
+    """Two dates chosen together (a calendar where several days are chosen): one if they are the same day."""
+    if start == end:
+        return said_date(start, language)
+    return profile(language).dates.range.format(start=said_date(start, language), end=said_date(end, language))

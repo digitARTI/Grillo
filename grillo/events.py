@@ -21,7 +21,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import command_gate, edit_text, focus, menu, lines, secure_mode, unexpected
+from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
 from .private_log import said
 from .progress import Bar
 
@@ -67,7 +67,7 @@ PROPERTIES = {
     "id_auto": 30011,  # AutomationId: stable from one start to the next, used by the learned labels
 }
 STATUS_BAR = 50017
-TEXT_PATTERN, SELECTION_PATTERN = 10014, 10001
+TEXT_PATTERN, SELECTION_PATTERN, TABLE_ITEM_PATTERN = 10014, 10001, 10013
 COMBO_BOX = 50003
 TOOLBAR, BUTTON = 50021, 50000
 _LISTS = {50008: (50007,), 50028: (50029, 50007), 50023: (50024,)}  # list, data grid, tree: and their items
@@ -377,6 +377,7 @@ def _focus_now_here() -> dict | None:
             text = _item_from_pixels(d)
             if text:
                 d["nome"] = text  # an item the program draws itself (TeraCopy's Copy & Paste)
+    _dates(el, d)
     if not d.get("nome"):
         name = focus.container_name(d, _parent(el))
         if name:
@@ -391,6 +392,46 @@ def _focus_now_here() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+CALENDAR, CALENDAR_DAY = 50001, "CalendarViewDayItem"
+
+
+def _dates(el, d: dict) -> None:
+    """What the controls for choosing a date do not say by themselves, asked to them (only for those controls):
+    - a classic month calendar (the MonthCalendar of Windows Forms) is a pane with no name, no value and nothing
+      inside: the chosen day is asked to the control, and becomes its value;
+    - a classic date picker gives the whole date, not the part the arrows are on: that is found (date_picker);
+    - a day of the modern calendar (the taskbar clock, CalendarView) is only its number: the weekday is the header
+      of its column and the month that of its row."""
+    kind, name, hwnd = d.get("classe"), d.get("nome"), d.get("hwnd")
+    if hwnd and not name and not d.get("ha_valore") and month_calendar.is_month_calendar(kind):
+        chosen = month_calendar.said(month_calendar.chosen(int(hwnd)))
+        if chosen:
+            d["tipo"], d["ha_valore"], d["valore"] = CALENDAR, True, chosen
+    elif hwnd and name and date_picker.is_date_picker(kind):
+        d["parte"] = date_picker.part(int(hwnd), str(name))
+    elif kind == CALENDAR_DAY and name:
+        d["nome"] = focus.calendar_day(name, *_headers(el))
+
+
+def _headers(el) -> tuple[str, str]:
+    """The header of the column and that of the row of a table cell (TableItem), plain; empty where there is none."""
+    try:
+        pattern = el.GetCurrentPattern(TABLE_ITEM_PATTERN)
+        if not pattern:
+            return "", ""
+        from comtypes.gen.UIAutomationClient import IUIAutomationTableItemPattern
+
+        item = pattern.QueryInterface(IUIAutomationTableItemPattern)
+
+        def first(found) -> str:
+            return focus.plain(found.GetElement(0).CurrentName) if found is not None and found.Length else ""
+
+        return first(item.GetCurrentColumnHeaderItems()), first(item.GetCurrentRowHeaderItems())
+    except Exception:
+        unexpected.note()
+        return "", ""
 
 
 LABELS_MAX = 400  # child windows looked at, at most, for the label of a control
