@@ -4,6 +4,7 @@
 
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -67,7 +68,7 @@ class Harness:
     def wait_idle(self):
         # a sentinel-free way to let the worker drain: poll the queue
         for _ in range(200):
-            if self.mic._queue.empty():
+            if self.mic._session.queue.empty():
                 time.sleep(0.02)
                 return
             time.sleep(0.01)
@@ -185,10 +186,143 @@ def test_an_exception_in_a_callback_does_not_kill_the_worker():
 
 
 def test_the_stream_callback_only_queues_the_block():
-    h = Harness()
-    h.mic.start()
+    om = _import("open_mic")
+    gate = threading.Event()
+    in_level = threading.Event()
+    probe_threads = []
+    failures = []
+    stream = FakeStream()
+    holder = {}
+
+    def opener(callback, finished_callback=None):
+        holder["cb"] = callback
+        return stream, 16000
+
+    def probability(frame):
+        probe_threads.append(threading.current_thread().name)
+        return 0.1
+
+    def on_level(v):
+        in_level.set()
+        gate.wait(2)
+
+    mic = om.OpenMic(lambda: None, lambda a: None, failures.append, probability=probability, opener=opener,
+                     on_level=on_level)
+    mic.start()
     try:
-        h.callback(np.zeros((FRAME, 1), np.float32), FRAME, None, None)
-        h.wait_idle()
+        holder["cb"](np.zeros((FRAME, 1), np.float32), FRAME, None, None)
+        assert in_level.wait(2)  # the worker holds the first block
+        overflow = SimpleNamespace(input_overflow=True)
+        holder["cb"](np.zeros((FRAME, 1), np.float32), FRAME, None, overflow)
+        assert mic._session.queue.qsize() == 1  # the callback only queued it
+        assert probe_threads == []  # nothing of the Endpointer ran in the callback
+        gate.set()
+        for _ in range(100):
+            if len(probe_threads) >= 2:
+                break
+            time.sleep(0.02)
+        assert set(probe_threads) == {"open-mic"}
+        assert failures == []
     finally:
-        h.mic.stop()
+        gate.set()
+        mic.stop()
+
+
+def test_stop_from_on_failure_closes_the_stream():
+    om = _import("open_mic")
+    stream = FakeStream()
+    holder = {}
+    done = threading.Event()
+
+    def opener(callback, finished_callback=None):
+        holder["fin"] = finished_callback
+        return stream, 16000
+
+    def on_failure(reason):
+        holder["mic"].stop()
+        done.set()
+
+    mic = holder["mic"] = om.OpenMic(lambda: None, lambda a: None, on_failure, probability=prob, opener=opener)
+    mic.start()
+    holder["fin"]()
+    assert done.wait(2)
+    for _ in range(100):
+        if "close" in stream.calls:
+            break
+        time.sleep(0.02)
+    assert stream.calls == ["start", "stop", "close"]
+    mic.stop()  # safe afterwards
+
+
+def test_a_stale_block_or_failure_from_session_1_never_reaches_session_2():
+    om = _import("open_mic")
+    callbacks = []
+    failures = []
+    starts = []
+
+    def opener(callback, finished_callback=None):
+        callbacks.append((callback, finished_callback))
+        return FakeStream(), 16000
+
+    mic = om.OpenMic(lambda: starts.append(1), lambda a: None, failures.append, probability=prob, opener=opener)
+    mic.start()
+    mic.stop()
+    mic.start()
+    try:
+        old_cb, old_fin = callbacks[0]
+        for _ in range(5):
+            old_cb(LOUD.reshape(-1, 1), FRAME, None, None)
+        old_fin()
+        time.sleep(0.2)
+        assert starts == []
+        assert failures == []
+        assert mic._session.queue.qsize() == 0
+    finally:
+        mic.stop()
+
+
+def test_an_old_worker_blocked_in_a_callback_does_not_call_back_after_stop(monkeypatch):
+    om = _import("open_mic")
+    monkeypatch.setattr(om, "_JOIN_TIMEOUT", 0.1)
+    release = threading.Event()
+    inside = threading.Event()
+    utterances = []
+
+    def on_start():
+        inside.set()
+        release.wait(5)
+
+    mic = om.OpenMic(on_start, utterances.append, lambda r: None, probability=prob,
+                     opener=lambda cb, fin=None: (FakeStream(), 16000))
+    mic.start()
+    mic.feed_block(np.concatenate([np.tile(LOUD, 5), np.tile(QUIET, 30)]), 16000)
+    assert inside.wait(2)
+    mic.stop()  # the join times out: the worker is still in on_start
+    release.set()
+    time.sleep(0.3)
+    assert utterances == []
+    assert not any(t.name == "open-mic" for t in threading.enumerate())
+
+
+def test_the_queue_never_grows_past_its_bound_while_the_worker_is_stuck():
+    om = _import("open_mic")
+    release = threading.Event()
+    inside = threading.Event()
+
+    def on_utterance(a):
+        inside.set()
+        release.wait(5)
+
+    mic = om.OpenMic(lambda: None, on_utterance, lambda r: None, probability=prob,
+                     opener=lambda cb, fin=None: (FakeStream(), 16000), max_blocks=5)
+    mic.start()
+    try:
+        mic.feed_block(np.concatenate([np.tile(LOUD, 5), np.tile(QUIET, 30)]), 16000)
+        assert inside.wait(2)
+        for _ in range(50):
+            mic.feed_block(QUIET, 16000)
+            assert mic._session.queue.qsize() <= 5
+        assert mic._session.dropped > 0
+    finally:
+        release.set()
+        mic.stop()

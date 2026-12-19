@@ -4,6 +4,11 @@
 
 The audio callback of the stream only copies the block into a queue. A thread of its own brings the audio to 16 kHz,
 cuts it in frames, feeds the Endpointer and calls on_start and on_utterance, so nothing slow ever runs in PortAudio.
+
+The callbacks run on that thread and must return quickly: hand slow work (transcription) to a thread of your own.
+While a callback is busy the queue fills; it holds about ten seconds of audio and then drops the new blocks.
+Each start() is a session of its own (queue, Endpointer, worker): a worker of an old session never calls back.
+A callback may call stop().
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 
 import numpy as np
@@ -21,11 +27,41 @@ from .endpointer import FRAME, SAMPLE_RATE, Endpointer, silero_probability
 log = logging.getLogger("grillo.open_mic")
 
 _STOP = object()
+_JOIN_TIMEOUT = 2.0
+_LOG_EVERY = 5.0
 
 
 class _Failure:
     def __init__(self, reason: str) -> None:
         self.reason = reason
+
+
+class _Session:
+    def __init__(self, probability, max_blocks: int) -> None:
+        self.queue: queue.Queue = queue.Queue(maxsize=max_blocks)
+        self.endpointer = Endpointer(probability)
+        self.rest = np.zeros(0, np.float32)
+        self.thread: threading.Thread | None = None
+        self.stream = None
+        self.rate = SAMPLE_RATE
+        self.stopping = False
+        self.failed = False
+        self.fail_lock = threading.Lock()
+        self.reset_wanted = False
+        self.dropped = 0
+        self.last_log = 0.0
+
+    def put_force(self, item) -> None:
+        """A control item goes in even when the queue is full: the oldest block makes room."""
+        while True:
+            try:
+                self.queue.put_nowait(item)
+                return
+            except queue.Full:
+                try:
+                    self.queue.get_nowait()
+                except queue.Empty:
+                    pass
 
 
 class OpenMic:
@@ -38,6 +74,7 @@ class OpenMic:
         probability: Callable[[np.ndarray], float] | None = None,
         opener=stt.open_input,
         on_level: Callable[[float], None] | None = None,
+        max_blocks: int = 1000,
     ) -> None:
         self._on_start = on_start
         self._on_utterance = on_utterance
@@ -45,18 +82,10 @@ class OpenMic:
         self._probability = probability
         self._opener = opener
         self._on_level = on_level
-        self._queue: queue.Queue = queue.Queue()
+        self._max_blocks = max_blocks  # about ten seconds of the usual 10 ms blocks
         self._muted = False
-        self._reset_wanted = False
-        self._stream = None
-        self._thread: threading.Thread | None = None
-        self._stopping = False
-        self._failed = False
+        self._session: _Session | None = None
         self._lock = threading.Lock()
-        self._fail_lock = threading.Lock()
-        self._rate = SAMPLE_RATE
-        self._rest = np.zeros(0, np.float32)
-        self._endpointer: Endpointer | None = None
 
     @property
     def muted(self) -> bool:
@@ -65,37 +94,40 @@ class OpenMic:
     @muted.setter
     def muted(self, value: bool) -> None:
         value = bool(value)
-        if value:
-            self._reset_wanted = True  # the worker resets the Endpointer: it is the only one that touches it
+        session = self._session
+        if value and session is not None:
+            session.reset_wanted = True  # the worker resets the Endpointer: it is the only one that touches it
         self._muted = value
 
     def start(self) -> None:
         with self._lock:
-            if self._thread is not None:
+            if self._session is not None:
                 return
-            self._stopping = False
-            self._failed = False
-            self._endpointer = Endpointer(self._probability or silero_probability())
-            self._thread = threading.Thread(target=self._work, name="open-mic", daemon=True)
-            self._thread.start()
+            s = _Session(self._probability or silero_probability(), self._max_blocks)
+            s.thread = threading.Thread(target=self._work, args=(s,), name="open-mic", daemon=True)
+            self._session = s
+            s.thread.start()
             try:
-                self._stream, self._rate = self._opener(self._callback, self._finished)
-                self._stream.start()
+                s.stream, s.rate = self._opener(lambda data, frames, time_info, status: self._enqueue(s, data, s.rate),
+                                                lambda: self._finished(s))
+                s.stream.start()
             except Exception:
-                self._shutdown()
+                self._session = None
+                self._shutdown(s)
                 raise
 
     def stop(self) -> None:
         with self._lock:
-            self._shutdown()
+            s, self._session = self._session, None
+        if s is not None:
+            self._shutdown(s)
 
-    def _shutdown(self) -> None:
-        self._stopping = True
-        thread, self._thread = self._thread, None
-        if thread is not None:
-            self._queue.put(_STOP)
-            thread.join(timeout=2.0)
-        stream, self._stream = self._stream, None
+    def _shutdown(self, s: _Session) -> None:
+        s.stopping = True
+        s.put_force(_STOP)
+        if s.thread is not None and s.thread is not threading.current_thread():
+            s.thread.join(timeout=_JOIN_TIMEOUT)  # a callback may call stop(): it cannot join itself
+        stream, s.stream = s.stream, None
         if stream is not None:
             try:
                 stream.stop()
@@ -108,57 +140,69 @@ class OpenMic:
 
     def feed_block(self, block: np.ndarray, rate: int) -> None:
         """What the stream callback calls: it only copies the block into the queue."""
+        s = self._session
+        if s is not None:
+            self._enqueue(s, block, rate)
+
+    def _enqueue(self, s: _Session, block, rate: int) -> None:
         # muted is read now, when the audio was heard, not when the worker gets to it
-        self._queue.put((np.array(block, dtype=np.float32, copy=True), rate, self._muted))
+        item = (np.array(block, dtype=np.float32, copy=True), rate, self._muted)
+        try:
+            s.queue.put_nowait(item)
+        except queue.Full:
+            s.dropped += 1  # an input overflow, or a worker that is behind, only loses audio: it is not a failure
 
-    def _callback(self, data, frames, time_info, status) -> None:
-        # an input overflow only loses some audio: it is not a failure
-        self.feed_block(data, self._rate)
-
-    def _finished(self) -> None:
-        if not self._stopping:
-            self._fail("The microphone stream stopped by itself")
-
-    def _fail(self, reason: str) -> None:
-        with self._fail_lock:
-            if self._failed:
+    def _finished(self, s: _Session) -> None:
+        if s.stopping:
+            return
+        with s.fail_lock:
+            if s.failed:
                 return
-            self._failed = True
-        log.error("Open microphone failed: %s", reason)
-        self._queue.put(_Failure(reason))
+            s.failed = True
+        log.error("Open microphone failed: The microphone stream stopped by itself")
+        s.put_force(_Failure("The microphone stream stopped by itself"))
 
     # -- the worker ---------------------------------------------------------------------------------------------
 
-    def _work(self) -> None:
+    def _work(self, s: _Session) -> None:
         while True:
-            item = self._queue.get()
-            if item is _STOP:
+            item = s.queue.get()
+            if item is _STOP or s.stopping:
                 return
             try:
                 if isinstance(item, _Failure):
-                    self._call(self._on_failure, item.reason)
+                    self._call(s, self._on_failure, item.reason)
                 else:
-                    self._process(*item)
+                    self._process(s, *item)
+                self._log_drops(s)
             except Exception:
                 log.exception("The open microphone worker had an error")
 
-    def _call(self, fn, *args) -> None:
+    def _log_drops(self, s: _Session) -> None:
+        if s.dropped and time.monotonic() - s.last_log >= _LOG_EVERY:
+            n, s.dropped = s.dropped, 0
+            s.last_log = time.monotonic()
+            log.warning("Open microphone: dropped %d blocks, the worker is behind", n)
+
+    def _call(self, s: _Session, fn, *args) -> None:
+        if s.stopping:  # a worker of a finished session never calls back
+            return
         try:
             fn(*args)
         except Exception:
             log.exception("A callback of the open microphone raised")
 
-    def _process(self, block: np.ndarray, rate: int, muted: bool) -> None:
-        if self._reset_wanted:
-            self._reset_wanted = False
-            self._endpointer.reset()
-            self._rest = np.zeros(0, np.float32)
-        if self._on_level and block.size:
+    def _process(self, s: _Session, block: np.ndarray, rate: int, muted: bool) -> None:
+        if s.reset_wanted:
+            s.reset_wanted = False
+            s.endpointer.reset()
+            s.rest = np.zeros(0, np.float32)
+        if self._on_level and block.size:  # a meter: all channels, muted audio too
             rms = float(np.sqrt(np.mean(block ** 2)))
-            self._call(self._on_level, min(100.0, rms * 600))
+            self._call(s, self._on_level, min(100.0, rms * 600))
         if muted:
-            self._endpointer.reset()
-            self._rest = np.zeros(0, np.float32)
+            s.endpointer.reset()
+            s.rest = np.zeros(0, np.float32)
             return
         audio = block[:, 0] if block.ndim > 1 else block
         if rate != SAMPLE_RATE and audio.size:
@@ -166,15 +210,16 @@ class OpenMic:
             if n == 0:
                 return
             audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
-        audio = np.concatenate([self._rest, audio])
+        audio = np.concatenate([s.rest, audio])
         n_frames = len(audio) // FRAME
         for i in range(n_frames):
-            event = self._endpointer.feed(audio[i * FRAME:(i + 1) * FRAME])
+            if s.stopping:
+                return
+            event = s.endpointer.feed(audio[i * FRAME:(i + 1) * FRAME])
             if event is None:
                 continue
             if event[0] == "start":
-                self._call(self._on_start)
+                self._call(s, self._on_start)
             else:
-                self._call(self._on_utterance, event[1])
-        self._rest = audio[n_frames * FRAME:].copy()
-
+                self._call(s, self._on_utterance, event[1])
+        s.rest = audio[n_frames * FRAME:].copy()
