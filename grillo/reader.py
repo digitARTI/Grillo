@@ -2165,7 +2165,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(self.module.report(level) or _("No position in this program"))
 
     def read_status_bar(self) -> None:
-        self.voice.say(events.status_bar(_foreground()) or _("No status bar"))
+        window = _foreground()
+        self.voice.say(self.module.status_bar(window) or events.status_bar(window) or _("No status bar"))
 
     def read_selection(self) -> None:
         if self.secure and self._refuse_password():
@@ -2336,6 +2337,27 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         here = self._object()
         return events.describe(here) if here is not None else None
 
+    def follow_element(self) -> None:
+        """Grillo+Shift+P: follows the element reached (or the focus) in this program: said when a key changes it,
+        read by Grillo+P (app_modules/watch.py). Again on the same element: no longer followed."""
+        d = self._element_here()
+        if not d:
+            self.voice.say(_("No element"))
+            return
+        default = self.app_modules.default
+        if not hasattr(default, "toggle_follow"):
+            self.voice.say(_("Following elements is not available here"))
+            return
+        if self.module is not default:
+            self.voice.say(_("Grillo already has its own support for this program"))
+            return
+        window = _foreground()
+        self.voice.say(default.toggle_follow(d, window))
+        self._fields_window = window   # the followed ones change: the fields are asked again, with their values now
+        self._fields = self.module.fields(window)
+        self._stable = snapshot(self._fields)
+        self._settler = self._settle_read = self._settle_next = None
+
     def label(self) -> None:
         if self._question_waiting():
             return
@@ -2416,7 +2438,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if now - self._watch_at < WATCH_EVERY:
             return
         self._watch_at = now
-        for m in self.app_modules.app_modules:
+        for m in [*self.app_modules.app_modules, self.app_modules.default]:
             try:
                 texts = m.watch(now)
                 for text in texts:

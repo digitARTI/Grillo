@@ -30,6 +30,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **X**: compita l'ultima cosa detta; premuto due volte compita in fonetico
 - **Fine**: la barra di stato
 - **P**: la posizione e la selezione nel programma, dove ce l'ha (un editor audio); due volte di fila, il dettaglio
+- **Maiuscolo + P**: segue l'elemento corrente in questo programma: dopo ogni tasto, se è cambiato, Grillo lo dice
 - **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
 - **F12**: l'ora e la data
 
@@ -806,13 +807,54 @@ disponibile.
 
 **Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
-ora Audacity; negli altri dice «Nessuna posizione in questo programma».
+ora Audacity e mp3DirectCut, e nei programmi dove segui un elemento (vedi «Programmi senza un supporto proprio»);
+negli altri dice «Nessuna posizione in questo programma».
+
+**mp3DirectCut.** mp3DirectCut disegna il grafico da sé e non dice a Windows dove sei, quindi Grillo legge i suoi
+campi di posizione e di selezione dopo ogni tasto. Le frecce, Pagina su e Pagina giù, Inizio, Fine, Su e Giù
+(all'inizio e alla fine della selezione) e Control più le frecce destra e sinistra (alla sezione successiva)
+dicono la nuova posizione: «0:14,5». B e N, i tasti da 1 a 6, Control + Inizio e Control + Fine, Control + A,
+Control + K e Control + R dicono la selezione: «Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi», oppure «Nessuna
+selezione». Canc, C e Control + X dicono che cosa è stato tagliato o, senza selezione, la nuova sezione creata dal
+punto di taglio; Control + Z dice «Annullato. Cursore a …». Spazio, P e S (riproduci e ferma) non dicono nulla:
+la posizione si muove da sola. Grillo + P dice posizione e selezione, premuto due volte in fretta anche la durata
+del file; «leggi selezione» legge la selezione; il comando della barra di stato legge la riga sul file (formato,
+tag ID3, decoder), poi posizione e selezione. Qui le lettere sono comandi, quindi non si ripetono. Al primo avvio
+mp3DirectCut mostra un avviso sul grafico audio che Invio ed Esc non chiudono: premi Spazio su «Ok»; poi Esc
+chiude la finestra delle informazioni e la scelta della lingua. Lo stesso avviso torna dopo Control + Z, che
+ricarica il file: Grillo lo legge, Spazio lo chiude, e il pezzo tagliato è di nuovo al suo posto. Control + P e Control + L portano nei campi di
+posizione e di selezione, dove puoi scrivere un tempo; Esc riporta al grafico.
 
 **REAPER.** Usa REAPER con l'estensione OSARA: è OSARA che dice le tracce, le posizioni e quello che fanno i
 comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA manda tanti messaggi di fila,
 ogni messaggio nuovo interrompe il vecchio, e senti l'ultima posizione, non una coda. In REAPER Grillo non
 ripete le lettere dei comandi a un tasto (S per dividere, M per un marcatore, T e così via): senti solo quello
 che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che scrivi si ripetono come sempre.
+
+## Programmi senza un supporto proprio
+
+Molti programmi Windows di una volta tengono il focus su un controllo che disegnano da sé, un grafico, una griglia o
+un pannello, e scrivono quello che cambia in un campo o in un'etichetta accanto. Windows non lo dice, quindi per
+Grillo non era successo niente.
+
+**Da solo.** Su Windows, in un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
+testo e le etichette brevi della finestra e dice il pezzo che è cambiato: in un programma che scrive «Totale:
+0'23.01 Attuale: 0'02.24 (9%)», dopo una freccia senti «Attuale: 0'03.26, (14%)». Lo fa solo quando il focus da
+solo non dice nulla (una finestra, un riquadro, un controllo disegnato dal programma) e non sei in un campo dove si
+scrive: nei dialoghi, negli elenchi e nei campi senti quello che sentivi prima. I testi che cambiano senza tasti,
+come un orologio, un indicatore del volume o il tempo di qualcosa che suona, vengono notati mentre non scrivi e
+lasciati fuori finché si muovono: quando la riproduzione si ferma, le frecce tornano a dire la posizione. Tab, Esc e
+Alt non lo fanno mai parlare. Impostazione «Dire cosa
+cambia nei programmi senza un supporto proprio» (`reader.watch_fields`, categoria Generale), accesa all'inizio.
+
+**Grillo + Maiuscolo + P: seguire un elemento.** Raggiungi un campo con la navigazione a oggetti (Grillo +
+Maiuscolo + le frecce), o resta sul focus, e premi Grillo + Maiuscolo + P: Grillo dice «Seguo …» e se lo ricorda
+per quel programma. Da lì in poi, dopo ogni tasto, se quell'elemento è cambiato Grillo lo dice, anche dove il focus
+parla; e Grillo + P legge gli elementi che segui. Premi di nuovo Grillo + Maiuscolo + P su di esso per smettere.
+Serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli altri
+programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Nei programmi con un supporto proprio,
+come Audacity o mp3DirectCut, Grillo sa già cosa dire, e te lo dice. Gli elementi che segui sono in
+`followed.json`, accanto alle impostazioni.
 
 ## Barra braille
 

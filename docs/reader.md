@@ -30,6 +30,7 @@ also has a short explanation, and you can change its key.
 - **X**: spells the last thing said; pressed twice it spells phonetically
 - **End**: the status bar
 - **P**: the position and the selection in the program, where it has them (an audio editor); twice in a row, the detail
+- **Shift + P**: follows the current element in this program: after each key, if it changed, Grillo says it
 - **Delete**: where I am, that is the window title and the element, together
 - **F12**: the time and date
 
@@ -771,13 +772,51 @@ nothing you can hear, Grillo stays silent. The length of the whole track is not 
 
 **Grillo + P** says where you are in the program: «Cursor at 0:03.0, selection 2.0 seconds». Press it twice
 quickly for the start, the end and the length of the selection. It works in the programs that have a module for
-it, for now Audacity; in any other it says «No position in this program».
+it, for now Audacity and mp3DirectCut, and in the programs where you follow an element (see «Programs without
+their own support»); in any other it says «No position in this program».
+
+**mp3DirectCut.** mp3DirectCut draws its graph by itself and does not tell Windows where you are, so Grillo
+reads its position and selection fields after each key. The arrows, Page Up and Page Down, Home, End, Up and
+Down (to the start and end of the selection) and Control plus the left and right arrows (to the next part) say
+the new position: «0:14.5». B and N, the keys 1 to 6, Control + Home and Control + End, Control + A, Control + K
+and Control + R say the selection: «Start 0:02.2, end 0:14.5, length 12.3 seconds», or «No selection». Delete,
+C and Control + X say what was cut, or, without a selection, the new part the cue made; Control + Z says
+«Undone. Cursor at …». Space, P and S (play and stop) say nothing: the position moves by itself. Grillo + P
+says the position and the selection, twice quickly also the length of the file; «read selection» reads the
+selection; the status bar command reads the line about the file (format, ID3 tags, decoder), then position and
+selection. One-letter keys are commands here, so they are not echoed. The first time mp3DirectCut starts it shows
+a notice about the audio graph that Enter and Escape do not close: press Space on «Ok»; then Escape closes the
+About window and the choice of language. The same notice comes back after Control + Z, which reloads the file:
+Grillo reads it, Space closes it, and the cut is back. Control + P and Control + L take you into the position and selection
+fields, where you can type a time; Escape takes you back to the graph.
 
 **REAPER.** Use REAPER with the OSARA extension: it is OSARA that says the tracks, the positions and what
 the commands do, and Grillo speaks its messages. When you hold an arrow key and OSARA sends many messages
 in a row, each new one interrupts the old one, so you hear the last position and not a queue. In REAPER Grillo
 does not echo the one-letter shortcuts (S to split, M for a marker, T and so on): you hear only what OSARA says
 about them. In the text fields, such as the name of a track, the letters you type are echoed as always.
+
+## Programs without their own support
+
+Many classic Windows programs keep the focus on a control they draw themselves, a graph, a grid or a panel, and
+write what changes in a field or a label next to it. Windows does not say it, so for Grillo nothing happened.
+
+**By itself.** On Windows, in a program that has no module of its own, after a key Grillo reads the text
+fields and the short labels of the window and says the part that changed: in a program that writes «Total: 0'23.01
+Current: 0'02.24 (9%)», after an arrow you hear «Current: 0'03.26, (14%)». It does so only when the focus says
+nothing by itself (a window, a pane, a control drawn by the program) and you are not in a field where you write: in
+dialogs, lists and fields you hear what you heard before. Texts that change with no key, like a clock, a volume
+meter or the time of something playing, are noticed while you do not type and left out as long as they move: when
+the playing stops, the arrows say the position again. Tab, Escape and Alt never make it speak. Setting «Say what changes in programs without their own
+support» (`reader.watch_fields`, General category), on by default.
+
+**Grillo + Shift + P: follow an element.** Reach a field with object navigation (Grillo + Shift + the arrows), or
+stay on the focus, and press Grillo + Shift + P: Grillo says «Following …» and remembers it for that program. From
+then on, after each key, if that element changed Grillo says it, also where the focus speaks; and Grillo + P reads
+the elements you follow. Press Grillo + Shift + P on it again to stop. The element needs an identifier (an
+AutomationId): the classic Windows fields have it, other programs often; without it Grillo says «This element cannot
+be followed». In programs with their own support, like Audacity or mp3DirectCut, Grillo already knows what to say,
+and it tells you so. The elements you follow are in `followed.json`, next to the settings.
 
 ## Braille display
 

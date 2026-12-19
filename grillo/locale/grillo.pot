@@ -921,12 +921,12 @@ msgstr ""
 msgid "Copying files… {done} of {total} MB"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cursor at {time}"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cursor at {time}, selection {duration}"
 msgstr ""
@@ -939,7 +939,7 @@ msgstr ""
 msgid "Custom SAPI5 voice"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Cut {duration}. Cursor at {time}"
 msgstr ""
@@ -1199,6 +1199,15 @@ msgstr ""
 msgid "First start wizard already done"
 msgstr ""
 
+#: grillo/reader.py
+msgid "Following elements is not available here"
+msgstr ""
+
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "Following {element}"
+msgstr ""
+
 #: grillo/settings.py grillo/spelling.py
 msgid "Footballers"
 msgstr ""
@@ -1302,6 +1311,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Grillo"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Grillo already has its own support for this program"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -1920,6 +1933,19 @@ msgstr ""
 msgid "In a field or a document, reads the word with the cursor."
 msgstr ""
 
+#: grillo/commands.py
+msgid ""
+"In a program that does not say what changes, follows the element you have reached by exploring, "
+"or the one with focus: after each key, if it changed, Grillo says it, and Grillo plus P reads it."
+" Pressed on an element already followed, stops."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a program that draws its own controls, after a key Grillo says what changed in the texts next "
+"to them (a position, a total, a status), when the focus says nothing by itself."
+msgstr ""
+
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
 msgstr ""
@@ -2327,6 +2353,11 @@ msgstr ""
 msgid "No element with {text}"
 msgstr ""
 
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "No longer following {element}"
+msgstr ""
+
 #: grillo/reader.py
 msgid "No next element"
 msgstr ""
@@ -2347,7 +2378,7 @@ msgstr ""
 msgid "No search made"
 msgstr ""
 
-#: grillo/reader.py
+#: grillo/app_modules/mp3directcut.py grillo/reader.py
 msgid "No selection"
 msgstr ""
 
@@ -2581,7 +2612,7 @@ msgstr ""
 msgid "Panel disconnected"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Pasted at {time}"
 msgstr ""
@@ -2630,6 +2661,10 @@ msgstr ""
 
 #: grillo/settings.py grillo/spelling.py
 msgid "Politicians of the First Republic"
+msgstr ""
+
+#: grillo/app_modules/mp3directcut.py
+msgid "Position"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -3010,6 +3045,10 @@ msgid "Saves a file with the settings, without the keys"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Say what changes in programs without their own support"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Says each character you type. You can also change it with Grillo+2."
 msgstr ""
 
@@ -3101,6 +3140,10 @@ msgstr ""
 #: grillo/reader.py
 #, python-brace-format
 msgid "Selected: {text}"
+msgstr ""
+
+#: grillo/app_modules/mp3directcut.py
+msgid "Selection"
 msgstr ""
 
 #: grillo/app_modules/audacity.py
@@ -3208,6 +3251,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Shift plus O"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Shift plus P"
 msgstr ""
 
 #: grillo/commands.py
@@ -3400,7 +3447,7 @@ msgstr ""
 msgid "Start {start}, end {end}"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Start {start}, end {end}, length {duration}"
 msgstr ""
@@ -4102,6 +4149,10 @@ msgstr ""
 msgid "This command already has its default key"
 msgstr ""
 
+#: grillo/app_modules/watch.py
+msgid "This element cannot be followed"
+msgstr ""
+
 #: grillo/understand.py
 msgid "This feature needs the model's key in Grillo's settings."
 msgstr ""
@@ -4184,6 +4235,11 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Too long to spell"
+msgstr ""
+
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Total {duration}"
 msgstr ""
 
 #: grillo/reader.py
@@ -4289,7 +4345,7 @@ msgstr ""
 msgid "Understand screen reader commands said in your own words"
 msgstr ""
 
-#: grillo/app_modules/audacity.py
+#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Undone. Cursor at {time}"
 msgstr ""
@@ -5034,6 +5090,10 @@ msgstr ""
 
 #: grillo/web.py
 msgid "focus mode"
+msgstr ""
+
+#: grillo/commands.py
+msgid "follows the current element: says it when a key changes it"
 msgstr ""
 
 #: grillo/web.py

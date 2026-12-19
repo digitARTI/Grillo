@@ -14,6 +14,13 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - Assistant: a tool argument that the model leaves empty (null) takes its default, on Windows and on the Mac: some
   models sent it so, and the tool failed.
 - The log says how long the recorded speech was and how long Whisper took to transcribe it (numbers only).
+- mp3DirectCut: after the arrows, Page Up and Down, Home and End Grillo says the new position; after B, N, Control plus
+  A and the other selection keys the selection; after Delete what was cut. Grillo plus P, read selection and the status
+  bar command work there too.
+- Programs without their own support, on Windows: after a key Grillo says what changed in the text fields and
+  short labels of the window, when the focus says nothing by itself (setting «Say what changes in programs without
+  their own support»). Grillo plus Shift plus P follows an element in a program: Grillo says it when a key changes it,
+  and Grillo plus P reads it.
 
 ## 0.2.16 (2026-12-19)
 
