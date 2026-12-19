@@ -28,6 +28,8 @@ from .private_log import said
 
 log = logging.getLogger("grillo.assistant")
 
+EXIT_DRAIN = 1.0  # seconds, at most, for the last messages to leave when the assistant closes
+
 
 
 def suggestion() -> str:
@@ -356,7 +358,8 @@ def _run(Grillo) -> None:
     end.wait()
     if state["grillo"]:
         try:  # «Conversation closed.», said by the core: the person does not go on talking to nobody
-            state["grillo"].close_conversation()
+            if state["grillo"].close_conversation():
+                col.drain(EXIT_DRAIN)  # the announcement and "occupato" false go out before the process ends
         except Exception:
             log.exception("The conversation did not close cleanly")
         state["grillo"].brain.cancel()

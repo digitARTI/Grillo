@@ -20,11 +20,10 @@ SAMPLE_RATE = 16000
 Event = tuple[Literal["start"], None] | tuple[Literal["end"], np.ndarray]
 
 
-def speech_seconds(audio, *, pre_roll_frames: int = 10, start_frames: int = 3, end_frames: int = 22) -> float:
-    """About how much of an utterance of an Endpointer (with these parameters) is speech: without the quiet frames
-    of the pre-roll before the start and the quiet frames that ended it."""
-    frames = len(audio) / FRAME - end_frames - (pre_roll_frames - start_frames)
-    return max(0.0, frames * FRAME / SAMPLE_RATE)
+class Utterance(np.ndarray):
+    """The audio of a finished sentence, with how much of it is speech: speech_seconds counts the frames at or above
+    the start threshold, from the ones that started it to the end (not the pre-roll's quiet, not the closing quiet)."""
+    speech_seconds: float = 0.0
 
 
 class Endpointer:
@@ -53,6 +52,7 @@ class Endpointer:
         self._utterance: list[np.ndarray] | None = None
         self._loud = 0
         self._quiet = 0
+        self._speech = 0  # frames at or above start in the sentence being heard
 
     def feed(self, frame: np.ndarray) -> Event | None:
         frame = np.array(frame, copy=True)  # the caller may reuse its buffer
@@ -68,6 +68,7 @@ class Endpointer:
             if self._loud >= self._start_frames:
                 self._utterance = list(self._pre_roll)
                 self._pre_roll.clear()
+                self._speech = self._loud  # the frames that started it are speech too
                 self._loud = 0
                 self._quiet = 0
                 return ("start", None)
@@ -75,10 +76,12 @@ class Endpointer:
         self._utterance.append(frame)
         if loud:
             self._quiet = 0
+            self._speech += 1
         elif quiet:
             self._quiet += 1
         if self._quiet >= self._end_frames or len(self._utterance) >= self._max_frames:
-            audio = np.concatenate(self._utterance)
+            audio = np.concatenate(self._utterance).view(Utterance)
+            audio.speech_seconds = self._speech * FRAME / SAMPLE_RATE
             self.reset()
             return ("end", audio)
         return None

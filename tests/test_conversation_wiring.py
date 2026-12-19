@@ -627,18 +627,29 @@ def test_the_microphone_stays_muted_a_little_after_the_voice_ends(grillo):
     assert until(lambda: not mic.muted)
 
 
-def test_a_sentence_with_too_little_speech_is_not_transcribed(grillo):
-    from grillo.endpointer import speech_seconds
+def _utterance(speech_frames: int, quiet_before: int = 0):
+    """What the open microphone hands over: an Endpointer's utterance of so many speech frames."""
+    from grillo.endpointer import FRAME, Endpointer
 
+    e = Endpointer(lambda f: float(f[0]))
+    probs = [0.1] * quiet_before + [0.9] * speech_frames + [0.1] * 22
+    events = [e.feed(np.full(FRAME, p, np.float32)) for p in probs]
+    return events[-1][1]
+
+
+def test_a_short_reply_is_heard_and_a_click_is_not(grillo):
     g = grillo()
     mic = _opened(g)
     asked = []
-    g.transcribe = lambda audio: asked.append(len(audio)) or "va bene"
-    short = np.zeros(16000, np.float32)  # pre-roll and the closing quiet, with almost no speech in between
-    assert speech_seconds(short) < main.MIN_SPEECH <= speech_seconds(SPEECH)
-    mic.on_utterance(short)
-    mic.on_utterance(SPEECH)
-    assert until(lambda: asked == [len(SPEECH)])
+    g.transcribe = lambda audio: asked.append(len(audio)) or "sì"
+    yes = _utterance(5)                 # «sì» at once after the unmute: 0.16 s of voice, empty pre-roll
+    click = _utterance(3)               # the shortest that starts a sentence: 0.096 s
+    click.speech_seconds = 2 * 512 / 16000  # and less: 0.064 s
+    assert click.speech_seconds < main.MIN_SPEECH <= yes.speech_seconds
+    mic.on_utterance(click)
+    mic.on_utterance(yes)
+    assert until(lambda: asked == [len(yes)])
+    assert until(lambda: g.brain.asked == ["sì"])
 
 
 def test_the_reader_voice_does_not_keep_the_conversation_open(grillo):

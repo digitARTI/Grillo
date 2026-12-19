@@ -126,3 +126,19 @@ def test_silero_real_model_smoke():
     x = np.zeros(FRAME, np.float32)
     p = endpointer.silero_probability()(x)
     assert 0.0 <= p <= 1.0 and not x.any()
+
+
+def test_the_end_says_how_much_of_it_is_speech():
+    e = Endpointer(fake)
+    events = [e.feed(f) for f in frames(*([0.1] * 10 + [0.9] * 8 + [0.4] * 3 + [0.9] * 2 + [0.1] * 22))]
+    kind, audio = events[-1]
+    assert kind == "end"
+    assert abs(audio.speech_seconds - 10 * FRAME / 16000) < 1e-9  # loud frames only: not the pre-roll, not 0.4
+
+
+def test_a_short_reply_right_after_an_unmute_is_measured_whole():
+    """«sì» said at once: the pre-roll is empty (reset at every mute), five frames of voice."""
+    e = Endpointer(fake)
+    e.reset()
+    kind, audio = [e.feed(f) for f in frames(*([0.9] * 5 + [0.1] * 22))][-1]
+    assert kind == "end" and abs(audio.speech_seconds - 0.16) < 1e-9

@@ -70,7 +70,7 @@ UNPLUGGED_QUIT = 8   # seconds without the board after which a Grillo started wi
 # The conversation: after Grillo's voice ends the microphone stays muted a little longer, for what is still coming out
 # of the speakers (output latency, Bluetooth, the room); and a sentence with less speech than this is not transcribed.
 VOICE_HOLD_OFF = 0.4  # seconds
-MIN_SPEECH = 0.3      # seconds
+MIN_SPEECH = 0.12     # seconds: a click; a crisp «sì» is about 0.15-0.25 s
 _instance = None
 
 
@@ -275,12 +275,14 @@ class Grillo:
             if serial == self._voice_serial and self.conversation is conv:
                 conv.voice(False)
 
-    def close_conversation(self) -> None:
+    def close_conversation(self) -> bool:
         """The assistant is closing (or restarting): an open conversation is closed and says so, so that the person
-        does not go on talking to nobody."""
+        does not go on talking to nobody. True if there was one."""
         conv = self.conversation
-        if conv is not None and not conv.is_closed:
-            conv.toggle()
+        if conv is None or conv.is_closed:
+            return False
+        conv.toggle()
+        return True
 
     def _transcribe_in_order(self, job) -> None:
         """Whisper on a thread of its own, one sentence after the other: never on the microphone's thread."""
@@ -595,11 +597,14 @@ class ConversationPort:
             self.mic.muted = on
 
     def transcribe(self, audio) -> None:
-        from .endpointer import speech_seconds
-
         gen, g = self.gen, self.g
-        if speech_seconds(audio) < MIN_SPEECH:  # a click, a breath, the tail of Grillo's own voice
+        speech = getattr(audio, "speech_seconds", None)  # endpointer.Utterance
+        if speech is not None and speech < MIN_SPEECH:  # a click, a breath
             return
+        if speech is not None:
+            import numpy as np
+
+            audio = np.asarray(audio)  # Whisper gets a plain array
 
         def job() -> None:
             try:

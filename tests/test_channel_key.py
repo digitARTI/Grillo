@@ -24,3 +24,23 @@ def test_the_key_leaves_the_environment_once_it_is_used(monkeypatch):
     assert used == [("pipe", bytes.fromhex("ab12"))]
     assert "GRILLO_CHANNEL" not in os.environ
     assert channel.present()
+
+
+def test_an_output_drains_before_the_process_ends():
+    import time as _time
+
+    sent = []
+
+    class SlowConn:
+        def send_bytes(self, packet):
+            _time.sleep(0.05)
+            sent.append(packet)
+
+        def close(self):
+            pass
+
+    out = channel._Output(SlowConn(), "prova")
+    for n in range(4):
+        out.send(bytes([n]))
+    assert out.drain(2.0)
+    assert sent == [bytes([n]) for n in range(4)]
