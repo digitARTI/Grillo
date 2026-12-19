@@ -4,13 +4,14 @@
 
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 import sounddevice as sd
 
-from . import model_files
+from . import model_files, private_log
 from .config import CONFIG
 from .languages import profile
 
@@ -122,5 +123,9 @@ class Transcriber:
     def __call__(self, audio: np.ndarray) -> str:
         if len(audio) < RATE * 0.4:  # under 0.4 s: accidental press
             return ""
+        start = time.monotonic()
         segments, _ = self._whisper.transcribe(audio, language=profile().whisper, beam_size=1, vad_filter=True)
-        return " ".join(s.text.strip() for s in segments).strip()
+        text = " ".join(s.text.strip() for s in segments).strip()   # the segments are a generator: this runs Whisper
+        log.info("Transcribed %.1f s of audio in %.1f s: %s", len(audio) / RATE, time.monotonic() - start,
+                 private_log.said(text))
+        return text
