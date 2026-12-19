@@ -904,6 +904,18 @@ msgstr "Conversazione azzerata."
 msgid "Conversation cleared: let us start again."
 msgstr "Conversazione azzerata: ricominciamo da capo."
 
+#: grillo/conversation.py
+msgid "Conversation closed after a silence."
+msgstr "Conversazione chiusa dopo un silenzio."
+
+#: grillo/conversation.py
+msgid "Conversation closed."
+msgstr "Conversazione chiusa."
+
+#: grillo/conversation.py
+msgid "Conversation open: I'm listening."
+msgstr "Conversazione aperta: ti ascolto."
+
 #: grillo/ui/windows.py
 msgid "Copied"
 msgstr "Copiato"
@@ -1810,6 +1822,10 @@ msgstr "Non trovo un grafico qui"
 #: grillo/reader_review.py
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
+
+#: grillo/conversation.py
+msgid "I can't open the microphone."
+msgstr "Non riesco ad aprire il microfono."
 
 #: grillo/supervisor.py
 msgid "I can't read apps started as administrator."
@@ -3916,6 +3932,10 @@ msgstr ""
 "voce è dove parla Grillo, per esempio le cuffie. Il sistema audio si può scegliere dopo, nelle "
 "impostazioni avanzate."
 
+#: grillo/conversation.py
+msgid "The microphone stopped: conversation closed."
+msgstr "Il microfono si è fermato: conversazione chiusa."
+
 #: grillo/understand.py
 msgid "The model did not answer. Check the network and try again."
 msgstr "Il modello non ha risposto. Controlla la rete e riprova."
@@ -4642,7 +4662,7 @@ msgstr "Aspetta che abbia finito, poi ricomincia una nuova conversazione."
 msgid "Wait until I have finished, then {command}."
 msgstr "Aspetta che abbia finito, poi {command}."
 
-#: grillo/__main__.py
+#: grillo/__main__.py grillo/conversation.py
 msgid "Wait until I have finished."
 msgstr "Aspetta che abbia finito."
 

@@ -875,6 +875,18 @@ msgstr ""
 msgid "Conversation cleared: let us start again."
 msgstr ""
 
+#: grillo/conversation.py
+msgid "Conversation closed after a silence."
+msgstr ""
+
+#: grillo/conversation.py
+msgid "Conversation closed."
+msgstr ""
+
+#: grillo/conversation.py
+msgid "Conversation open: I'm listening."
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Copied"
 msgstr ""
@@ -1702,6 +1714,10 @@ msgstr ""
 
 #: grillo/reader_review.py
 msgid "I can't find anything on the screen"
+msgstr ""
+
+#: grillo/conversation.py
+msgid "I can't open the microphone."
 msgstr ""
 
 #: grillo/supervisor.py
@@ -3723,6 +3739,10 @@ msgid ""
 "the advanced settings."
 msgstr ""
 
+#: grillo/conversation.py
+msgid "The microphone stopped: conversation closed."
+msgstr ""
+
 #: grillo/understand.py
 msgid "The model did not answer. Check the network and try again."
 msgstr ""
@@ -4401,7 +4421,7 @@ msgstr ""
 msgid "Wait until I have finished, then {command}."
 msgstr ""
 
-#: grillo/__main__.py
+#: grillo/__main__.py grillo/conversation.py
 msgid "Wait until I have finished."
 msgstr ""
 
