@@ -875,7 +875,8 @@ def _click_mac(c: Control) -> str:
     el = c.element
     # An element of a web page has no rectangle of its own (see page.py): its place is asked only if needed.
     on_page = el is not None and (c.rect[2] <= c.rect[0] or c.rect[3] <= c.rect[1])
-    if on_page and c.kind == "campo di testo" and ax.set_value(el, "AXFocused", True):
+    # A field takes the focus: AXPress does nothing to a field of a page (Safari), on a page or read with read_screen.
+    if el is not None and c.kind == "campo di testo" and ax.set_value(el, "AXFocused", True):
         return "ax"
     if el is not None:
         try:

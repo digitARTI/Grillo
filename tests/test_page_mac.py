@@ -152,6 +152,23 @@ def test_click_page_field_focuses(monkeypatch, mouse):
     assert focused == [(el, "AXFocused", True)] and mouse == []
 
 
+def test_click_window_field_focuses(monkeypatch, mouse):
+    """read_screen in Safari gives the page's search field with its rectangle: AXPress does nothing to it (seen on
+    oldshark, Wikipedia), so a field takes the focus as on a page."""
+    el, focused = object(), []
+    monkeypatch.setattr(ax, "set_value", lambda e, name, value: focused.append((e, name, value)) or True)
+    monkeypatch.setattr(ax, "press", lambda e, kind: pytest.fail("a field takes the focus"))
+    assert screen._click(screen.Control(2, "campo di testo", "Cerca", (0, 0, 10, 20), el)) == "ax"
+    assert focused == [(el, "AXFocused", True)] and mouse == []
+
+
+def test_a_field_that_does_not_take_the_focus_is_clicked(monkeypatch, mouse):
+    monkeypatch.setattr(ax, "set_value", lambda e, name, value: False)
+    monkeypatch.setattr(ax, "press", lambda e, kind: False)
+    assert screen._click(screen.Control(2, "campo di testo", "Cerca", (0, 0, 10, 20), object())) == "mouse"
+    assert mouse == [(5, 10)]
+
+
 class Node:
     """An AX element: its role, its parent and its place (left, top, right, bottom); places, if given, are the
     places it has one after the other, the last one kept."""
