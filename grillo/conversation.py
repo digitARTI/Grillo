@@ -25,11 +25,14 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
+from . import unexpected
 from .i18n import _
 from .languages import profile
 from .route import phrase
 
 log = logging.getLogger("grillo.conversation")
+
+_REPLIES = ("ok", "okay")  # fillers at the start of a phrase, but a reply when said alone
 
 
 class Port(Protocol):
@@ -112,8 +115,8 @@ class Conversation:
             return
         p = profile()
         said = phrase(text)  # outside the lock: the first time it may decide the language
-        if not said or said in {phrase(f) for f in (*p.fillers, *p.trailing_fillers)}:
-            return  # «Grazie.», «Ehm.»: what Whisper often writes for a noise
+        if not said or said in {phrase(f) for f in (*p.fillers, *p.trailing_fillers) if f not in _REPLIES}:
+            return  # «Grazie.», «Ehm.»: what Whisper often writes for a noise. «Ok» alone can be a reply.
         end = said in {phrase(f) for f in p.conversation_end}
         stop = said in {phrase(f) for f in p.conversation_stop}
         with self._lock:
@@ -204,25 +207,21 @@ class Conversation:
             if happened:  # closed or failed while it opened: it never opens with a dead or unwanted microphone
                 msg = _("I can't open the microphone.") if happened == "failed" else _("Conversation closed.")
                 calls = [self._port.close_mic, lambda: self._port.announce(msg)]
-            else:
-                calls = None
-        if calls is not None:
-            self._run(calls)
-            return
-        with self._lock:
-            self._open = True
-            self._muted = False
-            self._last = self._clock()
-            calls = [lambda: self._port.sound("ascolto"),
-                     lambda: self._port.announce(_("Conversation open: I'm listening.")),
-                     *self._sync_mute()]
+            else:  # in the same lock section: nothing can come between the end of opening and being open
+                self._open = True
+                self._muted = False
+                self._last = self._clock()
+                calls = [lambda: self._port.sound("ascolto"),
+                         lambda: self._port.announce(_("Conversation open: I'm listening.")),
+                         *self._sync_mute()]
         self._run(calls)
 
     def _ask(self, text: str) -> None:
         try:
             self._port.ask(text)
-        except Exception:  # the brain did not take it: not busy, and said like a failed answer
-            log.exception("the brain did not take the request")
+        except Exception as e:  # the brain did not take it: not busy, and said like a failed answer
+            log.error("Asking the brain failed: %s", type(e).__name__)  # not the text: it may hold the request
+            unexpected.note()
             self.failed(_("Something went wrong."))
 
     def _close(self, msg: str) -> list[Callable[[], None]]:

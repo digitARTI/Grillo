@@ -371,8 +371,8 @@ def test_an_ask_that_raises_frees_the_brain(caplog):
     conv.heard("apri word")
     assert not conv.brain_busy
     assert port.named("announce") == [("announce", _("Something went wrong."))]
-    assert "the brain did not take the request" in caplog.text
-    assert "apri word" not in caplog.text
+    assert "Asking the brain failed: RuntimeError" in caplog.text
+    assert "apri word" not in caplog.text and "channel closed" not in caplog.text
 
 
 def test_a_phrase_that_is_only_a_filler_is_dropped():
@@ -395,3 +395,46 @@ def test_a_confirmation_that_starts_while_routing_drops_the_phrase():
     conv.heard("apri excel")
     assert not port.named("announce")
     assert port.named("ask") == [("ask", "apri word")]
+
+
+def test_ok_alone_is_a_reply_not_a_filler():
+    conv, port, _clock = opened()
+    conv.heard("Ok.")
+    assert port.named("ask") == [("ask", "Ok.")]
+
+
+class _HookedLock:
+    """A lock that, each time it is released after open_mic() returned, lets another thread call into the
+    Conversation once: the moment right after the opening's lock section."""
+
+    def __init__(self, port, entry):
+        self._lock = threading.Lock()
+        self.port, self.entry, self.armed = port, entry, False
+
+    def __enter__(self):
+        self._lock.acquire()
+
+    def __exit__(self, *_exc):
+        self._lock.release()
+        if self.armed:
+            self.armed = False
+            t = threading.Thread(target=self.entry, daemon=True)
+            t.start()
+            t.join(timeout=2)
+
+
+@pytest.mark.parametrize("entry", ["mic_failed", "toggle"])
+def test_nothing_slips_between_opening_and_open(entry):
+    conv, port, _clock = make()
+    hook = _HookedLock(port, (lambda: conv.mic_failed("device lost")) if entry == "mic_failed" else conv.toggle)
+    conv._lock = hook
+
+    def open_mic():
+        port.calls.append(("open_mic",))
+        hook.armed = True
+
+    port.open_mic = open_mic
+    conv.toggle()
+    assert not conv.is_open
+    assert len(port.named("open_mic")) == 1
+    assert port.named("close_mic") == [("close_mic",)]
