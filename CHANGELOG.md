@@ -16,6 +16,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS: the assistant reads web pages as on Windows (read_page, ask_page, browse_goal, and click by their numbers);
   a field clicked in a page takes the focus; Grillo plus D and Shift plus D say when the Screen Recording permission
   is missing instead of describing the wallpaper.
+- Assistant: a tool argument that the model leaves empty (null) takes its default, on Windows and on the Mac: some
+  models sent it so, and the tool failed.
+- The log says how long the recorded speech was and how long Whisper took to transcribe it (numbers only).
 
 ## 0.2.15 (2026-12-19)
 

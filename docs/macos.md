@@ -21,8 +21,10 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
   `click` uses those numbers (a field takes the focus, a link is followed, an element just outside the view is
   scrolled to first and never clicked in the toolbar); `ask_page` answers a question from the text of the page,
   `browse_goal` says whether a mission on a site has arrived. They read the page with the engine of browse mode, so
-  they work also in the pages that apps show (not tried yet in an app). Tried in Safari on Wikipedia with `gpt-oss-120b`: a page read in about
-  0.2 seconds, a step of the model in 1-4 seconds, `ask_page` about 6 seconds, `browse_goal` about 10.
+  they should work also in the pages that apps show, but they have been tried only in Safari: on Wikipedia with
+  `gpt-oss-120b` a page was read in about 0.2 seconds, a step of the model took 1-4 seconds, `ask_page` about 6
+  seconds, `browse_goal` about 10. A text field clicked with `click` takes the focus, also when it was read with
+  `read_screen`: this too was checked only in Safari.
 
 Not on the Mac: PowerShell.
 
@@ -106,7 +108,11 @@ in about 4 seconds. Describing the screen (Grillo + D) and an image (Grillo + Sh
 permission: without it Grillo says where to give it and sends nothing to the model. The model that sees the images
 was `gemini-3.1-flash-lite` (an answer in about 6 seconds; `gemini-2.5-flash-lite` is no longer offered); the
 description of a real window has not been tried yet, because the Mac of the test had no Screen Recording permission.
-Talking to the assistant (Grillo + V) has not been tried yet.
+
+Talking to the assistant (Grillo + V) works: it was tried on a Mac with Apple silicon with `gemini-3.5-flash-lite`
+(`gpt-oss-120b` had reached its daily limit), and the conversation keeps its context from one question to the next.
+Whisper `small` runs on the processor: about 1-2.3 seconds for 2-3 seconds of speech. It misheard short sentences,
+2 of 4.
 
 ## Starting it
 
