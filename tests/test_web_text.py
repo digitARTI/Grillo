@@ -220,3 +220,13 @@ def test_app_page_typing_keys_and_memory(page):
     assert page.inside and page.typing and page._a_mano and page.keys.quick_ones is None
     page.change()
     assert page._typing_apps == set() and page.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+@pytest.mark.parametrize("system, word_key", [("darwin", "Option plus left and right arrow"),
+                                              ("win32", "Control plus left and right arrow")])
+def test_the_commands_window_lists_letters_and_words(monkeypatch, system, word_key):
+    """The keys of the pages in the commands window have the letters and the words, with each system's modifier."""
+    from grillo import commands
+    monkeypatch.setattr(commands.sys, "platform", system)
+    keys = dict(commands._web_keys())
+    assert _("Left and right arrow") in keys and _(word_key) in keys

@@ -291,3 +291,13 @@ def test_esc_releases_from_hook_thread(reader_mac):
     assert not tp.active and tp.off == 0
     _drain(l)
     assert tp.off == 1 and l.touchpad is None and l.keys.on_esc is None
+
+
+
+@pytest.mark.parametrize("system, there, not_there", [("darwin", "trackpad", "Windows 11"), ("win32", "Windows 11", "trackpad")])
+def test_the_help_says_what_each_system_needs(monkeypatch, system, there, not_there):
+    """On the Mac the rotor on the touchpad needs a trackpad, not Windows 11; on Windows nothing changes."""
+    from grillo import commands
+    monkeypatch.setattr(commands.sys, "platform", system)
+    help_text = commands._explanations()["touchpad_mode"]
+    assert there in help_text and not_there not in help_text

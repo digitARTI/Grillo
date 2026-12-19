@@ -868,6 +868,10 @@ msgid "Control plus down arrow"
 msgstr "Control più freccia giù"
 
 #: grillo/commands.py
+msgid "Control plus left and right arrow"
+msgstr "Control più freccia sinistra e destra"
+
+#: grillo/commands.py
 msgid "Control plus left arrow"
 msgstr "Control più freccia sinistra"
 
@@ -2203,6 +2207,10 @@ msgstr ""
 "suo riquadro."
 
 #: grillo/commands.py
+msgid "Left and right arrow"
+msgstr "Freccia sinistra e destra"
+
+#: grillo/commands.py
 msgid "Left arrow, right arrow"
 msgstr "Freccia sinistra, freccia destra"
 
@@ -2633,6 +2641,10 @@ msgstr "Operazione terminata"
 #: grillo/progress.py
 msgid "Operation in progress"
 msgstr "Operazione in corso"
+
+#: grillo/commands.py
+msgid "Option plus left and right arrow"
+msgstr "Opzione più freccia sinistra e destra"
 
 #: grillo/settings.py
 msgid "Other service compatible with OpenAI"
@@ -4395,6 +4407,16 @@ msgstr ""
 
 #: grillo/commands.py
 msgid ""
+"Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the gestures are in the "
+"topic \"Rotor on the touchpad, gestures\". While it is on, the trackpad and the mouse do not move"
+" the pointer: Escape to leave. It needs a trackpad."
+msgstr ""
+"Accende e spegne il rotore sul trackpad, con i gesti di VoiceOver: i gesti sono nell'argomento "
+"«Rotore sul touchpad, gesti». Finché è acceso il trackpad e il mouse non muovono il puntatore: "
+"Esc per uscire. Serve un trackpad."
+
+#: grillo/commands.py
+msgid ""
 "Turns the rotor to the next mode, for example from Headings to Links, and says the name of the "
 "mode. The modes depend on where you are: on web pages headings, links, fields, buttons and "
 "landmarks; in text fields characters, words and lines; always speed, volume and echo. It uses the"
@@ -6012,6 +6034,10 @@ msgid "the assistant"
 msgstr "l'assistente"
 
 #: grillo/commands.py
+msgid "the character before and after, in the text of the element"
+msgstr "la lettera prima e quella dopo, nel testo dell'elemento"
+
+#: grillo/commands.py
 msgid "the character to the right and left, the line up and down, the word with Control"
 msgstr "il carattere a destra e sinistra, la riga su e giù, la parola con Control"
 
@@ -6195,6 +6221,10 @@ msgstr "tutta la finestra"
 #: grillo/commands.py
 msgid "the window title"
 msgstr "il titolo della finestra"
+
+#: grillo/commands.py
+msgid "the word before and after"
+msgstr "la parola prima e quella dopo"
 
 #: grillo/commands.py
 msgid "the word with the cursor"

@@ -117,11 +117,15 @@ mode; with Shift the letters go backwards)
 - **G**: the next image
 - **L**: the next list
 - **Up and down arrow**: one element at a time
+- **Left and right arrow**: the character before and after, in the text of the element
+- **Control plus left and right arrow**: the word before and after (on the Mac **Option plus left and right arrow**)
 - **Enter, Space**: activates the element
 - **Control plus Alt plus arrow keys**: in tables, one cell at a time
 - **Esc**: from focus mode goes back to browse mode
 
-On the Mac the Alt key is Option: in tables you press Control + Option + arrow keys.
+On the Mac the Alt key is Option: in tables you press Control + Option + arrow keys. The word is Option + arrows
+because Control + arrows changes desktop on the Mac. Shift with the arrows stays with the browser, to select text. In
+the pages of an app (Mail, Teams, Slack) Esc goes to the app: Grillo + Space goes back to browse mode.
 
 **Screen review, without the Grillo key** (after Grillo + Shift + R, until you leave)
 

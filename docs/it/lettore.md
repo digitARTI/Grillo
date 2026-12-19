@@ -117,11 +117,16 @@ navigazione; con Maiuscolo le lettere vanno all'indietro)
 - **G**: l'immagine successiva
 - **L**: l'elenco successivo
 - **Freccia su e giù**: un elemento alla volta
+- **Freccia sinistra e destra**: la lettera prima e quella dopo, nel testo dell'elemento
+- **Control più freccia sinistra e destra**: la parola prima e quella dopo (sul Mac **Opzione più freccia sinistra e
+  destra**)
 - **Invio, Spazio**: attiva l'elemento
 - **Control più Alt più frecce**: nelle tabelle, una cella alla volta
 - **Esc**: dalla modalità di scrittura torna alla navigazione
 
-Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frecce.
+Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frecce. La parola è Opzione + frecce perché
+sul Mac Control + frecce cambia scrivania. Maiuscolo con le frecce resta al browser, per selezionare il testo. Nelle
+pagine di un'app (Mail, Teams, Slack) Esc va all'app: Grillo + Spazio torna alla navigazione.
 
 **Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
 

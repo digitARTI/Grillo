@@ -839,6 +839,10 @@ msgid "Control plus down arrow"
 msgstr ""
 
 #: grillo/commands.py
+msgid "Control plus left and right arrow"
+msgstr ""
+
+#: grillo/commands.py
 msgid "Control plus left arrow"
 msgstr ""
 
@@ -2069,6 +2073,10 @@ msgid ""
 msgstr ""
 
 #: grillo/commands.py
+msgid "Left and right arrow"
+msgstr ""
+
+#: grillo/commands.py
 msgid "Left arrow, right arrow"
 msgstr ""
 
@@ -2486,6 +2494,10 @@ msgstr ""
 
 #: grillo/progress.py
 msgid "Operation in progress"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Option plus left and right arrow"
 msgstr ""
 
 #: grillo/settings.py
@@ -4167,6 +4179,13 @@ msgstr ""
 
 #: grillo/commands.py
 msgid ""
+"Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the gestures are in the "
+"topic \"Rotor on the touchpad, gestures\". While it is on, the trackpad and the mouse do not move"
+" the pointer: Escape to leave. It needs a trackpad."
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
 "Turns the rotor to the next mode, for example from Headings to Links, and says the name of the "
 "mode. The modes depend on where you are: on web pages headings, links, fields, buttons and "
 "landmarks; in text fields characters, words and lines; always speed, volume and echo. It uses the"
@@ -5747,6 +5766,10 @@ msgid "the assistant"
 msgstr ""
 
 #: grillo/commands.py
+msgid "the character before and after, in the text of the element"
+msgstr ""
+
+#: grillo/commands.py
 msgid "the character to the right and left, the line up and down, the word with Control"
 msgstr ""
 
@@ -5929,6 +5952,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "the window title"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the word before and after"
 msgstr ""
 
 #: grillo/commands.py
