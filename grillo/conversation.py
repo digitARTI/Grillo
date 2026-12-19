@@ -78,6 +78,11 @@ class Conversation:
         return self._open
 
     @property
+    def is_closed(self) -> bool:
+        """Neither open nor opening."""
+        return not self._open and self._opening is None
+
+    @property
     def brain_busy(self) -> bool:
         return self._busy
 

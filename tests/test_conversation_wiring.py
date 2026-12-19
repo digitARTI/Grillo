@@ -1,0 +1,474 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The hands-free conversation inside Grillo (__main__.Grillo and its port, assistant.py, core.py), with a fake
+microphone, a fake Whisper and a fake brain. Nothing here opens a real microphone or loads a model."""
+
+import queue
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import grillo.__main__ as main
+from grillo.i18n import _
+
+
+def until(cond, seconds=3.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.005)
+    return cond()
+
+
+class FakeBrain:
+    def __init__(self, api, confirm, on_tool, on_text):
+        self.confirm = confirm
+        self.asked: list[str] = []
+        self.answer = lambda text: "Risposta a " + text
+        self.cancelled = 0
+        self.go = threading.Event()
+        self.go.set()
+        self._stop = threading.Event()
+
+    def ask(self, text):
+        self.asked.append(text)
+        self._stop.clear()
+        self.go.wait(5)
+        if self._stop.is_set():
+            return "Va bene, mi fermo."
+        return self.answer(text)
+
+    def cancel(self):
+        self.cancelled += 1
+        self._stop.set()
+        self.go.set()
+
+    def reset(self):
+        pass
+
+
+class FakeSpeaker:
+    def __init__(self, on_level=None, output=None):
+        self.said: list[str] = []
+        self.stopped = 0
+
+    def say(self, text):
+        self.said.append(text)
+
+    def stop(self):
+        self.stopped += 1
+
+    def prefetch(self, text):
+        pass
+
+
+class FakeRecorder:
+    def __init__(self, on_level=None):
+        self.started = 0
+        self.stopped = 0
+
+    def start(self):
+        self.started += 1
+
+    def stop(self):
+        self.stopped += 1
+        return np.zeros(16000, np.float32)
+
+
+class FakeTranscriber:
+    def __init__(self):
+        self.texts: dict[int, str] = {}
+        self.hold = threading.Event()
+        self.hold.set()
+
+    def __call__(self, audio):
+        self.hold.wait(5)
+        return self.texts.get(len(audio), "che ore sono")
+
+
+class FakeMic:
+    def __init__(self, on_start, on_utterance, on_failure, *, on_level=None, fail=False):
+        self.on_start, self.on_utterance, self.on_failure = on_start, on_utterance, on_failure
+        self.fail = fail
+        self.running = False
+        self.muted = False
+        self.starts = 0
+
+    def start(self):
+        if self.fail:
+            raise OSError("no microphone")
+        self.starts += 1
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
+class FakeOverlay:
+    hint = "suggerimento"
+
+    def __init__(self):
+        self.states: list[tuple] = []
+        self.notices: list[str] = []
+        self.sounds: list[str] = []
+        self.confirms: list[str] = []
+
+    def state(self, s, msg="", icon=""):
+        self.states.append((s, msg, icon))
+
+    def notice(self, msg):
+        self.notices.append(msg)
+
+    def text(self, role, msg):
+        pass
+
+    def level(self, v):
+        pass
+
+    def sound(self, name):
+        self.sounds.append(name)
+
+    def confirm(self, what, seconds=30):
+        self.confirms.append(what)
+
+    def step_aside(self, x, y):
+        pass
+
+    def said(self):
+        return [m for _s, m, _i in self.states if m] + self.notices
+
+
+@pytest.fixture
+def grillo(monkeypatch, settings_tmp):
+    monkeypatch.setattr(main, "provider", SimpleNamespace(verify=lambda: None))
+    monkeypatch.setattr(main, "llm", SimpleNamespace(client=lambda: None, Brain=FakeBrain))
+    monkeypatch.setattr(main, "tools", SimpleNamespace(on_timer=None))
+    monkeypatch.setattr(main, "screen", SimpleNamespace(before_mouse=[]))
+    monkeypatch.setattr(main, "Recorder", FakeRecorder)
+    monkeypatch.setattr(main, "Transcriber", FakeTranscriber)
+    monkeypatch.setattr(main, "Speaker", FakeSpeaker)
+    mics: list[FakeMic] = []
+    options = {"fail": False}
+
+    def factory(on_start, on_utterance, on_failure, *, on_level=None):
+        mics.append(FakeMic(on_start, on_utterance, on_failure, on_level=on_level, fail=options["fail"]))
+        return mics[-1]
+
+    def make(conversation=True, core=None, **values):
+        settings_tmp.set("assistant.conversation", conversation)
+        for key, value in values.items():
+            settings_tmp.set("assistant." + key, value)
+        g = main.Grillo(overlay=FakeOverlay(), port="off")
+        g.open_mic_factory = factory
+        g.mics, g.mic_options = mics, options
+        if core is not None:
+            g.core_voice = core
+        return g
+
+    return make
+
+
+def _opened(g):
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: g.conversation is not None and g.conversation.is_open)
+    return g.mics[-1]
+
+
+def test_with_conversation_off_v_is_held_as_today(grillo):
+    g = grillo(conversation=False)
+    g.handle({"t": "talk", "s": "down"})
+    assert g._phase == "listening" and g.recorder.started == 1
+    g.handle({"t": "talk", "s": "up"})
+    assert until(lambda: g.speaker.said == ["Risposta a che ore sono"])
+    assert g.conversation is None and g.mics == []
+    assert until(lambda: g._phase == "idle")
+
+
+def test_with_conversation_on_v_down_opens_and_v_down_again_closes(grillo):
+    g = grillo()
+    mic = _opened(g)
+    assert mic.running and g.recorder.started == 0
+    assert "ascolto" in g.overlay.sounds
+    assert _("Conversation open: I'm listening.") in g.overlay.said()
+    g.handle({"t": "talk", "s": "down"})
+    assert not g.conversation.is_open and not mic.running
+    assert _("Conversation closed.") in g.overlay.said()
+    assert g.overlay.sounds == ["ascolto"]  # no sound when it closes
+
+
+def test_v_up_does_nothing_in_a_conversation(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.handle({"t": "talk", "s": "up"})
+    time.sleep(0.05)
+    assert g.conversation.is_open and mic.running and g.recorder.stopped == 0 and g._phase == "idle"
+
+
+def test_the_setting_is_read_at_each_press(grillo, settings_tmp):
+    g = grillo(conversation=False)
+    settings_tmp.set("assistant.conversation", True)
+    _opened(g)
+    settings_tmp.set("assistant.conversation", False)
+    g.handle({"t": "talk", "s": "down"})  # turned off with a conversation open: the press closes it
+    assert until(lambda: not g.conversation.is_open)
+    assert g.recorder.started == 0
+
+
+def test_turning_the_setting_off_closes_an_open_conversation(grillo, settings_tmp):
+    g = grillo()
+    mic = _opened(g)
+    settings_tmp.set("assistant.conversation", False)
+    g.conversation_setting_changed()
+    assert until(lambda: not g.conversation.is_open) and not mic.running
+
+
+def test_an_utterance_is_transcribed_asked_and_said(grillo):
+    g = grillo()
+    mic = _opened(g)
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: g.speaker.said == ["Risposta a che ore sono"])
+    assert g.brain.asked == ["che ore sono"]
+    assert g._last == "Risposta a che ore sono"
+    assert until(lambda: g._phase == "idle" and not g.conversation.brain_busy)
+
+
+def test_utterances_are_transcribed_in_order_off_the_microphone_thread(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.transcribe.texts = {16000: "basta", 8000: "che ore sono"}
+    g.transcribe.hold.clear()
+    started = time.monotonic()
+    mic.on_utterance(np.zeros(8000, np.float32))  # returns at once: Whisper is held
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert time.monotonic() - started < 0.5
+    g.transcribe.hold.set()
+    assert until(lambda: not g.conversation.is_open)
+    assert g.brain.asked == ["che ore sono"]  # the first one first, then «basta» closed it
+
+
+def test_a_transcription_of_a_closed_and_reopened_conversation_is_dropped(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.transcribe.hold.clear()
+    mic.on_utterance(np.zeros(16000, np.float32))
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: not g.conversation.is_open)
+    _opened(g)
+    g.transcribe.hold.set()
+    time.sleep(0.2)
+    assert g.brain.asked == []
+
+
+def test_an_answer_after_the_conversation_closed_is_still_said(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.brain.go.clear()
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: g.brain.asked == ["che ore sono"])
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: not g.conversation.is_open)
+    g.brain.go.set()
+    assert until(lambda: g.speaker.said == ["Risposta a che ore sono"])
+
+
+@pytest.mark.parametrize("how", ["esc", "fermati"])
+def test_a_cancelled_request_ends_the_job_once(grillo, how):
+    g = grillo(conversation_silence=15)
+    mic = _opened(g)
+    g.brain.go.clear()
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: g.conversation.brain_busy and g.brain.asked)
+    if how == "esc":
+        g.handle({"t": "cancel"})
+    else:
+        g.transcribe.texts = {8000: "fermati"}
+        mic.on_utterance(np.zeros(8000, np.float32))
+    assert until(lambda: not g.conversation.brain_busy)
+    assert g.brain.cancelled == 1
+    assert until(lambda: g.speaker.said == ["Va bene, mi fermo."])
+    assert until(lambda: g._phase == "idle")
+
+
+def test_a_brain_that_fails_frees_the_conversation(grillo):
+    g = grillo()
+    mic = _opened(g)
+
+    def broken(text):
+        raise ConnectionError("rete")
+
+    g.brain.answer = broken
+    mic.on_utterance(np.zeros(16000, np.float32))
+    msg = _("My brain is not answering, try again in a moment")
+    assert until(lambda: msg in g.overlay.said())
+    assert until(lambda: not g.conversation.brain_busy and g._phase == "idle")
+    assert g.overlay.said().count(msg) == 1
+
+
+def test_a_request_while_grillo_is_busy_waits(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.brain.go.clear()
+    g.handle({"t": "typed", "msg": "scritto"})
+    assert until(lambda: g.brain.asked == ["scritto"])
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: _("Wait until I have finished.") in g.overlay.said())
+    assert not g.conversation.brain_busy
+    g.brain.go.set()
+
+
+def test_a_reader_command_goes_to_the_core(grillo):
+    g = grillo()
+    routed = []
+    g.route = lambda text: routed.append(text) or True
+    mic = _opened(g)
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: routed == ["che ore sono"])
+    time.sleep(0.05)
+    assert g.brain.asked == []
+
+
+def test_a_confirmation_mutes_the_microphone(grillo, monkeypatch):
+    monkeypatch.setattr(main, "CONFIG", SimpleNamespace(confirm_wait=5))
+    g = grillo()
+    mic = _opened(g)
+    out = []
+    t = threading.Thread(target=lambda: out.append(g._confirm("cancello il file")), daemon=True)
+    t.start()
+    assert until(lambda: mic.muted and g._awaiting_confirm)
+    g.handle({"t": "confirm", "v": True})
+    t.join(3)
+    assert out == [True] and not mic.muted
+
+
+def test_without_the_core_the_microphone_is_muted_while_grillo_speaks(grillo):
+    g = grillo()
+    mic = _opened(g)
+    seen = []
+    g.speaker.say = lambda text: seen.append(mic.muted)
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: seen == [True])
+    assert until(lambda: not mic.muted and g._phase == "idle")
+
+
+def test_with_the_core_its_voice_mutes_the_microphone(grillo):
+    sent = []
+    g = grillo(core=lambda on: sent.append(on) or True)
+    mic = _opened(g)
+    assert sent == [True]
+    seen = []
+    g.speaker.say = lambda text: seen.append(mic.muted)
+    mic.on_utterance(np.zeros(16000, np.float32))
+    assert until(lambda: seen == [False])  # the core says when its voice plays, not Grillo's phase
+    g.core_voice_changed(True)
+    assert mic.muted
+    g.core_voice_changed(False)
+    assert not mic.muted
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: sent == [True, False])
+
+
+def test_with_headphones_speaking_stops_grillo(grillo):
+    g = grillo(headphones=True)
+    mic = _opened(g)
+    g.core_voice_changed(True)
+    assert not mic.muted
+    mic.on_start()
+    assert g.speaker.stopped >= 1
+
+
+def test_a_microphone_that_fails_closes_the_conversation(grillo):
+    g = grillo()
+    mic = _opened(g)
+    mic.on_failure("device lost")
+    assert until(lambda: _("The microphone stopped: conversation closed.") in g.overlay.said())
+    assert not g.conversation.is_open and not mic.running
+
+
+def test_a_microphone_that_does_not_open_leaves_it_closed(grillo):
+    g = grillo()
+    g.mic_options["fail"] = True
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: _("I can't open the microphone.") in g.overlay.said())
+    assert not g.conversation.is_open
+
+
+def test_silence_closes_the_conversation(grillo, monkeypatch):
+    g = grillo(conversation_silence=15)
+    _opened(g)
+    clock = [time.monotonic() + 100]
+    g.conversation._clock = lambda: clock[0]
+    assert until(lambda: _("Conversation closed after a silence.") in g.overlay.said(), seconds=3)
+    assert not g.conversation.is_open
+
+
+def test_the_settings_exist_with_their_defaults():
+    from grillo import settings
+
+    s = settings.SCHEMA
+    assert (s["assistant.conversation"].kind, s["assistant.conversation"].default) == ("si_no", False)
+    silence = s["assistant.conversation_silence"]
+    assert (silence.kind, silence.default, silence.minimum, silence.maximum) == ("intero", 60, 15, 600)
+    assert (s["assistant.headphones"].kind, s["assistant.headphones"].default) == ("si_no", False)
+    for key in ("assistant.conversation", "assistant.conversation_silence", "assistant.headphones"):
+        assert s[key].category == "voce_assistente" and s[key].immediately
+    assert s["assistant.conversation"].label_text() == "Grillo+V apre una conversazione"
+
+
+# --- the messages between the assistant and the core -----------------------------------------------------------
+
+def test_the_core_says_when_its_voice_plays_only_when_asked():
+    from grillo import core
+
+    sent: queue.Queue = queue.Queue()
+    speaking = [False]
+    c = core.Core.__new__(core.Core)
+    c.col = SimpleNamespace(send=sent.put)
+    c.l = SimpleNamespace(voice=SimpleNamespace(speak=lambda: speaking[0]), closed=threading.Event(),
+                          _q=queue.Queue(), closing=threading.Event())
+    time.sleep(0.15)
+    assert sent.empty()  # not asked: nothing
+    c._message({"t": "ascolta_voce", "a": "nucleo", "on": True}, b"")
+    assert sent.get(timeout=1) == {"t": "voce_nucleo", "a": "assistente", "on": False}
+    speaking[0] = True
+    assert sent.get(timeout=1) == {"t": "voce_nucleo", "a": "assistente", "on": True}
+    time.sleep(0.15)
+    assert sent.empty()  # only the changes
+    speaking[0] = False
+    assert sent.get(timeout=1)["on"] is False
+    c._message({"t": "ascolta_voce", "a": "nucleo", "on": False}, b"")
+    time.sleep(0.1)
+    speaking[0] = True
+    time.sleep(0.15)
+    assert sent.empty()
+    assert c.l._q.empty()  # nothing on the reader's thread
+
+
+def test_the_core_stops_watching_when_it_exits():
+    from grillo import core
+
+    sent: queue.Queue = queue.Queue()
+    c = core.Core.__new__(core.Core)
+    c.col = SimpleNamespace(send=sent.put)
+    c.l = SimpleNamespace(voice=SimpleNamespace(speak=lambda: False), closed=threading.Event(),
+                          _q=queue.Queue(), closing=threading.Event())
+    c.l.closing.set()
+    c._message({"t": "ascolta_voce", "a": "nucleo", "on": True}, b"")
+    watcher = c._voice_watcher
+    assert sent.get(timeout=1)["on"] is False
+    c._message({"t": "esci"}, b"")
+    watcher.join(1)
+    assert not watcher.is_alive()
+
+
+def test_the_assistant_passes_the_core_voice_on():
+    from grillo import assistant
+
+    seen = []
+    g = SimpleNamespace(core_voice_changed=seen.append)
+    assistant.core_voice_message(g, {"t": "voce_nucleo", "on": True})
+    assistant.core_voice_message(None, {"t": "voce_nucleo", "on": False})
+    assert seen == [True]

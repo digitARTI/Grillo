@@ -30,6 +30,7 @@ from .settings import read
 log = logging.getLogger("grillo.core")
 
 EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervisor gives 3 in all)
+VOICE_EVERY = 0.05  # how often the voice watcher asks whether the voice plays (seconds)
 
 
 def channel_key_present(environ=os.environ) -> bool:
@@ -53,6 +54,9 @@ def _terminate_self() -> None:
 
 class Core:
     session = None  # macOS: the reader's Session (mac/startup.py), whose guardian the supervisor waits for
+    _voice_watcher: threading.Thread | None = None
+    _voice_watch_stop: threading.Event | None = None
+    _voice_watch_lock = threading.Lock()
 
     def __init__(self, reader, session=None):
         self.l = reader
@@ -94,6 +98,35 @@ class Core:
             msg["guardiano"] = guard.pid if guard is not None else 0
         self.col.send(msg)
 
+    def watch_voice(self, on: bool, every: float = VOICE_EVERY) -> None:
+        """"ascolta_voce": while on, a thread of its own tells the assistant every change of the voice playing
+        ("voce_nucleo"), for the conversation that mutes the microphone while Grillo speaks. It asks the voice
+        (speak(), a short lock), never the reader's thread."""
+        with self._voice_watch_lock:
+            old, self._voice_watch_stop, self._voice_watcher = self._voice_watch_stop, None, None
+            if old is not None:
+                old.set()
+            if not on:
+                return
+            stop = self._voice_watch_stop = threading.Event()
+            closed = getattr(self.l, "closed", None)
+
+            def run() -> None:
+                last = None
+                while not stop.is_set() and not (closed is not None and closed.is_set()):
+                    try:
+                        now = bool(self.l.voice.speak())
+                    except Exception:
+                        log.debug("The voice did not say whether it plays", exc_info=True)
+                        now = last
+                    if now is not None and now != last:
+                        last = now
+                        self.col.send({"t": "voce_nucleo", "a": "assistente", "on": now})
+                    stop.wait(every)
+
+            self._voice_watcher = threading.Thread(target=run, name="core-voice", daemon=True)
+            self._voice_watcher.start()
+
     def _message(self, msg: dict, data: bytes) -> None:
         t, voice = msg.get("t"), self.l.voice
         if t == "parla":
@@ -109,6 +142,8 @@ class Core:
             voice.play_assistant(msg["id"], np.frombuffer(data, np.int16), int(msg["hz"]))
         elif t == "taci_assistente":
             voice.silence_assistant()
+        elif t == "ascolta_voce":
+            self.watch_voice(bool(msg.get("on")))
         elif t == "suono":
             if read("general.sounds"):
                 voice.sound(msg.get("nome", ""))
@@ -132,6 +167,7 @@ class Core:
     def _exit(self) -> None:
         """Closes the reader from its thread. If that thread is stuck on an application that does not answer,
         after EXIT_WITHIN seconds it is closed from here: closing counts more than order."""
+        self.watch_voice(False)
         self.l._q.put(("esci",))
         if not self.l.closing.wait(EXIT_WITHIN):
             log.warning("The reader thread is not responding: closing from here")

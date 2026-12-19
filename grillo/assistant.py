@@ -46,6 +46,12 @@ def without_whisper() -> str:
         item=_("Download the missing models"))
 
 
+def core_voice_message(g, msg: dict) -> None:
+    """"voce_nucleo": the core's voice started or stopped playing (asked with "ascolta_voce")."""
+    if g is not None:
+        g.core_voice_changed(bool(msg.get("on")))
+
+
 class AudioInCore:
     """The output of the assistant's voice when the core is there (tts.Speaker(output=...))."""
 
@@ -174,6 +180,10 @@ class Remote:
         if msg != self.hint:
             self._say(msg)
 
+    def sound(self, name: str) -> None:
+        """A sound of the conversation (Grillo+V with assistant.conversation), played by the core."""
+        self._sound(name)
+
     def confirm(self, what: str, seconds: int = 30) -> None:
         self._a("interfaccia", {"t": "conferma", "testo": what, "secondi": seconds})
         self._a("nucleo", {"t": "conferma", "testo": what, "secondi": seconds})
@@ -251,6 +261,10 @@ def _run(Grillo) -> None:
             settings.SETTINGS.reload()
             if {"dizionario", "reader.english_words"} & set(msg.get("chiavi") or []):
                 pronunciation.load()
+            if g is not None and "assistant.conversation" in (msg.get("chiavi") or []):
+                g.conversation_setting_changed()
+        elif t == "voce_nucleo":
+            core_voice_message(g, msg)
         elif t == "capire":
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
         elif t in ("talk", "cancel", "confirm", "typed", "nuova", "ripeti"):
@@ -262,6 +276,13 @@ def _run(Grillo) -> None:
                 g.repeat()
             else:
                 g.handle({k: v for k, v in msg.items() if k not in ("a", "da")})
+
+    def listen_to_core_voice(on: bool) -> bool:
+        """Asks the core to say when its voice plays (True) or to stop (False). False: no core to ask."""
+        if on and not audio.core:
+            return False
+        col.send({"t": "ascolta_voce", "a": "nucleo", "on": on})
+        return True
 
     def route_to_core(text: str) -> bool:
         name = route.command(text)
@@ -286,6 +307,7 @@ def _run(Grillo) -> None:
             raise stt.WhisperMissing("Whisper is missing")
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
         g.route = route_to_core
+        g.core_voice = listen_to_core_voice
         state["grillo"] = g
         log.info("Assistant ready")
         route.prepare()  # the classifier of spoken commands, in the background (about 2 s)

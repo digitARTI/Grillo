@@ -100,6 +100,15 @@ class Grillo:
         self._awaiting_confirm = False
         self._console_only = False  # confirmation too long for the display: only the one in the console counts
         self._reminders: list[str] = []  # reminders that arrived while Grillo was busy
+        # The hands-free conversation (Grillo+V with assistant.conversation on): a new one each time it opens.
+        self.conversation = None
+        self.open_mic_factory = None  # the open microphone (open_mic.OpenMic), or a fake in the tests
+        # With the whole of Grillo: asks the core (True/False) to say when its voice plays ("voce_nucleo");
+        # it answers whether the core is there to do it (assistant.py).
+        self.core_voice = None
+        self._core_listens = False   # the open conversation hears from the core when its voice plays
+        self._conversation_gen = 0   # changes at each opening: a late transcription of an earlier one is dropped
+        self._to_transcribe: queue.Queue | None = None  # the conversation's sentences, transcribed in order
         self._state("idle")
         if overlay:
             overlay.notice(overlay.hint)
@@ -125,7 +134,8 @@ class Grillo:
                     return
                 self._confirm_q.put(bool(ev.get("v")))
         elif t == "talk" and ev.get("s") == "down":
-            self._start_listening()
+            if not self._toggle_conversation():
+                self._start_listening()
         elif t == "talk" and ev.get("s") == "up":
             self._stop_listening()
         elif t == "cancel":
@@ -151,6 +161,67 @@ class Grillo:
                 self._notice(_("Conversation cleared: let us start again."))
         elif t == "esci":
             self._quit()
+
+    # --- the hands-free conversation ---------------------------------------------------
+
+    def _toggle_conversation(self) -> bool:
+        """Grillo+V when the setting asks for a conversation: it opens or closes it. False: the press is the usual
+        hold-to-talk. The setting is read at each press, so a change applies without restarting; turned off while
+        a conversation is open, the press closes it."""
+        conv = self.conversation
+        if not settings.read("assistant.conversation"):
+            if conv is None or conv.is_closed:
+                return False
+            conv.toggle()
+            return True
+        if conv is None or conv.is_closed:
+            from .conversation import Conversation
+
+            port = ConversationPort(self)
+            conv = port.conv = self.conversation = Conversation(
+                port, silence_seconds=float(settings.read("assistant.conversation_silence")),
+                headphones=bool(settings.read("assistant.headphones")))
+        conv.toggle()
+        return True
+
+    def conversation_setting_changed(self) -> None:
+        """The settings changed: a conversation open when the setting is turned off is closed."""
+        conv = self.conversation
+        if conv is not None and not conv.is_closed and not settings.read("assistant.conversation"):
+            conv.toggle()
+
+    def core_voice_changed(self, on: bool) -> None:
+        """"voce_nucleo": the core's voice started or stopped playing."""
+        conv = self.conversation
+        if conv is not None:
+            conv.voice(on)
+
+    def _own_voice(self, on: bool):
+        """Without the core nobody says when the voice plays: Grillo's own phase "speaking" does. Returns the
+        conversation that was told, to tell it the end."""
+        conv = self.conversation
+        if conv is None or not conv.is_open or self._core_listens:
+            return None
+        conv.voice(on)
+        return conv
+
+    def _transcribe_in_order(self, job) -> None:
+        """Whisper on a thread of its own, one sentence after the other: never on the microphone's thread."""
+        with self._lock:
+            if self._to_transcribe is None:
+                self._to_transcribe = queue.Queue()
+                threading.Thread(target=self._transcriber, args=(self._to_transcribe,), name="trascrivi",
+                                 daemon=True).start()
+            self._to_transcribe.put(job)
+
+    @staticmethod
+    def _transcriber(jobs: queue.Queue) -> None:
+        while True:
+            job = jobs.get()
+            try:
+                job()
+            except Exception:
+                log.exception("A transcription of the conversation failed")
 
     def _start_listening(self) -> None:
         with self._lock:
@@ -203,6 +274,12 @@ class Grillo:
         self._answer(text)
 
     def _answer(self, text: str) -> None:
+        answer = self._ask_brain(text)
+        if answer is not None:
+            self._speak_only(answer)
+
+    def _ask_brain(self, text: str) -> str | None:
+        """The request to the brain, in the history and on the display. None: it failed, and that was said."""
         print("\n" + _("You:     {text}").format(text=text))
         log.info("Question: %s", said(text))
         self._text("user", text)
@@ -212,12 +289,13 @@ class Grillo:
         except Exception:
             log.exception("The model does not answer")
             self.speaker.prefetch(None)  # the voice prepared halfway through the answer is no longer needed
-            return self._fail(_("My brain is not answering, try again in a moment"))
+            self._fail(_("My brain is not answering, try again in a moment"))
+            return None
         print(f"Grillo: {answer}\n")
         log.info("Answer: %s", said(answer))
         self._last = answer
         self._text("grillo", answer)
-        self._speak_only(answer)
+        return answer
 
     def repeat(self) -> None:
         """Grillo+H: says the last answer again (interrupted by a key, or not understood)."""
@@ -238,10 +316,14 @@ class Grillo:
                 return
             self._phase = "speaking"
         self._state("speaking", "", "speaker")
+        conv = self._own_voice(True)
         try:
             self.speaker.say(self.pronunciation(text) if self.pronunciation else text)
         except Exception:
             log.exception("Voice not available")
+        finally:
+            if conv is not None:
+                conv.voice(False)
         self._finish()
 
     def _finish(self, msg: str = "", icon: str = "") -> None:
@@ -287,12 +369,18 @@ class Grillo:
         if self.overlay:
             self.overlay.confirm(what, CONFIG.confirm_wait)
         print("\n" + _(">>> Do you confirm? {what}  [y/n]").format(what=what))
+        conv = self.conversation  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
+        if conv is not None:
+            conv.confirming(True)
         try:
             ok = self._confirm_q.get(timeout=CONFIG.confirm_wait)
         except queue.Empty:
             ok, expired = False, True
         else:
             expired = False
+        finally:
+            if conv is not None:
+                conv.confirming(False)
         self._awaiting_confirm = False
         self._console_only = False
         done = getattr(self.overlay, "confirm_done", None)  # with the whole of Grillo: the core stops waiting for Y or N
@@ -370,6 +458,127 @@ class Grillo:
         self.speaker.stop()
         if self.overlay:
             self.overlay.quit(code)
+
+
+class ConversationPort:
+    """What the conversation (conversation.Port) does inside Grillo: one for each conversation. Nothing here blocks
+    the caller: the microphone's thread, the channel's, the brain's."""
+
+    def __init__(self, g: Grillo):
+        self.g = g
+        self.conv = None   # the Conversation, set right after it is made
+        self.mic = None
+        self.gen = 0
+        self._tick_stop: threading.Event | None = None
+
+    def open_mic(self) -> None:
+        g, conv = self.g, self.conv
+        factory = g.open_mic_factory
+        if factory is None:
+            from .open_mic import OpenMic as factory
+        mic = factory(conv.speech_started, conv.utterance, conv.mic_failed, on_level=g._level)
+        with g._lock:
+            g._conversation_gen += 1
+            self.gen = g._conversation_gen
+        mic.start()  # raises if there is no microphone: the conversation says so and stays closed
+        self.mic = mic
+        g._core_listens = bool(g.core_voice and g.core_voice(True))
+        stop = self._tick_stop = threading.Event()
+
+        def tick() -> None:
+            while not stop.wait(1.0):
+                conv.tick()
+
+        threading.Thread(target=tick, name="conversazione", daemon=True).start()
+
+    def close_mic(self) -> None:
+        g = self.g
+        if self._tick_stop is not None:
+            self._tick_stop.set()
+        mic, self.mic = self.mic, None
+        if mic is not None:
+            mic.stop()
+        if g._core_listens and g.core_voice:
+            g.core_voice(False)
+        g._core_listens = False
+
+    def mute(self, on: bool) -> None:
+        if self.mic is not None:
+            self.mic.muted = on
+
+    def transcribe(self, audio) -> None:
+        gen, g = self.gen, self.g
+
+        def job() -> None:
+            try:
+                text = g.transcribe(audio)
+            except Exception:
+                log.exception("Transcription failed")
+                if gen == g._conversation_gen:
+                    self.announce(_("I cannot transcribe what you said. Try again."))
+                return
+            if gen != g._conversation_gen:  # the conversation closed and opened again: not a new request
+                return
+            self.conv.heard(text)
+
+        g._transcribe_in_order(job)
+
+    def route(self, text: str) -> bool:
+        g = self.g
+        if g.route and g.route(text):
+            g._text("user", text)
+            return True
+        return False
+
+    def ask(self, text: str) -> None:
+        g = self.g
+        with g._lock:
+            busy = g._phase != "idle"
+            if not busy:
+                g._phase = "thinking"
+        if busy:  # a written request, or a reminder being said
+            self.conv.failed(_("Wait until I have finished."))
+            return
+        g._spawn(self._answer, text)
+
+    def _answer(self, text: str) -> None:
+        """Ends with answered() or failed(), exactly once: until then the conversation is busy. After a cancel the
+        brain answers its "I will stop"; a late answer, after the conversation closed, is still said."""
+        g = self.g
+        try:
+            answer = g._ask_brain(text)
+        except Exception:
+            log.exception("The conversation's request failed")
+            g._fail(_("Something went wrong."))
+            answer = None
+        if answer is None:
+            self.conv.failed("")  # already said by _fail
+        else:
+            self.conv.answered(answer)
+
+    def cancel(self) -> None:
+        self.g.handle({"t": "cancel"})  # like Grillo+Esc: the brain stops and still answers
+
+    def say(self, text: str) -> None:
+        self.g._spawn(self.g._speak_only, text)
+
+    def stop_voice(self) -> None:
+        self.g.speaker.stop()
+
+    def announce(self, msg: str) -> None:
+        g = self.g
+        if not msg:
+            return
+        if g._phase == "idle":
+            print(msg)
+            g._state("idle", msg)
+        else:
+            g._notice(msg)
+
+    def sound(self, name: str) -> None:
+        play = getattr(self.g.overlay, "sound", None)
+        if play is not None:
+            play(name)
 
 
 def confirm_answer(text: str) -> bool | None:

@@ -758,6 +758,10 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Close the conversation after a silence of (seconds)"
+msgstr ""
+
 #: grillo/tools.py
 #, python-brace-format
 msgid "Close {names} ({n} process)"
@@ -1234,6 +1238,10 @@ msgstr ""
 msgid "From 10 to 100."
 msgstr ""
 
+#: grillo/settings.py
+msgid "From 15 to 600."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid "From minus 10 to 10. Choose, and press Try to hear it."
 msgstr ""
@@ -1545,6 +1553,10 @@ msgstr ""
 msgid "Grillo's voice"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Grillo+V opens a conversation"
+msgstr ""
+
 #: grillo/installa.py
 #, python-brace-format
 msgid ""
@@ -1836,6 +1848,10 @@ msgstr ""
 msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
 msgstr ""
 
+#: grillo/settings.py
+msgid "I use headphones (I can interrupt Grillo by speaking)"
+msgstr ""
+
 #: grillo/model_fetch.py
 msgid "I will keep trying by myself."
 msgstr ""
@@ -1878,6 +1894,12 @@ msgstr[1] ""
 #: grillo/settings.py
 #, python-brace-format
 msgid "Imported: {names}"
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a conversation, without headphones the microphone does not listen while Grillo speaks, so that"
+" it does not hear itself. With headphones it keeps listening, and speaking stops Grillo's voice."
 msgstr ""
 
 #: grillo/commands.py
@@ -1955,6 +1977,12 @@ msgstr ""
 
 #: grillo/installa.py
 msgid "Installing Grillo…"
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"Instead of holding Grillo+V while you speak, you press it once: Grillo listens, answers and "
+"listens again, until you press it again, say «that's all», or stay silent."
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -3268,7 +3296,7 @@ msgstr ""
 msgid "Something went wrong while downloading the models."
 msgstr ""
 
-#: grillo/conversation.py grillo/reader.py
+#: grillo/__main__.py grillo/conversation.py grillo/reader.py
 msgid "Something went wrong."
 msgstr ""
 
