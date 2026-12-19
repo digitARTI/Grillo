@@ -65,3 +65,64 @@ def test_silero_probability_is_loaded_lazily_and_once(monkeypatch):
     assert p(np.zeros(FRAME, np.float32)) == 0.25
     endpointer.silero_probability()
     assert calls == [1]
+
+
+def test_silero_probability_gives_the_model_a_copy(monkeypatch):
+    import sys
+    import types
+
+    from grillo import endpointer
+
+    def model(x):
+        x[-64:] = 0
+        return [0.9]
+
+    vad = types.ModuleType("faster_whisper.vad")
+    vad.get_vad_model = lambda: model
+    fw = types.ModuleType("faster_whisper")
+    fw.vad = vad
+    monkeypatch.setitem(sys.modules, "faster_whisper", fw)
+    monkeypatch.setitem(sys.modules, "faster_whisper.vad", vad)
+    monkeypatch.setattr(endpointer, "_model", None)
+    frame = np.ones(FRAME, np.float32)
+    endpointer.silero_probability()(frame)
+    assert frame.min() == 1.0
+    e = Endpointer(endpointer.silero_probability())
+    out = [e.feed(np.ones(FRAME, np.float32)) for _ in range(3)]
+    assert out[-1] == ("start", None)
+
+
+def test_feed_keeps_its_own_copy_of_the_frame():
+    e = Endpointer(lambda f: 0.9 if f[0] else 0.1)
+    buf = np.ones(FRAME, np.float32)
+    for _ in range(3):
+        e.feed(buf)
+    buf[:] = 0
+    for _ in range(21):
+        e.feed(buf)
+    kind, audio = e.feed(buf)
+    assert kind == "end" and audio[:FRAME].min() == 1.0
+
+
+def test_the_pre_roll_is_capped_at_10_frames():
+    e = Endpointer(fake)
+    events = [e.feed(f) for f in frames(*([0.1] * 15 + [0.9] * 5 + [0.1] * 22))]
+    assert len(events[-1][1]) == (10 + 2 + 22) * FRAME  # the pre-roll holds the 3 loud frames too
+
+
+def test_a_second_utterance_after_an_end():
+    e = Endpointer(fake)
+    seq = ([0.9] * 5 + [0.1] * 22) * 2
+    ends = [ev for ev in (e.feed(f) for f in frames(*seq)) if ev and ev[0] == "end"]
+    assert len(ends) == 2
+
+
+def test_silero_real_model_smoke():
+    pytest = __import__("pytest")
+    pytest.importorskip("faster_whisper")
+    from grillo import endpointer
+
+    endpointer._model = None
+    x = np.zeros(FRAME, np.float32)
+    p = endpointer.silero_probability()(x)
+    assert 0.0 <= p <= 1.0 and not x.any()

@@ -48,6 +48,7 @@ class Endpointer:
         self._quiet = 0
 
     def feed(self, frame: np.ndarray) -> Event | None:
+        frame = np.array(frame, copy=True)  # the caller may reuse its buffer
         p = self._probability(frame)
         loud = p >= self._start
         quiet = p < self._stop
@@ -89,4 +90,5 @@ def silero_probability() -> Callable[[np.ndarray], float]:
 
             _model = get_vad_model()
         model = _model
-    return lambda frame: float(model(frame)[0])
+    # the model zeroes the tail of its input in place: give it a copy
+    return lambda frame: float(model(np.array(frame, dtype=np.float32, copy=True))[0])
