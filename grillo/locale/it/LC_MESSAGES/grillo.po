@@ -1737,10 +1737,14 @@ msgstr ""
 #: grillo/commands.py
 msgid ""
 "Hold down the Grillo key and V, say what you want and let go: the assistant listens and answers, "
-"and can also act for you."
+"and can also act for you. With «Grillo+V opens a conversation» on in the settings, press it once "
+"instead: Grillo listens, answers and listens again, until you press it again, say «that's all» or"
+" stay silent."
 msgstr ""
-"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde,"
-" e può anche agire per te."
+"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde, e può "
+"anche agire per te. Con «Grillo+V apre una conversazione» acceso nelle impostazioni, premilo invece una "
+"volta: Grillo ascolta, risponde e ascolta di nuovo, finché non lo premi ancora, dici «basta» o resti in "
+"silenzio."
 
 #: grillo/commands.py
 msgid "Home"
@@ -2034,8 +2038,8 @@ msgid ""
 "In a conversation, without headphones the microphone does not listen while Grillo speaks, so that"
 " it does not hear itself. With headphones it keeps listening, and speaking stops Grillo's voice."
 msgstr ""
-"In una conversazione, senza cuffie il microfono non ascolta mentre Grillo parla, perché non senta se "
-"stesso. Con le cuffie continua ad ascoltare, e parlare ferma la voce di Grillo."
+"In una conversazione, senza cuffie il microfono non ascolta mentre Grillo parla, perché non senta"
+" se stesso. Con le cuffie continua ad ascoltare, e parlare ferma la voce di Grillo."
 
 #: grillo/commands.py
 msgid "In a field or a document, reads all the text from the cursor on. Any key stops it."
@@ -2065,17 +2069,17 @@ msgid ""
 "or the one with focus: after each key, if it changed, Grillo says it, and Grillo plus P reads it."
 " Pressed on an element already followed, stops."
 msgstr ""
-"In un programma che non dice cosa cambia, segue l'elemento raggiunto esplorando, "
-"o quello con il focus: dopo ogni tasto, se è cambiato, Grillo lo dice, e Grillo più P lo "
-"legge. Premuto su un elemento già seguito, smette."
+"In un programma che non dice cosa cambia, segue l'elemento raggiunto esplorando, o quello con il "
+"focus: dopo ogni tasto, se è cambiato, Grillo lo dice, e Grillo più P lo legge. Premuto su un "
+"elemento già seguito, smette."
 
 #: grillo/settings.py
 msgid ""
 "In a program that draws its own controls, after a key Grillo says what changed in the texts next "
 "to them (a position, a total, a status), when the focus says nothing by itself."
 msgstr ""
-"In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato "
-"nei testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
+"In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato nei"
+" testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
 
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
@@ -2147,8 +2151,8 @@ msgid ""
 "Instead of holding Grillo+V while you speak, you press it once: Grillo listens, answers and "
 "listens again, until you press it again, say «that's all», or stay silent."
 msgstr ""
-"Invece di tenere premuto Grillo+V mentre parli, lo premi una volta: Grillo ascolta, risponde e ascolta "
-"di nuovo, finché non lo premi ancora, dici «basta», o resti in silenzio."
+"Invece di tenere premuto Grillo+V mentre parli, lo premi una volta: Grillo ascolta, risponde e "
+"ascolta di nuovo, finché non lo premi ancora, dici «basta», o resti in silenzio."
 
 #: grillo/ui/settings_window.py
 msgid "It cannot be changed from here."
@@ -6142,8 +6146,8 @@ msgid "table"
 msgstr "tabella"
 
 #: grillo/commands.py
-msgid "talk to the assistant while you hold it"
-msgstr "parla all'assistente finché lo tieni"
+msgid "talk to the assistant while you hold it; with the conversation on, press it once"
+msgstr "parla all'assistente finché lo tieni; con la conversazione accesa, premilo una volta"
 
 #: grillo/roles.py grillo/screen.py
 msgid "text"

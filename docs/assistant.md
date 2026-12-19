@@ -99,11 +99,14 @@ with the assistant's voice, and goes on listening. Grillo+V held down, as before
 
 - **Closing.** Say a whole sentence like «that's all», «I'm done», «close the conversation», «end the conversation» or
   «goodbye». Or press Grillo+V again. Or stay silent: after 60 seconds (`assistant.conversation_silence`, from 15 to
-  600) Grillo closes it. The silence does not count while Grillo works or speaks. The same words inside a longer
-  sentence are a request, not a closing.
-- **Stopping.** «Stop», «cancel» or «never mind», said alone, stop the work in progress. If Grillo is only speaking,
-  they stop the voice. Grillo+Esc cancels the work as always. Closing the conversation does not cancel the work: a late
-  answer is still said.
+  600) Grillo closes it. The silence counts from your last words, or from the end of Grillo's answer; it does not
+  count while Grillo works or speaks, and the reader's voice while you work does not start it again. Grillo says that
+  the conversation is closed, with a short sound. The same words inside a longer sentence are a request, not a
+  closing.
+- **Stopping.** «Stop», «cancel» or «never mind», said alone, stop the work in progress. Grillo+Esc cancels the work
+  as always. Grillo's voice stops with a key: without headphones the microphone does not listen while Grillo speaks,
+  so a spoken word cannot stop it; with headphones, speaking over Grillo stops its voice. Closing the conversation
+  does not cancel the work: a late answer is still said.
 - **A new request while Grillo works.** Grillo says to wait until it has finished. Spoken commands for the reader, like
   «what time is it», are still done at once.
 - **Confirmations.** A risky action is still confirmed only with Y and N on the keyboard (in Italian, S and N). While a

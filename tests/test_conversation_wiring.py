@@ -15,6 +15,11 @@ import grillo.__main__ as main
 from grillo.i18n import _
 
 
+# Utterances as the open microphone gives them: pre-roll and the quiet that ended them around about a second of speech.
+SPEECH = np.zeros(32000, np.float32)
+OTHER = np.zeros(36000, np.float32)
+
+
 def until(cond, seconds=3.0):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -200,7 +205,7 @@ def test_with_conversation_on_v_down_opens_and_v_down_again_closes(grillo):
     g.handle({"t": "talk", "s": "down"})
     assert until(lambda: _("Conversation closed.") in g.overlay.said())
     assert not g.conversation.is_open and not mic.running
-    assert g.overlay.sounds == ["ascolto"]  # no sound when it closes
+    assert g.overlay.sounds == ["ascolto", "fatto"]  # a short sound when it opens, another when it closes
 
 
 def test_v_up_does_nothing_in_a_conversation(grillo):
@@ -232,7 +237,7 @@ def test_turning_the_setting_off_closes_an_open_conversation(grillo, settings_tm
 def test_an_utterance_is_transcribed_asked_and_said(grillo):
     g = grillo()
     mic = _opened(g)
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: g.speaker.said == ["Risposta a che ore sono"])
     assert g.brain.asked == ["che ore sono"]
     assert g._last == "Risposta a che ore sono"
@@ -242,11 +247,11 @@ def test_an_utterance_is_transcribed_asked_and_said(grillo):
 def test_utterances_are_transcribed_in_order_off_the_microphone_thread(grillo):
     g = grillo()
     mic = _opened(g)
-    g.transcribe.texts = {16000: "basta", 8000: "che ore sono"}
+    g.transcribe.texts = {len(SPEECH): "basta", len(OTHER): "che ore sono"}
     g.transcribe.hold.clear()
     started = time.monotonic()
-    mic.on_utterance(np.zeros(8000, np.float32))  # returns at once: Whisper is held
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(OTHER)  # returns at once: Whisper is held
+    mic.on_utterance(SPEECH)
     assert time.monotonic() - started < 0.5
     g.transcribe.hold.set()
     assert until(lambda: not g.conversation.is_open)
@@ -257,7 +262,7 @@ def test_a_transcription_of_a_closed_and_reopened_conversation_is_dropped(grillo
     g = grillo()
     mic = _opened(g)
     g.transcribe.hold.clear()
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     g.handle({"t": "talk", "s": "down"})
     assert until(lambda: not g.conversation.is_open)
     _opened(g)
@@ -270,7 +275,7 @@ def test_an_answer_after_the_conversation_closed_is_still_said(grillo):
     g = grillo()
     mic = _opened(g)
     g.brain.go.clear()
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: g.brain.asked == ["che ore sono"])
     g.handle({"t": "talk", "s": "down"})
     assert until(lambda: not g.conversation.is_open)
@@ -283,13 +288,13 @@ def test_a_cancelled_request_ends_the_job_once(grillo, how):
     g = grillo(conversation_silence=15)
     mic = _opened(g)
     g.brain.go.clear()
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: g.conversation.brain_busy and g.brain.asked)
     if how == "esc":
         g.handle({"t": "cancel"})
     else:
-        g.transcribe.texts = {8000: "fermati"}
-        mic.on_utterance(np.zeros(8000, np.float32))
+        g.transcribe.texts = {len(OTHER): "fermati"}
+        mic.on_utterance(OTHER)
     assert until(lambda: not g.conversation.brain_busy)
     assert g.brain.cancelled == 1
     assert until(lambda: g.speaker.said == ["Va bene, mi fermo."])
@@ -304,7 +309,7 @@ def test_a_brain_that_fails_frees_the_conversation(grillo):
         raise ConnectionError("rete")
 
     g.brain.answer = broken
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     msg = _("My brain is not answering, try again in a moment")
     assert until(lambda: msg in g.overlay.said())
     assert until(lambda: not g.conversation.brain_busy and g._phase == "idle")
@@ -317,7 +322,7 @@ def test_a_request_while_grillo_is_busy_waits(grillo):
     g.brain.go.clear()
     g.handle({"t": "typed", "msg": "scritto"})
     assert until(lambda: g.brain.asked == ["scritto"])
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: _("Wait until I have finished.") in g.overlay.said())
     assert not g.conversation.brain_busy
     g.brain.go.set()
@@ -328,7 +333,7 @@ def test_a_reader_command_goes_to_the_core(grillo):
     routed = []
     g.route = lambda text: routed.append(text) or True
     mic = _opened(g)
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: routed == ["che ore sono"])
     time.sleep(0.05)
     assert g.brain.asked == []
@@ -344,7 +349,7 @@ def test_a_confirmation_mutes_the_microphone(grillo, monkeypatch):
     assert until(lambda: mic.muted and g._awaiting_confirm)
     g.handle({"t": "confirm", "v": True})
     t.join(3)
-    assert out == [True] and not mic.muted
+    assert out == [True] and until(lambda: not mic.muted)
 
 
 def test_without_the_core_the_microphone_is_muted_while_grillo_speaks(grillo):
@@ -352,7 +357,7 @@ def test_without_the_core_the_microphone_is_muted_while_grillo_speaks(grillo):
     mic = _opened(g)
     seen = []
     g.speaker.say = lambda text: seen.append(mic.muted)
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: seen == [True])
     assert until(lambda: not mic.muted and g._phase == "idle")
 
@@ -364,13 +369,13 @@ def test_with_the_core_its_voice_mutes_the_microphone(grillo):
     assert sent == [True]
     seen = []
     g.speaker.say = lambda text: seen.append(mic.muted)
-    mic.on_utterance(np.zeros(16000, np.float32))
+    mic.on_utterance(SPEECH)
     assert until(lambda: seen == [True])  # its own answer mutes it, even before the core says its voice plays
     assert until(lambda: not mic.muted and g._phase == "idle")
     g.core_voice_changed(True)
     assert mic.muted
     g.core_voice_changed(False)
-    assert not mic.muted
+    assert until(lambda: not mic.muted)
     g.handle({"t": "talk", "s": "down"})
     assert until(lambda: sent == [True, False])
 
@@ -547,10 +552,10 @@ def test_a_core_that_starts_again_is_asked_again(grillo):
     assert mic.muted
     core = assistant.core_seen(g, None, {"nucleo": 100, "assistente": 200})
     core = assistant.core_seen(g, core, {"nucleo": 100, "assistente": 200})  # the same core: nothing
-    assert sent == [True, True] and mic.muted is False
+    assert sent == [True, True] and until(lambda: mic.muted is False)
     g.core_voice_changed(True)
     core = assistant.core_seen(g, core, {"assistente": 200})  # gone: its voice no longer counts
-    assert core is None and not mic.muted
+    assert core is None and until(lambda: not mic.muted)
     assert sent == [True, True]
     assert assistant.core_seen(g, core, {"nucleo": 101}) == 101  # back: asked again
     assert sent == [True, True, True]
@@ -602,5 +607,121 @@ def test_grillo_v_as_a_confirmation_ends_does_not_leave_it_confirming(grillo, mo
     assert until(lambda: g.conversation is not None and g.conversation.is_open)
     mic = g.mics[-1]
     assert until(lambda: not mic.muted)
-    mic.on_utterance(np.zeros(16000, np.float32))  # it listens: the sentence is asked
+    mic.on_utterance(SPEECH)  # it listens: the sentence is asked
     assert until(lambda: g.brain.asked == ["che ore sono"])
+
+
+
+def test_the_microphone_stays_muted_a_little_after_the_voice_ends(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.core_voice_changed(True)
+    assert mic.muted
+    g.core_voice_changed(False)
+    time.sleep(main.VOICE_HOLD_OFF / 2)
+    assert mic.muted  # what still comes out of the speakers is not heard
+    g.core_voice_changed(True)   # a voice starts again within the hold-off: it stays muted
+    time.sleep(main.VOICE_HOLD_OFF + 0.1)
+    assert mic.muted
+    g.core_voice_changed(False)
+    assert until(lambda: not mic.muted)
+
+
+def test_a_sentence_with_too_little_speech_is_not_transcribed(grillo):
+    from grillo.endpointer import speech_seconds
+
+    g = grillo()
+    mic = _opened(g)
+    asked = []
+    g.transcribe = lambda audio: asked.append(len(audio)) or "va bene"
+    short = np.zeros(16000, np.float32)  # pre-roll and the closing quiet, with almost no speech in between
+    assert speech_seconds(short) < main.MIN_SPEECH <= speech_seconds(SPEECH)
+    mic.on_utterance(short)
+    mic.on_utterance(SPEECH)
+    assert until(lambda: asked == [len(SPEECH)])
+
+
+def test_the_reader_voice_does_not_keep_the_conversation_open(grillo):
+    g = grillo(conversation_silence=15)
+    _opened(g)
+    clock = [time.monotonic()]
+    g.conversation._clock = lambda: clock[0]
+    g.conversation._last = clock[0]
+    clock[0] += 14
+    g.core_voice_changed(True)   # the reader speaks while the person works
+    g.core_voice_changed(False)
+    clock[0] += 2
+    assert until(lambda: _("Conversation closed after a silence.") in g.overlay.said(), seconds=3)
+
+
+def test_the_end_of_grillo_answer_restarts_the_silence(grillo):
+    g = grillo(conversation_silence=15)
+    mic = _opened(g)
+    clock = [time.monotonic()]
+    g.conversation._clock = lambda: clock[0]
+    g.conversation._last = clock[0]
+
+    def speak(text):
+        clock[0] += 14   # a long answer
+    g.speaker.say = speak
+    mic.on_utterance(SPEECH)
+    assert until(lambda: g._phase == "idle" and not g.conversation.brain_busy)
+    clock[0] += 5
+    time.sleep(1.2)
+    assert g.conversation.is_open  # 15 s from the end of the answer, not from the request
+
+
+def test_an_open_conversation_keeps_the_assistant_busy():
+    from grillo import assistant
+
+    sent = []
+    ui = assistant.Remote(SimpleNamespace(send=sent.append), threading.Event())
+    busy = lambda: [m["v"] for m in sent if m["t"] == "occupato"]  # noqa: E731
+    ui.conversation_open(True)
+    ui.state("thinking")
+    ui.state("idle")
+    assert busy() == [True]  # still busy: the conversation is open
+    ui.conversation_open(False)
+    assert busy() == [True, False]
+
+
+def test_the_port_tells_the_overlay_when_a_conversation_is_open(grillo):
+    g = grillo()
+    seen = []
+    g.overlay.conversation_open = seen.append
+    _opened(g)
+    assert seen == [True]
+    g.handle({"t": "talk", "s": "down"})
+    assert until(lambda: seen == [True, False])
+
+
+def test_closing_grillo_closes_the_conversation_and_says_so(grillo):
+    g = grillo()
+    mic = _opened(g)
+    g.close_conversation()
+    assert not g.conversation.is_open and not mic.running
+    assert _("Conversation closed.") in g.overlay.said()
+
+
+def test_an_old_conversation_closing_late_leaves_the_new_one_alone(grillo):
+    sent = []
+    g = grillo(core=lambda on: sent.append(on) or True)
+    seen = []
+    g.overlay.conversation_open = seen.append
+    _opened(g)
+    old = g.conversation._port
+    g.conversation.toggle()          # closed: the core is told, and it is no longer busy
+    assert sent == [True, False] and seen == [True, False]
+    _opened(g)                       # a new one
+    assert sent == [True, False, True] and seen == [True, False, True]
+    old.close_mic()                  # the old close arriving late: nothing for the new one
+    assert sent == [True, False, True] and seen == [True, False, True]
+
+
+def test_the_console_says_listening_only_when_held(grillo, monkeypatch, capsys):
+    g = grillo()
+    monkeypatch.setattr(main.sys, "stdin", iter(["", ""]))
+    main.console(g)
+    out = capsys.readouterr().out
+    assert _("Listening... (Enter to finish)") not in out
+    assert until(lambda: _("Conversation closed.") in g.overlay.said())

@@ -29,6 +29,7 @@ log = logging.getLogger("grillo.open_mic")
 _STOP = object()
 _JOIN_TIMEOUT = 2.0
 _LOG_EVERY = 5.0
+_MAX_ERRORS = 20  # errors in a row of the worker (the VAD raising at every block): the microphone has stopped
 
 
 class _Failure:
@@ -50,6 +51,8 @@ class _Session:
         self.reset_wanted = False
         self.dropped = 0
         self.last_log = 0.0
+        self.errors = 0                       # in a row
+        self.error_kinds: set[str] = set()    # each logged once, with its traceback
 
     def put_force(self, item) -> None:
         """A control item goes in even when the queue is full: the oldest block makes room."""
@@ -174,9 +177,27 @@ class OpenMic:
                     self._call(s, self._on_failure, item.reason)
                 else:
                     self._process(s, *item)
+                    s.errors = 0
                 self._log_drops(s)
-            except Exception:
-                log.exception("The open microphone worker had an error")
+            except Exception as e:
+                self._worker_error(s, e)
+
+    def _worker_error(self, s: _Session, e: Exception) -> None:
+        """An error that repeats (at every block) is logged once, and after _MAX_ERRORS in a row the microphone counts
+        as stopped: on_failure, once, so that the conversation closes and says so instead of staying deaf."""
+        kind = type(e).__name__
+        if kind not in s.error_kinds:
+            s.error_kinds.add(kind)
+            log.exception("The open microphone worker had an error")
+        s.errors += 1
+        if s.errors < _MAX_ERRORS:
+            return
+        with s.fail_lock:
+            if s.failed:
+                return
+            s.failed = True
+        log.error("Open microphone failed: %d errors in a row (%s)", s.errors, kind)
+        self._call(s, self._on_failure, f"The microphone stopped working ({kind})")
 
     def _log_drops(self, s: _Session) -> None:
         if s.dropped and time.monotonic() - s.last_log >= _LOG_EVERY:

@@ -1642,7 +1642,9 @@ msgstr ""
 #: grillo/commands.py
 msgid ""
 "Hold down the Grillo key and V, say what you want and let go: the assistant listens and answers, "
-"and can also act for you."
+"and can also act for you. With «Grillo+V opens a conversation» on in the settings, press it once "
+"instead: Grillo listens, answers and listens again, until you press it again, say «that's all» or"
+" stay silent."
 msgstr ""
 
 #: grillo/commands.py
@@ -5865,7 +5867,7 @@ msgid "table"
 msgstr ""
 
 #: grillo/commands.py
-msgid "talk to the assistant while you hold it"
+msgid "talk to the assistant while you hold it; with the conversation on, press it once"
 msgstr ""
 
 #: grillo/roles.py grillo/screen.py

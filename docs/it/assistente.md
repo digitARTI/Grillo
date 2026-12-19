@@ -102,11 +102,14 @@ come prima.
 
 - **Chiudere.** Di' una frase intera come «basta», «ho finito», «chiudi la conversazione», «fine conversazione» o
   «a dopo». Oppure premi di nuovo Grillo+V. Oppure stai zitto: dopo 60 secondi (`assistant.conversation_silence`, da 15
-  a 600) Grillo la chiude. Il silenzio non conta mentre Grillo lavora o parla. Le stesse parole dentro una frase più
-  lunga sono una richiesta, non una chiusura.
-- **Fermare.** «Fermati», «stop», «annulla» o «lascia stare», detti da soli, fermano il lavoro in corso. Se Grillo sta
-  solo parlando, fermano la voce. Grillo+Esc annulla il lavoro come sempre. Chiudere la conversazione non annulla il
-  lavoro: una risposta in ritardo viene detta lo stesso.
+  a 600) Grillo la chiude. Il silenzio si conta dalle tue ultime parole, o dalla fine della risposta di Grillo; non
+  conta mentre Grillo lavora o parla, e la voce del lettore mentre lavori non lo fa ripartire. Grillo dice che la
+  conversazione è chiusa, con un breve suono. Le stesse parole dentro una frase più lunga sono una richiesta, non una
+  chiusura.
+- **Fermare.** «Fermati», «stop», «annulla» o «lascia stare», detti da soli, fermano il lavoro in corso. Grillo+Esc
+  annulla il lavoro come sempre. La voce di Grillo si ferma con un tasto: senza cuffie il microfono non ascolta mentre
+  Grillo parla, quindi una parola non può fermarla; con le cuffie, se parli sopra Grillo la sua voce si ferma.
+  Chiudere la conversazione non annulla il lavoro: una risposta in ritardo viene detta lo stesso.
 - **Una nuova richiesta mentre Grillo lavora.** Grillo dice di aspettare che abbia finito. I comandi detti al lettore,
   come «che ore sono», si fanno subito.
 - **Conferme.** Un'azione rischiosa si conferma sempre e solo con S e N sulla tastiera. Mentre una conferma aspetta il

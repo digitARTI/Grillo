@@ -16,7 +16,9 @@ The rules (reports/2026-12-19-assistente-conversazione-design.md):
 - without headphones the microphone is muted while Grillo speaks (half duplex); with headphones, speaking over
   Grillo stops its voice, not the brain;
 - during a confirmation (Y/N on the keyboard) the microphone is muted and a sentence that arrives is dropped;
-- silence_seconds without a sentence, while nothing is going on, closes it.
+- silence_seconds without a sentence, while nothing is going on, closes it. The clock starts again when the person
+  speaks or answers a confirmation, and when Grillo's own answer ends (answer_said); not for the reader's voice,
+  which speaks all the time while the person works (it only pauses the count while it plays).
 """
 
 import logging
@@ -162,12 +164,16 @@ class Conversation:
         self._port.announce(msg)
 
     def voice(self, on: bool) -> None:
+        """A voice of Grillo plays (any: the reader's too). It mutes without headphones and pauses the silence."""
         with self._lock:
             self._voice = on
-            if not on:
-                self._last = self._clock()
             calls = self._sync_mute()
         self._run(calls)
+
+    def answer_said(self) -> None:
+        """The assistant's own voice has finished: the person has the whole silence to answer it."""
+        with self._lock:
+            self._last = self._clock()
 
     def confirming(self, on: bool) -> None:
         with self._lock:
@@ -235,7 +241,7 @@ class Conversation:
             return []
         self._open = False
         self._muted = False
-        return [self._port.close_mic, lambda: self._port.announce(msg)]
+        return [self._port.close_mic, lambda: self._port.sound("fatto"), lambda: self._port.announce(msg)]
 
     def _sync_mute(self) -> list[Callable[[], None]]:
         """Under the lock: the microphone is muted during a confirmation, and while Grillo speaks without

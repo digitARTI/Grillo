@@ -326,3 +326,44 @@ def test_the_queue_never_grows_past_its_bound_while_the_worker_is_stuck():
     finally:
         release.set()
         mic.stop()
+
+
+def test_an_error_at_every_block_is_logged_once_and_ends_with_on_failure(caplog):
+    def broken(frame):
+        raise RuntimeError("onnxruntime")
+
+    h = Harness(probability=broken)
+    h.mic.start()
+    try:
+        with caplog.at_level("ERROR", logger="grillo.open_mic"):
+            for _ in range(60):
+                h.mic.feed_block(LOUD, 16000)
+            for _ in range(200):
+                if h.failures:
+                    break
+                time.sleep(0.01)
+            h.wait_idle()
+        assert len(h.failures) == 1 and "RuntimeError" in h.failures[0]
+        assert sum("worker had an error" in r.getMessage() for r in caplog.records) == 1
+    finally:
+        h.mic.stop()
+
+
+def test_errors_that_do_not_repeat_do_not_stop_the_microphone():
+    calls = [0]
+
+    def sometimes(frame):
+        calls[0] += 1
+        if calls[0] % 2:
+            raise RuntimeError("once in a while")
+        return 0.1
+
+    h = Harness(probability=sometimes)
+    h.mic.start()
+    try:
+        for _ in range(60):
+            h.mic.feed_block(QUIET, 16000)
+        h.wait_idle()
+        assert h.failures == []
+    finally:
+        h.mic.stop()

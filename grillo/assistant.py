@@ -145,6 +145,8 @@ class Remote:
         self.col, self.end = col, end
         self._phase = "idle"
         self._level_at = 0.0
+        self._working = False        # listening, thinking, speaking or confirming
+        self._conversation = False   # a conversation is open (Grillo+V with assistant.conversation)
 
     def _a(self, who: str, msg: dict) -> None:
         self.col.send({**msg, "a": who})
@@ -158,10 +160,8 @@ class Remote:
 
     def state(self, s: str, msg: str = "", icon: str = "") -> None:
         self._a("interfaccia", {"t": "stato", "s": s, "msg": msg, "icona": icon})
-        busy = s in ("listening", "thinking", "speaking", "confirm")
-        if busy != getattr(self, "_busy", False):  # the supervisor does not restart while the assistant is working
-            self._busy = busy
-            self._a("supervisore", {"t": "occupato", "v": busy})
+        self._working = s in ("listening", "thinking", "speaking", "confirm")
+        self._send_busy()
         if s == "listening":
             self._sound("ascolto")
         elif s == "thinking" and self._phase not in ("thinking", "confirm"):
@@ -187,6 +187,17 @@ class Remote:
         self._a("interfaccia", {"t": "avviso", "msg": msg})
         if msg != self.hint:
             self._say(msg)
+
+    def conversation_open(self, on: bool) -> None:
+        """An open conversation counts as busy: restarting the assistant would drop it without a word."""
+        self._conversation = on
+        self._send_busy()
+
+    def _send_busy(self) -> None:
+        busy = getattr(self, "_working", False) or getattr(self, "_conversation", False)
+        if busy != getattr(self, "_busy", False):  # the supervisor does not restart while the assistant is working
+            self._busy = busy
+            self._a("supervisore", {"t": "occupato", "v": busy})
 
     def sound(self, name: str) -> None:
         """A sound of the conversation (Grillo+V with assistant.conversation), played by the core."""
@@ -344,5 +355,9 @@ def _run(Grillo) -> None:
     # supervisor takes care of it when the settings change.
     end.wait()
     if state["grillo"]:
+        try:  # «Conversation closed.», said by the core: the person does not go on talking to nobody
+            state["grillo"].close_conversation()
+        except Exception:
+            log.exception("The conversation did not close cleanly")
         state["grillo"].brain.cancel()
         state["grillo"].speaker.stop()

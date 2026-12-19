@@ -65,7 +65,7 @@ def test_toggle_opens_and_closes():
     port.calls.clear()
     conv.toggle()
     assert not conv.is_open
-    assert port.calls == [("close_mic",), ("announce", _("Conversation closed."))]
+    assert port.calls == [("close_mic",), ("sound", "fatto"), ("announce", _("Conversation closed."))]
 
 
 def test_basta_closes_the_conversation():
@@ -249,7 +249,7 @@ def test_silence_closes_after_the_set_seconds():
     clock.now += 1
     conv.tick()
     assert not conv.is_open
-    assert port.calls == [("close_mic",), ("announce", _("Conversation closed after a silence."))]
+    assert port.calls == [("close_mic",), ("sound", "fatto"), ("announce", _("Conversation closed after a silence."))]
     assert _("Conversation closed after a silence.") == "Conversazione chiusa dopo un silenzio."
 
 
@@ -307,7 +307,7 @@ def test_a_microphone_that_stops_closes_the_conversation():
     conv, port, _clock = opened()
     conv.mic_failed("device lost")
     assert not conv.is_open
-    assert port.calls == [("close_mic",), ("announce", _("The microphone stopped: conversation closed."))]
+    assert port.calls == [("close_mic",), ("sound", "fatto"), ("announce", _("The microphone stopped: conversation closed."))]
     assert _("The microphone stopped: conversation closed.") == "Il microfono si è fermato: conversazione chiusa."
     port.calls.clear()
     conv.mic_failed("again")
@@ -438,3 +438,30 @@ def test_nothing_slips_between_opening_and_open(entry):
     assert not conv.is_open
     assert len(port.named("open_mic")) == 1
     assert port.named("close_mic") == [("close_mic",)]
+
+
+def test_the_reader_voice_pauses_the_silence_but_does_not_restart_it():
+    conv, _port, clock = opened(silence=60)
+    clock.now += 50
+    conv.voice(True)   # the reader reads while the person works
+    clock.now += 5
+    conv.tick()
+    assert conv.is_open  # not while it plays
+    conv.voice(False)
+    clock.now += 5
+    conv.tick()
+    assert not conv.is_open  # 60 s with no word of the person, the reader's voice does not count
+
+
+def test_the_end_of_the_answer_restarts_the_silence():
+    conv, _port, clock = opened(silence=60)
+    clock.now += 50
+    conv.voice(True)
+    conv.voice(False)
+    conv.answer_said()
+    clock.now += 59
+    conv.tick()
+    assert conv.is_open
+    clock.now += 1
+    conv.tick()
+    assert not conv.is_open

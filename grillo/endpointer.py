@@ -20,6 +20,13 @@ SAMPLE_RATE = 16000
 Event = tuple[Literal["start"], None] | tuple[Literal["end"], np.ndarray]
 
 
+def speech_seconds(audio, *, pre_roll_frames: int = 10, start_frames: int = 3, end_frames: int = 22) -> float:
+    """About how much of an utterance of an Endpointer (with these parameters) is speech: without the quiet frames
+    of the pre-roll before the start and the quiet frames that ended it."""
+    frames = len(audio) / FRAME - end_frames - (pre_roll_frames - start_frames)
+    return max(0.0, frames * FRAME / SAMPLE_RATE)
+
+
 class Endpointer:
     def __init__(
         self,
