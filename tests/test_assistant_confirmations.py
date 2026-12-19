@@ -697,3 +697,16 @@ def test_without_a_window_in_front_the_program_is_unknown(monkeypatch):
     monkeypatch.setattr(tools.desktop, "pid", lambda w: 0)
     monkeypatch.setattr(tools.desktop, "class_name", lambda w: "")
     assert tools._place(0)[0] is None
+
+
+def test_an_optional_argument_sent_as_null_is_not_given(monkeypatch):
+    """gpt-oss sends {"find": null} to read_page (seen on the Mac): the default counts, not None."""
+    def fn(question: str, find: str = ""):
+        return f"{question!r} {find!r}"
+
+    monkeypatch.setattr(llm.tools, "off", lambda name: False)
+    monkeypatch.setitem(llm.tools.TOOLS, "read_text", {"fn": fn, "rischioso": False, "schema": {}})
+    brain = llm.Brain(None, confirm=lambda t: False, on_tool=lambda n: None)
+    assert brain._run_tool("read_text", '{"question": "q", "find": null}').startswith("'q' ''")
+    # a required one stays: the tool says what is wrong instead of running on a default it does not have
+    assert brain._run_tool("read_text", '{"question": null}').startswith("None ''")

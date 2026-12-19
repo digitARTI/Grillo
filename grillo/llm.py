@@ -3,6 +3,7 @@
 """Grillo's brain: the model with the tools for the PC."""
 
 import datetime as dt
+import inspect
 import json
 import logging
 import queue
@@ -601,6 +602,8 @@ class Brain:
             return "Invalid arguments"
         if not isinstance(args, dict):
             return "Invalid arguments"
+        if t:  # some models send null for an optional argument (gpt-oss: {"find": null}): its default counts
+            args = {k: v for k, v in args.items() if v is not None or not _has_default(t["fn"], k)}
         log.info("Tool %s %s", name, said(args, 2000))
         if name in plan_tools:
             self._on_tool(name)
@@ -733,6 +736,15 @@ class Brain:
 # change" is normal and does not mean the action did not work.
 _NAV_KEYS = {"su", "giu", "sinistra", "destra", "home", "end", "pagsu", "paggiu"}
 _SAVE = {"ctrl", "s"}  # saving a file that already has a name changes nothing visible
+
+
+def _has_default(fn: Callable, arg: str) -> bool:
+    """Whether the tool's argument may be left out (an unknown one is kept: the call says it is wrong)."""
+    try:
+        p = inspect.signature(fn).parameters.get(arg)
+    except (TypeError, ValueError):
+        return False
+    return p is not None and p.default is not inspect.Parameter.empty
 
 
 def _expected_silence(name: str, args: dict, result: str, after) -> str:
