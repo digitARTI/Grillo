@@ -6164,6 +6164,11 @@ msgstr ""
 msgid "{key}: keys do not go in the file, I ignored it (use the credentials)"
 msgstr ""
 
+#: grillo/screen.py
+#, python-brace-format
+msgid "{kind} without a name"
+msgstr ""
+
 #: grillo/reader_review.py
 #, python-brace-format
 msgid "{kind}, after {text}"

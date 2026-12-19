@@ -763,7 +763,7 @@ def _focus_commits() -> bool:
     focus = screen.focused_label()
     kind = next((k for k in ("pulsante", "link", "voce di menu") if focus.startswith(screen.kind_name(k) + " «")), "")
     name = focus.partition("«")[2].partition("»")[0]
-    return bool(kind) and (screen.commits(name, kind) or click_starts_programs(kind, name))
+    return bool(kind) and (screen.asks_to_press(kind, name, desktop.foreground()) or click_starts_programs(kind, name))
 
 
 _BROWSERS = {"msedge", "chrome", "firefox", "brave", "opera", "vivaldi", "iexplore", "chromium", "librewolf", "arc", "zen",

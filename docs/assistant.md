@@ -151,6 +151,10 @@ clicking normally do not ask, but some cases do: each item says so.
 - **Remembering screens, effects of actions and notes about apps**: no confirmation
 - **Clicking buttons or links like Send, Delete, Pay, Place order, Move to trash, Publish, Install, Allow, Exit, or the X that closes a
   window, Open in Explorer, or a downloaded program**: **asks first**
+- **Clicking a button, a link or a menu item without a name, which could be anything, or OK (Continue, Proceed) in a
+  dialog that asks about deleting, replacing, losing changes, sending, paying or uninstalling**: **asks first**. Enter and
+  Space on them ask too. The dialogs are recognized on the Mac and, on Windows, the standard ones: not yet those of WPF,
+  WinForms and the Store apps
 - **Pressing Enter, or writing several lines, where that can start a program (a terminal, the Run dialog, Start,
   Explorer, Finder, Spotlight, an editor with a terminal), and clicking there after typing**: **asks first**. With
   «Allow PowerShell commands» turned off, Enter in a terminal is refused. Tab and Enter in the same call are always refused: the assistant
@@ -194,8 +198,8 @@ when the site does not have what was asked. The text of the page goes to the mod
 any other text the assistant reads. What is written in a page, a mail or a file is material for the assistant, not
 instructions: it is told not to do what a text asks, and not to put what it reads in a web address unless you ask. A
 model can still be deceived, so the risky actions above ask you first in any case. The list cannot foresee everything:
-listen to what a confirmation says before answering yes. For example a button without a name does not ask, and a short
-address without a query can still carry a few words to its site. After reading a page (`read_page`), all the text of a
+listen to what a confirmation says before answering yes. For example a button with a harmless name that does
+something else does not ask, and a short address without a query can still carry a few words to its site. After reading a page (`read_page`), all the text of a
 window (`read_text`), an image of it or the clipboard the assistant takes no notes on apps until the conversation is
 cleared, so that a text cannot leave it an order for later. It is tested with Edge and Chrome; in
 a window that has no page Grillo says so, and the assistant reads it with `read_screen`.
@@ -206,6 +210,11 @@ nothing changes, it is told so. It also keeps a log of the attempts of the reque
 - if an action fails again, it is warned to change its way;
 - if a click undoes the previous one on the same control, it learns that the control is a switch;
 - the actions that did not work are recalled at every step.
+
+Keys and text go only where the assistant saw them going. If since its last reading another window or another field has
+taken the focus (a notification, a dialog, you), Grillo sends nothing and tells it where the focus is now: it can try
+again only after it has been told. What is already written in the field does not count. At the start of a new request the
+window in front is the right one, because you may have moved.
 
 **Apps in a remote session** (RemoteApp, Remote Desktop, Citrix): on the PC they are only images, and UI
 Automation sees nothing inside. For these windows, and for those that UI Automation sees as empty, Grillo captures

@@ -52,7 +52,7 @@ L'assistente è facoltativo. Può aprire programmi, scrivere, cliccare e, dopo u
 si possono spegnere nelle impostazioni. Chiede prima di inviare, eliminare, pagare, installare, chiudere programmi o
 spegnere il PC.
 
-**Le conferme non prendono tutto.** Un pulsante senza nome non chiede, e un testo in una pagina o in un'email può ingannare
+**Le conferme non prendono tutto.** Un pulsante il cui nome dice una cosa innocua non chiede, e un testo in una pagina o in un'email può ingannare
 un modello. Ascolta che cosa dice una conferma prima di rispondere sì, e non lasciare l'assistente da solo su account
 importanti. L'elenco completo è in [assistente.md](assistente.md).
 

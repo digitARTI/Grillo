@@ -6429,6 +6429,11 @@ msgstr "{item}, {number} di {total}"
 msgid "{key}: keys do not go in the file, I ignored it (use the credentials)"
 msgstr "{key}: le chiavi non vanno nel file, l'ho ignorata (usa le credenziali)"
 
+#: grillo/screen.py
+#, python-brace-format
+msgid "{kind} without a name"
+msgstr "{kind} senza nome"
+
 #: grillo/reader_review.py
 #, python-brace-format
 msgid "{kind}, after {text}"
