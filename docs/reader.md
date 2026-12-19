@@ -771,7 +771,22 @@ nothing you can hear, Grillo stays silent. The length of the whole track is not 
 
 **Grillo + P** says where you are in the program: «Cursor at 0:03.0, selection 2.0 seconds». Press it twice
 quickly for the start, the end and the length of the selection. It works in the programs that have a module for
-it, for now Audacity; in any other it says «No position in this program».
+it, for now Audacity and mp3DirectCut; in any other it says «No position in this program».
+
+**mp3DirectCut.** mp3DirectCut draws its graph by itself and does not tell Windows where you are, so Grillo
+reads its position and selection fields after each key. The arrows, Page Up and Page Down, Home, End, Up and
+Down (to the start and end of the selection) and Control plus the left and right arrows (to the next part) say
+the new position: «0:14.5». B and N, the keys 1 to 6, Control + Home and Control + End, Control + A, Control + K
+and Control + R say the selection: «Start 0:02.2, end 0:14.5, length 12.3 seconds», or «No selection». Delete,
+C and Control + X say what was cut, or, without a selection, the new part the cue made; Control + Z says
+«Undone. Cursor at …». Space, P and S (play and stop) say nothing: the position moves by itself. Grillo + P
+says the position and the selection, twice quickly also the length of the file; «read selection» reads the
+selection; the status bar command reads the line about the file (format, ID3 tags, decoder), then position and
+selection. One-letter keys are commands here, so they are not echoed. The first time mp3DirectCut starts it shows
+a notice about the audio graph that Enter and Escape do not close: press Space on «Ok»; then Escape closes the
+About window and the choice of language. The same notice comes back after Control + Z, which reloads the file:
+Grillo reads it, Space closes it, and the cut is back. Control + P and Control + L take you into the position and selection
+fields, where you can type a time; Escape takes you back to the graph.
 
 **REAPER.** Use REAPER with the OSARA extension: it is OSARA that says the tracks, the positions and what
 the commands do, and Grillo speaks its messages. When you hold an arrow key and OSARA sends many messages

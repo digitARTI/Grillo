@@ -148,6 +148,11 @@ class Module:
         """The position in the program, said on request (level 1: one press, 2: two presses). None: none here."""
         return None
 
+    def status_bar(self, window: int) -> str | None:
+        """What the status bar command says in the foreground window (window), for a program that keeps it
+        somewhere UI Automation does not call a status bar. None: the reader looks for the status bar itself."""
+        return None
+
     # --- the rotor and continuous reading ---------------------------------------------------------
 
     def rotor_context(self, d: dict, window: int) -> str:
@@ -222,9 +227,11 @@ class Registry:
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
+        from .mp3directcut import Mp3DirectCutModule
         from .taskmgr import TaskManagerModule
         from .teracopy import TeraCopyModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
-                    AudacityModule(reader), TaskManagerModule(reader), TeraCopyModule(reader), WebModule(reader)],
+                    AudacityModule(reader), Mp3DirectCutModule(reader), TaskManagerModule(reader),
+                    TeraCopyModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

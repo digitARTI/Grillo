@@ -806,7 +806,22 @@ disponibile.
 
 **Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
-ora Audacity; negli altri dice «Nessuna posizione in questo programma».
+ora Audacity e mp3DirectCut; negli altri dice «Nessuna posizione in questo programma».
+
+**mp3DirectCut.** mp3DirectCut disegna il grafico da sé e non dice a Windows dove sei, quindi Grillo legge i suoi
+campi di posizione e di selezione dopo ogni tasto. Le frecce, Pagina su e Pagina giù, Inizio, Fine, Su e Giù
+(all'inizio e alla fine della selezione) e Control più le frecce destra e sinistra (alla sezione successiva)
+dicono la nuova posizione: «0:14,5». B e N, i tasti da 1 a 6, Control + Inizio e Control + Fine, Control + A,
+Control + K e Control + R dicono la selezione: «Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi», oppure «Nessuna
+selezione». Canc, C e Control + X dicono che cosa è stato tagliato o, senza selezione, la nuova sezione creata dal
+punto di taglio; Control + Z dice «Annullato. Cursore a …». Spazio, P e S (riproduci e ferma) non dicono nulla:
+la posizione si muove da sola. Grillo + P dice posizione e selezione, premuto due volte in fretta anche la durata
+del file; «leggi selezione» legge la selezione; il comando della barra di stato legge la riga sul file (formato,
+tag ID3, decoder), poi posizione e selezione. Qui le lettere sono comandi, quindi non si ripetono. Al primo avvio
+mp3DirectCut mostra un avviso sul grafico audio che Invio ed Esc non chiudono: premi Spazio su «Ok»; poi Esc
+chiude la finestra delle informazioni e la scelta della lingua. Lo stesso avviso torna dopo Control + Z, che
+ricarica il file: Grillo lo legge, Spazio lo chiude, e il pezzo tagliato è di nuovo al suo posto. Control + P e Control + L portano nei campi di
+posizione e di selezione, dove puoi scrivere un tempo; Esc riporta al grafico.
 
 **REAPER.** Usa REAPER con l'estensione OSARA: è OSARA che dice le tracce, le posizioni e quello che fanno i
 comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA manda tanti messaggi di fila,

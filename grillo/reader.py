@@ -2165,7 +2165,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(self.module.report(level) or _("No position in this program"))
 
     def read_status_bar(self) -> None:
-        self.voice.say(events.status_bar(_foreground()) or _("No status bar"))
+        window = _foreground()
+        self.voice.say(self.module.status_bar(window) or events.status_bar(window) or _("No status bar"))
 
     def read_selection(self) -> None:
         if self.secure and self._refuse_password():

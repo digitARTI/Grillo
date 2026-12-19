@@ -90,3 +90,16 @@ def test_a_second_press_asks_for_the_detail(settings_tmp, monkeypatch):
     now[0] += reader.DOUBLE_PRESS * 2   # too late: starts over from level 1
     l.read_position()
     assert l.voice.spoken == ["level 1", "level 2", "level 1"]
+
+
+def test_the_module_can_give_the_status_bar(settings_tmp, monkeypatch):
+    from grillo import reader
+
+    l = reader.Reader.for_tests(Speaker())
+    monkeypatch.setattr(reader, "_foreground", lambda: 7)
+    monkeypatch.setattr(reader.events, "status_bar", lambda hwnd: "from UI Automation")
+    l.module = SimpleNamespace(status_bar=lambda window: f"module, window {window}")
+    l.read_status_bar()
+    l.module = SimpleNamespace(status_bar=lambda window: None)   # none of its own: the reader looks for it
+    l.read_status_bar()
+    assert l.voice.spoken == ["module, window 7", "from UI Automation"]
