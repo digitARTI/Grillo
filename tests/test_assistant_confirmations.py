@@ -790,3 +790,26 @@ def test_enter_on_ok_in_a_dialog_that_deletes_or_on_a_button_without_a_name_asks
 def test_enter_on_ok_in_an_ordinary_dialog_does_not(desk, dialog):
     dialog.texts, desk.focus = ["Il file è stato salvato."], "button «OK»"
     assert not asks("press_keys", keys="enter")
+
+
+def test_the_confirmation_of_ok_says_what_the_dialog_asks(dialog, monkeypatch):
+    """"Click OK" alone does not say why it asks: the question of the dialog does."""
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert "Eliminare definitivamente questo file?" in tools.describe_call("click", {"number": 41})
+
+
+def test_enter_on_ok_says_what_the_dialog_asks(desk, dialog):
+    desk.focus = "button «OK»"
+    assert "Eliminare definitivamente questo file?" in tools.describe_call("press_keys", {"keys": "enter"})
+
+
+def test_a_long_question_is_cut(dialog, monkeypatch):
+    dialog.texts = ["Eliminare definitivamente " + "questo file molto lungo " * 30 + "?"]
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert len(tools.describe_call("click", {"number": 41})) < 300
+
+
+def test_other_confirmations_do_not_add_a_question(dialog, monkeypatch):
+    _click_on(monkeypatch, "pulsante", "Elimina")
+    described = tools.describe_call("click", {"number": 41})
+    assert "Eliminare definitivamente" not in described

@@ -151,6 +151,9 @@ def describe_call(name: str, args: dict) -> str:
         if text:
             return _('Press {keys} in "{window}" after the text: "{text}"').format(
                 keys=keys, window=where, text=_shortened(text))
+        if question := _focused_question():
+            return _('Press {keys} in "{window}", which asks: "{question}"').format(
+                keys=keys, window=where, question=question)
         return _('Press {keys} in "{window}"').format(keys=keys, window=where)
     if name == "shutdown_pc":
         action = args.get("action", "")
@@ -754,6 +757,16 @@ def _in_a_box() -> bool:
 def _answers_a_box(combos: list[set[str]]) -> bool:
     """A letter that presses a button of a message box ("y", "alt+s"). N is No."""
     return bool({_letter(c - {"alt"}) for c in combos} - {"", " ", "n"}) and _in_a_box()
+
+
+def _focused_question() -> str:
+    """The question of the dialog in front when the focus is on its OK: what Enter or Space answer ('' otherwise)."""
+    from . import screen
+
+    focus = screen.focused_label()
+    if not focus.startswith(screen.kind_name("pulsante") + " «"):
+        return ""
+    return screen.dialog_question(desktop.foreground()) if screen.goes_ahead(focus.partition("«")[2].partition("»")[0]) else ""
 
 
 def _focus_commits() -> bool:

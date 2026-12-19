@@ -778,6 +778,11 @@ msgstr "Clicca per parlare e di nuovo per finire, oppure tieni premuto"
 msgid "Click {control} in \"{window}\""
 msgstr "Clicco {control} in «{window}»"
 
+#: grillo/screen.py
+#, python-brace-format
+msgid "Click {control} in \"{window}\", which asks: \"{question}\""
+msgstr "Clicco {control} in «{window}», che chiede: «{question}»"
+
 #: grillo/installa.py grillo/overlay.py
 msgid "Close"
 msgstr "Chiudi"
@@ -2770,6 +2775,11 @@ msgstr "Premo {keys} in «{window}», dove può avviare un programma"
 #, python-brace-format
 msgid "Press {keys} in \"{window}\", where it can start a program. The text is: \"{text}\""
 msgstr "Premo {keys} in «{window}», dove può avviare un programma. Il testo è: «{text}»"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", which asks: \"{question}\""
+msgstr "Premo {keys} in «{window}», che chiede: «{question}»"
 
 #: grillo/commands.py
 msgid "Pressed twice, it spells; three times, it spells phonetically."
