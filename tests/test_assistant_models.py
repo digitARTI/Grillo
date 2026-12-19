@@ -19,23 +19,7 @@ from grillo.i18n import _
 from grillo.model_files import GROUPS
 from grillo.model_urls import KOKORO_MODEL, KOKORO_VOICES
 
-
-def _import(name):
-    """grillo.stt or grillo.tts, imported in a thread of its own: sounddevice starts PortAudio, which sets the COM mode
-    of the thread that imports it (on Windows), and the UI Automation tests that follow need the main thread untouched."""
-    found = {}
-
-    def target():
-        try:
-            found["module"] = __import__(f"grillo.{name}", fromlist=[name])
-        except ImportError as e:
-            found["error"] = e
-    thread = threading.Thread(target=target)
-    thread.start()
-    thread.join()
-    if "error" in found:
-        pytest.skip(f"could not import grillo.{name}: {found['error']}")
-    return found["module"]
+from _threaded_import import _import
 
 
 def _fill(folder, group):

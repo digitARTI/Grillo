@@ -155,6 +155,8 @@ Il **tasto Grillo** è Ins oppure Bloc Maiusc (dalle impostazioni anche il tasto
 Scorr), e si tiene premuto insieme alla lettera. Premuto due volte di fila, fa il suo mestiere normale.
 
 - Tasto Grillo + V, tenuto premuto: parli all'assistente finché lo tieni.
+  Con «Grillo+V apre una conversazione» nelle impostazioni (spenta all'inizio, novità) la premi una volta e parli
+  liberamente: [docs/it/assistente.md](docs/it/assistente.md#la-conversazione).
 - Tasto Grillo + G: scrivi una domanda all'assistente.
 - Tasto Grillo + D: descrive la schermata. Tasto Grillo + R: la riassume.
 - Tasto Grillo + H: ripete l'ultima risposta.

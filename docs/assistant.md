@@ -15,7 +15,8 @@ The reader says so. If the supervisor crashes, the others close.
 
 Keys, always with the Grillo key (Insert or Caps Lock) held down:
 
-- **Grillo+V, held**: talk to the assistant while you hold it (a sound when it listens and when it thinks)
+- **Grillo+V, held**: talk to the assistant while you hold it (a sound when it listens and when it thinks). With the
+  setting «Grillo+V opens a conversation» it is pressed once: see [the conversation](#the-conversation)
 - **Grillo+G**: a written question to the assistant, which can also act
 - **Grillo+D, Grillo+R**: describes or summarizes the screen (the reader collects, the assistant asks the model)
 - **Grillo+H**: says the last answer again
@@ -87,6 +88,37 @@ menu has «Download the missing models…». The other Whisper sizes (`base`, `m
 downloaded by faster-whisper as before. How the download works, the allowed hosts and where the files go:
 [installer.md](installer.md#voices-and-models-on-request). On the Mac nothing changes: the assistant is on, and it
 downloads Whisper and Kokoro the first time.
+
+## The conversation
+
+This is new, and the testers' feedback is welcome. It is off by default. To turn it on, check «Grillo+V opens a
+conversation» in the settings (`assistant.conversation`).
+
+With it on, you press Grillo+V once and you talk. You do not hold the keys. Grillo hears when a sentence ends, answers
+with the assistant's voice, and goes on listening. Grillo+V held down, as before, is the way when the setting is off.
+
+- **Closing.** Say a whole sentence like «that's all», «I'm done», «close the conversation», «end the conversation» or
+  «goodbye». Or press Grillo+V again. Or stay silent: after 60 seconds (`assistant.conversation_silence`, from 15 to
+  600) Grillo closes it. The silence counts from your last words, or from the end of Grillo's answer; it does not
+  count while Grillo works or speaks, and the reader's voice while you work does not start it again. Grillo says that
+  the conversation is closed, with a short sound. The same words inside a longer sentence are a request, not a
+  closing.
+- **Stopping.** «Stop», «cancel» or «never mind», said alone, stop the work in progress. Grillo+Esc cancels the work
+  as always. Grillo's voice stops with a key: without headphones the microphone does not listen while Grillo speaks,
+  so a spoken word cannot stop it; with headphones, speaking over Grillo stops its voice. Closing the conversation
+  does not cancel the work: a late answer is still said.
+- **A new request while Grillo works.** Grillo says to wait until it has finished. Spoken commands for the reader, like
+  «what time is it», are still done at once.
+- **Confirmations.** A risky action is still confirmed only with Y and N on the keyboard (in Italian, S and N). While a
+  confirmation is waiting the microphone does not listen, and what you say does not count.
+- **Headphones.** Without headphones the microphone does not listen while Grillo speaks, so Grillo does not answer
+  itself. You wait for the end of its voice, or you stop it with a key. With «I use headphones» checked
+  (`assistant.headphones`) the microphone keeps listening, and speaking over Grillo stops its voice.
+- **Privacy.** The conversation uses the same engine as today: Whisper, on the computer. The audio does not leave it.
+  What you ask goes to the model of your service, as before. Engines that listen and speak live (Gemini Live, OpenAI)
+  are a later step.
+
+The words that close and stop are in Grillo's language ([grillo/languages](../grillo/languages/__init__.py)).
 
 ## The assistant alone
 

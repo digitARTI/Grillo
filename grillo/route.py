@@ -60,8 +60,14 @@ def _clean(text: str) -> str:
     return _grammar(current_language())[1].sub("", " ".join(text.split())).strip()
 
 
+def phrase(text: str) -> str:
+    """The sentence as the grammar compares it: _clean() and no accents. Also for the closing and stopping
+    phrases of the conversation (conversation.py)."""
+    return _clean(text).translate(_ACCENTS)
+
+
 def grammar(text: str) -> str | None:
-    return _grammar(current_language())[0].get(_clean(text).translate(_ACCENTS))
+    return _grammar(current_language())[0].get(phrase(text))
 
 
 # --- 2. local classifier ---------------------------------------------------------------------

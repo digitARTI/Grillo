@@ -30,6 +30,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from multiprocessing.connection import Client, Listener
 from typing import Callable
 
@@ -101,6 +102,13 @@ class _Output:
         self.is_closed = True
         self._queue.put(None)
 
+    def drain(self, timeout: float) -> bool:
+        """Waits, at most timeout seconds, until what was sent has left. True if it has."""
+        end = time.monotonic() + timeout
+        while self._queue.unfinished_tasks and not self.is_closed and time.monotonic() < end:
+            time.sleep(0.01)
+        return not self._queue.unfinished_tasks
+
     def _run(self) -> None:
         while (packet := self._queue.get()) is not None:
             try:
@@ -110,6 +118,8 @@ class _Output:
                 if self.on_broken:
                     self.on_broken()
                 return
+            finally:
+                self._queue.task_done()
         try:
             self.conn.close()
         except OSError:
@@ -256,6 +266,10 @@ class Link:
 
     def send(self, msg: dict, data: bytes = b"") -> bool:
         return self._output.send(_encode(msg, data))
+
+    def drain(self, timeout: float = 1.0) -> bool:
+        """Before the process ends: waits, at most timeout seconds, for the messages sent to leave."""
+        return self._output.drain(timeout)
 
     def ask(self, msg: dict, wait: float = 2.0) -> dict | None:
         """Sends a question and waits for the answer (None if it does not arrive in time or if there is nobody)."""

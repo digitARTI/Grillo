@@ -224,6 +224,8 @@ PROFILE = LanguageProfile(
     action_verbs=ACTIONS,
     fillers=("ehi", "ehm", "allora", "senti", "scusa", "ok", "okay", "grillo", "per favore"),
     trailing_fillers=("per favore", "grazie", "grillo"),
+    conversation_end=("basta", "ho finito", "chiudi la conversazione", "fine conversazione", "a dopo"),
+    conversation_stop=("fermati", "stop", "annulla", "lascia stare"),
     stem_length=5,  # letters that count for saying a word is in the examples («lentamente» and «lento» do not)
     # The yes and no written in the settings file (with those of en.py and 1/0).
     yes_words=frozenset({"si", "sì", "vero"}),

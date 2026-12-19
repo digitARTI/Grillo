@@ -787,6 +787,10 @@ msgstr "Clicco {control} in «{window}», che chiede: «{question}»"
 msgid "Close"
 msgstr "Chiudi"
 
+#: grillo/settings.py
+msgid "Close the conversation after a silence of (seconds)"
+msgstr "Chiudi la conversazione dopo un silenzio di (secondi)"
+
 #: grillo/tools.py
 #, python-brace-format
 msgid "Close {names} ({n} process)"
@@ -903,6 +907,18 @@ msgstr "Conversazione azzerata."
 #: grillo/__main__.py
 msgid "Conversation cleared: let us start again."
 msgstr "Conversazione azzerata: ricominciamo da capo."
+
+#: grillo/conversation.py
+msgid "Conversation closed after a silence."
+msgstr "Conversazione chiusa dopo un silenzio."
+
+#: grillo/conversation.py
+msgid "Conversation closed."
+msgstr "Conversazione chiusa."
+
+#: grillo/conversation.py
+msgid "Conversation open: I'm listening."
+msgstr "Conversazione aperta: ti ascolto."
 
 #: grillo/ui/windows.py
 msgid "Copied"
@@ -1271,6 +1287,10 @@ msgstr "Da 0 a 1000."
 msgid "From 10 to 100."
 msgstr "Da 10 a 100."
 
+#: grillo/settings.py
+msgid "From 15 to 600."
+msgstr "Da 15 a 600."
+
 #: grillo/ui/guide.py
 msgid "From minus 10 to 10. Choose, and press Try to hear it."
 msgstr "Da meno 10 a 10. Scegli e premi Prova per sentirla."
@@ -1627,6 +1647,10 @@ msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
 msgid "Grillo's voice"
 msgstr "La voce di Grillo"
 
+#: grillo/settings.py
+msgid "Grillo+V opens a conversation"
+msgstr "Grillo+V apre una conversazione"
+
 #: grillo/installa.py
 #, python-brace-format
 msgid ""
@@ -1713,10 +1737,14 @@ msgstr ""
 #: grillo/commands.py
 msgid ""
 "Hold down the Grillo key and V, say what you want and let go: the assistant listens and answers, "
-"and can also act for you."
+"and can also act for you. With «Grillo+V opens a conversation» on in the settings, press it once "
+"instead: Grillo listens, answers and listens again, until you press it again, say «that's all» or"
+" stay silent."
 msgstr ""
-"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde,"
-" e può anche agire per te."
+"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde, e può "
+"anche agire per te. Con «Grillo+V apre una conversazione» acceso nelle impostazioni, premilo invece una "
+"volta: Grillo ascolta, risponde e ascolta di nuovo, finché non lo premi ancora, dici «basta» o resti in "
+"silenzio."
 
 #: grillo/commands.py
 msgid "Home"
@@ -1823,6 +1851,10 @@ msgstr "Non trovo un grafico qui"
 #: grillo/reader_review.py
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
+
+#: grillo/conversation.py
+msgid "I can't open the microphone."
+msgstr "Non riesco ad aprire il microfono."
 
 #: grillo/supervisor.py
 msgid "I can't read apps started as administrator."
@@ -1950,6 +1982,10 @@ msgstr "Ho rimesso la versione precedente."
 msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
 msgstr "Mi sono fermato al passo {n} di {total}, {step}. Dimmi se continuo."
 
+#: grillo/settings.py
+msgid "I use headphones (I can interrupt Grillo by speaking)"
+msgstr "Uso le cuffie (posso interrompere Grillo parlando)"
+
 #: grillo/model_fetch.py
 msgid "I will keep trying by myself."
 msgstr "Continuo a riprovare da solo."
@@ -1997,6 +2033,14 @@ msgstr[1] "Importate {n} impostazioni"
 msgid "Imported: {names}"
 msgstr "Importate: {names}"
 
+#: grillo/settings.py
+msgid ""
+"In a conversation, without headphones the microphone does not listen while Grillo speaks, so that"
+" it does not hear itself. With headphones it keeps listening, and speaking stops Grillo's voice."
+msgstr ""
+"In una conversazione, senza cuffie il microfono non ascolta mentre Grillo parla, perché non senta"
+" se stesso. Con le cuffie continua ad ascoltare, e parlare ferma la voce di Grillo."
+
 #: grillo/commands.py
 msgid "In a field or a document, reads all the text from the cursor on. Any key stops it."
 msgstr ""
@@ -2025,17 +2069,17 @@ msgid ""
 "or the one with focus: after each key, if it changed, Grillo says it, and Grillo plus P reads it."
 " Pressed on an element already followed, stops."
 msgstr ""
-"In un programma che non dice cosa cambia, segue l'elemento raggiunto esplorando, "
-"o quello con il focus: dopo ogni tasto, se è cambiato, Grillo lo dice, e Grillo più P lo "
-"legge. Premuto su un elemento già seguito, smette."
+"In un programma che non dice cosa cambia, segue l'elemento raggiunto esplorando, o quello con il "
+"focus: dopo ogni tasto, se è cambiato, Grillo lo dice, e Grillo più P lo legge. Premuto su un "
+"elemento già seguito, smette."
 
 #: grillo/settings.py
 msgid ""
 "In a program that draws its own controls, after a key Grillo says what changed in the texts next "
 "to them (a position, a total, a status), when the focus says nothing by itself."
 msgstr ""
-"In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato "
-"nei testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
+"In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato nei"
+" testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
 
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
@@ -2101,6 +2145,14 @@ msgstr "Installo Grillo. Ci vuole circa un minuto."
 #: grillo/installa.py
 msgid "Installing Grillo…"
 msgstr "Installo Grillo…"
+
+#: grillo/settings.py
+msgid ""
+"Instead of holding Grillo+V while you speak, you press it once: Grillo listens, answers and "
+"listens again, until you press it again, say «that's all», or stay silent."
+msgstr ""
+"Invece di tenere premuto Grillo+V mentre parli, lo premi una volta: Grillo ascolta, risponde e "
+"ascolta di nuovo, finché non lo premi ancora, dici «basta», o resti in silenzio."
 
 #: grillo/ui/settings_window.py
 msgid "It cannot be changed from here."
@@ -3466,7 +3518,7 @@ msgstr "Manca qualcosa nelle impostazioni. {details}"
 msgid "Something went wrong while downloading the models."
 msgstr "Qualcosa è andato storto scaricando i modelli."
 
-#: grillo/reader.py
+#: grillo/__main__.py grillo/conversation.py grillo/reader.py
 msgid "Something went wrong."
 msgstr "Qualcosa è andato storto."
 
@@ -3967,6 +4019,10 @@ msgstr ""
 "Il microfono è quello con cui parli all'assistente, tenendo premuto Grillo più V. L'uscita della "
 "voce è dove parla Grillo, per esempio le cuffie. Il sistema audio si può scegliere dopo, nelle "
 "impostazioni avanzate."
+
+#: grillo/conversation.py
+msgid "The microphone stopped: conversation closed."
+msgstr "Il microfono si è fermato: conversazione chiusa."
 
 #: grillo/understand.py
 msgid "The model did not answer. Check the network and try again."
@@ -4703,7 +4759,7 @@ msgstr "Aspetta che abbia finito, poi ricomincia una nuova conversazione."
 msgid "Wait until I have finished, then {command}."
 msgstr "Aspetta che abbia finito, poi {command}."
 
-#: grillo/__main__.py
+#: grillo/__main__.py grillo/conversation.py
 msgid "Wait until I have finished."
 msgstr "Aspetta che abbia finito."
 
@@ -6090,8 +6146,8 @@ msgid "table"
 msgstr "tabella"
 
 #: grillo/commands.py
-msgid "talk to the assistant while you hold it"
-msgstr "parla all'assistente finché lo tieni"
+msgid "talk to the assistant while you hold it; with the conversation on, press it once"
+msgstr "parla all'assistente finché lo tieni; con la conversazione accesa, premilo una volta"
 
 #: grillo/roles.py grillo/screen.py
 msgid "text"

@@ -113,7 +113,9 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, False, VK["2"]): ("change_character_echo", "2", _("character echo")),
         (False, False, VK["3"]): ("change_word_echo", "3", _("word echo")),
         (False, False, VK["s"]): ("change_voice", "S", _("speech on or off")),
-        (False, False, VK["v"]): ("talk_to_assistant", _("V, held down"), _("talk to the assistant while you hold it")),
+        (False, False, VK["v"]): ("talk_to_assistant", _("V, held down"),
+                                     _("talk to the assistant while you hold it; with the conversation on, press "
+                                       "it once")),
         (False, False, VK["h"]): ("repeat_answer", "H", _("repeats the assistant's last answer")),
         (False, False, VK["esc"]): ("cancel", "Esc", _("stops the assistant's work")),
         (False, False, VK["n"]): ("menu", "N", _("the Grillo menu: settings, history, exit")),
@@ -227,7 +229,9 @@ def _explanations() -> dict[str, str]:
         "change_word_echo": _("Turns on or off reading every word when you finish typing it. It stays that "
                                "way next time too."),
         "talk_to_assistant": _("Hold down the Grillo key and V, say what you want and let go: the assistant listens "
-                              "and answers, and can also act for you."),
+                              "and answers, and can also act for you. With «Grillo+V opens a conversation» on in the "
+                              "settings, press it once instead: Grillo listens, answers and listens again, until you "
+                              "press it again, say «that's all» or stay silent."),
         "ask": _("Type a question or a request to the assistant, who looks at the screen to answer."),
         "repeat_answer": _("Says the assistant's last answer again."),
         "cancel": _("Stops what the assistant is doing."),
