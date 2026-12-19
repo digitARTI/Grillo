@@ -14,6 +14,8 @@ blocked). Said at once, they would cover the real element that arrives a moment 
 Pure logic: it can be tried anywhere. It is used by events.py and reader.py.
 """
 
+import re
+
 PANE, WINDOW, MENU_ITEM = 50033, 50032, 50011
 VOICES = {50007, 50011, 50024}   # list, menu, tree item
 # combo box, button with a menu, menu bar: they open a list and, for Windows, keep the focus
@@ -155,14 +157,53 @@ def split_heading(name: str, texts: list[str]) -> str:
 GROUP = 50026
 
 
+TEMPLATE_FIELD = "PART_TextBox"  # the field inside a WPF control made of parts (DatePicker): the name is the control's
+
+
 def container_name(d: dict, parent: dict | None) -> str:
     """The name for an element without one that is all of a group with a name: the same rectangle, as
-    the Search button of Task View (Win+Tab) inside the group "Cerca". Otherwise empty."""
-    if d.get("nome") or not parent or parent.get("tipo") != GROUP or not parent.get("nome"):
+    the Search button of Task View (Win+Tab) inside the group "Cerca". Or the field of a WPF control made of parts,
+    as the DatePicker: the name is given to the control, the focus goes to its field. Otherwise empty."""
+    if d.get("nome") or not parent or not parent.get("nome"):
+        return ""
+    if d.get("id_auto") == TEMPLATE_FIELD and d.get("tipo") == 50004:
+        return parent["nome"]
+    if parent.get("tipo") != GROUP:
         return ""
     if not d.get("rect") or d.get("rect") != parent.get("rect"):
         return ""
     return parent["nome"]
+
+
+def calendar_day(day: str, weekday: str, month: str) -> str:
+    """A day of a modern calendar (the taskbar clock), whose name is only its number, with the header of its column
+    (the weekday) and of its row (the month and the year): "sabato 19 dicembre 2026"."""
+    if not day.isdigit() or not (weekday or month):
+        return day
+    return " ".join(part for part in (weekday, day, month) if part)
+
+
+def inside(inner, outer) -> bool:
+    """Whether a rectangle (left, top, width, height) lies within another."""
+    try:
+        x, y, w, h = inner
+        ox, oy, ow, oh = outer
+    except (TypeError, ValueError):
+        return False
+    return ox <= x and oy <= y and x + w <= ox + ow and y + h <= oy + oh
+
+
+def shows_name_of(d: dict | None, before: dict | None) -> bool:
+    """Whether d is a text inside the element read just before it that only shows part of its name: the number "5"
+    inside the day button "giovedì 5 marzo 2026" of a WPF calendar, the label "_Data" (its access key marked) inside
+    the label "Data". Read again, every day of a calendar would be heard twice. Or a text inside a field with a value:
+    its placeholder ("<Inserire testo qui>" of a WPF DatePicker, there even when a date is written)."""
+    if not d or not before or d.get("tipo") != DIALOG_TEXT or not inside(d.get("rect"), before.get("rect")):
+        return False
+    if before.get("tipo") == 50004 and before.get("ha_valore"):
+        return True
+    text = plain(d.get("nome")).replace("_", "").lower()
+    return bool(text) and re.search(rf"(?<!\w){re.escape(text)}(?!\w)", plain(before.get("nome")).lower()) is not None
 
 
 # The other columns of a row in a classic list in details view (SysListView32: Disk Management, Services,

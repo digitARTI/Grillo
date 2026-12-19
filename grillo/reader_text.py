@@ -36,7 +36,7 @@ def _spoken_states() -> tuple[str, ...]:
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 
 
-_CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
+_CHECKBOX, _COMBO_BOX, _RADIO, _TAB, _CALENDAR = 50002, 50003, 50013, 50019, 50001
 _SLIDERS = {50015, 50016}  # slider and spin box: what changes with the arrows is their value
 _DOCUMENT = 50030
 _DATA_ITEM = 50029  # a table cell (WinForms DataGridView): the name is the place, the content is the value
@@ -133,6 +133,8 @@ def states(d: dict) -> list[str]:
         out.append(_("empty"))  # a list with no items (events._without_items)
     if d.get("password"):
         out.append(_("password"))
+    elif kind == _CALENDAR and d.get("ha_valore") and d.get("valore"):
+        out.append(" ".join(str(d["valore"]).split()))  # the chosen day of a classic month calendar (events._dates)
     elif kind in (_FIELD, _COMBO_BOX) and d.get("ha_valore"):
         # Not for a document: the "value" is the whole text, and on arriving you would hear the start
         # of the page at every window change. The text is read with the arrows and the commands.

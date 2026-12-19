@@ -5093,6 +5093,11 @@ msgstr "al cubo"
 msgid "dash"
 msgstr "trattino"
 
+#: grillo/date_picker.py
+#, python-brace-format
+msgid "day {day}"
+msgstr "giorno {day}"
+
 #: grillo/provider.py grillo/settings.py
 msgid "decider"
 msgstr "decisore"
@@ -5276,6 +5281,11 @@ msgstr "cancelletto"
 msgid "header"
 msgstr "intestazione"
 
+#: grillo/date_picker.py
+#, python-brace-format
+msgid "hour {hour}"
+msgstr "ore {hour}"
+
 #: grillo/reader_text.py grillo/screen.py
 msgid "icon"
 msgstr "icona"
@@ -5447,6 +5457,11 @@ msgstr "meno"
 #, python-brace-format
 msgid "minus {span}"
 msgstr "meno {span}"
+
+#: grillo/date_picker.py
+#, python-brace-format
+msgid "minutes {minute}"
+msgstr "minuti {minute}"
 
 #: grillo/web.py
 msgid "more buttons"
@@ -5806,6 +5821,11 @@ msgstr "ricerca"
 #: grillo/commands.py
 msgid "searches for an element by name"
 msgstr "cerca un elemento per nome"
+
+#: grillo/date_picker.py
+#, python-brace-format
+msgid "seconds {second}"
+msgstr "secondi {second}"
 
 #: grillo/reader_text.py
 msgid "section sign"
@@ -6311,6 +6331,11 @@ msgstr "finestra"
 #: grillo/commands.py
 msgid "word echo"
 msgstr "eco delle parole"
+
+#: grillo/date_picker.py
+#, python-brace-format
+msgid "year {year}"
+msgstr "anno {year}"
 
 #: grillo/reader_text.py
 msgid "yen"

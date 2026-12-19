@@ -45,7 +45,7 @@ from grillo.reader import Reader  # noqa: E402
 from grillo.reader_start import reader_present  # noqa: E402
 from grillo.speech import Speaker  # noqa: E402
 
-SHIFT, END, PGDN = 0x10, 0x23, 0x22
+SHIFT, END, PGDN, PGUP = 0x10, 0x23, 0x22, 0x21
 user32 = ctypes.windll.user32
 WHEN = datetime.datetime(2026, 3, 5, 9, 5, 7)   # day and month below 10: the two-digit forms with a zero
 
@@ -201,6 +201,8 @@ def winforms(reader, folder, name):
         t.step("Grillo+Tab: primo selettore", lambda: grillo(TAB), check="5 marzo")
         for picker in ("Data breve", "Data lunga", "Ora", "Data e ora", "Giorno della settimana"):
             t.step(f"{picker}: Destra (campo dopo)", lambda: key(RIGHT))
+            t.step(f"{picker}: Destra (ancora)", lambda: key(RIGHT))
+            t.step(f"{picker}: Sinistra (torna)", lambda: key(LEFT))
             t.step(f"{picker}: Su (cambia)", lambda: key(UP))
             t.step(f"{picker}: Giù (torna)", lambda: key(DOWN))
             t.step(f"{picker}: Grillo+Tab", lambda: grillo(TAB))
@@ -212,9 +214,10 @@ def winforms(reader, folder, name):
             t.step(f"Tab dopo {picker}", lambda: key(TAB))
         t.step("Testo: Grillo+Su (riga)", lambda: grillo(UP), check="5 marzo")
         t.step("Testo: Ctrl+Destra", lambda: combo(CTRL, RIGHT))
-        t.step("Tab: calendario", lambda: key(TAB))
-        for k, label in ((RIGHT, "Destra"), (DOWN, "Giù"), (PGDN, "Pagina giù"), (LEFT, "Sinistra")):
-            t.step(f"Calendario: {label}", lambda k=k: key(k))
+        t.step("Tab: calendario", lambda: key(TAB), check="marzo")
+        for k, label, said in ((RIGHT, "Destra", "6 marzo"), (DOWN, "Giù", "13 marzo"), (PGDN, "Pagina giù", "aprile"),
+                               (LEFT, "Sinistra", "12 aprile")):
+            t.step(f"Calendario: {label}", lambda k=k: key(k), check=said)
         t.read_window()
     finally:
         close(t, before)
@@ -261,6 +264,10 @@ def taskbar_calendar(reader, folder, name):
     try:
         if _tab_to(t, "CalendarViewDayItem"):
             _days(t, "Giorni")
+            # back to the month of today, then up into the days the grid shows of the month before
+            t.step("Giorni: Pagina su", lambda: key(PGUP))
+            for i in range(3):
+                t.step(f"Giorni: Su {i + 1}", lambda: key(UP), check="novembre|dicembre")
     finally:
         key(ESC)
         time.sleep(0.5)

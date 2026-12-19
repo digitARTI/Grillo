@@ -88,6 +88,7 @@ def looking(monkeypatch):
            voice=NS(say=lambda text, **k: said.append(text)), _leave_page=lambda w: None)
     r._focus_now = lambda: r.answer and dict(r.answer)
     r._value_late = lambda d: False
+    r._moved_part = lambda d: reader.Reader._moved_part(r, d)
     r._focus = lambda d, now: said.append(d["nome"])
     r.look = lambda: reader.Reader._look_again(r)
     return r
