@@ -40,7 +40,11 @@ on a Mac with Apple silicon: the first text after about 0.5-0.8 seconds, the rev
 
 - In browse mode the keys are [those of Windows](reader.md#keys-without-the-grillo-key): H the next heading, K the
   next link, F the next field, T the next table, with Shift backwards; the up and down arrows move one element at a
-  time; Enter or Space activates. The rotor has headings, links, fields, buttons and landmarks.
+  time; Enter or Space activates. The rotor has headings, links, fields, buttons, landmarks, characters and words.
+- The right and left arrows read the text of the element a character at a time, **Option** + right and left a word
+  at a time (Control + arrows changes desktop on the Mac). At the end of the text you go on to the next element with
+  text. Grillo + K, Grillo + Shift + K and Grillo + L read the word, the character and the text there. Shift with the
+  arrows, and Shift + Option, stay with the browser, to select.
 - In a text field the letters go to the field. Esc goes back to browse mode, Grillo + Space changes mode by hand.
 - In a password field macOS keeps the keys for itself, in every app: Grillo says so, and its commands do not work until
   you leave the field with Tab. On a page F and E only bring you to the field, so the letters are never typed into it:
@@ -53,17 +57,42 @@ on a Mac with Apple silicon: the first text after about 0.5-0.8 seconds, the rev
 - The start of the page is read first, so the keys work before the rest is there: after about 0.1 seconds on a
   GitHub page, half a second on a Wikipedia page of 27,000 elements.
 
+### Web pages in apps
+
+Many Mac apps show a web page inside their window: a message in Mail, the chats of Teams, Slack, Discord and
+WhatsApp, the pages of Notion, the previews of VS Code. Where the focus is in such a page, browse mode works as in a
+browser, with the same keys.
+
+- In the fields you write: the letters go to the app.
+- The parts that work with their own keys stay with the app: lists, trees, tabs, menus, grids and toolbars, and
+  whatever the page declares an «application». There the letters and the arrows do what the app wants, as in NVDA.
+  Outside the page (the sidebar of Mail, the list of the messages) the reader is the usual one.
+- In focus mode **Esc goes to the app**: it closes a thread, a menu, the emoji picker. Grillo + Space goes back to
+  browse mode. In the browsers Esc is still Grillo's.
+- **Grillo + Space** in the page of an app puts it in focus mode, and Grillo remembers it for that app while Grillo
+  runs, until Grillo + Space again: in an app where browse mode gets in the way you turn it off once.
+- The Electron apps (Teams, Slack, Discord, VS Code) show their accessibility only when asked: Grillo asks.
+
+### Other commands of the Mac reader
+
+- **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
+  of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
+- **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
+  Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
+- **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
+  [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
+  needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
+  once, and if Grillo falls macOS frees it by itself. The gestures with three and four fingers stay with macOS.
+
 ### Not yet in the Mac reader
 
-- Reading the text of a page by character and by word, and the pages that other apps show (Mail, Teams, Slack).
-- The rotor on the touchpad (Grillo + Shift + T). The rotor with the arrow keys works.
-- The status bar (Grillo + End).
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
   N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
-- Giving a name to an element (Grillo + E, Grillo + Shift + E) when its app gives it no identifier.
 - Braille displays.
-- What the reader does for single Windows programs: the charts of Task Manager (Grillo + Shift + G), the position
-  in Audacity (Grillo + P), LibreOffice, and Java programs through their bridge.
+
+What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
+a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in
+Audacity (Grillo + P), LibreOffice through IAccessible2, and Java programs through their bridge.
 
 In the whole Grillo the keys that ask the assistant's model are there, but they have not been tried yet on a Mac with
 a model's key and a microphone: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary

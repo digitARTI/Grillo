@@ -69,3 +69,32 @@ def test_context_never_set_is_other():
     r = Rotor()
     assert [m.key for m in r.valid()] == ["velocita", "volume", "eco_caratteri", "eco_parole"]
     assert r.run(+1).key == "volume"
+
+
+def test_rotor_web_has_characters_and_words():
+    r = Rotor()
+    r.context("web")
+    keys = [m.key for m in r.valid()]
+    assert keys[:7] == ["titoli", "collegamenti", "campi", "pulsanti", "riferimenti", "caratteri", "parole"]
+    assert "righe" not in keys
+
+
+def test_a_visit_to_the_text_does_not_change_the_page_mode():
+    r = Rotor()
+    r.context("web")
+    assert r.chosen().key == "titoli"
+    r.context("testo")
+    assert r.chosen().key == "caratteri"
+    r.context("web")
+    assert r.chosen().key == "titoli"
+
+
+def test_the_text_mode_does_not_carry_into_the_page():
+    r = Rotor()
+    r.context("testo")
+    r.run(+1)
+    assert r.chosen().key == "parole"
+    r.context("web")
+    assert r.chosen().key == "titoli"
+    r.context("testo")
+    assert r.chosen().key == "parole"

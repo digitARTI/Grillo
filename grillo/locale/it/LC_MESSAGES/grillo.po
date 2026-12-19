@@ -868,6 +868,10 @@ msgid "Control plus down arrow"
 msgstr "Control più freccia giù"
 
 #: grillo/commands.py
+msgid "Control plus left and right arrow"
+msgstr "Control più freccia sinistra e destra"
+
+#: grillo/commands.py
 msgid "Control plus left arrow"
 msgstr "Control più freccia sinistra"
 
@@ -2203,6 +2207,10 @@ msgstr ""
 "suo riquadro."
 
 #: grillo/commands.py
+msgid "Left and right arrow"
+msgstr "Freccia sinistra e destra"
+
+#: grillo/commands.py
 msgid "Left arrow, right arrow"
 msgstr "Freccia sinistra, freccia destra"
 
@@ -2434,6 +2442,10 @@ msgstr "Nessuna selezione"
 msgid "No status bar"
 msgstr "Nessuna barra di stato"
 
+#: grillo/mac/touchpad.py
+msgid "No trackpad: use the rotor from the keyboard"
+msgstr "Nessun trackpad: il rotore si usa da tastiera"
+
 #: grillo/dictionary.py
 msgid "No user file: the dictionary cannot be saved"
 msgstr "Nessun file dell'utente: il dizionario non si può salvare"
@@ -2629,6 +2641,10 @@ msgstr "Operazione terminata"
 #: grillo/progress.py
 msgid "Operation in progress"
 msgstr "Operazione in corso"
+
+#: grillo/commands.py
+msgid "Option plus left and right arrow"
+msgstr "Opzione più freccia sinistra e destra"
 
 #: grillo/settings.py
 msgid "Other service compatible with OpenAI"
@@ -3973,6 +3989,10 @@ msgstr "I comandi di lettura compitano subito: una volta compita, due volte comp
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr "La richiesta all'attività di aggiornamento non è valida: la scarto."
 
+#: grillo/mac/touchpad.py
+msgid "The rotor on the trackpad is not available on this Mac"
+msgstr "Il rotore sul trackpad non c'è su questo Mac"
+
 #: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start."
 msgstr "La rete di sicurezza di Grillo non è partita."
@@ -4333,10 +4353,6 @@ msgstr "Troppo lungo da compitare"
 msgid "Touchpad mode did not start"
 msgstr "La modalità touchpad non è partita"
 
-#: grillo/reader.py
-msgid "Touchpad mode is not available on the Mac yet"
-msgstr "La modalità touchpad sul Mac non c'è ancora"
-
 #: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr "La modalità touchpad vuole Windows 11"
@@ -4388,6 +4404,16 @@ msgstr ""
 "Accende e spegne il rotore sul touchpad, con i gesti di VoiceOver: i gesti sono nell'argomento "
 "«Rotore sul touchpad, gesti». Finché è acceso il touchpad e il mouse non muovono il puntatore: "
 "Esc per uscire. Serve Windows 11 e un touchpad di precisione."
+
+#: grillo/commands.py
+msgid ""
+"Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the gestures are in the "
+"topic \"Rotor on the touchpad, gestures\". While it is on, the trackpad and the mouse do not move"
+" the pointer: Escape to leave. It needs a trackpad."
+msgstr ""
+"Accende e spegne il rotore sul trackpad, con i gesti di VoiceOver: i gesti sono nell'argomento "
+"«Rotore sul touchpad, gesti». Finché è acceso il trackpad e il mouse non muovono il puntatore: "
+"Esc per uscire. Serve un trackpad."
 
 #: grillo/commands.py
 msgid ""
@@ -5528,7 +5554,7 @@ msgstr "porta solo il mouse sopra l'elemento"
 msgid "navigation"
 msgstr "navigazione"
 
-#: grillo/reader.py grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py grillo/web.py
 msgid "new line"
 msgstr "a capo"
 
@@ -6028,6 +6054,10 @@ msgid "the assistant"
 msgstr "l'assistente"
 
 #: grillo/commands.py
+msgid "the character before and after, in the text of the element"
+msgstr "la lettera prima e quella dopo, nel testo dell'elemento"
+
+#: grillo/commands.py
 msgid "the character to the right and left, the line up and down, the word with Control"
 msgstr "il carattere a destra e sinistra, la riga su e giù, la parola con Control"
 
@@ -6211,6 +6241,10 @@ msgstr "tutta la finestra"
 #: grillo/commands.py
 msgid "the window title"
 msgstr "il titolo della finestra"
+
+#: grillo/commands.py
+msgid "the word before and after"
+msgstr "la parola prima e quella dopo"
 
 #: grillo/commands.py
 msgid "the word with the cursor"

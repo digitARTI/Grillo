@@ -142,12 +142,11 @@ def test_the_reader_starts_on_the_mac_with_fakes(reader, settings_tmp, monkeypat
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS")
-def test_on_the_mac_touchpad_mode_stays_off(fake_reader):
-    from grillo.i18n import _
+def test_on_the_mac_touchpad_mode_comes_from_mac_touchpad():
+    from grillo import reader
+    from grillo.mac import touchpad as mac_touchpad
 
-    fake_reader.touchpad_mode()
-    assert fake_reader.touchpad is None
-    assert _("Touchpad mode is not available on the Mac yet") in fake_reader.voice.spoken
+    assert reader._touchpad_module() is mac_touchpad  # the reader's side: tests/test_mac_touchpad.py
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS")

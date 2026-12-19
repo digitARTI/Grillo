@@ -110,6 +110,21 @@ VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "p
       **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
 
 
+def quick_match(quick_ones, ctrl: bool, alt: bool, shift: bool, vk: int, mac: bool) -> tuple[bool, bool] | None:
+    """Whether a key goes to the reader inside a page: (with Ctrl+Alt, by word), or None if it goes to the program.
+    Ctrl or Alt alone are shortcuts of the browser, and Shift with an arrow selects: those pass."""
+    if ctrl == alt and (ctrl, vk) in quick_ones:
+        return ctrl, False
+    if shift:
+        return None
+    if not (ctrl or alt) and ("bare", vk) in quick_ones:
+        return False, False
+    word_key = (alt and not ctrl) if mac else (ctrl and not alt)  # Option+arrow on the Mac, Ctrl+arrow on Windows
+    if word_key and ("word", vk) in quick_ones:
+        return False, True
+    return None
+
+
 class Keys:
     """on_key(vk, character): a key that reached the application. on_command(ctrl, shift, vk, alt):
     a key pressed together with the Grillo key. Both called from the hook's thread: they must
@@ -119,11 +134,11 @@ class Keys:
     on_toggle: Callable[[int, bool], None] | None = None
 
     def __init__(self, on_key: Callable[[int, str], None], on_command: Callable[[bool, bool, int, bool], None],
-                 also_injected: bool = False, on_quick: Callable[[bool, bool, int], None] | None = None):
+                 also_injected: bool = False, on_quick: Callable[[bool, bool, int, bool], None] | None = None):
         self.on_key, self.on_command, self.on_quick = on_key, on_command, on_quick
         # In web pages: the keys (with Ctrl+Alt, key) that go to the reader instead of the browser,
         # without the Grillo key. Whoever sets it replaces it whole: the hook reads it from another thread.
-        self.quick_ones: frozenset[tuple[bool, int]] | None = None
+        self.quick_ones: frozenset[tuple[bool | str, int]] | None = None
         self.also_injected = also_injected  # for tests: it also reacts to keys sent by a program
         self.grillo, self.grillo_name = GRILLO_KEYS[read("keyboard.grillo_key")]
         # The release of a key given as a command (Grillo+V held: speaks to the assistant as long as you hold it).
@@ -276,10 +291,11 @@ class Keys:
             return True
         quick_ones = self.quick_ones
         if quick_ones and self.on_quick and vk not in CTRL | SHIFT | ALT | WIN and not self._down & WIN:
-            ctrl, alt = bool(self._down & CTRL), bool(self._down & ALT)
-            if ctrl == alt and (ctrl, vk) in quick_ones:  # Ctrl or Alt alone are browser shortcuts
+            ctrl, alt, shift = bool(self._down & CTRL), bool(self._down & ALT), bool(self._down & SHIFT)
+            taken = quick_match(quick_ones, ctrl, alt, shift, vk, mac=False)
+            if taken is not None:  # Ctrl or Alt alone are browser shortcuts
                 self._swallowed.add(vk)
-                self.on_quick(ctrl, bool(self._down & SHIFT), vk)
+                self.on_quick(taken[0], shift, vk, taken[1])
                 return True
         self.on_key(vk, "" if vk in CTRL | SHIFT | ALT | WIN else self._character(vk, k.scan))
         if vk in TOGGLES and not repeated:

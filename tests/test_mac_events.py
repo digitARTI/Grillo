@@ -418,7 +418,71 @@ def test_descendants_are_the_visible_elements_in_order(window):
 def test_find_looks_for_the_name_in_the_window(window):
     found = events.find(7, "INVIA")
     assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
+
+
+# --- the status bar: the texts in the strip at the bottom of the window ---------------------
+
+def _finder(monkeypatch, *children):
+    w = Node("AXWindow", AXPosition=(0, 0), AXSize=(800, 600), children=list(children))
+    monkeypatch.setattr(ax, "element", lambda n: w if n == 7 else None)
+    return w
+
+
+def _strip_text(value, x, y, w, h, key="AXValue"):
+    return Node("AXStaticText", AXPosition=(x, y), AXSize=(w, h), **{key: value})
+
+
+def test_status_bar_bottom_texts(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("100 GB disponibili", 300, 570, 120, 16), _strip_text("12 elementi", 10, 570, 80, 16),
+            _strip_text("12 elementi", 500, 570, 80, 16), _strip_text("Titolo", 10, 5, 80, 16),
+            _strip_text("Ultimo", 600, 570, 50, 16, key="AXTitle"))
+    assert events.status_bar(7) == "12 elementi, 100 GB disponibili, Ultimo"
+
+
+@pytest.mark.parametrize("container", ["AXList", "AXTable", "AXOutline", "AXScrollArea", "AXToolbar", "AXBrowser"])
+def test_status_bar_skips_lists(fake_ax, monkeypatch, container):
+    _finder(monkeypatch, Node(container, [_strip_text("Una riga", 10, 570, 80, 16)], AXPosition=(0, 0), AXSize=(800, 600)))
     assert events.status_bar(7) == ""
+
+
+def test_status_bar_reads_a_list_that_is_all_in_the_strip(fake_ax, monkeypatch):
+    """System Information's path bar at the bottom is an AXList of static texts: seen live on macOS 15. A list that
+    reaches up into the window is content and stays out (test above)."""
+    path = Node("AXList", [_strip_text("Mac", 10, 575, 40, 16), _strip_text("Hardware", 60, 575, 80, 16)],
+                AXPosition=(0, 574), AXSize=(800, 22))
+    _finder(monkeypatch, path)
+    assert events.status_bar(7) == "Mac, Hardware"
+
+
+def test_status_bar_strip_edges(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("sopra", 10, 550, 80, 16), _strip_text("fuori", 10, 590, 80, 16),
+            _strip_text("dentro", 10, 560, 80, 40))
+    assert events.status_bar(7) == "dentro"
+
+
+def test_status_bar_none(fake_ax, monkeypatch):
+    _finder(monkeypatch, _strip_text("In alto", 10, 5, 80, 16), Node("AXButton", AXPosition=(10, 570), AXSize=(20, 16)))
+    assert events.status_bar(7) == ""
+    assert events.status_bar(9) == ""
+
+
+def test_status_bar_hung_app(fake_ax, monkeypatch):
+    _finder(monkeypatch)
+
+    def hung(el, names):
+        raise ax.Hung()
+
+    monkeypatch.setattr(ax, "attrs", hung)
+    assert events.status_bar(7) == ""
+
+
+def test_status_bar_visits_few(fake_ax, monkeypatch):
+    seen = []
+    _finder(monkeypatch, *[Node("AXGroup", AXPosition=(0, 0), AXSize=(1, 1)) for _ in range(1000)])
+    real = ax.attrs
+    monkeypatch.setattr(ax, "attrs", lambda el, names: seen.append(1) or real(el, names))
+    assert events.status_bar(7) == ""
+    assert len(seen) <= 400
 
 
 # --- the memory of the threads that never end ---------------------------------------------
@@ -502,6 +566,77 @@ def test_an_element_that_is_gone_is_not_the_focus(fake_ax, monkeypatch):
     assert events._focused() is None
     monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=gone))
     assert events._focused() is None
+
+
+# --- the web pages of the apps --------------------------------------------------------
+
+def test_web_place_page(fake_ax):
+    link = Node("AXLink", AXTitle="Leggi")
+    page = Node("AXWebArea", [Node("AXGroup", [link])])
+    Node("AXWindow", [Node("AXGroup", [page])])
+    assert events.web_place(link) == "pagina"
+    assert events.web_place(page) == "pagina"  # the element itself counts
+
+
+@pytest.mark.parametrize("role, subrole", sorted(events._FOCUS_MODE_ROLES, key=str))
+def test_web_place_application(fake_ax, role, subrole):
+    """A list box, a tree, tabs, menus, a toolbar, role=application: their keys are theirs, as with NVDA. A button or
+    a link inside one counts as the container."""
+    item = Node("AXLink", AXTitle="Uno")
+    container = Node(role, [Node("AXGroup", [item])], **({"AXSubrole": subrole} if subrole else {}))
+    Node("AXWindow", [Node("AXWebArea", [container])])
+    assert events.web_place(item) == "applicazione"
+    assert events.web_place(container) == "applicazione"
+
+
+def test_web_place_content_list_is_page(fake_ax):
+    """A list of contents (<ul>) and a data table are read in browse mode."""
+    link = Node("AXLink", AXTitle="Leggi")
+    cell = Node("AXCell", [Node("AXStaticText", AXValue="1")])
+    Node("AXWindow", [Node("AXWebArea", [Node("AXList", [Node("AXGroup", [link])], AXSubrole="AXContentList"),
+                                         Node("AXTable", [Node("AXRow", [cell])])])])
+    assert events.web_place(link) == "pagina"
+    assert events.web_place(cell) == "pagina"
+
+
+def test_web_place_native(fake_ax):
+    """Mail's sidebar: an outline of the app, no page above it."""
+    row = Node("AXRow", AXSubrole="AXOutlineRow")
+    Node("AXWindow", [Node("AXOutline", [row])])
+    assert events.web_place(row) == ""
+    assert events.web_place(None) == ""
+
+
+def test_web_place_stops(fake_ax):
+    """A chain of parents that goes back on itself, or one too long: it ends, and says no page."""
+    a, b = Node("AXGroup"), Node("AXGroup")
+    a.parent, b.parent = b, a
+    assert events.web_place(a) == ""
+    deep = Node("AXLink")
+    top = deep
+    for _ in range(100):
+        top = Node("AXGroup", [top])
+    Node("AXWindow", [Node("AXWebArea", [top])])
+    assert events.web_place(deep) == ""
+
+
+def test_focus_card_has_place_only_for_apps(fake_ax, monkeypatch):
+    from grillo.app_modules import programs
+
+    link = Node("AXLink", AXTitle="Leggi")
+    row = Node("AXRow", AXSubrole="AXOutlineRow")
+    Node("AXWindow", [Node("AXWebArea", [link]), Node("AXOutline", [row])])
+    focus = [link]
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=focus[0]))
+    program = ["slack"]
+    monkeypatch.setattr(programs, "name", lambda pid: program[0] if pid == 42 else "")
+    assert events.focus_now()["pagina_app"] == "pagina"
+    focus[0] = row
+    assert events.focus_now()["pagina_app"] == ""  # the app's own sidebar
+    program[0], focus[0] = "safari", link
+    assert "pagina_app" not in events.focus_now()  # a browser: the web module is its own already
+    program[0] = "slack"
+    assert "pagina_app" not in events.describe(link)  # only the card of the focus
 
 
 # --- the texts of a dialog ------------------------------------------------------------
