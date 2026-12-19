@@ -151,7 +151,8 @@ is already open, the key does not open another one.
 The **Grillo key** is Insert or Caps Lock (in the settings, also the Applications key or Scroll Lock), and you hold
 it down together with the letter. Pressed twice in a row, it does its normal job.
 
-- Grillo key + V, held down: you talk to the assistant while you hold it.
+- Grillo key + V, held down: you talk to the assistant while you hold it. With «Grillo+V opens a conversation» in the
+  settings (off by default, new) you press it once and talk freely: [docs/assistant.md](docs/assistant.md#the-conversation).
 - Grillo key + G: you type a question to the assistant.
 - Grillo key + D: describes the screen. Grillo key + R: summarizes it.
 - Grillo key + H: repeats the last answer.

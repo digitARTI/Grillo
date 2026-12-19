@@ -14,7 +14,8 @@ secondo. Il lettore lo dice. Se cade il supervisore, gli altri si chiudono.
 
 Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 
-- **Grillo+V, tenuto**: parla all'assistente finché lo tieni (suono quando ascolta e quando pensa)
+- **Grillo+V, tenuto**: parla all'assistente finché lo tieni (suono quando ascolta e quando pensa). Con l'impostazione
+  «Grillo+V apre una conversazione» si preme una volta: vedi [la conversazione](#la-conversazione)
 - **Grillo+G**: domanda scritta all'assistente, che può anche agire
 - **Grillo+D, Grillo+R**: descrive o riassume la schermata (il lettore raccoglie, l'assistente chiede al modello)
 - **Grillo+H**: ridice l'ultima risposta
@@ -89,6 +90,35 @@ mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impos
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
 [installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac non cambia niente: l'assistente è acceso, e la
 prima volta scarica Whisper e Kokoro.
+
+## La conversazione
+
+È una novità, e i commenti di chi prova sono benvenuti. È spenta all'inizio. Per accenderla, nelle impostazioni spunta
+«Grillo+V apre una conversazione» (`assistant.conversation`).
+
+Con la conversazione accesa premi Grillo+V una volta e parli. Non tieni i tasti. Grillo capisce quando finisce una frase,
+risponde con la voce dell'assistente e continua ad ascoltare. Con l'impostazione spenta Grillo+V resta da tenere premuto,
+come prima.
+
+- **Chiudere.** Di' una frase intera come «basta», «ho finito», «chiudi la conversazione», «fine conversazione» o
+  «a dopo». Oppure premi di nuovo Grillo+V. Oppure stai zitto: dopo 60 secondi (`assistant.conversation_silence`, da 15
+  a 600) Grillo la chiude. Il silenzio non conta mentre Grillo lavora o parla. Le stesse parole dentro una frase più
+  lunga sono una richiesta, non una chiusura.
+- **Fermare.** «Fermati», «stop», «annulla» o «lascia stare», detti da soli, fermano il lavoro in corso. Se Grillo sta
+  solo parlando, fermano la voce. Grillo+Esc annulla il lavoro come sempre. Chiudere la conversazione non annulla il
+  lavoro: una risposta in ritardo viene detta lo stesso.
+- **Una nuova richiesta mentre Grillo lavora.** Grillo dice di aspettare che abbia finito. I comandi detti al lettore,
+  come «che ore sono», si fanno subito.
+- **Conferme.** Un'azione rischiosa si conferma sempre e solo con S e N sulla tastiera. Mentre una conferma aspetta il
+  microfono non ascolta, e quello che dici non conta.
+- **Cuffie.** Senza cuffie il microfono non ascolta mentre Grillo parla, così Grillo non risponde a se stesso. Aspetti
+  la fine della sua voce, o la fermi con un tasto. Con «Uso le cuffie» spuntato (`assistant.headphones`) il microfono
+  continua ad ascoltare, e se parli sopra Grillo la sua voce si ferma.
+- **Riservatezza.** La conversazione usa lo stesso motore di oggi: Whisper, sul computer. L'audio non esce da lì. Quello
+  che chiedi va al modello del tuo servizio, come prima. I motori che ascoltano e parlano dal vivo (Gemini Live, OpenAI)
+  sono un passo successivo.
+
+Le parole che chiudono e fermano sono nella lingua di Grillo ([grillo/languages](../../grillo/languages/__init__.py)).
 
 ## L'assistente da solo
 

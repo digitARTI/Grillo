@@ -5,6 +5,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- Assistant, new and wanting testers' feedback: a hands-free conversation. With «Grillo+V opens a conversation» in the
+  settings (off by default) you press Grillo+V once and talk; it closes with «that's all», Grillo+V or a silence. It uses
+  Whisper on the computer; confirmations stay on the keyboard.
 - macOS: the assistant reads web pages as on Windows (read_page, ask_page, browse_goal, and click by their numbers);
   a field clicked in a page takes the focus; Grillo plus D and Shift plus D say when the Screen Recording permission
   is missing instead of describing the wallpaper.
