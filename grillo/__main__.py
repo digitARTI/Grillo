@@ -106,7 +106,14 @@ class Grillo:
         # With the whole of Grillo: asks the core (True/False) to say when its voice plays ("voce_nucleo");
         # it answers whether the core is there to do it (assistant.py).
         self.core_voice = None
-        self._core_listens = False   # the open conversation hears from the core when its voice plays
+        self._core_listens = False   # "ascolta_voce" was sent for the open conversation
+        # The microphone of the conversation is muted while a voice of Grillo plays: the core's (any voice that
+        # comes out of it, "voce_nucleo") or the assistant's own answer (_speak_only, also without the core).
+        self._voice_lock = threading.Lock()
+        self._core_voice_on = False
+        self._own_speaking = False
+        self._toggles = 0           # presses of Grillo+V for the conversation not yet done
+        self._to_toggle: queue.Queue | None = None  # done in order, off the caller's (channel) thread
         self._conversation_gen = 0   # changes at each opening: a late transcription of an earlier one is dropped
         self._to_transcribe: queue.Queue | None = None  # the conversation's sentences, transcribed in order
         self._state("idle")
@@ -134,7 +141,7 @@ class Grillo:
                     return
                 self._confirm_q.put(bool(ev.get("v")))
         elif t == "talk" and ev.get("s") == "down":
-            if not self._toggle_conversation():
+            if not self._press_for_conversation():
                 self._start_listening()
         elif t == "talk" and ev.get("s") == "up":
             self._stop_listening()
@@ -164,25 +171,55 @@ class Grillo:
 
     # --- the hands-free conversation ---------------------------------------------------
 
-    def _toggle_conversation(self) -> bool:
-        """Grillo+V when the setting asks for a conversation: it opens or closes it. False: the press is the usual
-        hold-to-talk. The setting is read at each press, so a change applies without restarting; turned off while
-        a conversation is open, the press closes it."""
+    def _press_for_conversation(self) -> bool:
+        """Grillo+V: True if the press is for the conversation, which then opens or closes on a thread of its own
+        (opening the microphone can take a second: the channel's other messages, Esc and Y/N, do not wait). False:
+        the usual hold-to-talk. The setting is read at each press, so a change applies without restarting; turned
+        off while a conversation is open, the press closes it."""
+        conv = self.conversation
+        with self._lock:
+            if not (settings.read("assistant.conversation") or self._toggles
+                    or (conv is not None and not conv.is_closed)):
+                return False
+            self._toggles += 1
+            if self._to_toggle is None:
+                self._to_toggle = queue.Queue()
+                threading.Thread(target=self._toggler, args=(self._to_toggle,), name="conversazione-tasto",
+                                 daemon=True).start()
+            self._to_toggle.put(self._toggle_conversation)
+        return True
+
+    def _toggler(self, jobs: queue.Queue) -> None:
+        while True:
+            job = jobs.get()
+            try:
+                job()
+            except Exception:
+                log.exception("Grillo+V for the conversation failed")
+            finally:
+                with self._lock:
+                    self._toggles -= 1
+
+    def _toggle_conversation(self) -> None:
         conv = self.conversation
         if not settings.read("assistant.conversation"):
-            if conv is None or conv.is_closed:
-                return False
-            conv.toggle()
-            return True
+            if conv is not None and not conv.is_closed:
+                conv.toggle()
+            return
         if conv is None or conv.is_closed:
             from .conversation import Conversation
 
             port = ConversationPort(self)
-            conv = port.conv = self.conversation = Conversation(
-                port, silence_seconds=float(settings.read("assistant.conversation_silence")),
-                headphones=bool(settings.read("assistant.headphones")))
+            conv = Conversation(port, silence_seconds=float(settings.read("assistant.conversation_silence")),
+                                headphones=bool(settings.read("assistant.headphones")))
+            port.conv = conv
+            if self._awaiting_confirm:  # opened during a confirmation: it does not listen until it ends
+                conv.confirming(True)
+            with self._voice_lock:
+                self._core_voice_on = False  # the core says it again when it is asked (open_mic)
+                self.conversation = conv
+                conv.voice(self._own_speaking)
         conv.toggle()
-        return True
 
     def conversation_setting_changed(self) -> None:
         """The settings changed: a conversation open when the setting is turned off is closed."""
@@ -192,18 +229,26 @@ class Grillo:
 
     def core_voice_changed(self, on: bool) -> None:
         """"voce_nucleo": the core's voice started or stopped playing."""
-        conv = self.conversation
-        if conv is not None:
-            conv.voice(on)
+        self._voice_changed(core=on)
 
-    def _own_voice(self, on: bool):
-        """Without the core nobody says when the voice plays: Grillo's own phase "speaking" does. Returns the
-        conversation that was told, to tell it the end."""
+    def core_changed(self, present: bool) -> None:
+        """The core started again, or went away: what the old one said about its voice no longer counts, and a new
+        one is asked again while a conversation is open."""
+        self._voice_changed(core=False)
         conv = self.conversation
-        if conv is None or not conv.is_open or self._core_listens:
-            return None
-        conv.voice(on)
-        return conv
+        if conv is not None and conv.is_open:
+            self._core_listens = bool(present and self.core_voice and self.core_voice(True))
+
+    def _voice_changed(self, core: bool | None = None, own: bool | None = None) -> None:
+        """The conversation hears that a voice plays while the core's or the assistant's own does."""
+        with self._voice_lock:
+            if core is not None:
+                self._core_voice_on = core
+            if own is not None:
+                self._own_speaking = own
+            conv = self.conversation
+            if conv is not None:
+                conv.voice(self._core_voice_on or self._own_speaking)
 
     def _transcribe_in_order(self, job) -> None:
         """Whisper on a thread of its own, one sentence after the other: never on the microphone's thread."""
@@ -316,14 +361,13 @@ class Grillo:
                 return
             self._phase = "speaking"
         self._state("speaking", "", "speaker")
-        conv = self._own_voice(True)
+        self._voice_changed(own=True)
         try:
             self.speaker.say(self.pronunciation(text) if self.pronunciation else text)
         except Exception:
             log.exception("Voice not available")
         finally:
-            if conv is not None:
-                conv.voice(False)
+            self._voice_changed(own=False)
         self._finish()
 
     def _finish(self, msg: str = "", icon: str = "") -> None:
@@ -379,9 +423,9 @@ class Grillo:
         else:
             expired = False
         finally:
-            if conv is not None:
-                conv.confirming(False)
-        self._awaiting_confirm = False
+            self._awaiting_confirm = False
+            for c in {conv, self.conversation} - {None}:  # also one opened meanwhile (_toggle_conversation)
+                c.confirming(False)
         self._console_only = False
         done = getattr(self.overlay, "confirm_done", None)  # with the whole of Grillo: the core stops waiting for Y or N
         if done:
@@ -461,8 +505,9 @@ class Grillo:
 
 
 class ConversationPort:
-    """What the conversation (conversation.Port) does inside Grillo: one for each conversation. Nothing here blocks
-    the caller: the microphone's thread, the channel's, the brain's."""
+    """What the conversation (conversation.Port) does inside Grillo: one for each conversation. open_mic and close_mic
+    run on the thread of Grillo+V (Grillo._toggler), the microphone's (a failure) or the tick's (silence); the rest
+    returns at once: the slow work goes to threads of its own."""
 
     def __init__(self, g: Grillo):
         self.g = g

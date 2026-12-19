@@ -46,6 +46,14 @@ def without_whisper() -> str:
         item=_("Download the missing models"))
 
 
+def core_seen(g, before, pid: dict):
+    """"pid": returns the core's pid now, and tells Grillo when the core started again or went away."""
+    now = pid.get("nucleo")
+    if g is not None and now != before:
+        g.core_changed(now is not None)
+    return now
+
+
 def core_voice_message(g, msg: dict) -> None:
     """"voce_nucleo": the core's voice started or stopped playing (asked with "ascolta_voce")."""
     if g is not None:
@@ -251,6 +259,7 @@ def _run(Grillo) -> None:
         elif t == "pid":
             pid = msg.get("pid") or {}
             audio.core = "nucleo" in pid
+            state["core"] = core_seen(g, state.get("core"), pid)
             screen.OWN.clear()
             screen.OWN.update(int(p) for p in pid.values())
         elif t == "esci":

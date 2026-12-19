@@ -112,13 +112,16 @@ class Core:
             closed = getattr(self.l, "closed", None)
 
             def run() -> None:
-                last = None
+                last, failing = None, False
                 while not stop.is_set() and not (closed is not None and closed.is_set()):
-                    try:
-                        now = bool(self.l.voice.speak())
+                    voice = self.l.voice
+                    try:  # the reader's speech, and the assistant's answer (Kokoro/Piper audio, or its text)
+                        now = bool(voice.speak() or voice.assistant_speaks())
+                        failing = False
                     except Exception:
-                        log.debug("The voice did not say whether it plays", exc_info=True)
-                        now = last
+                        if not failing:  # once, not every 50 ms
+                            log.warning("The voice did not say whether it plays", exc_info=True)
+                        failing, now = True, last
                     if now is not None and now != last:
                         last = now
                         self.col.send({"t": "voce_nucleo", "a": "assistente", "on": now})
