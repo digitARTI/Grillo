@@ -27,6 +27,7 @@ from . import keys, braille, braille_hid, braille_presentation, braille_keys, br
 from . import platform
 from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
+from . import labels
 from .labels import LABELS
 from .app_modules import Registry
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot
@@ -2782,10 +2783,15 @@ def _window_phrases(window: int) -> list[str]:
     out: list[str] = []
     last: dict | None = None
     holder: dict | None = None   # the last container with a name: the DatePicker around its field
+    origin: tuple | None = None  # the window's corner, for the learned labels: asked once, only if one may need it
     for d in events.descendants(window):
         if d.get("tipo") in _CONTAINERS:
             holder = d if d.get("nome") else holder
             continue
+        if LABELS.voices and not d.get("id_auto"):
+            if origin is None:
+                origin = labels.window_origin(window) or ()
+            d = dict(d, origine_finestra=origin)
         # Without a name for UI Automation but with a learned label (Grillo+E): it is read all the same.
         if not (d["nome"] or LABELS.name(d)):
             name = focus.container_name(d, holder) if holder and focus.inside(d.get("rect"), holder.get("rect")) else ""

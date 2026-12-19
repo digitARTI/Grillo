@@ -701,6 +701,18 @@ def status_bar(window: int) -> str:
     return _ask(lambda: _status_bar_here(window), "")
 
 
+def window_origin(window: int | None = None) -> tuple[int, int] | None:
+    """The top left corner of a window (the one in front if not given), or None if it has no frame or the app does
+    not answer in time."""
+    return _ask(lambda: _window_origin_here(window), None)
+
+
+def _window_origin_here(window: int | None) -> tuple[int, int] | None:
+    el = ax.element(window or ax.foreground())
+    frame = ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize")) if el is not None else None
+    return frame[:2] if frame else None
+
+
 def _status_bar_here(window: int) -> str:
     root = ax.element(window)
     if root is None:
