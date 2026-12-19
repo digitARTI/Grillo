@@ -14,6 +14,21 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS: Grillo plus End reads the texts at the bottom of the window, Grillo plus E names an element also without an
   identifier, and Grillo plus Shift plus T turns on the rotor on the trackpad.
 
+## 0.2.15 (2026-12-19)
+
+- Dates and times are said in words: «12/03/24» is «12 marzo 24», not «twelve slash zero three», with every separator,
+  two or four digit years, short months and weekdays, seconds and ranges. A date and its time are said apart
+  («5 marzo 2026, ore 9 e 5»). The dates of Explorer and Properties are read too.
+- «What time is it» says «le 9 e 5» in Italian; a spin box says «5», not «zero five»; the date of the Date and Time
+  control panel is read.
+- Web: a date field keeps browse mode, and each part says its value.
+- Windows: the calendars that were silent speak. WinForms month calendar and date picker (Left and Right say the
+  part), the taskbar calendar (weekday and month of each day), the WPF date picker (its field has a name, Grillo plus B
+  reads each day once).
+- Windows: a dialog that opens says its message, not only its button.
+- macOS: screen review (Grillo plus Shift plus B, Grillo plus Shift plus R) and the Apple OCR; date pickers say their
+  date; Option plus arrow says the word it reaches.
+
 ## 0.2.14 (2026-12-18)
 
 - macOS: `python -m grillo` starts the whole Grillo, as on Windows: reader, assistant, the icon in the menu bar, the

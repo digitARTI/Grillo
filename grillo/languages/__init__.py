@@ -30,6 +30,29 @@ class FileNameWords:
 
 
 @dataclass(frozen=True, eq=False)
+class DateWords:
+    """How a voice of the language says the dates and times written in a text (grillo/dates.py)."""
+
+    order: str                       # "dmy" or "mdy": how 03/04/24 is read
+    months: tuple[str, ...]          # January..December, as said in a date
+    month_abbreviations: dict[str, int]    # "dic" -> 12, lower case
+    weekdays: tuple[str, ...]        # Monday..Sunday
+    weekday_abbreviations: dict[str, int]  # "lun" -> 0, lower case
+    date: str                        # {day} {month} {year}
+    date_no_year: str                # {day} {month}
+    month_year: str                  # {month} {year}
+    first_day: str                   # the day 1 said as a word ("primo"), or "" for the number
+    time: str                        # {hour} {minute} (ints)
+    time_exact: str                  # {hour} (int), when the minutes are 00
+    seconds: str                     # added to time when there are seconds: {second} (int)
+    at: str                          # between a date and its time: a pause, so that they are heard apart
+    time_words: tuple[str, ...]      # words that say a time follows: there 10.30 is a time and not a number
+    range: str                       # {start} {end}: two times or dates joined by a hyphen
+    until: str                       # the end of a range whose start is already said ("dalle 10" + "alle" + 12)
+    am_pm: bool                      # 10:30 PM stays 10:30 PM (True) or becomes 22:30 (False)
+
+
+@dataclass(frozen=True, eq=False)
 class LanguageProfile:
     code: str                       # "en" | "it", as in grillo.i18n.LANGUAGES
     whisper: str                    # the language Whisper transcribes
@@ -68,6 +91,7 @@ class LanguageProfile:
     control_stopwords: frozenset[str]
     control_generic: frozenset[str]
     file_names: FileNameWords       # how file names are said (file_names.py)
+    dates: DateWords                # how dates and times are said (dates.py)
 
 
 _loaded: dict[str, LanguageProfile] = {}

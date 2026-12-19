@@ -290,6 +290,18 @@ def test_word_and_character_at_cursor(text_field):
     assert events.text_at_cursor(events.CHARACTER) == "C"
 
 
+def test_right_after_a_word_the_word_is_read(text_field):
+    """Option+Right stops at the end of the word, on what follows it: the word is said, not the space or the mark."""
+    text_field.values.update(AXValue="Ora: 12 e 30, fine\nx")
+    for at, word in ((3, "Ora"), (7, "12 "), (12, "30"), (18, "fine"), (0, "Ora"), (5, "12 "), (13, ", ")):
+        text_field.values["AXSelectedTextRange"] = (at, 0)
+        assert events.text_at_cursor(events.WORD) == word, at
+    text_field.values.update(AXValue="Caro Mario", AXSelectedTextRange=(10, 0))  # the end of the text
+    assert events.text_at_cursor(events.WORD) == "Mario"
+    text_field.values.update(AXValue="", AXSelectedTextRange=(0, 0))
+    assert events.text_at_cursor(events.WORD) == ""
+
+
 def test_without_the_text_attributes_the_value_is_used(text_field, monkeypatch):
     """Some apps give only AXValue and AXSelectedTextRange: the lines are those between two line breaks."""
     monkeypatch.setattr(ax, "param", lambda el, name, arg: None)
@@ -1296,3 +1308,38 @@ def test_a_region_that_does_not_say_how_it_is_live_is_asked_once_more(quick, reg
     assert soon(lambda: len(asked) == 4)
     time.sleep(0.2)
     assert len(asked) == 4 and len(regions.said) == 1
+
+
+class FakeDate:
+    """An NSDate as PyObjC gives it: seconds since 1970."""
+
+    def __init__(self, when):
+        self.when = when
+
+    def timeIntervalSince1970(self):
+        return self.when.timestamp()
+
+
+@pytest.mark.parametrize("components, written", [
+    (0xE0, "2026-03-05"), (0xEE, "2026-03-05 09:05:07"), (0xEC, "2026-03-05 09:05"), (0x0C, "09:05"),
+    (0xC0, "03/2026"), (None, "2026-03-05")])
+def test_an_appkit_date_picker_says_its_date(fake_ax, components, written):
+    """NSDatePicker is an AXDateTimeArea whose value is a date, not a text: it was said with nothing at all."""
+    import datetime
+    picker = Node("AXDateTimeArea", AXDescription="Data", AXRoleDescription="date time area",
+                  AXValue=FakeDate(datetime.datetime(2026, 3, 5, 9, 5, 7)), AXDateTimeComponents=components)
+    d = events.describe(picker)
+    assert (d["nome"], d["tipo"], d["ha_valore"], d["valore"]) == ("Data", 50004, True, written)
+
+
+def test_zero_seconds_are_not_said(fake_ax):
+    """Safari's <input type=time> declares the seconds: "9 e 5 e 0 secondi" was said for 09:05."""
+    import datetime
+    picker = Node("AXDateTimeArea", AXDescription="Ora", AXValue=FakeDate(datetime.datetime(2026, 3, 5, 9, 5, 0)),
+                  AXDateTimeComponents=0x0E)
+    assert events.describe(picker)["valore"] == "09:05"
+
+
+def test_a_date_picker_without_a_date_has_no_value(fake_ax):
+    d = events.describe(Node("AXDateTimeArea", AXDescription="Data", AXValue=None))
+    assert d["valore"] == ""

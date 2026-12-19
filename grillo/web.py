@@ -53,6 +53,8 @@ BROWSER = {"msedge.exe", "chrome.exe"}
 OLD_VALUE = read("web.reread_after")  # seconds after which, at a key, the index is rebuilt (in the background)
 REREAD_SHARE = 5  # a page is reread after at least this many times the time its reading takes
 MINE = 1.5       # seconds within which a focus on the element just reached is the reader's doing
+_PARTS_AHEAD = 2  # a focus this many elements after the one reached is still on it (its first part)
+_PARTS_DEPTH = 3  # or this many levels inside it
 FIRST_COUNT = 200     # elements read by the first step: more than the first screen, for the first keys
 FIRST_STEP = 0.2  # seconds at most for the first step, even if it has not reached FIRST_COUNT
 # Seconds that a key that reached the end of the partial index waits for the rest. Another key or
@@ -66,7 +68,9 @@ _DOCUMENT, _TEXT, _LINE, _TABLE, _FIELD, _COMBO_BOX = 50030, 50020, 50029, 50036
 _LINK, _BUTTON, _CHECKBOX, _RADIO, _IMAGE, _LIST = 50005, 50000, 50002, 50013, 50006, 50008
 # Elements that, to work, want the arrows or the letters: arriving there with Tab you type.
 _WRITES = {_FIELD, _COMBO_BOX, _LIST, 50007, 50015, 50016, 50019, 50011, 50024, _RADIO}
-_WITH_STATE = {_FIELD, _COMBO_BOX, _CHECKBOX, _RADIO}  # their announcement depends on how they are now
+# Their announcement depends on how they are now. Slider and spin box: the value (the day, month and year of a date
+# field are spin boxes: without it, reading them with the arrows said "Day, spin button" and nothing else).
+_WITH_STATE = {_FIELD, _COMBO_BOX, _CHECKBOX, _RADIO, 50015, 50016}
 
 
 def _reference(ref: int, aria: str) -> str:
@@ -335,6 +339,17 @@ class UiaEngine:
     def focused_element(self):
         return events.focus_element()
 
+    def holds(self, el) -> bool:
+        """True if the element with the focus is inside el, a few levels down (the day of a date field)."""
+        f = events.focus_element()
+        for _ in range(_PARTS_DEPTH):
+            f = events.walk(f, "su") if f is not None else None
+            if f is None:
+                return False
+            if events.uia().CompareElements(f, el):
+                return True
+        return False
+
     def in_page(self, index: Index, d: dict) -> bool | None:
         """Whether the browser says that the element with the focus (d: its card), that the index does not have, is in
         the page; None if it is not known. Never asked here: the index alone decides."""
@@ -421,7 +436,7 @@ class Page:
         self._a_mano = False       # the mode was chosen with the key: the focus does not change it
         # The apps (Page.app) put in focus mode with Grillo+Space: their pages start in it, until Grillo closes.
         self._typing_apps: set[str] = set()
-        self._mine: tuple[tuple, float] = ((), 0.0)  # element the reader gave the focus to, and when
+        self._mine: tuple = ((), 0.0, None)  # element the reader gave the focus to (rid, when, the element itself)
         self._focus_rid: tuple = ()  # the element that had the focus at the last look
         self._requests: queue.Queue = queue.Queue()
         self._in_progress = False     # a reading is under way: valid until the complete index (or None)
@@ -538,12 +553,30 @@ class Page:
 
     def expect_focus(self, rid: tuple = ()) -> None:
         """From now a focus on that element is the reader's doing (see moved_by_us); without one, no focus is."""
-        self._mine = (rid, time.perf_counter())
+        self._mine = (rid, time.perf_counter(), None)
 
     def moved_by_us(self, rid: tuple) -> bool:
         """True if the focus on that element is the reader's doing, navigating in the page."""
-        mine, when = self._mine
-        return bool(rid) and rid == mine and time.perf_counter() - when < MINE
+        mine, when, el = self._mine
+        if not rid or not mine or time.perf_counter() - when >= MINE:
+            return False
+        if rid == mine:
+            return True
+        # A field made of parts (a date: day, month, year) hands the focus it gets to its first part: the browser
+        # moves it there by itself. Without this, reading the page with the arrows would enter focus mode there, and
+        # the next arrow would change the day. The part is one of the elements right after it in the page (Edge), or
+        # further on or not in the index, but inside it (Safari): then the browser is asked.
+        by_rid = self.index.by_rid if self.index is not None else {}
+        at, there = by_rid.get(mine), by_rid.get(rid)
+        if at is not None and there is not None and 0 < there - at <= _PARTS_AHEAD:
+            return True
+        if el is None:
+            return False
+        try:
+            return bool(self.engine.holds(el))
+        except Exception:
+            unexpected.note()
+            return False
 
     def _evaluate(self, d: dict) -> bool:
         """Where the focus is relative to the page, and which mode we are in. True if the focus was
@@ -650,7 +683,7 @@ class Page:
             return  # a refused channel command: neither the focus nor the scroll move
         try:
             if v.tab:
-                self._mine = (v.rid, time.perf_counter())
+                self._mine = (v.rid, time.perf_counter(), v.el)
                 self.engine.focus(v.el)
             else:
                 self.engine.scroll_to(v.el)
@@ -685,7 +718,7 @@ class Page:
             if v is not None and v.kind in (_FIELD, _COMBO_BOX) and not self.engine.opens(v):
                 self.typing, self._a_mano = True, False
                 self._keys()
-                self._mine = (v.rid, time.perf_counter())
+                self._mine = (v.rid, time.perf_counter(), v.el)
                 try:
                     if command_gate.input_allowed():
                         self.engine.focus(v.el)

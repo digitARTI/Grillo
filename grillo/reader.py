@@ -1022,7 +1022,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         at_cursor = bool(self._last_element) and self.module.reads_at_cursor(self._last_element)
         if not ch and vk in _MOVES and at_cursor:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
-            self._read = (_SELECTION if selecting else _MOVES[vk][0 if ctrl else 1], t)
+            # By word: Ctrl+arrow on Windows, Option+arrow on the Mac (there Ctrl+arrow changes Space).
+            by_word = alt if platform.MAC else ctrl
+            self._read = (_SELECTION if selecting else _MOVES[vk][0 if by_word else 1], t)
         elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
@@ -1298,6 +1300,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if (d.get("paragrafo") and u and u.get("paragrafo") and d.get("rid") and d.get("rid") == u.get("rid")):
             self._last_element = d  # the same paragraph, changed by typing or deleting: it is not reread
             return
+        if self._moved_part(d):
+            return
         if not same(d, self._last_element):
             now = time.perf_counter()
             # Elements that usually do not stay: a window that opens or closes, the box between one
@@ -1378,6 +1382,19 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
         if not self._line_to_braille():
             self._element_to_braille(d)
+        return True
+
+    def _moved_part(self, d: dict) -> bool:
+        """Left or Right in a classic date picker: the date does not change, the part the arrows are on does
+        (events._dates). The new part is said, not the whole date again: a picker that shows the year with two digits
+        shows it with four while the arrows are on it. True if it was said."""
+        u = self._last_element
+        if (self._vk not in (0x25, 0x27) or not d.get("parte") or not u or d.get("parte") == u.get("parte")
+                or not d.get("hwnd") or any(d.get(k) != u.get(k) for k in ("hwnd", "pid", "tipo"))):
+            return False
+        self._last_element = d
+        log.info("Part: %s", said(d["parte"]))
+        self.voice.say(d["parte"], since=self._key_at)
         return True
 
     # --- web pages (web.py) ---------------------------------------------------------------------
@@ -2759,14 +2776,26 @@ def _window_pid(hwnd: int) -> int:
 
 
 def _window_phrases(window: int) -> list[str]:
-    """The sentences of the whole window, in order, without repeating the same one twice in a row (in the background)."""
+    """The sentences of the whole window, in order, without repeating the same one twice in a row (in the background),
+    nor the text that only shows the name or the value of the element just read (the number of a calendar's day
+    button, the placeholder of a field). A field of a WPF control made of parts takes the control's name."""
     out: list[str] = []
+    last: dict | None = None
+    holder: dict | None = None   # the last container with a name: the DatePicker around its field
     for d in events.descendants(window):
+        if d.get("tipo") in _CONTAINERS:
+            holder = d if d.get("nome") else holder
+            continue
         # Without a name for UI Automation but with a learned label (Grillo+E): it is read all the same.
-        if not (d["nome"] or LABELS.name(d)) or d.get("tipo") in _CONTAINERS:
+        if not (d["nome"] or LABELS.name(d)):
+            name = focus.container_name(d, holder) if holder and focus.inside(d.get("rect"), holder.get("rect")) else ""
+            if not name:
+                continue
+            d = dict(d, nome=name)
+        if focus.shows_name_of(d, last):
             continue
         text = phrase(d)
+        last = d
         if not out or text != out[-1]:
             out.append(text)
     return out
-

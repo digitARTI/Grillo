@@ -339,6 +339,17 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
     return index
 
 
+def _holds(el) -> bool:
+    f = events._focused()
+    for _ in range(web._PARTS_DEPTH):
+        f = ax.answer(f, "AXParent") if f is not None else None
+        if f is None:
+            return False
+        if ax.same(f, el):
+            return True
+    return False
+
+
 class AxEngine:
     """What web.Page asks of the browser and of the system (see web.UiaEngine). build and build_start run on the
     page's thread and ask the app directly; the others are called by the reader's thread, so they go through
@@ -387,6 +398,10 @@ class AxEngine:
 
     def focused_element(self):
         return events.focus_element()
+
+    def holds(self, el) -> bool:
+        """True if the element with the focus is inside el, a few levels down (the day of Safari's date field)."""
+        return events._ask(lambda: _holds(el), False)
 
     def in_page(self, index: web.Index, d: dict) -> bool | None:
         """True if the element with the focus (d: its card), that the index does not have, is in the page: one that has
