@@ -1949,6 +1949,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.braille.reading(" ".join(text.split()) or _("empty"))   # a description, OCR: to be read by scrolling
 
     def describe_screen(self) -> None:
+        if not self._screen_allowed():  # on the Mac, without it the model would get the wallpaper alone
+            return
         self.voice.say(_("Looking at the screen"))
         if self.assistant_alive:
             return self._understand_remote("descrivi")
@@ -2386,6 +2388,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(_("Suggested name: {name}. Enter to save it, Escape to leave it.").format(name=name))
 
     def describe_image(self) -> None:
+        if not self._screen_allowed():
+            return
         d = self._element_here()
         if not d or len(d.get("rect") or ()) != 4:
             self.voice.say(_("No element to look at"))
