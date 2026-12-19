@@ -1183,6 +1183,15 @@ msgstr ""
 msgid "First start wizard already done"
 msgstr ""
 
+#: grillo/reader.py
+msgid "Following elements is not available here"
+msgstr ""
+
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "Following {element}"
+msgstr ""
+
 #: grillo/settings.py grillo/spelling.py
 msgid "Footballers"
 msgstr ""
@@ -1282,6 +1291,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Grillo"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Grillo already has its own support for this program"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -1882,6 +1895,19 @@ msgstr ""
 msgid "In a field or a document, reads the word with the cursor."
 msgstr ""
 
+#: grillo/commands.py
+msgid ""
+"In a program that does not say what changes, follows the element you have reached by exploring, "
+"or the one with focus: after each key, if it changed, Grillo says it, and Grillo plus P reads it."
+" Pressed on an element already followed, stops."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a program that draws its own controls, after a key Grillo says what changed in the texts next "
+"to them (a position, a total, a status), when the focus says nothing by itself."
+msgstr ""
+
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
 msgstr ""
@@ -2281,6 +2307,11 @@ msgstr ""
 #: grillo/reader.py
 #, python-brace-format
 msgid "No element with {text}"
+msgstr ""
+
+#: grillo/app_modules/watch.py
+#, python-brace-format
+msgid "No longer following {element}"
 msgstr ""
 
 #: grillo/reader.py
@@ -2970,6 +3001,10 @@ msgid "Saves a file with the settings, without the keys"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Say what changes in programs without their own support"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Says each character you type. You can also change it with Grillo+2."
 msgstr ""
 
@@ -3172,6 +3207,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Shift plus O"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Shift plus P"
 msgstr ""
 
 #: grillo/commands.py
@@ -4060,6 +4099,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "This command already has its default key"
+msgstr ""
+
+#: grillo/app_modules/watch.py
+msgid "This element cannot be followed"
 msgstr ""
 
 #: grillo/understand.py
@@ -4999,6 +5042,10 @@ msgstr ""
 
 #: grillo/web.py
 msgid "focus mode"
+msgstr ""
+
+#: grillo/commands.py
+msgid "follows the current element: says it when a key changes it"
 msgstr ""
 
 #: grillo/web.py

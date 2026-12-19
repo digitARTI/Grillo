@@ -320,6 +320,7 @@ whole folder, `grillo/installa_passi.py:55-58`).
 | 9.11 | `cronologia.jsonl` | `grillo/interfaccia/finestre.py:338` | history window | Rename+migrate | `history.jsonl` | Turning the history off, or deleting it, removes the old copy too: the user asked for nothing to stay on disk. |
 | 9.12 | `cronologia.jsonl` keys `ora`, `ruolo`, `testo` (role values `user`, `grillo`) | `grillo/interfaccia/finestre.py:341-357` | same | Rename+migrate | `time`, `role`, `text` | Migrated with the file. |
 | 9.13 | `touchpad_ripristino.json` (keys are Windows `TOUCHPAD_PARAMETERS` field names) | `grillo/touchpad.py:156-158,183` | written when touchpad mode starts, removed when the gestures are restored; read at the next reader start, which can be a **different** version (a crash with an update pending, or a rollback) | Unchanged | | Crash-recovery state that any version may have to read. A rollback version looks only for this name (`grillo/touchpad.py:158`), and with copy semantics a renamed file would never go away. The content already uses Windows' English field names. |
+| 9.14 | `followed.json`: `{"<program>": [{"id": "<AutomationId>", "tipo": <UIA control type>, "nome": "<name>"}]}`, the program is the executable in lowercase without `.exe` | `grillo/app_modules/watch.py` `Followed` | Grillo+Shift+P, since the version after 0.2.16 | New | | Changing the format or the keys would forget what the user follows. Items are kept whole when the file is rewritten, so a key can be added later; never rename one. |
 
 ### 9.A Command ids (`keys.json` keys, `command:` actions)
 

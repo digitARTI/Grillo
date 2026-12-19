@@ -102,6 +102,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, True, VK["f3"]): ("find_previous", _("Shift plus F3"), _("the previous result")),
         (False, False, VK["spazio"]): ("change_mode", _("Space"), _("on web pages, browse mode or focus mode")),
         (False, False, VK["p"]): ("read_position", "P", _("position and selection in the program")),
+        (False, True, VK["p"]): ("follow_element", _("Shift plus P"),
+                                 _("follows the current element: says it when a key changes it")),
         (False, False, VK["canc"]): ("where_am_i", _("Delete"), _("where I am")),
         (False, False, VK["f12"]): ("read_time", "F12", _("the time and date")),
         (True, False, VK["su"]): ("faster", _("Control plus up arrow"), _("faster voice")),
@@ -143,7 +145,7 @@ def _categories() -> list[tuple[str, list[str]]]:
     return [
         (_("Reading"), ["read_focus", "read_title", "read_window", "read_line", "read_from_here",
                         "read_selection", "read_word", "read_character", "spell_last",
-                        "read_status_bar", "read_position", "where_am_i", "read_time"]),
+                        "read_status_bar", "read_position", "follow_element", "where_am_i", "read_time"]),
         (_("Moving between elements"), ["object_next", "object_previous", "object_parent",
                                         "object_first_child", "object_current", "object_activate",
                                         "change_mode"]),
@@ -182,6 +184,9 @@ def _explanations() -> dict[str, str]:
                          "notices."),
         "read_position": _("In programs that have a position, like an audio editor, says where the cursor is and "
                            "what is selected. Press it twice in a row for the detail: start, end and length."),
+        "follow_element": _("In a program that does not say what changes, follows the element you have reached "
+                            "by exploring, or the one with focus: after each key, if it changed, Grillo says it, "
+                            "and Grillo plus P reads it. Pressed on an element already followed, stops."),
         "where_am_i": _("Says the window title and the element you are on, together."),
         "read_time": _("Says today's time and date."),
         "object_next": _("Explores the window without moving focus: goes to the element after the one you "

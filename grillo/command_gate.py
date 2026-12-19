@@ -28,7 +28,7 @@ ACTING = frozenset({"object_activate", "rotor_up", "rotor_down"})
 READING = frozenset({
     "read_focus", "read_title", "read_window", "read_ocr", "review", "describe_screen", "describe_image",
     "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "read_selection", "read_line",
-    "read_word", "read_character", "spell_last", "read_position",
+    "read_word", "read_character", "spell_last", "read_position", "follow_element",
     "read_from_here", "object_next", "object_previous", "object_parent", "object_first_child", "object_current",
     "find", "find_next", "find_previous", "change_mode", "where_am_i", "read_time", "faster", "slower", "louder",
     "quieter", "change_character_echo", "change_word_echo", "change_voice", "talk_to_assistant", "repeat_answer",
@@ -45,12 +45,12 @@ SECURE_DESKTOP = frozenset({
 })
 
 # Every other command, written out one by one: review reads from the pixels (OCR), object_activate and the rotors act,
-# cancel, help, menu and close open Grillo windows or keys, the echoes would be saved. A new command must be put in
+# cancel, help, menu and close open Grillo windows or keys, the echoes and the followed elements would be saved. A new command must be put in
 # one of the two lists (tests/test_command_gate.py).
 SECURE_REFUSED = frozenset({
     "object_activate", "rotor_up", "rotor_down", "read_ocr", "review", "describe_screen", "describe_image",
     "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "find", "find_next", "find_previous",
-    "change_mode", "change_character_echo", "change_word_echo", "talk_to_assistant", "repeat_answer", "cancel",
+    "change_mode", "follow_element", "change_character_echo", "change_word_echo", "talk_to_assistant", "repeat_answer", "cancel",
     "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
 })
 
