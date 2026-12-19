@@ -50,6 +50,11 @@ WINDOWS = sys.platform == "win32"
 user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 
 BROWSER = {"msedge.exe", "chrome.exe"}
+# Programs whose window holds more than one document (Thunderbird: the list, the message, the account page): their page
+# is the document with the focus, not the first one in the window (app_modules/thunderbird.py).
+SEVERAL_DOCUMENTS = {"thunderbird"}
+_DOCUMENT_DEPTH = 40  # levels climbed from the focus looking for its document
+_REREADS = 3  # times the page is read again when it was the wrong document, before waiting for the next focus
 OLD_VALUE = read("web.reread_after")  # seconds after which, at a key, the index is rebuilt (in the background)
 REREAD_SHARE = 5  # a page is reread after at least this many times the time its reading takes
 MINE = 1.5       # seconds within which a focus on the element just reached is the reader's doing
@@ -131,6 +136,7 @@ class Index:
         self.by_rid: dict[tuple, int] = {}
         self.doc_rid: tuple = ()
         self.complete = True  # False: only the start of the page (the first step), the rest is coming
+        self.of_focus = False  # the document of the focus, in a window with more than one (SEVERAL_DOCUMENTS)
 
 
 @dataclass(frozen=True)
@@ -174,7 +180,9 @@ def _rid(value) -> tuple:
 
 
 def _add(index: Index, el) -> None:
-    """An element read with the _PROPERTIES cache, at the end of the index."""
+    """An element read with the _PROPERTIES cache, at the end of the index. A text on many lines (the text of a plain
+    message, which Gecko gives as a single element) becomes one entry per line: the arrows go through it line by
+    line, as they do through the paragraphs of a page."""
     value = {}
     for name, pid in _PROPERTIES.items():
         try:
@@ -182,19 +190,51 @@ def _add(index: Index, el) -> None:
         except Exception:
             unexpected.note()
             value[name] = None
-    v = Entry()
-    v.el, v.rid = el, _rid(value["rid"])
-    v.name = " ".join(str(value["nome"] or "").split())
-    v.kind, v.aria, v.tab = value["tipo"], str(value["aria"] or ""), bool(value["tab"])
+    rid, raw = _rid(value["rid"]), str(value["nome"] or "")
+    kind = value["tipo"]
+    if index.of_focus and kind == _FIELD and not value["tab"]:
+        kind = _TEXT  # Thunderbird without its own UI Automation: a paragraph of the message comes as a read-only field
     title = value["titolo"] if isinstance(value["titolo"], int) else _NO_HEADING
-    v.level = title - _NO_HEADING if _NO_HEADING < title <= _NO_HEADING + 9 else 0
-    v.ref = value["rif"] if isinstance(value["rif"], int) else 0
-    index.by_rid[v.rid] = len(index.voices)
-    index.voices.append(v)
+    level = title - _NO_HEADING if _NO_HEADING < title <= _NO_HEADING + 9 else 0
+    lines = [" ".join(line.split()) for line in raw.splitlines()] if kind == _TEXT and not level else []
+    lines = [line for line in lines if line]
+    index.by_rid[rid] = len(index.voices)
+    for name in lines if len(lines) > 1 else [" ".join(raw.split())]:
+        v = Entry()
+        v.el, v.rid, v.name = el, rid, name
+        v.kind, v.aria, v.tab = kind, str(value["aria"] or ""), bool(value["tab"])
+        v.level = level
+        v.ref = value["rif"] if isinstance(value["rif"], int) else 0
+        index.voices.append(v)
+
+
+def _another_document(index: Index, focus: dict | None) -> bool:
+    """The focus is on a document that is not the one of the index, nor inside it."""
+    if not focus or focus.get("tipo") != _DOCUMENT or not index.doc_rid:
+        return False
+    rid = _rid(focus.get("rid"))
+    return bool(rid) and rid != index.doc_rid and rid not in index.by_rid
+
+
+def _focus_document(u):
+    """The document the element with the focus is in (or the focus itself, if it is one); None if it is in none."""
+    el, walker = u.GetFocusedElement(), u.ControlViewWalker
+    for _level in range(_DOCUMENT_DEPTH):
+        if not el:
+            return None
+        if el.CurrentControlType == _DOCUMENT:
+            return el
+        el = walker.GetParentElement(el)
+    return None
 
 
 def _document(u, index: Index):
-    doc = u.ElementFromHandle(index.hwnd).FindFirst(4, u.CreatePropertyCondition(30003, _DOCUMENT))
+    from .app_modules import programs
+
+    if programs.for_window(index.hwnd) in SEVERAL_DOCUMENTS:
+        doc, index.of_focus = _focus_document(u), True
+    else:
+        doc = u.ElementFromHandle(index.hwnd).FindFirst(4, u.CreatePropertyCondition(30003, _DOCUMENT))
     if doc:
         index.doc_rid = _rid(doc.GetRuntimeId())
     return doc
@@ -283,6 +323,9 @@ def _with_patience(read: Callable[[], Index | None]) -> Index | None:
     return index
 
 
+_CONTAINERS = {_LINE, 50026, 50033, 50025}  # data item (a cell), group, pane, custom: named by Gecko with their content
+
+
 def _readable(voices: list[Entry], i: int) -> bool:
     """What the arrows stop on: everything that has something to say, only once."""
     v = voices[i]
@@ -290,6 +333,13 @@ def _readable(voices: list[Entry], i: int) -> bool:
         return True
     if not v.name or (v.kind == _LINE and v.aria == "row"):
         return False
+    if v.kind in _CONTAINERS and not v.level:
+        # A cell or a group that only holds what comes next (an image, a nested table): that one says it. A cell named
+        # with more than the elements inside it (a text Gecko does not give apart) is kept.
+        after = next((o for o in voices[i + 1:i + 6] if o.name), None)
+        if after is not None and (after.name == v.name
+                                  or after.kind in _CONTAINERS and v.name.startswith(f"{after.name} ")):
+            return False
     if v.kind == _TEXT:
         # The label written next to a field and the caption of a table: the element already says them.
         neighbors = [voices[j] for j in (i - 1, i + 1) if 0 <= j < len(voices)]
@@ -422,6 +472,7 @@ class Page:
     _elsewhere = False  # the engine has just said that the focus is outside the page (only on macOS: see in_page)
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
     _cell: Cell | None = None  # the last one said by Ctrl+Alt+arrows
+    _refused = 0  # indexes in a row of another document than the focus's (see ready_flag)
     app = ""  # macOS: the program of a page drawn by an app that is not a browser (Mail, Slack), set by the web module
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
@@ -498,6 +549,16 @@ class Page:
                 self._suspended = self._resume = None
                 self._request(hwnd)  # in the meantime the page has changed
             return  # (with the start we wait for the rest: at that point it is reread)
+        if index.of_focus and _another_document(index, focus):
+            # Thunderbird: the message read is no longer the one in front (another one chosen in the list while it was
+            # being read). The window title is the same: only the document tells. Read again, a few times at most.
+            if not partial:
+                self._suspended = self._resume = None
+                self._refused += 1
+                if self._refused <= _REREADS:
+                    self._request(hwnd)
+            return
+        self._refused = 0
         old_value = self.index
         same_word = bool(old_value) and old_value.hwnd == hwnd and old_value.title == index.title
         if partial and same_word and old_value.complete:
@@ -507,11 +568,15 @@ class Page:
             # The position in the text stays only if it is the same element (it may have moved); otherwise the
             # number may now be another element's. (A position beyond a shorter text is brought back inside it
             # when it is used: see step.)
-            pos = index.by_rid.get(old_value.voices[self.cursor].rid)
+            here = old_value.voices[self.cursor]
+            pos = index.by_rid.get(here.rid)
             if pos is None:
                 self.cursor, self._at = min(self.cursor, len(index.voices) - 1), 0
             else:
-                self.cursor = pos
+                # The same line of an element on many lines (see _add), if it is still there.
+                line = self.cursor - old_value.by_rid.get(here.rid, self.cursor)
+                same_line = 0 < line and pos + line < len(index.voices) and index.voices[pos + line].rid == here.rid
+                self.cursor = pos + line if same_line else pos
         else:
             self.cursor, self._at = -1, 0
         self.index = index

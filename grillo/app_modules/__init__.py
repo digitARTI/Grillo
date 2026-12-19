@@ -230,9 +230,10 @@ class Registry:
         from .mp3directcut import Mp3DirectCutModule
         from .taskmgr import TaskManagerModule
         from .teracopy import TeraCopyModule
+        from .thunderbird import ThunderbirdModule
         from .watch import WatchModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
                     AudacityModule(reader), Mp3DirectCutModule(reader), TaskManagerModule(reader),
-                    TeraCopyModule(reader), WebModule(reader)],
+                    TeraCopyModule(reader), WebModule(reader), ThunderbirdModule(reader)],
                    WatchModule(reader), window_name, window_class)

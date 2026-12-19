@@ -506,7 +506,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         # The per-program modules (app_modules/): they read the engines above (self.java, self.web) from the reader.
         self.app_modules = Registry.stock(self, window_name)
         if self.secure:   # no Java bridge nor web page on the secure desktop (self.java, self.web are None)
-            self.app_modules.app_modules = [m for m in self.app_modules.app_modules if m.name not in ("java", "web")]
+            self.app_modules.app_modules = [m for m in self.app_modules.app_modules if m.name not in ("java", "web", "thunderbird")]
         self.module = self.app_modules.default  # the module of the announced focus
         self.rotor = Rotor()
         self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
