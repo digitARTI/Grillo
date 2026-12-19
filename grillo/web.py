@@ -833,6 +833,15 @@ class Page:
         self.go_kind(vk_kind, back, t)
         self._if_stale(index)
 
+    def step_from_rotor(self, unit: int, back: bool, t: float) -> None:
+        """The rotor on letters or words: step, with the same page controls as from_rotor."""
+        self._suspended = self._resume = None
+        index = self._in_front()
+        if index is None or self._changed(index, t):
+            return
+        self.step(unit, back, t)
+        self._if_stale(index)
+
     def go_kind(self, vk_kind: int, back: bool, t: float) -> None:
         """To the next (or previous) element of a type: the key of WHICH (H, K, ...), or the rotor.
         Going forward, beyond the part of the page already read, it waits for the rest instead of saying "there are none"."""

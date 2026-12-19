@@ -241,3 +241,22 @@ def test_the_commands_window_lists_letters_and_words(monkeypatch, system, word_k
     monkeypatch.setattr(commands.sys, "platform", system)
     keys = dict(commands._web_keys())
     assert _("Left and right arrow") in keys and _(word_key) in keys
+
+
+def test_rotor_steps_with_the_page_checks(page, monkeypatch):
+    """The rotor's letters and words in a page: the same checks as its headings and links (from_rotor)."""
+    page.voice.spoken.clear()
+    page.step_from_rotor(events.CHARACTER, False, 0.0)
+    assert page.voice.spoken == [character("i")]
+    page.voice.spoken.clear()
+    monkeypatch.setattr(page.engine, "window_title", lambda hwnd: "Un'altra pagina")
+    page.step_from_rotor(events.CHARACTER, False, 0.0)
+    assert page.voice.spoken == [_("Page loading")] and page.index is None
+
+
+def test_rotor_steps_nothing_when_the_page_is_not_in_front(page, monkeypatch):
+    page.voice.spoken.clear()
+    monkeypatch.setattr(page.engine, "foreground", lambda: 12345)
+    page.step_from_rotor(events.WORD, False, 0.0)
+    assert character("i") not in page.voice.spoken and "mondo" not in page.voice.spoken
+    assert page._at == 0

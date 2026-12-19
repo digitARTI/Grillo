@@ -877,7 +877,7 @@ def test_rotor_move_in_page_steps_by_words_without_arrows(mac, monkeypatch):
     mac.focus(PAGE)
     arrows, steps = [], []
     monkeypatch.setattr(reader, "_mac_tap", lambda *a: arrows.append(a))
-    monkeypatch.setattr(mac.web, "step", lambda *a: steps.append(a))
+    monkeypatch.setattr(mac.web, "step_from_rotor", lambda *a: steps.append(a))
     mac.rotor.context("web")
     for _turn in range(len(mac.rotor.valid())):
         if mac.rotor.chosen().key == "parole":
