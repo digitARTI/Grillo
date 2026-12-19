@@ -2434,6 +2434,10 @@ msgstr "Nessuna selezione"
 msgid "No status bar"
 msgstr "Nessuna barra di stato"
 
+#: grillo/mac/touchpad.py
+msgid "No trackpad: use the rotor from the keyboard"
+msgstr "Nessun trackpad: il rotore si usa da tastiera"
+
 #: grillo/dictionary.py
 msgid "No user file: the dictionary cannot be saved"
 msgstr "Nessun file dell'utente: il dizionario non si può salvare"
@@ -3973,6 +3977,10 @@ msgstr "I comandi di lettura compitano subito: una volta compita, due volte comp
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr "La richiesta all'attività di aggiornamento non è valida: la scarto."
 
+#: grillo/mac/touchpad.py
+msgid "The rotor on the trackpad is not available on this Mac"
+msgstr "Il rotore sul trackpad non c'è su questo Mac"
+
 #: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start."
 msgstr "La rete di sicurezza di Grillo non è partita."
@@ -4332,10 +4340,6 @@ msgstr "Troppo lungo da compitare"
 #: grillo/reader.py
 msgid "Touchpad mode did not start"
 msgstr "La modalità touchpad non è partita"
-
-#: grillo/reader.py
-msgid "Touchpad mode is not available on the Mac yet"
-msgstr "La modalità touchpad sul Mac non c'è ancora"
 
 #: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
@@ -5513,7 +5517,7 @@ msgstr "porta solo il mouse sopra l'elemento"
 msgid "navigation"
 msgstr "navigazione"
 
-#: grillo/reader.py grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py grillo/web.py
 msgid "new line"
 msgstr "a capo"
 

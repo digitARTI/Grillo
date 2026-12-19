@@ -173,6 +173,16 @@ _NEUTRAL = 0xFF  # a code that is no key (as in keys.py): Alt released afterward
 _MAC_KEYS = {0x0D: "invio", 0x25: "sinistra", 0x26: "su", 0x27: "destra", 0x28: "giu"}
 
 
+def _touchpad_module():
+    """Where touchpad mode comes from: mac/touchpad.py on the Mac (MultitouchSupport), touchpad.py on Windows. The
+    two have the same shape: available() and Touchpad(on_fingers, on_crash)."""
+    if platform.MAC:
+        from .mac import touchpad as mac_touchpad
+
+        return mac_touchpad
+    return touchpad
+
+
 def _key_event(vk: int, flags: int = 0) -> None:
     """Windows: a key down (or up, with _KEY_UP) sent to the application, with the scan code like a real key."""
     user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flags, 0)
@@ -1619,12 +1629,13 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if self.touchpad is not None:
             self._exit_touchpad()
             return
-        why = _("Touchpad mode is not available on the Mac yet") if platform.MAC else touchpad.available()
+        module = _touchpad_module()
+        why = module.available()
         if why:
             self.voice.say(why)
             return
         # The events carry their own touchpad: an old one (from a mode already finished) does not turn off the new one.
-        tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
+        tp = module.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
                                lambda: self._q.put(("esci_touchpad", tp)))
         try:
             tp.turn_on()

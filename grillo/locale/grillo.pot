@@ -2298,6 +2298,10 @@ msgstr ""
 msgid "No status bar"
 msgstr ""
 
+#: grillo/mac/touchpad.py
+msgid "No trackpad: use the rotor from the keyboard"
+msgstr ""
+
 #: grillo/dictionary.py
 msgid "No user file: the dictionary cannot be saved"
 msgstr ""
@@ -3771,6 +3775,10 @@ msgstr ""
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
+#: grillo/mac/touchpad.py
+msgid "The rotor on the trackpad is not available on this Mac"
+msgstr ""
+
 #: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start."
 msgstr ""
@@ -4110,10 +4118,6 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Touchpad mode did not start"
-msgstr ""
-
-#: grillo/reader.py
-msgid "Touchpad mode is not available on the Mac yet"
 msgstr ""
 
 #: grillo/touchpad.py
@@ -5248,7 +5252,7 @@ msgstr ""
 msgid "navigation"
 msgstr ""
 
-#: grillo/reader.py grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py grillo/web.py
 msgid "new line"
 msgstr ""
 
