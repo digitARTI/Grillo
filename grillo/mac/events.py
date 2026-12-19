@@ -658,7 +658,7 @@ def descendants(window: int, limit: int = 400) -> list[dict]:
 
 STATUS_STRIP = 40  # points at the bottom of a window where its status bar texts are looked for
 _STATUS_VISITS = 400  # elements visited at most
-_STATUS_SKIP = {"AXTable", "AXOutline", "AXList", "AXScrollArea", "AXToolbar", "AXBrowser"}  # content, not status
+_STATUS_SKIP = {"AXTable", "AXOutline", "AXList", "AXScrollArea", "AXToolbar", "AXBrowser"}  # content, if they reach above the strip
 
 
 def status_bar(window: int) -> str:
@@ -683,10 +683,12 @@ def _status_bar_here(window: int) -> str:
             seen += 1
             values = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXTitle", "AXValue", "AXChildren"])
             role = values[0]
-            if el is not root and role in _STATUS_SKIP:
+            r = ax.frame(values[1], values[2])
+            # A list, a table or a scroll area that reaches up into the window is content; one that is all in the strip
+            # is the status bar itself (System Information's path bar is a list).
+            if el is not root and role in _STATUS_SKIP and (r is None or r[1] < bounds[3] - STATUS_STRIP):
                 continue
             if role == "AXStaticText":
-                r = ax.frame(values[1], values[2])
                 text = ax.text(values[4]) or ax.text(values[3])
                 if text and r is not None and r[1] >= bounds[3] - STATUS_STRIP and r[3] <= bounds[3] + 1:
                     found.append((r[0], text))

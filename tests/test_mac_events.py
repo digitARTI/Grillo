@@ -433,6 +433,15 @@ def test_status_bar_skips_lists(fake_ax, monkeypatch, container):
     assert events.status_bar(7) == ""
 
 
+def test_status_bar_reads_a_list_that_is_all_in_the_strip(fake_ax, monkeypatch):
+    """System Information's path bar at the bottom is an AXList of static texts: seen live on macOS 15. A list that
+    reaches up into the window is content and stays out (test above)."""
+    path = Node("AXList", [_strip_text("Mac", 10, 575, 40, 16), _strip_text("Hardware", 60, 575, 80, 16)],
+                AXPosition=(0, 574), AXSize=(800, 22))
+    _finder(monkeypatch, path)
+    assert events.status_bar(7) == "Mac, Hardware"
+
+
 def test_status_bar_strip_edges(fake_ax, monkeypatch):
     _finder(monkeypatch, _strip_text("sopra", 10, 550, 80, 16), _strip_text("fuori", 10, 590, 80, 16),
             _strip_text("dentro", 10, 560, 80, 40))
