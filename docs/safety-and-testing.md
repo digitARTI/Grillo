@@ -51,7 +51,7 @@ it, so reread a log before sending it ([configuration.md](configuration.md#logs)
 The assistant is optional. It can open programs, type, click and, after a confirmation, run PowerShell commands, which
 you can turn off in the settings. It asks before sending, deleting, paying, installing, closing programs or shutting down.
 
-**The confirmations do not catch everything.** A button without a name does not ask, and a text on a page or in an email can
+**The confirmations do not catch everything.** A button whose name says something harmless does not ask, and a text on a page or in an email can
 deceive a model. Listen to what a confirmation says before answering yes, and do not leave the assistant alone on accounts
 that matter. The whole list is in [assistant.md](assistant.md#what-it-can-do).
 

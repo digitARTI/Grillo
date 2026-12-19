@@ -3,8 +3,13 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.16 (2026-12-19)
 
+- Assistant: a click, Enter or Space on a button, a link or a menu item without a name asks first, and so does OK
+  (Continue, Proceed) in a dialog that asks about deleting, replacing, losing changes, sending, paying or uninstalling.
+  The confirmation says the dialog's question. On Windows only the standard dialogs.
+- Assistant: keys and text go only where it saw them going. If a notification, a dialog or you moved the focus in the
+  meantime, it sends nothing and is told where the focus is now.
 - Web pages, in browse mode: Right and Left read the text of the element a letter at a time, Control plus the arrows
   (Option on the Mac) a word at a time; Grillo plus K, Shift plus K and L read there, and the rotor has characters and
   words. Shift with the arrows still selects. On Windows this is the only change: Right, Left and Control plus the

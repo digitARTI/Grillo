@@ -73,6 +73,16 @@ def class_name(w: int) -> str:
     return win32gui.GetClassName(w)
 
 
+def is_dialog(w: int) -> bool:
+    """A dialog that asks something (a message box, a sheet): its OK answers the question. On Windows only the
+    standard ones (class #32770): not yet those of WPF, WinForms and the Store apps."""
+    if MAC:
+        from .mac import ax
+
+        return ax.is_dialog(w)
+    return class_name(w) == "#32770"
+
+
 def pid(w: int) -> int:
     """The process of the window, or 0."""
     if MAC:

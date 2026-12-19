@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.15) ed è provato dall'autore e, nell'uso reale,
+> Grillo è in sviluppo (versione 0.2.16) ed è provato dall'autore e, nell'uso reale,
 > dalla redazione di Radio Risorse. L'installatore non è ancora firmato.
 > Altre prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 

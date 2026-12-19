@@ -710,3 +710,119 @@ def test_an_optional_argument_sent_as_null_is_not_given(monkeypatch):
     assert brain._run_tool("read_text", '{"question": "q", "find": null}').startswith("'q' ''")
     # a required one stays: the tool says what is wrong instead of running on a default it does not have
     assert brain._run_tool("read_text", '{"question": null}').startswith("None ''")
+
+
+# --- what a name does not say: a button without one, OK in a dialog that deletes ------------------
+
+@pytest.fixture
+def dialog(desk, monkeypatch):
+    """The window in front (7) is a dialog; dialog.texts is what it says."""
+    class Dialog:
+        is_dialog, texts = True, ["Eliminare definitivamente questo file?"]
+
+    d = Dialog()
+    monkeypatch.setattr(screen.desktop, "is_dialog", lambda w: d.is_dialog and w == 7)
+    monkeypatch.setattr(screen, "last", None)
+    monkeypatch.setattr(screen, "capture", lambda hwnd=None: screen.Snapshot(7, "Elimina file", (0, 0, 9, 9), [], "",
+                                                                          list(d.texts)))
+    yield d
+
+
+def _click_on(monkeypatch, kind, name, hwnd=7):
+    control = screen.Control(41, kind, name, (0, 0, 10, 10), None)
+    monkeypatch.setitem(screen._where, 41, (hwnd, kind, name, control.rect))
+    monkeypatch.setattr(screen, "_target", lambda args: ("window", control, ""))
+    return control
+
+
+@pytest.mark.parametrize("kind", ["pulsante", "link", "voce di menu"])
+@pytest.mark.parametrize("name", ["", "(no name)"])
+def test_a_click_on_something_without_a_name_asks(desk, monkeypatch, kind, name):
+    """Without a name Grillo cannot tell what it does: it could be the bin icon."""
+    _click_on(monkeypatch, kind, name)
+    assert asks("click", number=41)
+    described = tools.describe_call("click", {"number": 41})
+    assert "without a name" in described or "senza nome" in described
+
+
+@pytest.mark.parametrize("kind", ["campo di testo", "riga", "scheda", "casella", "icona", "scritta"])
+def test_what_a_click_only_chooses_does_not_ask_without_a_name(desk, monkeypatch, kind):
+    _click_on(monkeypatch, kind, "")
+    assert not asks("click", number=41)
+
+
+@pytest.mark.parametrize("text", [
+    "Eliminare definitivamente questo file?", "Spostare 3 elementi nel Cestino?",
+    "Are you sure you want to permanently delete this file?", "Do you want to replace the existing file?",
+    "Le modifiche non salvate andranno perse.", "Questa operazione non può essere annullata.",
+    "This action cannot be undone.", "Vuoi inviare il messaggio senza oggetto?", "Disinstallare l'app?"])
+@pytest.mark.parametrize("name", ["OK", "Ok", "Va bene", "Continua", "Continue", "Procedi"])
+def test_ok_in_a_dialog_that_deletes_asks(dialog, monkeypatch, text, name):
+    dialog.texts = [text]
+    _click_on(monkeypatch, "pulsante", name)
+    assert asks("click", number=41)
+
+
+@pytest.mark.parametrize("text", [
+    "Il file è stato salvato.", "Impossibile trovare il file.", "Update available", "Il formato del file non è supportato.",
+    "Le impostazioni sono state applicate.", "Connessione riuscita"])
+def test_ok_in_an_ordinary_dialog_does_not(dialog, monkeypatch, text):
+    dialog.texts = [text]
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert not asks("click", number=41)
+
+
+def test_ok_in_a_window_that_is_not_a_dialog_does_not(dialog, monkeypatch):
+    """A settings page can show "Delete browsing history" next to its OK."""
+    dialog.is_dialog = False
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert not asks("click", number=41)
+
+
+def test_the_button_that_backs_out_of_a_dialog_that_deletes_does_not(dialog, monkeypatch):
+    for name in ("Annulla", "Cancel", "No"):
+        _click_on(monkeypatch, "pulsante", name)
+        assert not asks("click", number=41)
+
+
+def test_the_dialog_is_judged_by_the_reading_of_its_own_window(dialog, monkeypatch):
+    """The last reading is of the dialog itself: it is used without reading again."""
+    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Delete 5 items?"]))
+    monkeypatch.setattr(screen, "capture", lambda hwnd=None: pytest.fail("read again"))
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert asks("click", number=41)
+
+
+@pytest.mark.parametrize("focus", ["button «OK»", "button «(no name)»", "link «(no name)»"])
+def test_enter_on_ok_in_a_dialog_that_deletes_or_on_a_button_without_a_name_asks(desk, dialog, focus):
+    desk.focus = focus
+    assert asks("press_keys", keys="enter")
+    assert asks("press_keys", keys="space")
+
+
+def test_enter_on_ok_in_an_ordinary_dialog_does_not(desk, dialog):
+    dialog.texts, desk.focus = ["Il file è stato salvato."], "button «OK»"
+    assert not asks("press_keys", keys="enter")
+
+
+def test_the_confirmation_of_ok_says_what_the_dialog_asks(dialog, monkeypatch):
+    """"Click OK" alone does not say why it asks: the question of the dialog does."""
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert "Eliminare definitivamente questo file?" in tools.describe_call("click", {"number": 41})
+
+
+def test_enter_on_ok_says_what_the_dialog_asks(desk, dialog):
+    desk.focus = "button «OK»"
+    assert "Eliminare definitivamente questo file?" in tools.describe_call("press_keys", {"keys": "enter"})
+
+
+def test_a_long_question_is_cut(dialog, monkeypatch):
+    dialog.texts = ["Eliminare definitivamente " + "questo file molto lungo " * 30 + "?"]
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert len(tools.describe_call("click", {"number": 41})) < 300
+
+
+def test_other_confirmations_do_not_add_a_question(dialog, monkeypatch):
+    _click_on(monkeypatch, "pulsante", "Elimina")
+    described = tools.describe_call("click", {"number": 41})
+    assert "Eliminare definitivamente" not in described

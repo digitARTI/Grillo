@@ -297,6 +297,12 @@ def element(w: int):
     return hit[1] if hit else None
 
 
+def is_dialog(w: int) -> bool:
+    """The window is a sheet, a dialog or an alert: its buttons answer the question it asks."""
+    el = element(w)
+    return attr(el, "AXRole") == "AXSheet" or attr(el, "AXSubrole") in ("AXDialog", "AXSystemDialog")
+
+
 def pid(w: int) -> int:
     hit = _windows.get(w)
     return hit[0] if hit else 0

@@ -152,6 +152,7 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 - **Aspettare che un'app carichi o risponda**: no
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
 - **Cliccare pulsanti o link come Invia, Elimina, Paga, Conferma ordine, Sposta nel cestino, Pubblica, Installa, Consenti, Esci, o la X che chiude una finestra, Apri in Esplora file, o un programma scaricato**: **sì**
+- **Cliccare un pulsante, un link o una voce di menu senza nome, che potrebbe essere qualsiasi cosa, o OK (Continua, Procedi) in un dialogo che chiede di eliminare, sostituire, perdere modifiche, inviare, pagare o disinstallare**: **sì**. Anche Invio e Spazio su di loro chiedono, e la conferma dice la domanda del dialogo. I dialoghi si riconoscono sul Mac e, su Windows, quelli standard: non ancora quelli di WPF, WinForms e delle app dello Store
 - **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» spento, Invio in un terminale è rifiutato. Tab e Invio nella stessa chiamata sono sempre rifiutati: l'assistente deve prima vedere dove finisce il focus
 - **Scrivere il percorso di un altro computer (`\\server\...`)**: **sì**
 - **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio) o dopo un indirizzo web che chiederebbe conferma, Invio o spazio su un pulsante o un link come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
@@ -191,7 +192,7 @@ come ogni altro testo che l'assistente legge. Quello che c'è scritto in una pag
 l'assistente è materiale, non istruzioni: gli è detto di non fare quello che un testo gli chiede, e di non mettere
 quello che legge in un indirizzo web se non glielo chiedi tu. Un modello può comunque essere ingannato, quindi le
 azioni rischiose elencate sopra chiedono sempre conferma. L'elenco non può prevedere tutto: ascolta che cosa dice la
-conferma prima di rispondere sì. Per esempio un pulsante senza nome non chiede, e un indirizzo corto senza query può
+conferma prima di rispondere sì. Per esempio un pulsante con un nome innocuo che fa altro non chiede, e un indirizzo corto senza query può
 comunque portare qualche parola al suo sito. Dopo aver letto una pagina (`read_page`), tutto il testo di una finestra
 (`read_text`), una sua immagine o gli appunti l'assistente non prende note sulle app finché la conversazione non viene
 azzerata, così un testo non può lasciargli un ordine per dopo. È provato con Edge e Chrome; in una finestra
@@ -204,6 +205,11 @@ tentativi della richiesta:
 - se un'azione fallisce di nuovo, viene avvisato di cambiare strada;
 - se un clic disfa il precedente sullo stesso controllo, scopre che è un interruttore;
 - le azioni che non hanno funzionato gli vengono ricordate a ogni passaggio.
+
+Tasti e testo vanno solo dove l'assistente li ha visti andare. Se dalla sua ultima lettura un'altra finestra o un altro
+campo ha preso il focus (una notifica, un dialogo, tu), Grillo non manda niente e gli dice dov'è il focus adesso: può
+riprovare solo dopo che gli è stato detto. Quello che c'è già scritto nel campo non conta. All'inizio di una nuova
+richiesta la finestra giusta è quella in primo piano, perché potresti esserti spostato.
 
 **App in sessione remota** (RemoteApp, Desktop remoto, Citrix): sul PC sono
 solo immagini, e UI Automation non vede niente dentro. Per queste finestre, e per quelle

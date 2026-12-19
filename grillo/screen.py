@@ -95,6 +95,18 @@ _COMMITS_ALONE = {"conferma", "confirm", "sì", "si", "yes", "esegui", "run", "f
                   "mantieni", "keep", "firma", "sign", "abbonati", "dona", "donate"}
 # The button that closes a whole window (not "Close tab" or the like).
 _CLOSE = {"chiudi", "close"}
+# The buttons that only say yes to the question of a dialog: they commit when the question does (see dialog_commits).
+_GO_AHEAD = {"ok", "okay", "va bene", "continua", "continue", "procedi", "prosegui", "proceed", "weiter", "fortfahren",
+             "continuer", "continuar", "aceptar"}
+# What a dialog says before something that cannot be taken back, also as the verb of a question ("Eliminare...?").
+_RISKY_QUESTION = re.compile(
+    r"\b(?:elimin\w*|cancella(?:re|rlo|rla|rli|rle|zione)\b|rimuover\w*|rimozione|svuota\w*|formatta\w*|"
+    r"sovrascriv\w*|sostituire|definitivament\w*|irreversibil\w*|cestino|(?:andranno|verranno) pers\w*|perderai|"
+    r"non (?:può|potrà) essere annullat\w*|inviare|pagare|pagamento|acquist\w*|disinstallare|"
+    r"delet\w*|remov\w*|eras\w*|permanently|overwrite|replace|discard\w*|trash|recycle bin|will be lost|"
+    r"cannot be undone|can.t be undone|send\b|pay\b|payment|purchase|uninstall\w*)", re.I)
+# What a press acts on: without a name nobody knows what it does.
+_PRESSED = ("pulsante", "link", "voce di menu")
 
 # Below this confidence the decider does not click and returns the candidates to whoever plans.
 MIN_CONFIDENCE = 0.35
@@ -765,14 +777,61 @@ def commits(name: str, kind: str = "pulsante") -> bool:
                 or _COMMITS.search(name) and (kind != "link" or words <= 3))
 
 
+QUESTION_MAX = 160  # characters of a dialog's question said in a confirmation
+
+
+def dialog_question(hwnd: int) -> str:
+    """The text of a dialog that asks about something that cannot be taken back ('' if the window is not such a
+    dialog): its OK commits to it, and the confirmation says it. Its title does not count: on Windows "Delete file" is
+    also the title of a dialog that only reports."""
+    try:
+        if not desktop.is_dialog(hwnd):
+            return ""
+    except Exception:
+        unexpected.note()
+        return ""
+    snap = last if last and last.hwnd == hwnd else capture(hwnd)
+    question = next((t for t in snap.texts if _RISKY_QUESTION.search(t)), "")
+    question = " ".join(question.split())
+    return question if len(question) <= QUESTION_MAX else question[:QUESTION_MAX - 1] + "…"
+
+
+def dialog_commits(hwnd: int) -> bool:
+    return bool(dialog_question(hwnd))
+
+
+def goes_ahead(name: str, kind: str = "pulsante") -> bool:
+    """A button that only says yes to the question of a dialog: OK, Continue."""
+    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "", name.replace("&", "").strip().lower()) in _GO_AHEAD
+
+
+def asks_to_press(kind: str, name: str, hwnd: int) -> bool:
+    """A press on this control asks: its name commits to something, it has no name that says what it does (it could
+    be the bin), or it is the OK of a dialog that asks about something that cannot be taken back."""
+    if kind in _PRESSED and name.strip() in ("", _NO_NAME):
+        return True
+    if commits(name, kind):
+        return True
+    return goes_ahead(name, kind) and dialog_commits(hwnd)
+
+
 def _dangerous(args: dict) -> bool:
     __, c, __ = _target(args)
-    return bool(c and (commits(c.name, c.kind) or tools.click_starts_programs(c.kind, c.name)))
+    if not c:
+        return False
+    key = _where.get(c.id)
+    hwnd = key[0] if key else desktop.foreground()
+    return asks_to_press(c.kind, c.name, hwnd) or tools.click_starts_programs(c.kind, c.name)
 
 
 def _describe(args: dict) -> str:
     title, c, __ = _target(args)
     what = _spoken_label(c) if c else args.get("goal")
+    if c and goes_ahead(c.name, c.kind):
+        key = _where.get(c.id)
+        if question := dialog_question(key[0] if key else desktop.foreground()):
+            return _('Click {control} in "{window}", which asks: "{question}"').format(
+                control=what, window=title[:50], question=question)
     return _('Click {control} in "{window}"').format(control=what, window=title[:50])
 
 
@@ -783,7 +842,9 @@ def _spoken_label(c: Control) -> str:
              "opzione": _("radio button"), "scheda": _("tab"), "riga": _("row"), _LABEL: _("text"),
              "icona": _("icon"), "riquadro": _("box")}
     kind = kinds.get(c.kind, c.kind)
-    return f"{kind} «{c.name}»" if c.name else kind
+    if c.name and c.name != _NO_NAME:
+        return f"{kind} «{c.name}»"
+    return _("{kind} without a name").format(kind=kind) if c.kind in _PRESSED else kind
 
 
 DESCRIBERS["click"] = _describe

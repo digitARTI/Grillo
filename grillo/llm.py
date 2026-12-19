@@ -14,7 +14,7 @@ from typing import Callable
 
 from openai import OpenAI
 
-from . import desktop, memory, provider, screen, tools
+from . import desktop, memory, provider, screen, tools, unexpected
 from .i18n import _
 from .private_log import said
 from .settings import read
@@ -101,6 +101,8 @@ _WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read
 # with the maximum seconds to wait for the app to react.
 _WATCH = {"click": 2.0, "press_keys": 2.0, "write_text": 1.0, "show_window": 1.0, "wait_for": 1.0,
           "open_program": 8.0, "open_web": 5.0, "write_clipboard": 1.0}
+# What sends keys or text to the window in front: it must still be the window and the field the model saw.
+_TYPES_IN = {"write_text", "press_keys"}
 # Screen readings and effects: valid only until you act, the old ones are shortened.
 _SCREEN_READS = {"read_screen", "read_page", "list_windows"}
 _STALE_KEEP = 300
@@ -234,6 +236,8 @@ class Brain:
         self._call: _Call | None = None  # the call to the model in progress (see cancel)
         self._read_others = False  # a tool of _WRITTEN_BY_OTHERS has been used in this conversation
         self._since = 0.0  # start of the request in progress (time.time), for the app map
+        # (window, field with the focus) of the last reading the model received; None: nothing yet in this request.
+        self._seen: tuple[int, str] | None = None
 
     def cancel(self) -> None:
         """Stops the request in progress (the display's Cancel key, Grillo+Esc): at once if the model is answering,
@@ -271,6 +275,7 @@ class Brain:
         if not self._pending():
             self._journal = []  # new request: the earlier attempts no longer count
         gen, self._since = self._gen, time.time()
+        self._seen = None  # between two requests the user may have moved: where they are now is where they work
         self._history.append({"role": "user", "content": text})
         tools.note_said(text)
         now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
@@ -614,6 +619,8 @@ class Brain:
         self._read_others = self._read_others or name in _WRITTEN_BY_OTHERS
         if name == "click":
             screen.prepare(args)  # a click on another window: bring it to the front before evaluating it
+        if moved := self._moved(name, args):
+            return self._note(name, args, moved)
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
         if risky:
             target = desktop.foreground()
@@ -629,6 +636,7 @@ class Brain:
                 return self._note(name, args, "Error: the window changed during the confirmation, I did not do "
                                               "the action")
         self._on_tool(name)
+        started = time.monotonic()
         wait = _WATCH.get(name)
         before = None
         if wait:  # a reading of the same window less than a second ago is still fine
@@ -665,6 +673,7 @@ class Brain:
             from . import page
 
             page.changed()
+        self._saw(started)
         if wait:
             result = self._note(name, args, result, change)
         if before and after and read("security.app_memory"):
@@ -675,6 +684,31 @@ class Brain:
                 log.exception("Cannot update the app map")
         log.info("Result %s: %s", name, said(result.replace("\n", " | "), 1500))
         return result
+
+    def _moved(self, name: str, args: dict) -> str:
+        """Keys and text go only where the model saw them going: if since its last reading another window or another
+        field has come to the front (a notification, a dialog, the user), nothing is sent and the model is told
+        where the focus is now. A second try goes there: the model has seen it. '' if all is as it was."""
+        if self._seen is None or not (name in _TYPES_IN or name == "write_clipboard" and args.get("paste")):
+            return ""
+        try:
+            now = (desktop.foreground(), _field_of(screen.focused_label()))
+        except Exception:
+            unexpected.note()
+            return ""
+        if now == self._seen:
+            return ""
+        window, field = now
+        self._seen = now
+        where = f"«{desktop.title(window)}»" + (f", active field: {field}" if field else "")
+        return (f"Error: since your last reading the focus has moved, now it is in {where}. I sent nothing: "
+                "check that this is where you want to write or press, then try again.")
+
+    def _saw(self, since: float) -> None:
+        """The model receives the reading made during the tool (the Effect, read_screen): what it saw."""
+        snap = screen.last
+        if snap and snap.at >= since and snap.hwnd == desktop.foreground():
+            self._seen = (snap.hwnd, _field_of(snap.focus))
 
     def _look(self) -> "screen.Snapshot | None":
         try:
@@ -766,6 +800,11 @@ def _expected_silence(name: str, args: dict, result: str, after) -> str:
         if clicked and after and after.focus.startswith(f"{field} «{clicked.group(1)}»"):
             return "Effect: nothing visible: the field was already the active one, you can write."
     return ""
+
+
+def _field_of(focus: str) -> str:
+    """The field with the focus without what it contains: what Grillo types there changes the content, not the field."""
+    return focus.partition(" containing «")[0]
 
 
 def _looks_complex(text: str) -> bool:
