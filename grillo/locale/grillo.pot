@@ -839,6 +839,10 @@ msgid "Control plus down arrow"
 msgstr ""
 
 #: grillo/commands.py
+msgid "Control plus left and right arrow"
+msgstr ""
+
+#: grillo/commands.py
 msgid "Control plus left arrow"
 msgstr ""
 
@@ -2069,6 +2073,10 @@ msgid ""
 msgstr ""
 
 #: grillo/commands.py
+msgid "Left and right arrow"
+msgstr ""
+
+#: grillo/commands.py
 msgid "Left arrow, right arrow"
 msgstr ""
 
@@ -2298,6 +2306,10 @@ msgstr ""
 msgid "No status bar"
 msgstr ""
 
+#: grillo/mac/touchpad.py
+msgid "No trackpad: use the rotor from the keyboard"
+msgstr ""
+
 #: grillo/dictionary.py
 msgid "No user file: the dictionary cannot be saved"
 msgstr ""
@@ -2482,6 +2494,10 @@ msgstr ""
 
 #: grillo/progress.py
 msgid "Operation in progress"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Option plus left and right arrow"
 msgstr ""
 
 #: grillo/settings.py
@@ -3771,6 +3787,10 @@ msgstr ""
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
+#: grillo/mac/touchpad.py
+msgid "The rotor on the trackpad is not available on this Mac"
+msgstr ""
+
 #: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start."
 msgstr ""
@@ -4112,10 +4132,6 @@ msgstr ""
 msgid "Touchpad mode did not start"
 msgstr ""
 
-#: grillo/reader.py
-msgid "Touchpad mode is not available on the Mac yet"
-msgstr ""
-
 #: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr ""
@@ -4159,6 +4175,13 @@ msgid ""
 "Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the gestures are in the "
 "topic \"Rotor on the touchpad, gestures\". While it is on, the touchpad and the mouse do not move"
 " the pointer: Escape to leave. It needs Windows 11 and a precision touchpad."
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the gestures are in the "
+"topic \"Rotor on the touchpad, gestures\". While it is on, the trackpad and the mouse do not move"
+" the pointer: Escape to leave. It needs a trackpad."
 msgstr ""
 
 #: grillo/commands.py
@@ -5263,7 +5286,7 @@ msgstr ""
 msgid "navigation"
 msgstr ""
 
-#: grillo/reader.py grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py grillo/web.py
 msgid "new line"
 msgstr ""
 
@@ -5763,6 +5786,10 @@ msgid "the assistant"
 msgstr ""
 
 #: grillo/commands.py
+msgid "the character before and after, in the text of the element"
+msgstr ""
+
+#: grillo/commands.py
 msgid "the character to the right and left, the line up and down, the word with Control"
 msgstr ""
 
@@ -5945,6 +5972,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "the window title"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the word before and after"
 msgstr ""
 
 #: grillo/commands.py

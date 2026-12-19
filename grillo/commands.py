@@ -250,6 +250,10 @@ def _explanations() -> dict[str, str]:
                            "touchpad."),
     }
     if sys.platform == "darwin":
+        table["touchpad_mode"] = _("Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the "
+                                   'gestures are in the topic "Rotor on the touchpad, gestures". While it is on, the '
+                                   "trackpad and the mouse do not move the pointer: Escape to leave. It needs a "
+                                   "trackpad.")
         table["hand_to_voiceover"] = _("On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows "
                                        "Grillo cannot read. Pressed again, it turns VoiceOver off and Grillo speaks "
                                        "again.")
@@ -372,7 +376,12 @@ def _web_keys() -> list[tuple[str, str]]:
         ("X", _("the next check box")), ("C", _("the next combo box")),
         ("R", _("the next radio button")), ("T", _("the next table")),
         ("D", _("the next landmark")), ("G", _("the next image")), ("L", _("the next list")),
-        (_("Up and down arrow"), _("one element at a time")), (_("Enter, Space"), _("activates the element")),
+        (_("Up and down arrow"), _("one element at a time")),
+        (_("Left and right arrow"), _("the character before and after, in the text of the element")),
+        # The word: Control plus the arrows on the Mac changes desktop, so there it is Option.
+        (_("Option plus left and right arrow") if sys.platform == "darwin" else _("Control plus left and right arrow"),
+         _("the word before and after")),
+        (_("Enter, Space"), _("activates the element")),
         (_("Control plus Alt plus arrow keys"), _("in tables, one cell at a time")),
         ("Esc", _("from focus mode goes back to browse mode")),
     ]

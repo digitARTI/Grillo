@@ -34,8 +34,21 @@ def program(pid: int) -> str:
     return programs.executable(pid)
 
 
-def signature(d: dict, window: int | None = None) -> str | None:
-    """How the element is recognized next time. None if it cannot be (the process is missing)."""
+def window_origin(window: int | None = None) -> tuple[int, int] | None:
+    """The top left corner of the window (the one in front if not given), or None if it has no frame: on the Mac
+    asked to the app with the bounded question, so an app that does not answer does not stall the reader."""
+    if WINDOWS:
+        r = wintypes.RECT()
+        user32.GetWindowRect(window or user32.GetForegroundWindow(), ctypes.byref(r))
+        return r.left, r.top
+    from .mac import events  # only here: Windows never imports the Mac side
+
+    return events.window_origin(window)
+
+
+def signature(d: dict, window: int | None = None, origin: tuple[int, int] | None = None) -> str | None:
+    """How the element is recognized next time. None if it cannot be (the process is missing, or the window has no
+    frame). origin: the window's top left corner, when already known (a whole window read asks it once)."""
     pid = d.get("pid")
     if not pid:
         return None
@@ -45,10 +58,15 @@ def signature(d: dict, window: int | None = None) -> str | None:
     rect = d.get("rect") or ()
     if len(rect) != 4:
         return None
-    r = wintypes.RECT()
-    user32.GetWindowRect(window or user32.GetForegroundWindow(), ctypes.byref(r))
+    if origin is None:
+        origin = d.get("origine_finestra")  # put on the card by who read the whole window
+    if origin is None:
+        origin = window_origin(window)
+    if not origin:
+        return None
+    left, top = origin
     sx, sy, w, h = rect
-    return f"{base}|{d.get('classe') or ''}|{(sx - r.left) // STEP},{(sy - r.top) // STEP},{w // STEP},{h // STEP}"
+    return f"{base}|{d.get('classe') or ''}|{(sx - left) // STEP},{(sy - top) // STEP},{w // STEP},{h // STEP}"
 
 
 class Labels:
@@ -87,12 +105,12 @@ class Labels:
         tmp.write_text(json.dumps(self.voices, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(tmp, f)
 
-    def name(self, d: dict) -> str:
+    def name(self, d: dict, window: int | None = None, origin: tuple[int, int] | None = None) -> str:
         """The element's label, or an empty string. Costs almost nothing if there are none."""
         if not self.voices:
             return ""
         try:
-            key = signature(d)
+            key = signature(d, window, origin)
         except Exception:
             return ""
         return self.voices.get(key, "") if key else ""

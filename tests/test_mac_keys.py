@@ -167,7 +167,7 @@ def test_esc_goes_to_on_esc(keys):
 
 def test_quick_keys_of_the_web(keys):
     quick = []
-    keys.on_quick = lambda ctrl, shift, vk: quick.append((ctrl, shift, vk))
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append((ctrl, shift, vk))
     keys.quick_ones = frozenset({(False, VK["t"])})
     assert keys._key(True, T, 0, "t") is True
     assert keys._key(False, T, 0, "t") is True
@@ -179,7 +179,7 @@ def test_in_focus_mode_only_esc_is_taken(keys):
     from grillo import web
 
     quick = []
-    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append(vk)
     keys.quick_ones = web._TYPING_KEYS
     assert keys._key(True, T, 0, "t") is False and keys._key(True, RIGHT, 0, RIGHT_ARROW) is False
     assert keys.r.keys == [(VK["t"], "t"), (VK["destra"], "")]  # they reach the app, and are echoed
@@ -196,7 +196,7 @@ def test_enter_and_space_held_act_once_and_do_not_reach_the_page(keys, code):
 
     quick = []
 
-    def on_quick(ctrl, shift, vk):
+    def on_quick(ctrl, shift, vk, word=False):
         quick.append(vk)
         keys.quick_ones = after
 
@@ -213,7 +213,7 @@ def test_a_letter_held_is_repeated_only_while_it_is_the_page_s(keys):
     from grillo import web
 
     quick = []
-    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append(vk)
     keys.quick_ones = web._NAVIGATION_KEYS
     assert keys._key(True, T, 0, "t") and keys._key(True, T, 0, "t") and quick == [VK["t"]] * 2
     keys.quick_ones = None  # it went to the address bar
@@ -227,7 +227,7 @@ def test_a_press_after_a_release_not_heard_is_a_new_one(keys):
     from grillo import web
 
     quick = []
-    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append(vk)
     keys.quick_ones = web._NAVIGATION_KEYS
 
     def down(repeat):
@@ -398,3 +398,28 @@ def test_keys_held_when_secure_input_comes_on_are_forgotten(keys, monkeypatch):
     keys._key(True, F18, 0, "")
     keys._check_secure()  # no change: a key held now stays held
     assert keys._grillo
+
+
+def test_arrows_of_the_web_with_and_without_option(keys):
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append((vk, shift, word))
+    keys.quick_ones = frozenset({("bare", VK["destra"]), ("word", VK["destra"])})
+    assert keys._key(True, RIGHT, 0, RIGHT_ARROW) is True
+    assert keys._key(True, RIGHT, OPTION, RIGHT_ARROW) is True
+    assert quick == [(VK["destra"], False, False), (VK["destra"], False, True)]
+
+
+def test_right_held_in_browse_mode_gives_one_quick_per_repeat(keys):
+    from grillo import web
+
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk, word=False: quick.append(vk)
+    keys.quick_ones = web._NAVIGATION_KEYS
+
+    def down(repeat):
+        e = _from_keyboard(RIGHT, True)
+        Q.CGEventSetIntegerValueField(e, Q.kCGKeyboardEventAutorepeat, repeat)
+        return keys._callback(None, Q.kCGEventKeyDown, e, None)
+
+    assert down(0) is None and down(1) is None and down(1) is None
+    assert quick == [VK["destra"]] * 3

@@ -38,6 +38,8 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate, unexpected
+from ..app_modules import programs
+from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
 from . import ax, load_now
@@ -67,6 +69,14 @@ _DOCUMENT = 50030
 _COMBO_BOX = 50003
 _MENU_LEVEL = 101  # of the window of an open menu (NSPopUpMenuWindowLevel)
 _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are looked for, for its name
+# (role, subrole) of the parts of a page whose keys are their own, as NVDA leaves them in focus mode: ARIA
+# application, listbox, tree, tablist, menu, menubar, toolbar. Seen live (2026-12-19, macOS 26) with a test page in
+# Safari 26 and Chrome: the same pairs in both. A list of contents (<ul>, role=list) is AXList with subrole
+# AXContentList, not here. ARIA grid is AXTable without a subrole, as a data table: the two cannot be told apart,
+# and a data table is read in browse mode, so a grid is too.
+_FOCUS_MODE_ROLES = frozenset({("AXGroup", "AXWebApplication"), ("AXList", None), ("AXOutline", None),
+                               ("AXTabGroup", None), ("AXMenu", None), ("AXMenuBar", None), ("AXToolbar", None)})
+_PLACE_LEVELS = 80  # how far up from the focus its web area is looked for
 
 
 # --- cards ----------------------------------------------------------------------------
@@ -304,7 +314,34 @@ def focus_now() -> dict | None:
 
 def _focus_now_here() -> dict | None:
     el = _focused()
-    return describe(el) if el is not None else None
+    if el is None:
+        return None
+    d = describe(el)
+    from .web import AxEngine  # (mac/web.py imports this module)
+
+    if programs.name(d["pid"]) not in AxEngine.browsers:
+        # An app that draws a web page (Mail, Slack, Teams, VS Code): the web module reads it as in a browser. Asked
+        # here, in the same question with its time limit, not again on the reader's thread.
+        d["pagina_app"] = web_place(el)
+    return d
+
+
+def web_place(el) -> str:
+    """Where el is: "pagina" in a web page, "applicazione" in a part of a page whose keys are its own (a list box,
+    a tree, tabs, menus, a toolbar, role=application: _FOCUS_MODE_ROLES), "" outside any page. Up from el (itself
+    included) to its window, at most _PLACE_LEVELS steps: the nearest web area counts."""
+    own_keys = False
+    for _level in range(_PLACE_LEVELS):
+        if el is None:
+            return ""
+        role, subrole, parent = ax.attrs(el, ["AXRole", "AXSubrole", "AXParent"])
+        if role == "AXWebArea":
+            return "applicazione" if own_keys else "pagina"
+        if role is None or role in _WINDOW_ROLES or role == "AXApplication":
+            return ""
+        own_keys = own_keys or (role, subrole or None) in _FOCUS_MODE_ROLES
+        el = parent
+    return ""
 
 
 def focus_element():
@@ -410,7 +447,7 @@ def _selection_here() -> str | None:
         return None
 
 
-_WORDS = re.compile(r"\w+[^\S\n]*|[^\w\s]+[^\S\n]*|\s+")  # a word with the spaces after it, as UI Automation
+_WORDS = WORDS  # a word with the spaces after it, as UI Automation
 _BARE_WORD = re.compile(r"\w+$")  # a word with no space after it: the cursor can be right at its end
 
 
@@ -652,9 +689,60 @@ def descendants(window: int, limit: int = 400) -> list[dict]:
     return out
 
 
+STATUS_STRIP = 40  # points at the bottom of a window where its status bar texts are looked for
+_STATUS_VISITS = 400  # elements visited at most
+_STATUS_SKIP = {"AXTable", "AXOutline", "AXList", "AXScrollArea", "AXToolbar", "AXBrowser"}  # content, if they reach above the strip
+
+
 def status_bar(window: int) -> str:
-    """The status bar of a window: macOS apps have no such role, so there is none to read."""
-    return ""
+    """The status bar of a window: macOS apps have no such role, so it is the static texts in the strip at the bottom
+    of the window (Finder: "12 items, 100 GB available"), left to right, joined as on Windows. Empty if there are none
+    or the app does not answer."""
+    return _ask(lambda: _status_bar_here(window), "")
+
+
+def window_origin(window: int | None = None) -> tuple[int, int] | None:
+    """The top left corner of a window (the one in front if not given), or None if it has no frame or the app does
+    not answer in time."""
+    return _ask(lambda: _window_origin_here(window), None)
+
+
+def _window_origin_here(window: int | None) -> tuple[int, int] | None:
+    el = ax.element(window or ax.foreground())
+    frame = ax.frame(ax.attr(el, "AXPosition"), ax.attr(el, "AXSize")) if el is not None else None
+    return frame[:2] if frame else None
+
+
+def _status_bar_here(window: int) -> str:
+    root = ax.element(window)
+    if root is None:
+        return ""
+    try:
+        bounds = ax.frame(ax.attr(root, "AXPosition"), ax.attr(root, "AXSize"))
+        if bounds is None:
+            return ""
+        found: list[tuple[int, str]] = []
+        stack, seen = [root], 0
+        while stack and seen < _STATUS_VISITS:
+            el = stack.pop()
+            seen += 1
+            values = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXTitle", "AXValue", "AXChildren"])
+            role = values[0]
+            r = ax.frame(values[1], values[2])
+            # A list, a table or a scroll area that reaches up into the window is content; one that is all in the strip
+            # is the status bar itself (System Information's path bar is a list).
+            if el is not root and role in _STATUS_SKIP and (r is None or r[1] < bounds[3] - STATUS_STRIP):
+                continue
+            if role == "AXStaticText":
+                text = ax.text(values[4]) or ax.text(values[3])
+                if text and r is not None and r[1] >= bounds[3] - STATUS_STRIP and r[3] <= bounds[3] + 1:
+                    found.append((r[0], text))
+            stack.extend(reversed(list(values[5] or [])))
+        found.sort(key=lambda t: t[0])  # stable: texts at the same x stay in the window's order
+        return ", ".join(dict.fromkeys(text for _x, text in found))
+    except ax.Hung:
+        log.info("App does not answer: no status bar read")
+        return ""
 
 
 

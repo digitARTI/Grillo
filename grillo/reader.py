@@ -27,6 +27,7 @@ from . import keys, braille, braille_hid, braille_presentation, braille_keys, br
 from . import platform
 from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
+from . import labels
 from .labels import LABELS
 from .app_modules import Registry
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot
@@ -171,6 +172,16 @@ _OBJECT_GESTURES = {"destra": "object_next", "sinistra": "object_previous", "dop
 _NEUTRAL = 0xFF  # a code that is no key (as in keys.py): Alt released afterwards does not open the menu
 # The few Windows keys the reader sends itself, with their names in mac/keyboard.py: Enter and the arrows.
 _MAC_KEYS = {0x0D: "invio", 0x25: "sinistra", 0x26: "su", 0x27: "destra", 0x28: "giu"}
+
+
+def _touchpad_module():
+    """Where touchpad mode comes from: mac/touchpad.py on the Mac (MultitouchSupport), touchpad.py on Windows. The
+    two have the same shape: available() and Touchpad(on_fingers, on_crash)."""
+    if platform.MAC:
+        from .mac import touchpad as mac_touchpad
+
+        return mac_touchpad
+    return touchpad
 
 
 def _key_event(vk: int, flags: int = 0) -> None:
@@ -346,7 +357,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 each=receivers.EVERY if with_receivers else 0)
             self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
-                           lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+                           lambda ca, m, vk, word=False: self._q.put(("rapido", ca, m, vk, time.perf_counter(), word)))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
         engine = None   # the page's own: UI Automation
         if platform.MAC:
@@ -1469,18 +1480,18 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(_("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you "
                          "leave it with Tab."), interrupt=False)
 
-    def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
+    def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float, word: bool = False) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What
         is said also goes on the bar, as a line to read: it is where we arrived in the page."""
-        self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t), reading=True)
+        self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t, word), reading=True)
 
-    def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
+    def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float, word: bool = False) -> None:
         if self.web is None:
             return
         self._key_at, self._read, self._word = t, None, ""
         self._pressed = None
         self.voice.origin = t
-        to_activate = self.web.quick(ctrl_alt, shift, vk, t)
+        to_activate = self.web.quick(ctrl_alt, shift, vk, t, word)
         if to_activate is not None:
             self._nav = to_activate
             before = _describe(to_activate) if platform.MAC else None  # once pressed, it may have changed already
@@ -1572,6 +1583,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._key_at, self._read, self._word = t, None, ""
             self.web.from_rotor(_ROTOR_WEB[mode.key], up, t)
             self._rotor_show()
+        elif mode.key in ("caratteri", "parole") and self.rotor_context() == "web":
+            # In the page the letters and words are the reader's own (no arrow goes to the application).
+            self._key_at, self._read, self._word = t, None, ""
+            self.web.step_from_rotor(_ROTOR_TEXT[mode.key][2], up, t)
+            self._rotor_show()
         else:
             arrows, ctrl, unit = _ROTOR_TEXT[mode.key]
             vk = arrows[0 if up else 1]
@@ -1631,12 +1647,13 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if self.touchpad is not None:
             self._exit_touchpad()
             return
-        why = _("Touchpad mode is not available on the Mac yet") if platform.MAC else touchpad.available()
+        module = _touchpad_module()
+        why = module.available()
         if why:
             self.voice.say(why)
             return
         # The events carry their own touchpad: an old one (from a mode already finished) does not turn off the new one.
-        tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
+        tp = module.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
                                lambda: self._q.put(("esci_touchpad", tp)))
         try:
             tp.turn_on()
@@ -2766,10 +2783,15 @@ def _window_phrases(window: int) -> list[str]:
     out: list[str] = []
     last: dict | None = None
     holder: dict | None = None   # the last container with a name: the DatePicker around its field
+    origin: tuple | None = None  # the window's corner, for the learned labels: asked once, only if one may need it
     for d in events.descendants(window):
         if d.get("tipo") in _CONTAINERS:
             holder = d if d.get("nome") else holder
             continue
+        if LABELS.voices and not d.get("id_auto"):
+            if origin is None:
+                origin = labels.window_origin(window) or ()
+            d = dict(d, origine_finestra=origin)
         # Without a name for UI Automation but with a learned label (Grillo+E): it is read all the same.
         if not (d["nome"] or LABELS.name(d)):
             name = focus.container_name(d, holder) if holder and focus.inside(d.get("rect"), holder.get("rect")) else ""

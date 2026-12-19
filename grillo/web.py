@@ -28,6 +28,7 @@ same page the first step is not needed: the old one is already there.
 browser goes through its engine (`UiaEngine`: UI Automation, on Windows; `AxEngine` of mac/web.py on macOS).
 """
 
+import bisect
 import ctypes
 import logging
 import queue
@@ -37,9 +38,10 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import command_gate, events, unexpected
+from . import command_gate, events, text_units, unexpected
 from .i18n import _, ngettext
 from .private_log import said
+from .reader_text import character
 from .settings import read
 from .keys import VK
 
@@ -103,8 +105,11 @@ WHICH: dict[int, tuple[Callable[[], str], Callable]] = {
 _UP, _DOWN, _LEFT, _RIGHT, _ENTER, _SPACE, _ESC = (VK["su"], VK["giu"], VK["sinistra"], VK["destra"],
                                                          VK["invio"], VK["spazio"], VK["esc"])
 # (with Ctrl+Alt, key): what the reader takes in a page, in the two modes
+# ("bare", key): the arrow alone, a letter; ("word", key): the arrow with the word modifier (Option on the Mac, Ctrl on Windows)
 _NAVIGATION_KEYS = frozenset({(False, vk) for vk in (*WHICH, _UP, _DOWN, _ENTER, _SPACE)}
-                               | {(True, vk) for vk in (_UP, _DOWN, _LEFT, _RIGHT)})
+                               | {(True, vk) for vk in (_UP, _DOWN, _LEFT, _RIGHT)}
+                               | {(kind, vk) for kind in ("bare", "word") for vk in (_LEFT, _RIGHT)})
+_CHARACTER, _WORD = events.CHARACTER, events.WORD  # read at import: the test fixtures set web.events to None
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
@@ -417,6 +422,7 @@ class Page:
     _elsewhere = False  # the engine has just said that the focus is outside the page (only on macOS: see in_page)
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
     _cell: Cell | None = None  # the last one said by Ctrl+Alt+arrows
+    app = ""  # macOS: the program of a page drawn by an app that is not a browser (Mail, Slack), set by the web module
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
         if engine is not None:
@@ -424,9 +430,12 @@ class Page:
         self.voice, self.keys, self.phrase, self.roles, self.queue_up = voice, keys, phrase, roles, queue_up
         self.index: Index | None = None
         self.cursor = -1          # the index entry where we arrived (-1: nowhere)
+        self._at = 0              # where we are in its text (Entry.name): the arrows go on from there
         self.inside = False        # the focus is in the page (not in the browser's bar)
         self.typing = False
         self._a_mano = False       # the mode was chosen with the key: the focus does not change it
+        # The apps (Page.app) put in focus mode with Grillo+Space: their pages start in it, until Grillo closes.
+        self._typing_apps: set[str] = set()
         self._mine: tuple = ((), 0.0, None)  # element the reader gave the focus to (rid, when, the element itself)
         self._focus_rid: tuple = ()  # the element that had the focus at the last look
         self._requests: queue.Queue = queue.Queue()
@@ -495,9 +504,16 @@ class Page:
             return  # the whole page is already there (even if old): the start is not needed
         if same_word and 0 <= self.cursor < len(old_value.voices):
             # Same page reread, or completed after the start: we stay on the same element.
-            self.cursor = index.by_rid.get(old_value.voices[self.cursor].rid, min(self.cursor, len(index.voices) - 1))
+            # The position in the text stays only if it is the same element (it may have moved); otherwise the
+            # number may now be another element's. (A position beyond a shorter text is brought back inside it
+            # when it is used: see step.)
+            pos = index.by_rid.get(old_value.voices[self.cursor].rid)
+            if pos is None:
+                self.cursor, self._at = min(self.cursor, len(index.voices) - 1), 0
+            else:
+                self.cursor = pos
         else:
-            self.cursor = -1
+            self.cursor, self._at = -1, 0
         self.index = index
         if partial:
             log.info('Page %s: first %d elements in %.0f ms', said(index.title, 60), len(index.voices), index.ms)
@@ -528,7 +544,10 @@ class Page:
         self.keys.quick_ones = None
 
     def _keys(self) -> None:
-        self.keys.quick_ones = None if not self.inside else _TYPING_KEYS if self.typing else _NAVIGATION_KEYS
+        # In focus mode in an app's page Esc is the app's (it closes a thread, a menu, the emoji): Grillo+Space
+        # goes back to browse mode.
+        typing = None if self.app else _TYPING_KEYS
+        self.keys.quick_ones = None if not self.inside else typing if self.typing else _NAVIGATION_KEYS
         if self.held:  # looked at after: it may have been set meanwhile
             self.keys.quick_ones = None
 
@@ -564,6 +583,11 @@ class Page:
         put there by the reader navigating (then it has already been said)."""
         if self.held:
             return False  # the focus goes through the menu: place and mode stay those of before it
+        if d.get("pagina_app", "pagina") != "pagina":
+            # macOS: in an app, a part of the page with its own keys (a toolbar, a list box) or outside it: the web
+            # module does not apply, also when an index arrives or is read again meanwhile.
+            self.outside()
+            return False
         index, rid = self.index, _rid(d.get("rid"))
         mine = self.moved_by_us(rid)
         before = (self.inside, self.typing)
@@ -573,6 +597,8 @@ class Page:
         answer = self.engine.in_page(index, d) if rid and not known else None
         unlisted, self._elsewhere = bool(answer), answer is False
         self.inside = known or unlisted
+        if self.inside and not before[0] and self.app in self._typing_apps:
+            self.typing, self._a_mano = True, True  # an app put in focus mode by hand: its page starts in it
         # Cursor and mode are reviewed only when the focus really goes to another element. The
         # reader looks at the focus after every key too: if each time it brought the cursor back there, the
         # arrows would restart from the focus instead of from where we arrived; and the same field that
@@ -588,7 +614,7 @@ class Page:
             self._unlisted = rid if unlisted else ()
         found_late = pos is not None and rid == self._unlisted  # the index that has it has arrived
         if pos is not None and (moved or found_late) and not mine:
-            self.cursor = pos
+            self.cursor, self._at = pos, 0
         if found_late:
             self._unlisted = ()
         if self.inside and moved and not mine and not self._a_mano:
@@ -604,7 +630,7 @@ class Page:
         index = self.index
         if index is None or index.hwnd != window or index.title != self.engine.window_title(window):
             self.outside()
-            self.index, self.cursor = None, -1
+            self.index, self.cursor, self._at = None, -1, 0
             self._request(window)
             return False
         if self.held:
@@ -648,6 +674,8 @@ class Page:
     def _arrive(self, pos: int, t: float, text: str | None = None) -> None:
         v = self.index.voices[pos]
         self.cursor, self._unlisted = pos, ()  # the user has gone elsewhere: the focus no longer takes the cursor
+        if text is None:
+            self._at = 0  # (with a text, the arrows have set the position in it)
         self.voice.say(text or self._announcement(v), since=t)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
@@ -667,7 +695,7 @@ class Page:
         turn = range(self.cursor - 1, -1, -1) if back else range(self.cursor + 1, n)
         return next((i for i in turn if applies(i)), None)
 
-    def quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> object | None:
+    def quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float, word: bool = False) -> object | None:
         """A key taken by the reader inside a page. Returns the element to activate, if the
         key was Enter or Space: the activation and its outcome are told by the reader."""
         self._suspended = self._resume = None  # a new key takes the place of the waiting one
@@ -705,13 +733,71 @@ class Page:
             if pos is not None:
                 self._arrive(pos, t)
             elif vk == _DOWN and not index.complete:
-                self._wait_for(index, t, lambda: self.quick(ctrl_alt, shift, vk, t))
+                self._wait_for(index, t, lambda: self.quick(ctrl_alt, shift, vk, t, word))
             else:
                 self.voice.say(_("Start of page") if vk == _UP else _("End of page"), since=t)
+        elif vk in (_LEFT, _RIGHT):
+            self.step(_WORD if word else _CHARACTER, vk == _LEFT, t)
         elif vk in WHICH:
             self.go_kind(vk, shift, t)
         self._if_stale(index)
         return to_activate
+
+    def step(self, unit: int, back: bool, t: float) -> None:
+        """The next (or previous) letter or word of the element where we are; at its end, the first (last) of the next
+        (previous) one that has a text. At the end of the page, as Up and Down do."""
+        self._suspended = self._resume = None
+        index = self.index
+        voices = index.voices
+        starts_of = text_units.word_starts if unit == _WORD else text_units.char_starts
+        text = voices[self.cursor].name if 0 <= self.cursor < len(voices) else ""
+        starts = starts_of(text)
+        # Where we are in the text: a position left beyond a text that has become shorter is brought back inside it.
+        now = bisect.bisect_right(starts, self._at) - 1
+        goal = now - 1 if back else now + 1
+        if back and unit == _WORD and now >= 0 and self._at > starts[now]:
+            goal = now  # from inside a word, back is its start: as Control+left arrow in a field, and in NVDA
+        if 0 <= goal < len(starts):
+            self._at = starts[goal]
+            self.voice.say(self._unit_said(text, starts, goal, unit), since=t)
+            return
+        pos = self._find(lambda i: _readable(voices, i) and bool(starts_of(voices[i].name)), back)
+        if pos is None:
+            if not back and not index.complete:
+                self._wait_for(index, t, lambda: self.step(unit, back, t))
+            else:
+                self.voice.say(_("Start of page") if back else _("End of page"), since=t)
+            return
+        text = voices[pos].name
+        starts = starts_of(text)
+        goal = len(starts) - 1 if back else 0
+        self._at = starts[goal]
+        self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit))
+
+    def text_at(self, unit: int) -> str | None:
+        """The letter, word (without its spaces) or whole text of the element where we are, at the position the arrows
+        have reached in it. None outside the page, when typing, or with no element: the caller asks the application."""
+        index = self.index
+        if index is None or not self.inside or self.typing or not 0 <= self.cursor < len(index.voices):
+            return None
+        text = index.voices[self.cursor].name
+        if unit not in (_CHARACTER, _WORD):
+            return text
+        starts = (text_units.word_starts if unit == _WORD else text_units.char_starts)(text)
+        if not starts:
+            return ""
+        i = max(bisect.bisect_right(starts, self._at) - 1, 0)  # (beyond a shorter text: brought back inside it)
+        if unit == _WORD:
+            return text_units.WORDS.match(text, starts[i]).group().strip()
+        return text[starts[i]:starts[i + 1] if i + 1 < len(starts) else len(text)]
+
+    @staticmethod
+    def _unit_said(text: str, starts: list[int], i: int, unit: int) -> str:
+        """The letter (as the reader says it) or the word, without its spaces, that begins at starts[i]."""
+        if unit == _WORD:
+            return text_units.WORDS.match(text, starts[i]).group().strip()
+        c = text[starts[i]:starts[i + 1] if i + 1 < len(starts) else len(text)]
+        return _("new line") if c in "\r\n" else character(c)
 
     # The quick-nav controls, which also count for the rotor (from_rotor).
     def _in_front(self) -> Index | None:
@@ -727,7 +813,7 @@ class Page:
         if self.engine.window_title(index.hwnd) == index.title:
             return False
         self.voice.say(_("Page loading"), since=t)
-        self.index, self.cursor = None, -1
+        self.index, self.cursor, self._at = None, -1, 0
         self.outside()
         self._request(index.hwnd)
         return True
@@ -745,6 +831,15 @@ class Page:
         if index is None or self._changed(index, t):
             return
         self.go_kind(vk_kind, back, t)
+        self._if_stale(index)
+
+    def step_from_rotor(self, unit: int, back: bool, t: float) -> None:
+        """The rotor on letters or words: step, with the same page controls as from_rotor."""
+        self._suspended = self._resume = None
+        index = self._in_front()
+        if index is None or self._changed(index, t):
+            return
+        self.step(unit, back, t)
         self._if_stale(index)
 
     def go_kind(self, vk_kind: int, back: bool, t: float) -> None:
@@ -777,6 +872,11 @@ class Page:
             return
         self._suspended = self._resume = None
         self.typing, self._a_mano = not self.typing, True
+        if self.app:
+            if self.typing:
+                self._typing_apps.add(self.app)
+            else:
+                self._typing_apps.discard(self.app)
         self._keys()
         self.voice.say(_("focus mode") if self.typing else _("browse mode"))
 
@@ -857,7 +957,7 @@ class Page:
                          else _("row {number}").format(number=cell.row + 1))
             pos = self.index.by_rid.get(cell.rid)
             if pos is not None:
-                self.cursor, self._unlisted, self._cell = pos, (), cell
+                self.cursor, self._at, self._unlisted, self._cell = pos, 0, (), cell
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
             log.info("Table not read: %s", e)

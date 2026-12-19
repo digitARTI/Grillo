@@ -8,6 +8,7 @@ grillo/focus.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, no
 grillo/focus.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/java.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/mac/events.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/mac/events.py: "pagina"  # value of the internal pagina_app key of the focus card (web_place), not spoken
 grillo/reader_text.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/reader.py: "cerca"  # internal key or protocol field, not spoken
 grillo/reader.py: "lettore"  # internal key or protocol field, not spoken
@@ -204,6 +205,7 @@ grillo/supervisor.py: "evento-impostazioni"  # thread name, not shown
 grillo/__main__.py: "/nuova"  # name of a console command
 grillo/app_modules/__init__.py: "testo"  # rotor context key (see rotore.py), not spoken
 grillo/app_modules/web.py: "testo"  # rotor context key (see rotore.py), not spoken
+grillo/app_modules/web.py: "pagina"  # value of the internal pagina_app key of the focus card, not spoken
 grillo/reader.py: "Lettore"  # string annotation of Lettore.per_prove (a class name), not spoken
 grillo/app_modules/console.py: "finestra"  # internal request kind of the console thread, not spoken
 grillo/settings.py: "nessuno"  # the value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI (0.1.x) that turns a file off, still accepted
