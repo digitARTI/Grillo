@@ -54,6 +54,7 @@ WINDOWS = sys.platform == "win32"  # elsewhere (macOS) no SAPI or OneCore: Piper
 
 _VOICES = tuple(rf"{root}\{path}" for root, path in voices.CATEGORIES)  # the same as the settings list
 _NON_XML = 16        # the text is read as it is, even if it contains < and >
+OBJECT = "\ufffc"  # the place of an image or an object in a text (Gecko, Office)
 _THRESHOLD = 250        # amplitude below which it is silence (16-bit samples)
 SPEED = (-10, 10)
 VOLUME = (10, 100)  # with silence we would not know how to come back
@@ -323,7 +324,9 @@ class Speaker:
         pause_ms: silence after the sentence, if it was not interrupted.
         remember: it becomes last_text (not for the spelling pieces, which repeat the sentence).
         beep: a sound of _SOUNDS just before the sentence, in its turn in the queue (sound() would play at once)."""
-        text = " ".join(str(text).split())
+        # U+FFFC stands for an image or an object in the text of Gecko and Office: it has no sound, the voices read it
+        # as a strange word.
+        text = " ".join(str(text).replace(OBJECT, " ").split())
         if remember and text:
             self.last_text = text
         if self.pronunciation and text and not raw:

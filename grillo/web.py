@@ -68,8 +68,10 @@ WAIT = 30.0
 
 _NO_HEADING = 80050  # HeadingLevel: 80050 none, 80051 level 1, ...
 _PROPERTIES = {"rid": 30000, "nome": 30005, "tipo": 30003, "titolo": 30173, "rif": 30157, "aria": 30101,
-              "tab": 30009}
+              "tab": 30009, "aria_valori": 30102, "valore": 30045}
 _DOCUMENT, _TEXT, _LINE, _TABLE, _FIELD, _COMBO_BOX = 50030, 50020, 50029, 50036, 50004, 50003
+_LIST_ITEM = 50007
+NO_LEVEL = 10  # the level of a heading whose level the browser does not give (Gecko): above those of HTML
 _LINK, _BUTTON, _CHECKBOX, _RADIO, _IMAGE, _LIST = 50005, 50000, 50002, 50013, 50006, 50008
 # Elements that, to work, want the arrows or the letters: arriving there with Tab you type.
 _WRITES = {_FIELD, _COMBO_BOX, _LIST, 50007, 50015, 50016, 50019, 50011, 50024, _RADIO}
@@ -109,11 +111,13 @@ WHICH: dict[int, tuple[Callable[[], str], Callable]] = {
 }
 _UP, _DOWN, _LEFT, _RIGHT, _ENTER, _SPACE, _ESC = (VK["su"], VK["giu"], VK["sinistra"], VK["destra"],
                                                          VK["invio"], VK["spazio"], VK["esc"])
+_HOME, _END = VK["inizio"], VK["fine"]
 # (with Ctrl+Alt, key): what the reader takes in a page, in the two modes
 # ("bare", key): the arrow alone, a letter; ("word", key): the arrow with the word modifier (Option on the Mac, Ctrl on Windows)
 _NAVIGATION_KEYS = frozenset({(False, vk) for vk in (*WHICH, _UP, _DOWN, _ENTER, _SPACE)}
                                | {(True, vk) for vk in (_UP, _DOWN, _LEFT, _RIGHT)}
-                               | {(kind, vk) for kind in ("bare", "word") for vk in (_LEFT, _RIGHT)})
+                               | {(kind, vk) for kind in ("bare", "word") for vk in (_LEFT, _RIGHT)}
+                               | {("word", vk) for vk in (_HOME, _END)})  # Ctrl+Home, Ctrl+End: the start, the end
 _CHARACTER, _WORD = events.CHARACTER, events.WORD  # read at import: the test fixtures set web.events to None
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
@@ -196,6 +200,10 @@ def _add(index: Index, el) -> None:
         kind = _TEXT  # Thunderbird without its own UI Automation: a paragraph of the message comes as a read-only field
     title = value["titolo"] if isinstance(value["titolo"], int) else _NO_HEADING
     level = title - _NO_HEADING if _NO_HEADING < title <= _NO_HEADING + 9 else 0
+    if not level and str(value["aria"] or "") == "heading":
+        level = _aria_level(value["aria_valori"])  # Gecko: the heading level is only among the ARIA properties
+    if kind == _LINK and not raw.strip():
+        raw = _link_name(value["valore"])  # an image link without a description: where it goes, as the reader's own
     lines = [" ".join(line.split()) for line in raw.splitlines()] if kind == _TEXT and not level else []
     lines = [line for line in lines if line]
     index.by_rid[rid] = len(index.voices)
@@ -206,6 +214,32 @@ def _add(index: Index, el) -> None:
         v.level = level
         v.ref = value["rif"] if isinstance(value["rif"], int) else 0
         index.voices.append(v)
+
+
+def _link_name(address) -> str:
+    """What a link without a name is called: the last part of its address, or the site, or the address written in
+    it (an e-mail)."""
+    from urllib.parse import unquote, urlsplit
+
+    address = str(address or "").strip()
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return ""
+    if parts.scheme == "mailto":
+        return unquote(parts.path)
+    last = unquote(parts.path.rstrip("/").rpartition("/")[2])
+    return last or parts.hostname or ""
+
+
+def _aria_level(properties) -> int:
+    """The level of a heading from the ARIA properties ("level=2;..."); NO_LEVEL if they do not say it (Gecko): H
+    finds it all the same, and it is said as a heading without a number."""
+    for part in str(properties or "").split(";"):
+        name, _sep, number = part.partition("=")
+        if name.strip() == "level" and number.strip().isdigit():
+            return min(max(int(number), 1), 9)
+    return NO_LEVEL
 
 
 def _another_document(index: Index, focus: dict | None) -> bool:
@@ -341,10 +375,19 @@ def _readable(voices: list[Entry], i: int) -> bool:
                                   or after.kind in _CONTAINERS and v.name.startswith(f"{after.name} ")):
             return False
     if v.kind == _TEXT:
-        # The label written next to a field and the caption of a table: the element already says them.
+        # The label written next to a field and the caption of a table: the element already says them. (Not a cell or
+        # a group named like the text: that one gives way to the text, see above.)
         neighbors = [voices[j] for j in (i - 1, i + 1) if 0 <= j < len(voices)]
-        if any(o.name == v.name and o.kind != _TEXT for o in neighbors):
+        if any(o.name == v.name and o.kind != _TEXT and o.kind not in _CONTAINERS for o in neighbors):
             return False
+        # The bullet or the number of a list item, and its words, that the item has just said (Gecko).
+        for o in reversed(voices[max(i - 3, 0):i]):
+            if o.kind == _LIST_ITEM:
+                if v.name in o.name:
+                    return False
+                break
+            if o.kind != _TEXT:
+                break  # something else in between: the text is not the item's
     return True
 
 
@@ -473,6 +516,7 @@ class Page:
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
     _cell: Cell | None = None  # the last one said by Ctrl+Alt+arrows
     _refused = 0  # indexes in a row of another document than the focus's (see ready_flag)
+    document: tuple = ()  # the document the page must be, where a window has several (set by the Thunderbird module)
     app = ""  # macOS: the program of a page drawn by an app that is not a browser (Mail, Slack), set by the web module
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
@@ -549,7 +593,7 @@ class Page:
                 self._suspended = self._resume = None
                 self._request(hwnd)  # in the meantime the page has changed
             return  # (with the start we wait for the rest: at that point it is reread)
-        if index.of_focus and _another_document(index, focus):
+        if index.of_focus and ((self.document and index.doc_rid != self.document) or _another_document(index, focus)):
             # Thunderbird: the message read is no longer the one in front (another one chosen in the list while it was
             # being read). The window title is the same: only the document tells. Read again, a few times at most.
             if not partial:
@@ -709,6 +753,8 @@ class Page:
     # --- the keys -------------------------------------------------------------------------------
 
     def _announcement(self, v: Entry) -> str:
+        if v.level == NO_LEVEL:
+            return _("{name}, heading").format(name=v.name)
         if v.level:
             return _("{name}, heading level {level}").format(name=v.name, level=v.level)
         if v.ref:
@@ -803,10 +849,25 @@ class Page:
                 self.voice.say(_("Start of page") if vk == _UP else _("End of page"), since=t)
         elif vk in (_LEFT, _RIGHT):
             self.step(_WORD if word else _CHARACTER, vk == _LEFT, t)
+        elif vk in (_HOME, _END):
+            self._edge(index, vk == _HOME, t)
         elif vk in WHICH:
             self.go_kind(vk, shift, t)
         self._if_stale(index)
         return to_activate
+
+    def _edge(self, index: Index, start: bool, t: float) -> None:
+        """Ctrl+Home and Ctrl+End: the first or the last element that has something to say."""
+        voices = index.voices
+        if not start and not index.complete:
+            self._wait_for(index, t, lambda: self._edge(self.index, start, t))
+            return
+        turn = range(len(voices)) if start else range(len(voices) - 1, -1, -1)
+        pos = next((i for i in turn if _readable(voices, i)), None)
+        if pos is None:
+            self.voice.say(_("Start of page") if start else _("End of page"), since=t)
+        else:
+            self._arrive(pos, t)
 
     def step(self, unit: int, back: bool, t: float) -> None:
         """The next (or previous) letter or word of the element where we are; at its end, the first (last) of the next

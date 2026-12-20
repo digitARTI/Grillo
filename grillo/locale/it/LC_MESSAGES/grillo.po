@@ -1741,10 +1741,10 @@ msgid ""
 "instead: Grillo listens, answers and listens again, until you press it again, say «that's all» or"
 " stay silent."
 msgstr ""
-"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde, e può "
-"anche agire per te. Con «Grillo+V apre una conversazione» acceso nelle impostazioni, premilo invece una "
-"volta: Grillo ascolta, risponde e ascolta di nuovo, finché non lo premi ancora, dici «basta» o resti in "
-"silenzio."
+"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde,"
+" e può anche agire per te. Con «Grillo+V apre una conversazione» acceso nelle impostazioni, "
+"premilo invece una volta: Grillo ascolta, risponde e ascolta di nuovo, finché non lo premi "
+"ancora, dici «basta» o resti in silenzio."
 
 #: grillo/commands.py
 msgid "Home"
@@ -6381,6 +6381,14 @@ msgstr "la parola prima e quella dopo"
 msgid "the word with the cursor"
 msgstr "la parola dove sta il cursore"
 
+#: grillo/app_modules/thunderbird.py
+msgid "thread collapsed"
+msgstr "discussione chiusa"
+
+#: grillo/app_modules/thunderbird.py
+msgid "thread expanded"
+msgstr "discussione aperta"
+
 #: grillo/reader_text.py
 msgid "tilde"
 msgstr "tilde"
@@ -6652,6 +6660,11 @@ msgstr[1] "Attenzione: sono aperti anche {names}, le due voci si sovrappongono."
 #, python-brace-format
 msgid "{name} on {port}"
 msgstr "{name} su {port}"
+
+#: grillo/web.py
+#, python-brace-format
+msgid "{name}, heading"
+msgstr "{name}, titolo"
 
 #: grillo/web.py
 #, python-brace-format

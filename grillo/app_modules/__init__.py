@@ -56,6 +56,11 @@ class Module:
     def released(self) -> None:
         """The focus has moved to an element of another module."""
 
+    def announcement(self, source: dict) -> bool:
+        """A live region or an alert of the app in use changed (source: its "tipo", "nome" and the "padre"'s type).
+        True if the module keeps it quiet; otherwise the reader says it."""
+        return False
+
     def notice(self, text: str, activity: str, t: float) -> bool:
         """A UI Automation notification from the app in use (text intact, activity). True if the
         module keeps it for itself; otherwise the reader says it as a notice."""
