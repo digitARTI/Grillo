@@ -3,8 +3,15 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.17 (2026-12-20)
 
+- Thunderbird: the text of a message is read in browse mode, as a web page; the list, the folders and the window where
+  one writes keep Thunderbird's keys. Another message is read from its start. A thread says when it is collapsed or
+  expanded, a row marked as read is not said twice, the remote content bar is said with its first button, and the
+  status bar is quiet (Grillo plus End still reads it). Tried with Thunderbird 162.
+- Web pages, in browse mode: Control plus Home and End go to the start and the end of the page; a list's bullet is
+  not said alone; an image link without a description is called by its address; the place of an image or an attachment
+  is not spoken.
 - Assistant, new and wanting testers' feedback: a hands-free conversation. With «Grillo+V opens a conversation» in the
   settings (off by default) you press Grillo+V once and talk; it closes with «that's all», Grillo+V or a silence. It uses
   Whisper on the computer; confirmations stay on the keyboard.
