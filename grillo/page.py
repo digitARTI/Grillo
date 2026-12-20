@@ -71,6 +71,8 @@ def _say(entry) -> str:
     """How the model sees one element: "link «Contatti»", with the heading level when it has one."""
     name = " ".join(entry.name.split())
     kind = _kind(entry)
+    if entry.level == web.NO_LEVEL:
+        return f"heading «{name}»" if name else "heading"
     if entry.level:
         return f"heading level {entry.level} «{name}»" if name else f"heading level {entry.level}"
     if entry.ref:

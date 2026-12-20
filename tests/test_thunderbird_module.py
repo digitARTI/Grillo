@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from grillo import web
+from grillo.i18n import _
 from grillo.app_modules import DOCUMENT, Module, Registry
 from grillo.app_modules.thunderbird import ThunderbirdModule
 from grillo.app_modules.web import WebModule
@@ -35,7 +36,7 @@ def thunderbird(monkeypatch):
     keys = SimpleNamespace(quick_ones=None)
     page = web.Page(voice, keys, lambda d: d["nome"], {web._LINK: "link"},
                     lambda event: (events.append(event), arrived.set()), engine=engine)
-    module = ThunderbirdModule(SimpleNamespace(web=page, keys=keys))
+    module = ThunderbirdModule(SimpleNamespace(web=page, keys=keys, voice=voice))
     module.read_back = lambda d: (arrived.wait(5), page.ready_flag(*events[-1][1:], d), arrived.clear())
     return module, page, engine
 
@@ -131,8 +132,9 @@ def test_the_page_is_the_document_of_the_focus_not_the_first_one():
 class _Cached:
     """An element as UI Automation gives it with the cache of the index."""
 
-    def __init__(self, rid, name, kind):
-        self.values = {30000: rid, 30005: name, 30003: kind, 30173: web._NO_HEADING, 30157: 0, 30101: "", 30009: False}
+    def __init__(self, rid, name, kind, aria="", aria_values="", value=""):
+        self.values = {30000: rid, 30005: name, 30003: kind, 30173: web._NO_HEADING, 30157: 0, 30101: aria, 30009: False,
+                       30102: aria_values, 30045: value}
 
     def GetCachedPropertyValue(self, pid):
         return self.values[pid]
@@ -220,3 +222,204 @@ def test_without_gecko_ui_automation_a_paragraph_is_a_text():
     page_index = web.Index(WINDOW, TITLE)  # in a browser a field stays a field
     web._add(page_index, _Cached((1,), "Cerca", web._FIELD))
     assert page_index.voices[0].kind == web._FIELD
+
+
+def test_a_gecko_heading_has_its_level_from_the_aria_properties():
+    """Gecko gives a heading as a text with the ARIA role: H must find it, also when the level is not written."""
+    index = web.Index(WINDOW, TITLE)
+    web._add(index, _Cached((1,), "Titolo principale", web._TEXT, aria="heading", aria_values="level=1"))
+    web._add(index, _Cached((2,), "Sottotitolo", web._TEXT, aria="heading"))
+    web._add(index, _Cached((3,), "Introduzione", web._TEXT))
+    assert [v.level for v in index.voices] == [1, web.NO_LEVEL, 0]
+
+
+def test_an_image_link_without_a_description_is_called_by_its_address():
+    index = web.Index(WINDOW, TITLE)
+    for n, address in enumerate(("https://example.com/", "https://example.com/saldi/offerta%201.html",
+                                 "mailto:info@example.com", "")):
+        web._add(index, _Cached((n,), "", web._LINK, value=address))
+    assert [v.name for v in index.voices] == ["example.com", "offerta 1.html", "info@example.com", ""]
+
+
+def test_the_bullet_of_a_list_item_is_not_said_alone():
+    voices = _voices(("• Primo punto", web._LIST_ITEM), ("•", web._TEXT), ("Primo punto", web._TEXT),
+                     ("1. Uno", web._LIST_ITEM), ("1.", web._TEXT), ("Fine.", web._TEXT))
+    assert [web._readable(voices, i) for i in range(len(voices))] == [True, False, False, True, False, True]
+
+
+def test_a_text_inside_a_group_of_the_same_name_is_said_once():
+    """A message made only of images: the group and its text had the same name, and each one gave way to the other:
+    the arrows said "End of page" at once."""
+    voices = _voices(("", web._LINK), ("", web._IMAGE), ("Saldi fino al 50 per cento", 50026),
+                     ("Saldi fino al 50 per cento", web._TEXT))
+    assert [web._readable(voices, i) for i in range(len(voices))] == [False, False, False, True]
+
+
+@pytest.mark.parametrize("vk, said", [(web._HOME, "Inizio del messaggio lungo."), (web._END, "Scopri")])
+def test_ctrl_home_and_ctrl_end_go_to_the_start_and_the_end(thunderbird, vk, said):
+    module, page, engine = thunderbird
+    module.on_focus(MESSAGE, WINDOW)
+    module.read_back(MESSAGE)
+    assert ("word", vk) in web._NAVIGATION_KEYS
+    page.quick(False, False, web._DOWN, 0.0)
+    page.quick(False, False, vk, 0.0, word=True)
+    assert page.voice.spoken[-1].startswith(said)
+
+
+STATUS = {"tipo": 50026, "nome": "", "padre": 50032}
+
+
+def test_the_status_bar_is_quiet_and_other_live_regions_are_not(thunderbird):
+    module = thunderbird[0]
+    assert module.announcement(STATUS)
+    assert not module.announcement({"tipo": 50026, "nome": "", "padre": 50030})  # a live region of the message
+    assert not module.announcement({"tipo": 50020, "nome": "Salvato", "padre": 50032})
+    assert not Module(SimpleNamespace()).announcement(STATUS)  # other programs: as before
+
+
+def _row(name, rid=("riga 1",), classe="card-layout selected current"):
+    return {"rid": rid, "tipo": 50007, "nome": name, "classe": classe}
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    from grillo.app_modules import thunderbird as tb
+    now = [100.0]
+    monkeypatch.setattr(tb.time, "perf_counter", lambda: now[0])
+    return now
+
+
+def test_a_row_marked_as_read_at_once_is_not_said_again(thunderbird, clock):
+    module, page, engine = thunderbird
+    assert not module.on_focus(_row("Mario Rossi, M17, Non letto"), WINDOW)  # the reader says it
+    clock[0] += 0.3
+    assert module.on_focus(_row("Mario Rossi, M17, Letto"), WINDOW)  # Thunderbird marks it as read: quiet
+    assert page.voice.spoken == []
+    clock[0] += 0.2
+    assert module.on_focus(_row("Mario Rossi, M17, Letto"), WINDOW)
+
+
+def test_a_row_that_changes_later_says_only_what_changed(thunderbird, clock):
+    module, page, engine = thunderbird
+    module.on_focus(_row("Mario Rossi, M17, Letto"), WINDOW)
+    clock[0] += 5
+    assert module.on_focus(_row("Mario Rossi, M17, Non letto"), WINDOW)  # M: marked as unread
+    assert page.voice.spoken == ["Non letto"]
+
+
+def test_another_row_or_the_same_after_leaving_it_is_said_whole(thunderbird, clock):
+    module, page, engine = thunderbird
+    module.on_focus(_row("Mario Rossi, M17, Letto"), WINDOW)
+    clock[0] += 0.3
+    assert not module.on_focus(_row("Mario Rossi, M16, Non letto", rid=("riga 2",)), WINDOW)
+    module.on_focus(MESSAGE, WINDOW)
+    clock[0] += 0.3
+    assert not module.on_focus(_row("Mario Rossi, M16, Letto", rid=("riga 2",)), WINDOW)
+
+
+@pytest.mark.parametrize("classe, said", [("card-layout children collapsed selected", "thread collapsed"),
+                                          ("card-layout children selected", "thread expanded"),
+                                          ("card-layout selected", None)])
+def test_a_thread_says_whether_its_replies_are_hidden(thunderbird, classe, said):
+    module = thunderbird[0]
+    d = _row("Mario Rossi, M01, Non letto", classe=classe)
+    module.on_focus(d, WINDOW)
+    assert d["nome"] == ("Mario Rossi, M01, Non letto" + (f", {_(said)}" if said else ""))
+
+
+def test_an_empty_page_on_the_way_is_not_said_and_an_internal_address_is_no_name(thunderbird):
+    module = thunderbird[0]
+    assert module.on_focus({"rid": ("vuota",), "tipo": DOCUMENT, "sola_lettura": True, "nome": "about:blank"}, WINDOW)
+    account = {"rid": ("account",), "tipo": DOCUMENT, "sola_lettura": True,
+               "nome": "chrome://messenger/content/msgAccountCentral.xhtml?folderURI=mailbox://nobody@Local%20Folders"}
+    module.on_focus(account, WINDOW)
+    assert account["nome"] == ""
+
+
+def test_the_reader_leaves_to_the_module_a_live_region_it_keeps_quiet(monkeypatch):
+    from grillo import reader as rd
+    spoken = []
+    r = SimpleNamespace(module=SimpleNamespace(announcement=lambda source: source is STATUS, name="thunderbird"),
+                        voice=SimpleNamespace(say=lambda text, **kw: spoken.append(text)),
+                        braille=SimpleNamespace(message=lambda *a: None), _announced={}, _spoken_by_apps={})
+    monkeypatch.setattr(rd, "front_processes", lambda: {7})
+    rd.Reader._announcement(r, "Stato attuale: collegato. Caricamento messaggio…", 7, 0.0, source=STATUS)
+    assert spoken == []
+    rd.Reader._announcement(r, "Salvato", 7, 0.0, source={"tipo": 50020, "nome": "Salvato", "padre": 50030})
+    assert spoken == ["Salvato"]
+
+
+class _El:
+    """An element of the fake UI Automation of the remote content bar."""
+
+    def __init__(self, kind, name="", children=()):
+        self.CurrentControlType, self.CurrentName, self.children, self.parent = kind, name, list(children), None
+        for c in self.children:
+            c.parent = self
+
+    def FindAll(self, scope, condition):
+        found = []
+
+        def walk(e):
+            for c in e.children:
+                if c.CurrentControlType in (50020, 50004):
+                    found.append(c)
+                walk(c)
+        walk(self)
+        return SimpleNamespace(Length=len(found), GetElement=found.__getitem__)
+
+
+def _remote_content_bar(monkeypatch):
+    from grillo.app_modules import thunderbird as tb
+    options = _El(50000, "Opzioni")
+    _El(50033, "M23", [_El(50026, "", [_El(50006, "Avviso"), _El(50026, "", [
+        _El(50020, "Per proteggere la privacy, Thunderbird ha bloccato i contenuti remoti di questo messaggio.")]),
+        _El(50026, "", [options])])])
+    uia = SimpleNamespace(GetFocusedElement=lambda: options,
+                          ControlViewWalker=SimpleNamespace(GetParentElement=lambda e: e.parent),
+                          CreateOrCondition=lambda *a: None, CreatePropertyCondition=lambda *a: None)
+    monkeypatch.setattr(tb.events, "uia", lambda: uia)
+
+
+def _button(name="Opzioni", rid=("opzioni",)):
+    return {"rid": rid, "tipo": 50000, "nome": name, "id_auto": "main-button"}
+
+
+def test_the_text_of_the_remote_content_bar_is_said_with_its_button(thunderbird, monkeypatch, clock):
+    module = thunderbird[0]
+    _remote_content_bar(monkeypatch)
+    said = []
+    for _again in range(3):  # Thunderbird gives the same focus three times: all three the same, or the last covers
+        d = _button()
+        module.on_focus(d, WINDOW)
+        said.append(d["nome"])
+        clock[0] += 0.1
+    assert said == ["Per proteggere la privacy, Thunderbird ha bloccato i contenuti remoti di questo messaggio. "
+                    "Opzioni"] * 3
+    clock[0] += 5
+    d = _button("Chiudi", ("chiudi",))
+    module.on_focus(d, WINDOW)
+    assert d["nome"] == "Chiudi"  # the same bar: its text once
+
+
+def test_the_job_of_a_live_region_ends_with_its_time():
+    """The reader takes the last element of an event's job as its time (see reader._FROM_EVENT)."""
+    from grillo import reader as rd
+    assert "annuncio_da" in rd._FROM_EVENT
+    heard = []
+    r = SimpleNamespace(_announcement=lambda text, pid, t, source=None: heard.append((text, pid, t, source)))
+    rd.Reader._announcement_from(r, "Fatto", 7, STATUS, 2.5)
+    assert heard == [("Fatto", 7, 2.5, STATUS)]
+
+
+def test_a_reading_of_the_old_message_ended_late_is_not_the_new_one(thunderbird):
+    """The previous message was read while the focus was in the list: its index arrived when the focus was on
+    another message, and the arrows read the old one."""
+    module, page, engine = thunderbird
+    requests = []
+    page._request = requests.append
+    module.on_focus(OTHER, WINDOW)
+    page.ready_flag(WINDOW, _message_index(MESSAGE["rid"], "Vecchio"), LIST_ITEM)
+    assert page.index is None or page.index.doc_rid != MESSAGE["rid"]
+    page.ready_flag(WINDOW, _message_index(OTHER["rid"], "Nuovo"), OTHER)
+    assert page.index.voices[0].name == "Nuovo"

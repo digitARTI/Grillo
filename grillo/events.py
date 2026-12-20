@@ -1481,9 +1481,20 @@ class Announcements:
         while True:
             el, pid, t = self._to_read.get()
             try:
-                self.on_announcement(_text_of(el, everything, request), pid, t)
+                self.on_announcement(_text_of(el, everything, request), pid, t, _source(el, u))
             except Exception as e:  # the element can disappear while it is being read
                 log.debug("Announcement not read: %s", e)
+
+
+def _source(el, u) -> dict:
+    """What the module of the app needs to tell a live region from another: its type, its name, its parent's type."""
+    source = {"tipo": el.CachedControlType, "nome": el.CachedName or "", "padre": 0}
+    try:  # a question to the application, on the announcements' own thread: if it fails, the notice is said anyway
+        parent = u.ControlViewWalker.GetParentElement(el)
+        source["padre"] = parent.CurrentControlType if parent else 0
+    except Exception as e:
+        log.debug("Parent of a live region not read: %s", e)
+    return source
 
 
 def _text_of(el, everything, request) -> str:

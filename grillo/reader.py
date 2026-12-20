@@ -94,6 +94,7 @@ WATCH_EVERY = 1.0     # seconds between one look and the next at what the progra
 # The jobs of the reader's queue: (name, *args) -> method
 _JOBS = {
     "annuncio": "_announcement",
+    "annuncio_da": "_announcement_from",
     "avanzamento": "_progress_read",
     "barra": "_bar",
     "barra_avviso": "_bar_notice",
@@ -142,7 +143,7 @@ _JOBS = {
     "voiceover_fatto": "_voiceover_switched",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
-_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica",
+_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "annuncio_da", "notifica",
                 "notifica_subito"}
 _ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
 _SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
@@ -342,7 +343,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         else:
             self.java = None if secure else java.Bridge(lambda t: self._q.put(("guarda", t)),
                                                         lambda d, t: self._q.put(("menu_java", d, t)))
-        self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
+        self.announcements = events.Announcements(lambda text, pid, t, source=None: self._q.put(
+                                                      ("annuncio_da", text, pid, source, t)),
                                       lambda t: self._q.put(("guarda", t)),
                                       lambda text, pid, att, t, interrupt:
                                       self._q.put(("notifica_subito" if interrupt else "notifica", text, pid, att, t)))
@@ -685,12 +687,21 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             # Sometimes the event arrives a moment before the focus is really on the new element.
             self._verify = time.perf_counter() + 0.06
 
-    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement") -> None:
+    def _announcement_from(self, text: str, pid: int, source: dict | None, t: float) -> None:
+        """A live region or an alert, with where it comes from (see Module.announcement). The time last in the job,
+        as in every job of an event (see _FROM_EVENT)."""
+        self._announcement(text, pid, t, source=source)
+
+    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement",
+                      source: dict | None = None) -> None:
         """Something an application says by itself: a notification, an area that updates. With interrupt (the app
         asked for MostRecent) it cuts what is being said, as the app means it to. The route says how it arrived
         ("announcement", "notification"; "grillo" is Grillo's own text, see _speak_with_focus)."""
         if not text:
             log.debug("Announcement without text (process %d)", pid)
+            return
+        if source is not None and self.module.announcement(source):
+            log.debug("Announcement kept quiet by the module of the program")
             return
         if pid:  # Windows notifications (pid 0) always count; the rest only from the app being used
             in_front = front_processes()

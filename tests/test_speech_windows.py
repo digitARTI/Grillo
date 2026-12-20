@@ -324,3 +324,12 @@ def test_windows_engine_uses_cache(speech, monkeypatch):
     v.say("bi")
     _settled(v)
     assert spoken.count("bi") == 1 and len(v._audio)
+
+
+def test_the_place_of_an_image_is_not_read(speech, monkeypatch):
+    """Gecko puts U+FFFC where an image or an attachment is: alone, it is nothing to say."""
+    v = _real_voice(speech, monkeypatch)
+    v.say("\ufffcSaldi fino al 50 per cento")
+    assert v.last_text == "Saldi fino al 50 per cento"
+    v.say("\ufffc")
+    assert v.last_text == "Saldi fino al 50 per cento"

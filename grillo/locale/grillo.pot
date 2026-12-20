@@ -6102,6 +6102,14 @@ msgstr ""
 msgid "the word with the cursor"
 msgstr ""
 
+#: grillo/app_modules/thunderbird.py
+msgid "thread collapsed"
+msgstr ""
+
+#: grillo/app_modules/thunderbird.py
+msgid "thread expanded"
+msgstr ""
+
 #: grillo/reader_text.py
 msgid "tilde"
 msgstr ""
@@ -6372,6 +6380,11 @@ msgstr[1] ""
 #: grillo/braille_hid.py
 #, python-brace-format
 msgid "{name} on {port}"
+msgstr ""
+
+#: grillo/web.py
+#, python-brace-format
+msgid "{name}, heading"
 msgstr ""
 
 #: grillo/web.py
