@@ -223,7 +223,7 @@ def test_grillo_s_terminal_window_is_its_own_and_the_others_are_not(monkeypatch)
 def test_a_second_grillo_does_not_start(monkeypatch, tmp_path):
     from grillo import instance
 
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     first = instance.lock()
     assert first is not None and instance.lock() is None
     first.close()

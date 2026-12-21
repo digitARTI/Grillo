@@ -110,7 +110,7 @@ def log_file(tmp_path):
 @pytest.fixture
 def make(monkeypatch, log_file, tmp_path):
     """Supervisor(processes, modes): modes says how each fake child behaves ("good" by default)."""
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     made: list[supervisor.Supervisor] = []
 
     def build(processes, modes=None):
@@ -166,7 +166,7 @@ def run_in_thread(s):
 
 
 def test_second_lock_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     assert instance.holder() == 0
     first = instance.lock()
     try:
@@ -182,8 +182,8 @@ def test_second_lock_is_refused(tmp_path, monkeypatch):
 
 
 def test_holder_sees_the_lock_of_another_process(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
-    code = ("import sys; from grillo import instance; instance.data_dir = lambda: __import__('pathlib').Path(sys.argv[1]);"
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
+    code = ("import sys; from grillo import instance; import os; os.environ['APPDATA'] = sys.argv[1];"
             " f = instance.lock(); print('locked', flush=True); sys.stdin.readline()")
     p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          text=True)
@@ -278,7 +278,7 @@ def test_no_windows_calls_on_mac(make, log_file, monkeypatch):
 def test_console_refused_while_whole_grillo_runs(tmp_path, monkeypatch, capsys):
     from grillo import __main__ as entry
 
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     monkeypatch.setattr(entry, "logs_dir", lambda: tmp_path / "logs")
     monkeypatch.setattr(entry, "_assistant_modules", lambda: None)
     monkeypatch.setattr(sys, "argv", ["grillo", "--console"])
@@ -440,7 +440,7 @@ def test_a_restart_tells_the_core_it_is_a_restart_and_a_stop_does_not(monkeypatc
 
 
 def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     assert not supervisor.already_open()
     assert not supervisor.open_settings_in_grillo()
     got = threading.Event()
@@ -457,7 +457,7 @@ def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
 
 def test_settings_are_not_signalled_to_a_console_grillo(tmp_path, monkeypatch):
     """A console Grillo has no handler for SIGUSR1, which would end it: only a supervisor is signalled."""
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     got = threading.Event()
     before = signal.signal(signal.SIGUSR1, lambda number, frame: got.set())
     held = instance.lock()   # no role: a console or overlay Grillo
@@ -485,7 +485,7 @@ def test_signal_before_the_interface_links_is_held_and_delivered(make, log_file)
 
 
 def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     before = signal.getsignal(signal.SIGUSR1)
     seen = []
 

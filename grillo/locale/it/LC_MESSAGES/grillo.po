@@ -1371,13 +1371,29 @@ msgstr "Grillo ha già un supporto suo per questo programma"
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
 
-#: grillo/mac/startup.py
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on Grillo, then close Grillo and open it again."
+msgstr ""
+"Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Monitoraggio input, attiva Grillo, poi chiudi Grillo e riaprilo."
+
+#: grillo/__main__.py grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
 " on the program you started Grillo from, then start Grillo again."
 msgstr ""
 "Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
 "Monitoraggio input, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on Grillo, then close Grillo and open it again."
+msgstr ""
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e"
+" sicurezza, Accessibilità, attiva Grillo, poi chiudi Grillo e riaprilo."
 
 #: grillo/__main__.py
 msgid ""
@@ -1395,6 +1411,14 @@ msgid ""
 msgstr ""
 "Grillo non può ancora leggere le finestre: in Impostazioni di Sistema, Privacy e sicurezza, "
 "Accessibilità, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on Grillo, then close Grillo and open it again."
+msgstr ""
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Registrazione schermo, attiva Grillo, poi chiudi Grillo e riaprilo."
 
 #: grillo/__main__.py
 msgid ""

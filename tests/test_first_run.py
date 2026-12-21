@@ -283,7 +283,7 @@ def test_prepare_never_stops_grillo(tmp_path, disk, monkeypatch, caplog):
     assert first_run.prepare(settings.Settings(None, [], {}, FakeVault())) is False   # no user file: nothing
 
 
-def test_the_supervisor_prepares_before_reading_the_settings(monkeypatch):
+def test_the_supervisor_prepares_before_reading_the_settings(tmp_path, monkeypatch):
     """prepare() runs before the Supervisor reads which processes to start; its answer is kept for the downloads."""
     from grillo import supervisor
 
@@ -300,6 +300,8 @@ def test_the_supervisor_prepares_before_reading_the_settings(monkeypatch):
     monkeypatch.setattr(supervisor.ctypes, "WinDLL", lambda *a, **kw: kernel32, raising=False)
     monkeypatch.setattr(supervisor.ctypes, "get_last_error", lambda: 0, raising=False)
     monkeypatch.setattr(supervisor, "_mutex", None)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # on the Mac the lock is a file there
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda: None)   # no real permission asked
     monkeypatch.setattr(supervisor, "Supervisor", FakeSupervisor)
     monkeypatch.setattr(supervisor.first_run, "prepare",
                         lambda spec: order.append(("prepare", spec is settings.SETTINGS)) or True)

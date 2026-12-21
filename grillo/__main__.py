@@ -763,19 +763,28 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
 
 
 def mac_permissions() -> None:
-    """On macOS: says which permissions of Privacy and security are missing and opens their page. Grillo starts
-    anyway: without them it talks, but it does not read the windows or press keys."""
-    from .mac import permissions
+    """On macOS: says which permission of Privacy and security is missing (the first one) and opens its page. Grillo
+    starts anyway: without them it talks, but it does not read the windows or press keys. Installed as an app nobody
+    reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it."""
+    from .mac import app_install, permissions
 
     missing = permissions.missing(ask=True)
-    if "accessibility" in missing:
-        print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
-                "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
-        permissions.open_pane("accessibility")
-    elif "screen" in missing:
-        print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
-                "turn on the program you started Grillo from (Terminal), then start Grillo again."))
-        permissions.open_pane("screen")
+    if missing:
+        which = missing[0]
+        if app_install.is_app():
+            from .supervisor import say_without_core   # prints it too
+
+            say_without_core(permissions.app_message(which))
+        elif which == "accessibility":
+            print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+                    "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        elif which == "input":
+            print(_("Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
+                    "turn on the program you started Grillo from, then start Grillo again."))
+        else:
+            print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+                    "turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        permissions.open_pane(which)
     for which in missing:
         log.warning("macOS permission missing: %s", which)
 

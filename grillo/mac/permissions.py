@@ -11,6 +11,8 @@ monitoring, to hear the keys. The microphone is asked by macOS itself the first 
 import logging
 import subprocess
 
+from ..i18n import _
+
 log = logging.getLogger("grillo.mac")
 
 PANES = {
@@ -50,11 +52,26 @@ def open_pane(which: str) -> None:
     subprocess.Popen(["open", PANES[which]])
 
 
+def app_message(which: str) -> str:
+    """What to say to who runs Grillo installed as an app, where the permissions are Grillo's own. A permission just
+    given is not seen by the processes already running: Grillo must be closed and opened again."""
+    if which == "accessibility":
+        return _("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+                 "Accessibility, turn on Grillo, then close Grillo and open it again.")
+    if which == "input":
+        return _("Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
+                 "turn on Grillo, then close Grillo and open it again.")
+    return _("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+             "turn on Grillo, then close Grillo and open it again.")
+
+
 def missing(ask: bool = False) -> list[str]:
-    """The permissions not given: "accessibility", "screen"."""
+    """The permissions not given, in the order in which they matter: "accessibility", "input", "screen"."""
     out = []
     if not accessibility(ask):
         out.append("accessibility")
+    if not input_monitoring(ask):
+        out.append("input")
     if not screen_recording(ask):
         out.append("screen")
     return out

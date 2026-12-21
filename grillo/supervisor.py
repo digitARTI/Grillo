@@ -88,6 +88,30 @@ class Child:
         self.handed_over = False        # the Mac, the core: the Mac is in VoiceOver's hands (Grillo+F5, "consegnato")
 
 
+def say_without_core(text: str) -> None:
+    """The Mac, no reader to speak: the system's `say`, with the Apple voice of Grillo's language if there is one
+    (otherwise the system's own voice), and the Terminal shows it. It never waits for the voice."""
+    print(text, flush=True)  # the supervisor ends with os._exit: unflushed, a redirected output loses it
+    command = ["say", text]
+    try:
+        from . import languages
+        from .mac import apple_voice
+
+        import AVFoundation
+
+        voice = apple_voice._pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), languages.profile().code)
+        if voice is not None:
+            command = ["say", "-v", str(voice.name()), text]
+    except Exception:
+        unexpected.note()
+        log.warning("No Apple voice found for the message without a reader: using the system's voice")
+    try:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as e:
+        log.warning("The message without a reader was not spoken: %s", e)
+
+
 class Supervisor:
     _signal_before = None   # SIGUSR1's handler before ours (the Mac); class-level: tests build one without __init__
     voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
@@ -440,27 +464,7 @@ class Supervisor:
                 log.warning("%s was not stopped: %s", f.who, e)
 
     def _say_without_core(self, text: str) -> None:
-        """The Mac, no reader to speak: the system's `say`, with the Apple voice of Grillo's language if there is one
-        (otherwise the system's own voice), and the Terminal shows it. It never waits for the voice."""
-        print(text, flush=True)  # the supervisor ends with os._exit: unflushed, a redirected output loses it
-        command = ["say", text]
-        try:
-            from . import languages
-            from .mac import apple_voice
-
-            import AVFoundation
-
-            voice = apple_voice._pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), languages.profile().code)
-            if voice is not None:
-                command = ["say", "-v", str(voice.name()), text]
-        except Exception:
-            unexpected.note()
-            log.warning("No Apple voice found for the message without a reader: using the system's voice")
-        try:
-            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
-        except OSError as e:
-            log.warning("The message without a reader was not spoken: %s", e)
+        say_without_core(text)
 
     def _say(self, text: str) -> None:
         """The core says it, if there is one; the interface shows it. On the Mac, with no reader ready (not yet, or

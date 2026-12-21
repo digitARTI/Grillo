@@ -1321,10 +1321,22 @@ msgstr ""
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr ""
 
-#: grillo/mac/startup.py
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on Grillo, then close Grillo and open it again."
+msgstr ""
+
+#: grillo/__main__.py grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
 " on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on Grillo, then close Grillo and open it again."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1337,6 +1349,12 @@ msgstr ""
 msgid ""
 "Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, turn"
 " on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on Grillo, then close Grillo and open it again."
 msgstr ""
 
 #: grillo/__main__.py
