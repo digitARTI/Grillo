@@ -239,39 +239,112 @@ def test_marked_failed_reads_the_trial(tmp_path):
     assert not aggiorna.marked_failed(tmp_path)
 
 
-def test_in_the_app_the_first_failure_restarts_and_the_second_closes_for_good(tmp_path, monkeypatch):
+GOING_BACK = "The update does not work: I am going back to the previous version. I am restarting."
+NOT_BACK = "The update does not work and I could not put the previous version back. I am closing Grillo: install it again."
+
+
+@pytest.fixture
+def english():
     i18n.set_language("en")
-    try:
-        closed = []
-        u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
-        _on_trial(tmp_path)
-        u.fail()
-        assert relaunched == [1] and closed == [] and "I am restarting" in said[-1]
-        # the restart could not put the old version back (the trial is still there, marked): the same version fails again
-        u.fail()
-        assert relaunched == [1] and closed == [1]
-        assert said[-1] == ("The update does not work and I could not put the previous version back. I am closing "
-                            "Grillo: install it again.")
-        assert aggiorna.marked_failed(tmp_path)   # the next start by hand still tries to go back
-    finally:
-        i18n.set_language("it")
+    yield
+    i18n.set_language("it")
+
+
+def test_in_the_app_a_failure_restarts_and_the_same_failure_at_the_next_start_closes_for_good(tmp_path, monkeypatch,
+                                                                                               english):
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    _on_trial(tmp_path)
+    u.fail()
+    assert (said, relaunched, closed) == ([GOING_BACK], [1], [])
+    # The next start: the restart could not put the old version back (the trial is still there, marked), and the same
+    # version fails again. A new Grillo, so a new Updater.
+    u2, said2, relaunched2 = _failing(tmp_path, monkeypatch, lambda: closed.append(2))
+    u2.fail()
+    assert (said2, relaunched2, closed) == ([NOT_BACK], [], [2])
+    assert aggiorna.marked_failed(tmp_path)   # the next start by hand still tries to go back
+
+
+@pytest.mark.parametrize("give_up", [True, False], ids=["app", "elsewhere"])
+def test_two_processes_giving_up_together_are_one_failure(tmp_path, monkeypatch, english, give_up):
+    """The reader and the interface give up within the wait of the sentence: fail() runs on two threads. The second
+    finds the mark the first has just written, which says nothing about a rollback that was not tried yet."""
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, (lambda: closed.append(1)) if give_up else None)
+    monkeypatch.setattr(updater, "RESTART_WAIT", 0.3)
+    _on_trial(tmp_path)
+    for _ in range(20):
+        said.clear(), relaunched.clear()
+        u._failing = False
+        (tmp_path / "aggiornamenti" / "in_prova.json").write_text('{"versione": "9.0.0", "avvii": 1}')
+        gate = threading.Barrier(2)
+
+        def one():
+            gate.wait(5)
+            u.fail()
+
+        threads = [threading.Thread(target=one) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        assert (said, relaunched, closed) == ([GOING_BACK], [1], [])
+
+
+def test_a_later_failure_in_the_same_grillo_does_nothing(tmp_path, monkeypatch, english):
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    _on_trial(tmp_path)
+    u.fail()
+    u.fail()
+    assert (said, relaunched, closed) == ([GOING_BACK], [1], [])
+
+
+def test_in_the_app_a_rollback_asked_from_the_menu_is_not_a_failed_rollback(tmp_path, monkeypatch, english):
+    """back() writes the mark before its wait: a process that gives up meanwhile must not hear that the previous
+    version could not be put back. Nothing has been tried yet."""
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    _on_trial(tmp_path)
+    assert aggiorna.ask_rollback(tmp_path) and aggiorna.marked_failed(tmp_path)   # what back() does first
+    u.fail()
+    assert said == [GOING_BACK] and closed == []
+
+
+def test_in_the_app_a_rollback_from_the_menu_that_did_not_happen_counts_at_the_next_start(tmp_path, monkeypatch,
+                                                                                         english):
+    _on_trial(tmp_path)
+    assert aggiorna.ask_rollback(tmp_path)
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))   # the Grillo that started after it
+    u.fail()
+    assert (said, relaunched, closed) == ([NOT_BACK], [], [1])
 
 
 def test_in_the_app_a_grillo_already_closing_is_not_closed_again(tmp_path, monkeypatch):
     closed = []
-    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
     _on_trial(tmp_path, fallita=True)
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
     u.stopped.set()
     u.fail()
     assert closed == [] and relaunched == []
 
 
-def test_elsewhere_a_second_failure_restarts_as_before(tmp_path, monkeypatch):
-    u, said, relaunched = _failing(tmp_path, monkeypatch, None)   # Windows, and Grillo from the source
+def test_elsewhere_a_failure_marked_before_the_start_restarts_as_before(tmp_path, monkeypatch, english):
     _on_trial(tmp_path, fallita=True)
+    u, said, relaunched = _failing(tmp_path, monkeypatch, None)   # Windows, and Grillo from the source
+    assert not u._failed_before_start   # not even read
     u.fail()
-    assert relaunched == [1]
-    assert said == [i18n._("The update does not work: I am going back to the previous version. I am restarting.")]
+    assert (said, relaunched) == ([GOING_BACK], [1])
+
+
+def test_nothing_on_trial_does_not_use_up_the_one_failure(tmp_path, monkeypatch, english):
+    u, said, relaunched = _failing(tmp_path, monkeypatch, None)
+    u.fail()
+    assert said == [] and not u._failing
+    _on_trial(tmp_path)
+    u.fail()
+    assert (said, relaunched) == ([GOING_BACK], [1])
 
 
 def test_nothing_on_trial_nothing_happens(tmp_path, monkeypatch):

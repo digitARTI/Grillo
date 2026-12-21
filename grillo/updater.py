@@ -55,6 +55,17 @@ class Updater:
         self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
         # A Mac installed as an app: closes Grillo without asking the app's launcher to start it again. None elsewhere.
         self.give_up = give_up
+        # Whether the version on trial was marked as not working before this Grillo started: then the start that
+        # should have put the old one back did not manage to. Read now, not in fail(): the mark fail() finds may be
+        # the one written a moment ago by this same Grillo (another fail(), or a rollback asked from the menu).
+        self._failed_before_start = False
+        if give_up is not None:
+            try:
+                self._failed_before_start = aggiorna.marked_failed(root)
+            except Exception:
+                log.exception("The update trial cannot be read")
+        self._fail_lock = threading.Lock()
+        self._failing = False   # a fail() of this Grillo already acts: the others (one per process that gave up) do nothing
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
@@ -99,12 +110,13 @@ class Updater:
     def fail(self) -> None:
         """The version just installed does not work: on restart the previous one comes back."""
         try:
-            again = self.give_up is not None and aggiorna.marked_failed(self.root)
-            if not aggiorna.mark_failed(self.root):
-                return
-            if again:
-                # Already marked, and the restart did not put the old version back (a folder that cannot be renamed):
-                # another restart would find the same, with nothing to stop the round. Grillo closes for good.
+            with self._fail_lock:  # the reader and the interface may give up together, each on its thread
+                if self._failing or not aggiorna.mark_failed(self.root):
+                    return
+                self._failing = True
+            if self.give_up is not None and self._failed_before_start:
+                # Marked before this start, and that start did not put the old version back (a folder that cannot be
+                # renamed): another restart would find the same, with nothing to stop the round. Grillo closes for good.
                 log.error("The update does not work and the previous version did not come back: closing, no restart")
                 self.say(_("The update does not work and I could not put the previous version back. I am closing "
                            "Grillo: install it again."))
