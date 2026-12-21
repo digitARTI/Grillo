@@ -3317,6 +3317,16 @@ msgstr "Selezionato: {text}"
 msgid "Selection"
 msgstr "Selezione"
 
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Selection end {time}"
+msgstr "Fine selezione {time}"
+
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Selection start {time}"
+msgstr "Inizio selezione {time}"
+
 #: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Selection {duration}"
@@ -3642,6 +3652,11 @@ msgstr "Stato"
 #: grillo/overlay.py
 msgid "Stop Grillo"
 msgstr "Ferma Grillo"
+
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Stopped at {time}"
+msgstr "Fermo a {time}"
 
 #: grillo/reader.py
 msgid "Stopping the assistant"
@@ -6536,6 +6551,11 @@ msgstr "{decimal}, esadecimale {hex}"
 #, python-brace-format
 msgid "{device} (not connected)"
 msgstr "{device} (non collegato)"
+
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "{edge}, length {duration}"
+msgstr "{edge}, durata {duration}"
 
 #: grillo/settings.py
 #, python-brace-format

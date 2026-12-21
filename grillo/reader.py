@@ -30,7 +30,7 @@ from .dictionary import Pronunciation
 from . import labels
 from .labels import LABELS
 from .app_modules import Registry
-from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot
+from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
 from .gestures import Gestures
 from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling
 from .i18n import _, current_language
@@ -1147,7 +1147,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._settle_read = after
         # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
         # before it has even seen the key, so stopping there would leave a stale "before" for the next command).
-        quiet = after == self._stable and now - t >= CONFIRM_AFTER - 1e-9
+        moving = self.module.moving(after)   # during playback the position never settles: it is not waited for
+        quiet = unchanged(after, self._stable, moving) and now - t >= CONFIRM_AFTER - 1e-9
         if quiet and not kind:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
@@ -1156,7 +1157,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             # reading goes on in silence: a slow undo that lands later must still become the new "before".
             self._confirmed = True
             self._say_consequence(kind, self._stable, after, t)
-        result = self._settler.step(after, now)
+        result = self._settler.step(after, now, moving)
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return

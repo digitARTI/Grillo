@@ -41,7 +41,7 @@ def test_every_numeric_date_it(day, sep, pad, long_year):
     year = str(day.year) if long_year else f"{day.year % 100:02d}"
     expected = f"{giorno(day.day)} {MESI[day.month - 1]} {year}"
     if sep == "." and not long_year and not pad and (day.day < 10 or day.month < 10):
-        expected = written  # 5.3.24 can be a version: it stays
+        expected = written.replace(".", " punto ")  # 5.3.24 can be a version: its dots are said
     assert n(written, "it") == expected
     assert n(f"Scadenza: {written}.", "it") == f"Scadenza: {expected}."
 
@@ -157,14 +157,34 @@ def test_times_it(written, said):
 
 
 @pytest.mark.parametrize("written", [
-    "1/2", "3/4", "10/10", "12/12", "16:9", "2:1", "1.2.3", "3.12.10", "10.0.19045", "192.168.1.1", "1.10.24",
-    "versione 1.10.24", "32/13/24", "29/02/23", "31/04/2024", "13/13/13", "00/00/00", "costa 10.30 euro",
+    "1/2", "3/4", "10/10", "12/12", "16:9", "2:1", "32/13/24", "29/02/23", "31/04/2024", "13/13/13", "00/00/00", "costa 10.30 euro",
     "10.30", "25:00", "10:60", "10:30:61", "13:00 PM", "vince 2 set a 1", "Mar Rosso", "il 2 mar", "12-13",
     "tel. 02-12-345", "ISBN 978-88-04", "1/2/3", "123/45/67", "a12/03/24", "12/03/24b", "12/03/24/5",
     "2024-13-01", "2024-02-30", "pagina 12/300", "45:30", "(UTC+01:00) Roma", "UTC-05:00", "GMT+10:30", "±01:00",
 ])
 def test_not_dates(written):
     assert n(written, "it") == written
+
+
+@pytest.mark.parametrize("written, said", [
+    # A Windows voice takes 0.2.17 for a date ("zero febbraio"): the dots are written in words
+    ("Grillo 0.2.17", "Grillo 0 punto 2 punto 17"),
+    ("versione 1.10.24.", "versione 1 punto 10 punto 24."),
+    ("v0.2.17", "v0 punto 2 punto 17"),
+    ("3.12.10", "3 punto 12 punto 10"),
+    ("10.0.19045", "10 punto 0 punto 19045"),
+    ("192.168.1.1", "192 punto 168 punto 1 punto 1"),
+    ("1.234.567", "1.234.567"),            # thousands
+    ("1.234.567,89", "1.234.567,89"),
+    ("0.2", "0.2"),
+    ("12.03.24", "12 marzo 24"),
+])
+def test_versions_it(written, said):
+    assert n(written, "it") == said
+
+
+def test_versions_en():
+    assert n("Grillo 0.2.17", "en") == "Grillo 0 dot 2 dot 17"
 
 
 @pytest.mark.parametrize("written, said", [

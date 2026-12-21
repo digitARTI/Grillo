@@ -813,11 +813,13 @@ negli altri dice «Nessuna posizione in questo programma».
 **mp3DirectCut.** mp3DirectCut disegna il grafico da sé e non dice a Windows dove sei, quindi Grillo legge i suoi
 campi di posizione e di selezione dopo ogni tasto. Le frecce, Pagina su e Pagina giù, Inizio, Fine, Su e Giù
 (all'inizio e alla fine della selezione) e Control più le frecce destra e sinistra (alla sezione successiva)
-dicono la nuova posizione: «0:14,5». B e N, i tasti da 1 a 6, Control + Inizio e Control + Fine, Control + A,
-Control + K e Control + R dicono la selezione: «Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi», oppure «Nessuna
+dicono la nuova posizione: «0:14,5», e a un estremo della selezione quale: «Inizio selezione 0:02,2». B e N, anche
+durante la riproduzione, e i tasti da 1 a 4 dicono l'estremo che impostano: «Fine selezione 0:14,5, durata 12,3
+secondi». I tasti 5 e 6, Control + Inizio e Control + Fine, Control + A, Control + K e Control + R dicono la selezione: «Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi», oppure «Nessuna
 selezione». Canc, C e Control + X dicono che cosa è stato tagliato o, senza selezione, la nuova sezione creata dal
-punto di taglio; Control + Z dice «Annullato. Cursore a …». Spazio, P e S (riproduci e ferma) non dicono nulla:
-la posizione si muove da sola. Grillo + P dice posizione e selezione, premuto due volte in fretta anche la durata
+punto di taglio; Control + Z dice «Annullato. Cursore a …». Spazio o S, quando fermano l'audio, dicono dove
+è arrivato: «Fermo a 0:06,8»; quando parte Grillo tace per non coprirlo, e durante la riproduzione Grillo + P dice a
+che punto è. Grillo + P dice posizione e selezione, premuto due volte in fretta anche la durata
 del file; «leggi selezione» legge la selezione; il comando della barra di stato legge la riga sul file (formato,
 tag ID3, decoder), poi posizione e selezione. Qui le lettere sono comandi, quindi non si ripetono. Al primo avvio
 mp3DirectCut mostra un avviso sul grafico audio che Invio ed Esc non chiudono: premi Spazio su «Ok»; poi Esc

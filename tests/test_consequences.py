@@ -99,6 +99,16 @@ def test_two_equal_readings_different_from_before_settle():
     assert s.step({"pos": Value("b", 2.0)}, 0.10) == {"pos": Value("b", 2.0)}
 
 
+def test_a_field_that_moves_by_itself_is_not_waited_for():
+    def at(position, selection):
+        return {"position": hms_value(position), "selection": hms_value(selection)}
+
+    s, moving = Settler(at("0:01", "0:00"), 0.0), {"position"}
+    assert s.step(at("0:02", "0:00"), 0.05, moving) is None    # only the playback moved
+    assert s.step(at("0:03", "0:09"), 0.10, moving) is None
+    assert s.step(at("0:04", "0:09"), 0.15, moving) == at("0:04", "0:09")
+
+
 def test_values_that_never_settle_say_nothing():
     s = Settler({"pos": Value("a", 1.0)}, 0.0)
     results = [s.step({"pos": Value(str(i), float(i))}, 0.05 * i) for i in range(1, 14)]

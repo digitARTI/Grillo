@@ -1064,6 +1064,21 @@ def test_a_confirmed_command_that_changes_the_fields_settles_as_usual(cons):
     assert cons.voice.calls == [("Split at 0:02", False, 5.0)]
 
 
+def test_a_key_during_playback_is_said_though_the_position_keeps_moving(cons):
+    from grillo.consequences import Field, hms_value
+
+    selection = _Texts("0:00", "0:00", "0:09", "0:09")
+    cons._fields.append(Field("selection", "selection", selection, hms_value))
+    cons._stable["selection"] = hms_value("0:00")
+    cons.module.moving = lambda snap: {"position"}
+    cons.module.consequence = lambda kind, before, after: f"Selected to {after['selection'].raw}"
+    cons.source.texts = [f"0:{n:02d}" for n in range(2, 40)]
+    cons.now[0] = 5.0
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons.settle()
+    assert [c[0] for c in cons.voice.calls] == ["Selected to 0:09"]
+
+
 def test_a_new_key_cancels_the_pending_consequence(cons, reader):
     from grillo.consequences import hms_value
 
