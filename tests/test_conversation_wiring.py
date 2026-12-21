@@ -96,8 +96,9 @@ class FakeTranscriber:
 
 
 class FakeMic:
-    def __init__(self, on_start, on_utterance, on_failure, *, on_level=None, fail=False):
+    def __init__(self, on_start, on_utterance, on_failure, *, on_level=None, on_silent=None, fail=False):
         self.on_start, self.on_utterance, self.on_failure = on_start, on_utterance, on_failure
+        self.on_silent = on_silent
         self.fail = fail
         self.running = False
         self.muted = False
@@ -137,8 +138,9 @@ class FakeOverlay:
     def sound(self, name):
         self.sounds.append(name)
 
-    def confirm(self, what, seconds=30):
+    def confirm(self, what, seconds=30, n=0):
         self.confirms.append(what)
+        self.asked = n
 
     def step_aside(self, x, y):
         pass
@@ -159,8 +161,9 @@ def grillo(monkeypatch, settings_tmp):
     mics: list[FakeMic] = []
     options = {"fail": False}
 
-    def factory(on_start, on_utterance, on_failure, *, on_level=None):
-        mics.append(FakeMic(on_start, on_utterance, on_failure, on_level=on_level, fail=options["fail"]))
+    def factory(on_start, on_utterance, on_failure, *, on_level=None, on_silent=None):
+        mics.append(FakeMic(on_start, on_utterance, on_failure, on_level=on_level, on_silent=on_silent,
+                            fail=options["fail"]))
         return mics[-1]
 
     def make(conversation=True, core=None, **values):
@@ -526,7 +529,7 @@ def test_grillo_v_does_not_wait_for_the_microphone_to_open(grillo):
     go = threading.Event()
     started = time.monotonic()
 
-    def factory(on_start, on_utterance, on_failure, *, on_level=None):
+    def factory(on_start, on_utterance, on_failure, *, on_level=None, on_silent=None):
         mic = FakeMic(on_start, on_utterance, on_failure)
         real = mic.start
         mic.start = lambda: (go.wait(5), real())
@@ -736,3 +739,76 @@ def test_the_console_says_listening_only_when_held(grillo, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert _("Listening... (Enter to finish)") not in out
     assert until(lambda: _("Conversation closed.") in g.overlay.said())
+
+
+# --- the time to answer a confirmation ---------------------------------------------------------
+
+def _asking(g, what="cancello il file"):
+    """g._confirm(what) on a thread of its own; returns (out, thread) once it waits for the answer."""
+    out = []
+    before = len(g.overlay.confirms)
+    t = threading.Thread(target=lambda: out.append(g._confirm(what)), daemon=True)
+    t.start()
+    assert until(lambda: len(g.overlay.confirms) > before and g._awaiting_confirm)
+    return out, t
+
+
+@pytest.fixture
+def whole(grillo, monkeypatch):
+    """The assistant with the core, which reads the question aloud; one second to answer."""
+    monkeypatch.setattr(main, "CONFIG", SimpleNamespace(confirm_wait=1))
+    g = grillo()
+    g.overlay.closed = []
+    g.overlay.confirm_done = lambda ok, expired=False: g.overlay.closed.append((ok, expired))
+    return g
+
+
+def test_the_time_to_answer_starts_when_the_question_has_been_read(whole):
+    out, t = _asking(whole)
+    time.sleep(1.3)  # the voice is still reading: the second to answer has not started
+    assert out == []
+    whole.handle({"t": "conferma_letta", "n": whole.overlay.asked})
+    time.sleep(0.5)
+    assert out == []
+    whole.handle({"t": "confirm", "v": True, "src": "nucleo", "n": whole.overlay.asked})
+    t.join(2)
+    assert out == [True]
+
+
+def test_after_the_reading_the_time_ends_and_nothing_is_done(whole):
+    out, t = _asking(whole)
+    started = time.monotonic()
+    whole.handle({"t": "conferma_letta", "n": whole.overlay.asked})
+    t.join(3)
+    assert out == [False] and whole.overlay.closed == [(False, True)]
+    assert 0.8 < time.monotonic() - started < 2
+
+
+def test_a_core_that_never_says_it_has_read_does_not_wait_forever(whole, monkeypatch):
+    monkeypatch.setattr(main, "READING_SPARE", 0.2)
+    out, t = _asking(whole, "x")
+    t.join(4)
+    assert out == [False]
+
+
+def test_the_answer_to_an_earlier_question_does_not_count(whole):
+    out, t = _asking(whole)
+    old = whole.overlay.asked
+    whole.handle({"t": "confirm", "v": False, "src": "nucleo", "n": old})
+    t.join(2)
+    out, t = _asking(whole, "spengo il PC")
+    whole.handle({"t": "confirm", "v": True, "src": "nucleo", "n": old})  # it was for the file
+    time.sleep(0.2)
+    assert out == [] and whole.overlay.asked != old
+    whole.handle({"t": "confirm", "v": False, "src": "nucleo", "n": whole.overlay.asked})
+    t.join(2)
+    assert out == [False]
+
+
+def test_a_microphone_that_gives_only_zeros_is_told(grillo, language):
+    g = grillo()
+    _opened(g).on_silent()
+    msg = _("I hear nothing at all from the microphone: check that it is on and that Grillo may use it.")
+    assert msg in g.overlay.said() and g.conversation.is_open
+    if language == "it":
+        assert msg == "Dal microfono non arriva nessun suono: controlla che sia acceso e che Grillo possa usarlo."

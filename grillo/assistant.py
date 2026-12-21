@@ -205,9 +205,14 @@ class Remote:
         """A sound of the conversation (Grillo+V with assistant.conversation), played by the core."""
         self._sound(name)
 
-    def confirm(self, what: str, seconds: int = 30) -> None:
+    def confirm(self, what: str, seconds: int = 30, n: int = 0) -> None:
+        """n: the number of the question. The core gives it back with the answer, and when it has read it aloud."""
         self._a("interfaccia", {"t": "conferma", "testo": what, "secondi": seconds})
-        self._a("nucleo", {"t": "conferma", "testo": what, "secondi": seconds})
+        self._a("nucleo", {"t": "conferma", "testo": what, "secondi": seconds, "n": n})
+
+    def confirm_read(self, what: str, seconds: int) -> None:
+        """The core has read the question: the overlay counts the seconds from now."""
+        self._a("interfaccia", {"t": "conferma", "testo": what, "secondi": seconds})
 
     def confirm_done(self, ok: bool, expired: bool = False) -> None:
         self._a("interfaccia", {"t": "conferma_chiusa", "ok": ok, "scaduta": expired})
@@ -289,7 +294,7 @@ def _run(Grillo) -> None:
             core_voice_message(g, msg)
         elif t == "capire":
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
-        elif t in ("talk", "cancel", "confirm", "typed", "nuova", "ripeti"):
+        elif t in ("talk", "cancel", "confirm", "conferma_letta", "typed", "nuova", "ripeti"):
             if g is None:
                 error = state["error"]() if callable(state["error"]) else state["error"]
                 ui.notice(error or _("The assistant is still getting ready, try again shortly."))

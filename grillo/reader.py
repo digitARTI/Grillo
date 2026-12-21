@@ -1944,9 +1944,15 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         def run() -> None:
             try:
                 answer = work(window)
-            except Exception:
-                log.exception("Error in a background job")
-                answer = _("Something went wrong.")
+            except Exception as e:
+                from .passwords import CannotTell
+
+                if isinstance(e, CannotTell):
+                    answer = _("I did not take the picture: the program does not say whether there are passwords on "
+                               "the screen. Try again.")
+                else:
+                    log.exception("Error in a background job")
+                    answer = _("Something went wrong.")
             self._q.put((event, n, answer, t))
 
         threading.Thread(target=run, name="capire", daemon=True).start()
@@ -2072,7 +2078,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if t == "parla_col_focus":
             self._speak_with_focus(msg.get("testo", ""))
         elif t == "conferma":
-            self._ask_confirm(msg.get("testo", ""))
+            self._ask_confirm(msg.get("testo", ""), msg.get("n"))
         elif t == "conferma_chiusa":
             if self._confirm_asked is not None:
                 self._end_question()
@@ -2098,18 +2104,31 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 finally:
                     command_gate.from_channel.reset(token)
 
-    def _ask_confirm(self, text: str) -> None:
+    def _ask_confirm(self, text: str, n: int | None = None) -> None:
         """A risky assistant action: the question is said at once and S or N is awaited. Then the keys go back to who
-        had them (the chart exploration, the review...): not to an earlier question, which this one replaces."""
+        had them (the chart exploration, the review...): not to an earlier question, which this one replaces.
+        n: the number of the question, for the assistant (Grillo._confirm)."""
         if self._confirm_asked is None:
             self._capture_after = self.keys.capture
         self._confirm_asked = time.perf_counter()
-        self._confirm_text = text
+        self._confirm_text, self._confirm_n = text, n
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
         self.voice.say(_("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=text),
                      force=True)
         # Also on the bar, until it is answered (s or n also from the braille keyboard).
         self.braille.message(_("{question} y/n").format(question=text), time.perf_counter(), duration=0)
+        if n is not None:
+            threading.Thread(target=self._tell_when_read, args=(n,), name="conferma-letta", daemon=True).start()
+
+    def _tell_when_read(self, n: int) -> None:
+        """Off the reader's thread: tells the assistant that the voice has finished the question, so that the time to
+        answer starts from there. Nothing if it was answered meanwhile, or another one took its place."""
+        time.sleep(0.3)  # the voice takes the text in a moment
+        while self._confirm_asked is not None and self._confirm_n == n:
+            if not (self.voice.speak() or self.voice.assistant_speaks()):
+                self.channel.send({"t": "conferma_letta", "a": "assistente", "n": n})
+                return
+            time.sleep(0.05)
 
     def _confirm_key(self, vk: int, t: float) -> None:
         if self._confirm_asked is None:
@@ -2127,7 +2146,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._end_question()
         self.braille.close_message()
         self.voice.say(_("Confirmed") if ok else _("Cancelled"), force=True)
-        self.channel.send({"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"})
+        answer = {"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"}
+        n = getattr(self, "_confirm_n", None)
+        self.channel.send(answer if n is None else {**answer, "n": n})
 
     def _end_question(self) -> None:
         self._confirm_asked = None
@@ -2393,11 +2414,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(_("Asking the model for the name"))
         role = ROLES.get(d.get("tipo"), "")
         self._open_request += 1
-        n = self._open_request
+        n, window = self._open_request, _foreground()
 
         def run() -> None:
             try:
-                image = understand.region_image(d["rect"])
+                image = understand.region_image(d["rect"], window)
                 if self.assistant_alive and self.channel:
                     r = self.channel.ask({"t": "capire", "a": "assistente", "tipo": "nome", "ruolo": role,
                                             "immagine": image}, wait=120)
@@ -2432,7 +2453,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         window = _foreground()
 
         def work(hwnd: int) -> str:
-            image, title = understand.region_image(d["rect"]), understand.title(hwnd)
+            image, title = understand.region_image(d["rect"], hwnd), understand.title(hwnd)
             if self.assistant_alive and self.channel:
                 r = self.channel.ask({"t": "capire", "a": "assistente", "tipo": "immagine", "titolo": title,
                                         "immagine": image}, wait=200)

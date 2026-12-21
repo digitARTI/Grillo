@@ -31,7 +31,8 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
   tasto dell'utente la zittisce, e Grillo+H la ripete.
 - **Conferme a voce.** Un'azione rischiosa si annuncia subito: S conferma, N o Esc annulla (in inglese Y e N). I
   tasti premuti entro 0,4 s dalla domanda non valgono. Si può rispondere anche dall'overlay o
-  dalla scheda.
+  dalla scheda. Il tempo per rispondere parte quando la voce ha finito la domanda. Un sì vale solo per quello che è
+  stato chiesto: se intanto il campo, il controllo o la domanda del dialogo sono cambiati, non viene fatto niente.
 - **Comandi detti.** «Leggi il titolo», «dove sono», «che ore sono», «riassumi» e simili vanno
   dritti al lettore, senza modello ([grillo/route.py](../../grillo/route.py)).
   - Prima conta una grammatica fissa.
@@ -112,6 +113,10 @@ come prima.
   Chiudere la conversazione non annulla il lavoro: una risposta in ritardo viene detta lo stesso.
 - **Una nuova richiesta mentre Grillo lavora.** Grillo dice di aspettare che abbia finito. I comandi detti al lettore,
   come «che ore sono», si fanno subito.
+- **Frasi lunghe.** Grillo aspetta una pausa per prendere quello che dici. Dopo 30 secondi basta un breve respiro, e solo
+  dopo 90 secondi senza una pausa la frase viene tagliata.
+- **Un microfono che non funziona.** Se si apre ma non dà audio, Grillo lo dice e chiude la conversazione. Se l'audio è
+  fatto solo di zeri (manca il permesso, o le cuffie sono spente), dice di controllare il microfono.
 - **Conferme.** Un'azione rischiosa si conferma sempre e solo con S e N sulla tastiera. Mentre una conferma aspetta il
   microfono non ascolta, e quello che dici non conta.
 - **Cuffie.** Senza cuffie il microfono non ascolta mentre Grillo parla, così Grillo non risponde a se stesso. Aspetti
@@ -233,7 +238,9 @@ che non ha una pagina Grillo lo dice, e l'assistente la legge con `read_screen`.
 
 Dopo ogni azione (clic, tasti, testo, apertura di app e finestre) Grillo rilegge la finestra
 e riceve l'**Effetto**, cioè cosa è comparso o sparito, se è cambiata la finestra attiva e
-qual è il campo attivo. Se non cambia niente, glielo dice. Tiene anche un diario dei
+qual è il campo attivo. Se non cambia niente, glielo dice. Anche una casella che
+viene spuntata, un'opzione o una scheda che viene scelta sono cambiamenti. Quando chiede più azioni insieme e una non
+riesce, o tu rispondi no, le successive non vengono fatte: legge il risultato e decide di nuovo. Tiene anche un diario dei
 tentativi della richiesta:
 - se un'azione fallisce di nuovo, viene avvisato di cambiare strada;
 - se un clic disfa il precedente sullo stesso controllo, scopre che è un interruttore;
@@ -260,7 +267,9 @@ controlla che l'elemento sia ancora lì. Sulle schermate annotate di GroundCUA (
 da solo trova il 47% degli elementi; con il rilevatore si arriva al 95%. Per sapere cosa
 sono le icone, o per capire una schermata, c'è `look_at_screen`: manda al modello l'immagine
 della finestra con i numeri disegnati sopra e una domanda precisa. L'immagine esce dal PC
-verso il servizio che hai scelto. Per aspettare che un'app carichi o risponda c'è `wait_for`, che torna
+verso il servizio che hai scelto. I campi password vengono prima coperti, qui e nelle descrizioni
+del lettore; se il programma non dice dove sono, Grillo non scatta l'immagine. In una finestra fatta solo di pixel, come
+una remota, non si possono riconoscere. Per aspettare che un'app carichi o risponda c'è `wait_for`, che torna
 al primo cambiamento. Mentre aspetta l'effetto di un'azione in un'app remota, Grillo guarda
 solo un'impronta leggera dei pixel e rifà l'OCR una volta sola, quando l'immagine si è fermata.
 

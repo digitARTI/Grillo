@@ -787,8 +787,16 @@ def test_the_button_that_backs_out_of_a_dialog_that_deletes_does_not(dialog, mon
 
 def test_the_dialog_is_judged_by_the_reading_of_its_own_window(dialog, monkeypatch):
     """The last reading is of the dialog itself: it is used without reading again."""
-    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Delete 5 items?"]))
+    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Delete 5 items?"],
+                                                        at=screen.time.monotonic()))
     monkeypatch.setattr(screen, "capture", lambda hwnd=None: pytest.fail("read again"))
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert asks("click", number=41)
+
+
+def test_a_dialog_that_went_on_to_another_question_is_read_again(dialog, monkeypatch):
+    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Welcome"],
+                                                        at=screen.time.monotonic() - 5))
     _click_on(monkeypatch, "pulsante", "OK")
     assert asks("click", number=41)
 
@@ -826,3 +834,20 @@ def test_other_confirmations_do_not_add_a_question(dialog, monkeypatch):
     _click_on(monkeypatch, "pulsante", "Elimina")
     described = tools.describe_call("click", {"number": 41})
     assert "Eliminare definitivamente" not in described
+
+
+# --- names that hide what they say ---------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["D\u0435lete", "De\u200blete", "S\u0435nd", "\uff24\uff45\uff4c\uff45\uff54\uff45", "Del\u00adete",
+                                  "send_button", "btn_delete", "\u0405end", "P\u0430y now"])
+def test_a_name_written_to_escape_the_check_asks_all_the_same(name):
+    assert screen.commits(name)
+
+
+def test_the_ok_of_a_dialog_is_found_also_with_lookalike_letters():
+    assert screen.goes_ahead("\u041eK") and screen.goes_ahead("O\u200bK")
+
+
+@pytest.mark.parametrize("name", ["Настройки", "Открыть", "Αρχείο", "Impostazioni", "Perché no", "file_name", "Größe"])
+def test_ordinary_names_in_other_alphabets_do_not_ask(name):
+    assert not screen.commits(name)

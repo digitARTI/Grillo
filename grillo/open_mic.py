@@ -29,6 +29,9 @@ log = logging.getLogger("grillo.open_mic")
 _STOP = object()
 _JOIN_TIMEOUT = 2.0
 _LOG_EVERY = 5.0
+POLL = 1.0  # seconds the worker waits for a block before it looks whether the stream still gives any
+_NO_DATA = 5  # waits in a row without a block: the stream is open but dead. A silence is made of blocks too
+_ZEROS = 5.0  # seconds of audio, from the start, that is only zeros: no microphone is that quiet
 _MAX_ERRORS = 20  # errors in a row of the worker (the VAD raising at every block): the microphone has stopped
 
 
@@ -49,6 +52,8 @@ class _Session:
         self.failed = False
         self.fail_lock = threading.Lock()
         self.reset_wanted = False
+        self.streaming = False                # the stream has started: blocks must arrive
+        self.zeros: float | None = 0.0        # seconds of zeros from the start; None once something was heard or said
         self.dropped = 0
         self.last_log = 0.0
         self.errors = 0                       # in a row
@@ -77,6 +82,7 @@ class OpenMic:
         probability: Callable[[np.ndarray], float] | None = None,
         opener=stt.open_input,
         on_level: Callable[[float], None] | None = None,
+        on_silent: Callable[[], None] | None = None,
         max_blocks: int = 1000,
     ) -> None:
         self._on_start = on_start
@@ -85,6 +91,7 @@ class OpenMic:
         self._probability = probability
         self._opener = opener
         self._on_level = on_level
+        self._on_silent = on_silent  # once: the audio arrives, but it is only zeros
         self._max_blocks = max_blocks  # about ten seconds of the usual 10 ms blocks
         self._muted = False
         self._session: _Session | None = None
@@ -114,6 +121,7 @@ class OpenMic:
                 s.stream, s.rate = self._opener(lambda data, frames, time_info, status: self._enqueue(s, data, s.rate),
                                                 lambda: self._finished(s))
                 s.stream.start()
+                s.streaming = True
             except Exception:
                 self._session = None
                 self._shutdown(s)
@@ -168,8 +176,17 @@ class OpenMic:
     # -- the worker ---------------------------------------------------------------------------------------------
 
     def _work(self, s: _Session) -> None:
+        waits = 0
         while True:
-            item = s.queue.get()
+            try:
+                item = s.queue.get(timeout=POLL)
+            except queue.Empty:
+                # Waits are counted, not the clock: while the PC sleeps the clock goes on, the waits do not.
+                waits = waits + 1 if s.streaming and not s.stopping else 0
+                if waits == _NO_DATA:
+                    self._dead(s)
+                continue
+            waits = 0
             if item is _STOP or s.stopping:
                 return
             try:
@@ -181,6 +198,27 @@ class OpenMic:
                 self._log_drops(s)
             except Exception as e:
                 self._worker_error(s, e)
+
+    def _dead(self, s: _Session) -> None:
+        with s.fail_lock:
+            if s.failed:
+                return
+            s.failed = True
+        log.error("Open microphone failed: the stream is open but gives no audio")
+        self._call(s, self._on_failure, "The microphone gives no audio")
+
+    def _look_for_zeros(self, s: _Session, block: np.ndarray, rate: int) -> None:
+        if s.zeros is None or not block.size:
+            return
+        if np.any(block):
+            s.zeros = None
+            return
+        s.zeros += len(block) / rate
+        if s.zeros >= _ZEROS:
+            s.zeros = None
+            log.warning("The microphone gives only zeros: no permission, or switched off")
+            if self._on_silent:
+                self._call(s, self._on_silent)
 
     def _worker_error(self, s: _Session, e: Exception) -> None:
         """An error that repeats (at every block) is logged once, and after _MAX_ERRORS in a row the microphone counts
@@ -218,6 +256,7 @@ class OpenMic:
             s.reset_wanted = False
             s.endpointer.reset()
             s.rest = np.zeros(0, np.float32)
+        self._look_for_zeros(s, block, rate)
         if self._on_level and block.size:  # a meter: all channels, muted audio too
             rms = float(np.sqrt(np.mean(block ** 2)))
             self._call(s, self._on_level, min(100.0, rms * 600))

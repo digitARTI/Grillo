@@ -70,6 +70,9 @@ UNPLUGGED_QUIT = 8   # seconds without the board after which a Grillo started wi
 # The conversation: after Grillo's voice ends the microphone stays muted a little longer, for what is still coming out
 # of the speakers (output latency, Bluetooth, the room); and a sentence with less speech than this is not transcribed.
 VOICE_HOLD_OFF = 0.4  # seconds
+# How long the core's voice can take to read a confirmation before its time to answer starts anyway: a slow voice,
+# in characters per second, plus some seconds. The core says when it has really finished ("conferma_letta").
+SLOW_READING, READING_SPARE = 8, 5.0
 MIN_SPEECH = 0.12     # seconds: a click; a crisp «sì» is about 0.15-0.25 s
 _instance = None
 
@@ -100,7 +103,8 @@ class Grillo:
 
         self._lock = threading.Lock()
         self._phase = "idle"  # idle | listening | thinking | speaking
-        self._confirm_q: queue.Queue[bool] = queue.Queue()
+        self._confirm_q: queue.Queue[bool | None] = queue.Queue()  # None: the question has been read aloud
+        self._confirm_n = 0  # the number of the question: an answer to an earlier one does not count
         self._awaiting_confirm = False
         self._console_only = False  # confirmation too long for the display: only the one in the console counts
         self._reminders: list[str] = []  # reminders that arrived while Grillo was busy
@@ -137,7 +141,12 @@ class Grillo:
 
     def handle(self, ev: dict) -> None:
         t = ev.get("t")
-        if t == "confirm":
+        if t in ("confirm", "conferma_letta") and ev.get("n", self._confirm_n) != self._confirm_n:
+            log.info("An answer to an earlier confirmation: ignored")
+        elif t == "conferma_letta":
+            if self._awaiting_confirm:
+                self._confirm_q.put(None)
+        elif t == "confirm":
             if self._awaiting_confirm:
                 # console and overlay show the whole text and the core says all of it; the display
                 # only the beginning
@@ -434,6 +443,7 @@ class Grillo:
     # --- brain callbacks -------------------------------------------------
 
     def _confirm(self, what: str) -> bool:
+        self._confirm_n += 1
         while not self._confirm_q.empty():
             self._confirm_q.get_nowait()
         # The display shows about 100 characters: beyond that, the risky part might not be visible,
@@ -445,14 +455,14 @@ class Grillo:
         self._awaiting_confirm = True
         self._state("confirm", shown)
         if self.overlay:
-            self.overlay.confirm(what, CONFIG.confirm_wait)
+            self.overlay.confirm(what, CONFIG.confirm_wait, self._confirm_n)
         print("\n" + _(">>> Do you confirm? {what}  [y/n]").format(what=what))
         with self._confirm_lock:  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
             conv = self.conversation
         if conv is not None:
             conv.confirming(True)
         try:
-            ok = self._confirm_q.get(timeout=CONFIG.confirm_wait)
+            ok = self._wait_answer(what)
         except queue.Empty:
             ok, expired = False, True
         else:
@@ -469,6 +479,21 @@ class Grillo:
             done(ok, expired)
         self._state("thinking", *((_("OK, going ahead..."), "check") if ok else (_("Cancelled"), "cross")))
         return ok
+
+    def _wait_answer(self, what: str) -> bool:
+        """The answer to the confirmation; queue.Empty when the time is up. With the core, which reads the question
+        aloud, the time to answer starts when it has finished: a long question would eat it all."""
+        deadline = time.monotonic() + CONFIG.confirm_wait
+        if hasattr(self.overlay, "confirm_done"):
+            deadline += READING_SPARE + len(what) / SLOW_READING
+        while True:
+            ok = self._confirm_q.get(timeout=max(0.0, deadline - time.monotonic()))
+            if ok is not None:
+                return ok
+            deadline = time.monotonic() + CONFIG.confirm_wait
+            restart = getattr(self.overlay, "confirm_read", None)
+            if restart:  # the seconds shown start again too
+                restart(what, CONFIG.confirm_wait)
 
     def _on_tool(self, name: str) -> None:
         self._state("thinking", name.replace("_", " ").capitalize() + "...", "gear")
@@ -558,7 +583,8 @@ class ConversationPort:
         factory = g.open_mic_factory
         if factory is None:
             from .open_mic import OpenMic as factory
-        mic = factory(conv.speech_started, conv.utterance, conv.mic_failed, on_level=g._level)
+        mic = factory(conv.speech_started, conv.utterance, conv.mic_failed, on_level=g._level,
+                      on_silent=conv.mic_silent)
         with g._lock:
             g._conversation_gen += 1
             self.gen = g._conversation_gen

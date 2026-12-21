@@ -61,8 +61,13 @@ class Harness:
             self.threads.append(threading.current_thread().name)
             self.got.set()
 
+        self.silent = 0
+
+        def on_silent():
+            self.silent += 1
+
         self.mic = om.OpenMic(on_start, on_utt, self.failures.append, probability=probability,
-                              opener=opener or opener_)
+                              opener=opener or opener_, on_silent=on_silent)
         self.rate = rate
 
     def wait_idle(self):
@@ -365,5 +370,69 @@ def test_errors_that_do_not_repeat_do_not_stop_the_microphone():
             h.mic.feed_block(QUIET, 16000)
         h.wait_idle()
         assert h.failures == []
+    finally:
+        h.mic.stop()
+
+
+# --- a microphone that opens and gives nothing ---------------------------------------------------
+
+def _until(condition, seconds=3.0):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.01)
+    return condition()
+
+
+def test_a_stream_that_opens_and_gives_no_audio_is_a_failure(monkeypatch):
+    """Another program holds the device, a headset that did not wake up: nobody would ever be heard."""
+    om = _import("open_mic")
+    monkeypatch.setattr(om, "POLL", 0.02)
+    h = Harness()
+    h.mic.start()
+    try:
+        assert _until(lambda: h.failures)
+        time.sleep(0.2)
+        assert len(h.failures) == 1
+    finally:
+        h.mic.stop()
+
+
+def test_silence_is_not_a_failure(monkeypatch):
+    om = _import("open_mic")
+    monkeypatch.setattr(om, "POLL", 0.05)
+    h = Harness()
+    h.mic.start()
+    try:
+        for _ in range(40):  # half a second of audio of a quiet room, longer than the limit without any
+            h.callback(np.full((160, 1), 0.001, np.float32), 160, None, None)
+            time.sleep(0.0125)
+        assert h.failures == [] and h.silent == 0
+    finally:
+        h.mic.stop()
+
+
+def test_audio_that_is_only_zeros_is_told_once():
+    """macOS without the permission, a headset with its switch off: the audio arrives, and it is all zeros."""
+    h = Harness()
+    h.mic.start()
+    try:
+        for _ in range(12):
+            h.callback(np.zeros((16000, 1), np.float32), 16000, None, None)
+        assert _until(lambda: h.silent)
+        h.wait_idle()
+        assert h.silent == 1 and h.failures == []
+    finally:
+        h.mic.stop()
+
+
+def test_a_sound_heard_before_the_zeros_means_the_microphone_works():
+    h = Harness()
+    h.mic.start()
+    try:
+        h.callback(np.full((16000, 1), 0.001, np.float32), 16000, None, None)
+        for _ in range(12):
+            h.callback(np.zeros((16000, 1), np.float32), 16000, None, None)
+        h.wait_idle()
+        assert h.silent == 0
     finally:
         h.mic.stop()

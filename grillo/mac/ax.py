@@ -646,7 +646,38 @@ def focused() -> tuple[str, str, str] | None:
     role, subrole, title_, description, value, placeholder = attrs(
         el, ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue"])
     return (kind(role, subrole) or "elemento", name_of(role, title_, description, value, placeholder),
-            text(value) if role in ("AXTextField", "AXTextArea", "AXComboBox") else "")
+            text(value) if role in ("AXTextField", "AXTextArea", "AXComboBox") and subrole != SECURE else "")
+
+
+SECURE = "AXSecureTextField"  # the subrole of a password field
+
+
+@_pooled
+def secure_fields(w: int) -> list[tuple[int, int, int, int]]:
+    """The password fields of a window that have a place on the screen (passwords.py covers them in the pictures).
+    Hung if the app stops answering: what was found until then would not be all of them."""
+    window = element(w)
+    if window is None:
+        return []
+    found, seen, stack = [], 0, [(window, 0)]
+    while stack and seen < MAX_ELEMENTS:
+        el, depth = stack.pop()
+        seen += 1
+        asked = time.monotonic()
+        try:
+            subrole, position, extent, children = attrs(el, ["AXSubrole", "AXPosition", "AXSize", "AXChildren"],
+                                                        strict=True)
+        except Hung:
+            if time.monotonic() - asked < TIMEOUT / 2 and el is not window:
+                continue  # an error at once, not a wait: only this element, as in _read
+            raise
+        if subrole == SECURE:
+            r = frame(position, extent)
+            if r is not None:
+                found.append(r)
+        elif children and depth < MAX_DEPTH:
+            stack.extend((c, depth + 1) for c in children)
+    return found
 
 
 def press(el, k: str) -> bool:

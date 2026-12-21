@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from real_window import real_window, with_screen
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
@@ -88,3 +90,59 @@ def test_a_button_that_says_what_it_does_counts(screen):
 def test_the_title_bar_and_the_title_alone_do_not_count(screen):
     snap = snapshot(screen, [*TITLE_BAR, ("pulsante", "OK")], ["Strumento di diagnostica DirectX"])
     assert not screen._has_a_sentence(snap)
+
+
+def failing(screen, code):
+    """A button whose Invoke acts and then answers with an error; it could also be toggled."""
+    import _ctypes
+
+    class Acts(Element):
+        def GetCurrentPattern(self, pid):
+            pattern = super().GetCurrentPattern(pid)
+            if pattern is None or pid != screen._INVOKE:
+                return pattern
+            element = self
+
+            class Invoke:
+                def QueryInterface(self, iface):
+                    return self
+
+                def Invoke(self):
+                    element.done.append("Invoke")
+                    raise _ctypes.COMError(code, "", (None,) * 5)
+
+            return Invoke()
+
+    return Acts(screen._INVOKE, screen._TOGGLE)
+
+
+def test_a_press_that_ran_out_of_time_is_not_repeated_another_way(screen):
+    el = failing(screen, -2146233083)  # UIA_E_TIMEOUT: a button that opens a dialog answers when that closes
+    assert screen._click(control(screen, "pulsante", el)) == "uia"
+    assert el.done == ["Invoke"]
+
+
+def test_a_press_that_was_refused_tries_the_next_way(screen):
+    el = failing(screen, -2147467259)  # E_FAIL
+    assert screen._click(control(screen, "pulsante", el)) == "uia"
+    assert el.done == ["Invoke", "Toggle"]
+
+
+def test_the_questions_of_the_assistant_have_a_time_limit(screen):
+    import comtypes.gen.UIAutomationClient as U
+
+    uia = screen._uia().QueryInterface(U.IUIAutomation2)
+    assert uia.ConnectionTimeout == screen.CONNECTION_WAIT and uia.TransactionTimeout == screen.QUESTION_WAIT
+
+
+@pytest.mark.skipif(not with_screen(), reason="serve Windows, con lo schermo")
+def test_the_state_of_a_check_box_is_read(screen):
+    """A real window with a check box: its state is in the reading, and changes with it."""
+    import ctypes
+
+    import win32con
+
+    with real_window(("BUTTON", "Ricordami", win32con.BS_AUTOCHECKBOX, (10, 10, 150, 30))) as (top, box):
+        for tick, state in ((1, "checked"), (0, "not checked")):
+            ctypes.windll.user32.SendMessageW(box, 0x00F1, tick, 0)  # BM_SETCHECK
+            assert [c.state for c in screen.capture(top).controls if c.name == "Ricordami"] == [state]
