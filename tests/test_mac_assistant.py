@@ -88,6 +88,11 @@ def test_capture_numbers_the_controls_as_on_windows(fake_tree, monkeypatch):
                                                   "text field «(no name)»"]
     assert [c.id for c in snap.controls] == [c.id for c in again.controls]  # the same numbers at the next reading
     assert screen.last is again
+    assert [c.state for c in snap.controls] == ["", "", "", ""]  # the box gives no value: not known
+    fake_tree.children[5].children[0].value = 1
+    assert [c.state for c in screen.capture().controls] == ["", "", "checked", ""]
+    fake_tree.children[5].children[0].value = 0
+    assert [c.state for c in screen.capture().controls] == ["", "", "not checked", ""]
 
 
 def test_a_click_uses_the_accessibility_command_and_otherwise_the_mouse(monkeypatch):
