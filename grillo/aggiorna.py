@@ -35,7 +35,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 if __package__:
     from .i18n import _
     from .install_mode import state_dir as _state_dir
+    from .mac import app_install as _app_install   # standard library only, on every system
 else:
+    _app_install = None   # check() is never called from here
     # Loaded by path from avvio.py, before the grillo package is in place: nothing of the package may
     # be imported (it would stay in memory across the folder swap). The catalog is read directly, in
     # the language of GRILLO_LANGUAGE or of Windows. It is read now, while this file is loaded: a rollback
@@ -134,8 +136,10 @@ class Installer:
 
 
 class NeedsInstaller(str):
-    """The text of check() when the code alone is not enough; installer is None if Grillo cannot download it."""
+    """The text of check() when the code alone is not enough; installer is None if Grillo cannot download it.
+    mac_package is the whole package of a Mac installed as an app, None if Grillo cannot download it."""
     installer: "Installer | None" = None
+    mac_package = None
 
 
 # --- versions and signatures -----------------------------------------------------------------------------------
@@ -189,6 +193,19 @@ def _current_version() -> tuple[str, int]:
     return version.VERSION, version.BASE
 
 
+def _mac_app() -> dict | None:
+    """What mac-app.json says when this Grillo is installed as a Mac app; None everywhere else."""
+    return _app_install.info(_root()) if _app_install is not None else None
+
+
+def _mac_base(value) -> int:
+    """base_mac of a manifest or of mac-app.json: 1 when it is missing (the releases up to 0.2.17) or not a number."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 1
+
+
 class _AllowedOnly(HTTPRedirectHandler):
     """The redirects too must stay among the allowed hosts, at every step."""
 
@@ -223,7 +240,11 @@ def _fetch(url: str, source: Source, maximum: int) -> bytes:
 def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, now_base: int | None = None,
               now_version: str | None = None) -> "Available | str | None":
     """A new version: Available; a text to say if the full package is needed; None if there is
-    nothing (or if the check cannot be done: network errors go only to the log)."""
+    nothing (or if the check cannot be done: network errors go only to the log).
+
+    A Mac installed as an app (mac-app.json) does not look at `base`, which is of the Windows libraries: it compares
+    the manifest's `base_mac` (1 if missing) with the one of its package, and needs the whole package only if the
+    manifest's is higher."""
     global last_outcome
     public_keys = KEYS if public_keys is None else public_keys
     if now_version is None or now_base is None:
@@ -242,13 +263,20 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         if numbers(v) <= numbers(now_version) or v in fixed_discarded():
             return None
         base = int(man["base"])
-        if base < now_base:
+        mac = _mac_app()
+        if mac is not None:
+            # `base` is of the Windows libraries: here only base_mac counts, against the one of the package installed
+            whole = _mac_base(man.get("base_mac")) > _mac_base(mac.get("base_mac"))
+        elif base < now_base:
             return None
+        else:
+            whole = base > now_base or not packages_ok(man.get("pacchetti_minimi", {}))
         last_outcome = "ok"
-        if base > now_base or not packages_ok(man.get("pacchetti_minimi", {})):
+        if whole:
             text = NeedsInstaller(_("Grillo {version} is available, but it needs the full package: download it from the "
                                     "releases page.").format(version=v))
-            text.installer = _installer(v, url, source, public_keys)
+            if mac is None:  # the Windows installer; the Mac's package (mac_package) stays None
+                text.installer = _installer(v, url, source, public_keys)
             return text
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
                            str(man["sha256"]), int(man["dimensione"]), manifest, signature)

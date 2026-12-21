@@ -24,6 +24,7 @@ from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_m
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
+from .mac import app_install
 from .settings import read
 
 log = logging.getLogger("grillo.supervisor")
@@ -152,8 +153,8 @@ class Supervisor:
         self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
-            open_installer=self._open_installer, may_install=self._may_install,
-            wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
+            open_installer=self._open_installer if sys.platform == "win32" else None, may_install=self._may_install,
+            wanted_voices=self._wanted_voices if sys.platform == "win32" or app_install.is_app() else None)
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -173,8 +174,19 @@ class Supervisor:
             env.pop("GRILLO_LANGUAGE", None)
         return env
 
+    exit_code = 0   # of the process, when run() ends: app_install.RESTART asks the Mac app's launcher to start again
+
     def relaunch(self) -> None:
-        """A new Grillo starts when this one has closed (avvio.py waits for it): after an update."""
+        """A new Grillo starts when this one has closed (avvio.py waits for it): after an update.
+
+        A Mac installed as an app starts no process: this one closes and exits with app_install.RESTART, and the
+        app's launcher, which waits for it, starts `-m avvio` again. The new Grillo stays a child of the app, and
+        the permissions macOS gave to the app stay with it."""
+        if app_install.is_app():
+            log.info("Closing to restart: the app's launcher starts Grillo again")
+            self.exit_code = app_install.RESTART
+            self.exit.set()
+            return
         options = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
         # --dopo, not --after: the installed avvio.py is never updated and may be a 0.1.x one that knows only --dopo
         # (docs/compat-contracts.md 5.2).
@@ -861,6 +873,9 @@ class Supervisor:
                 threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
             else:
                 self._settings_from_signal()
+                if app_install.is_app():
+                    # The only one that marks an update as succeeded (aggiorna.mark_succeeded) and announces the new ones
+                    threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
             self._start_models()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
             if self._notice:
@@ -871,7 +886,7 @@ class Supervisor:
         except KeyboardInterrupt:   # also in the middle of the start: whoever has started closes with the rest
             pass
         self.close()
-        return 0
+        return self.exit_code
 
     def _wait_for_core(self, deadline: float) -> bool:
         """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once

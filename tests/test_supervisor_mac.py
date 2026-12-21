@@ -695,3 +695,114 @@ def test_voiceover_at_start_is_measured_once_even_if_it_fails(monkeypatch):
         assert len(asked) == 1
     finally:
         s.hub.close()
+
+
+# --- Grillo installed as an app: the restart is an exit code, and the updates' loop runs -----------------------------
+
+class _NoProcess:
+    def __init__(self, *a, **k):
+        raise AssertionError("no process may be started")
+
+
+@pytest.fixture
+def as_app(monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
+    return app_install
+
+
+def test_in_the_app_relaunch_starts_nothing_and_run_ends_with_the_restart_code(make, as_app, monkeypatch):
+    s = make([])
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    looped = []
+
+    def loop():   # the updater, after an update: it asks for the restart
+        looped.append(threading.current_thread().name)
+        s.relaunch()
+
+    monkeypatch.setattr(s.updater, "loop", loop)
+    t, result = run_in_thread(s)
+    t.join(10)
+    assert result == [as_app.RESTART] == [75]
+    assert looped == ["aggiornamenti"] and s.exit.is_set()
+
+
+def test_in_the_app_a_normal_close_is_still_zero(make, as_app, monkeypatch):
+    s = make([])
+    started = threading.Event()
+    monkeypatch.setattr(s.updater, "loop", started.set)
+    t, result = run_in_thread(s)
+    assert started.wait(10)
+    s.exit.set()
+    t.join(10)
+    assert result == [0]
+
+
+def test_from_the_source_the_updates_loop_does_not_run_and_the_close_is_zero(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    s = make([])
+    looped = []
+    monkeypatch.setattr(s.updater, "loop", lambda: looped.append(1))
+    monkeypatch.setattr(s, "_start_models", s.exit.set)   # called right after the place where the loop would start
+    assert s.run() == 0 and looped == []
+
+
+def test_from_the_source_relaunch_still_starts_a_process(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    s = make([])
+    started = []
+    monkeypatch.setattr(supervisor.subprocess, "DETACHED_PROCESS", 8, raising=False)   # Windows's own
+    monkeypatch.setattr(supervisor.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False)
+    monkeypatch.setattr(supervisor.subprocess, "Popen", lambda command, **k: started.append((command, k)))
+    s.relaunch()
+    (command, options), = started
+    assert command[-4:] == ["-m", "avvio", "--dopo", str(os.getpid())] and options["creationflags"] == 0x208
+    assert s.exit.is_set() and s.exit_code == 0
+
+
+def test_in_the_app_main_returns_the_restart_code(make, as_app, monkeypatch):
+    """supervisor.main() gives run()'s code, and grillo/__main__.py ends the process with it (_end)."""
+    s = make([])
+    monkeypatch.setattr(s.updater, "loop", s.relaunch)
+    monkeypatch.setattr(supervisor, "Supervisor", lambda download_asked=False: s)
+    monkeypatch.setattr(supervisor.first_run, "prepare", lambda settings_: False)
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)
+    before = signal.getsignal(signal.SIGUSR1)
+    give_up = threading.Timer(20, s.exit.set)   # a supervisor that never restarts must fail the test, not hang it
+    give_up.daemon = True
+    give_up.start()
+    try:
+        assert supervisor.main() == 75
+    finally:
+        give_up.cancel()
+        supervisor._early_request.clear()
+        signal.signal(signal.SIGUSR1, before)
+        if supervisor._mutex is not None:
+            supervisor._mutex.close()
+            supervisor._mutex = None
+
+
+def test_the_process_ends_with_the_code_the_supervisor_returns(tmp_path):
+    """The real grillo/__main__.py in a process of its own, with a supervisor that only returns 75: the process ends
+    with 75. Nothing of Grillo starts; the logs and the settings are in the test's folder."""
+    code = ("import sys\nfrom pathlib import Path\nimport grillo.__main__ as entry\nfrom grillo import supervisor\n"
+            "logs = Path(sys.argv[1])\nentry.logs_dir = lambda: logs\nsupervisor.main = lambda: 75\n"
+            "sys.argv = ['grillo']\nentry.main()\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_")}
+    env.update(HOME=str(tmp_path), APPDATA=str(tmp_path), PROGRAMDATA=str(tmp_path / "machine"), GRILLO_LANGUAGE="en")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(supervisor.__file__)))
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "logs")], cwd=root, env=env, capture_output=True,
+                       text=True, timeout=120)
+    assert r.returncode == 75, r.stderr[-2000:]
+    assert (tmp_path / "logs" / "supervisor.log").exists()
+
+
+def test_in_the_app_the_updater_gets_no_windows_installer_and_only_the_voices_in_use(make, as_app):
+    s = make([])
+    assert s.updater.open_installer is None
+    assert s.updater.wanted_voices == s._wanted_voices

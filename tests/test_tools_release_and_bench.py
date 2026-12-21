@@ -156,6 +156,97 @@ def test_check_base_compares_with_the_last_release_tag(tmp_path, old_file):
     assert P.check_base(tmp_path) is None
 
 
+def test_build_writes_the_base_of_the_mac_package(tmp_path):
+    if not (ROOT / ".git").exists():
+        pytest.skip("needs a git checkout (build zips the files git tracks)")
+    from grillo import version
+
+    P.build("9.8.7", 4, {}, "", tmp_path / "a")
+    manifest = json.loads((tmp_path / "a" / "grillo-9.8.7.json").read_text(encoding="utf-8"))
+    assert manifest["base_mac"] == version.MAC_BASE and manifest["base"] == 4
+    P.build("9.8.7", 4, {}, "", tmp_path / "b", base_mac=7)
+    assert json.loads((tmp_path / "b" / "grillo-9.8.7.json").read_text(encoding="utf-8"))["base_mac"] == 7
+
+
+def test_mac_base_of_counts_one_where_it_is_not_written():
+    assert P.mac_base_of('VERSION = "0.2.17"\nBASE = 4\n') == 1
+    assert P.mac_base_of('BASE = 4\nMAC_BASE = 3\nAPP_MAC = 9\n') == 3
+    assert P.mac_base_of((ROOT / "grillo" / "version.py").read_text(encoding="utf-8")) >= 1
+
+
+def test_mac_base_problem_only_when_the_mac_libraries_changed_and_mac_base_did_not():
+    lock = ["requirements-mac.lock", "grillo/reader.py"]
+    problem = P.mac_base_problem(lock, True, 1, 1, "v1.0.0")
+    assert problem and "requirements-mac.lock" in problem and "v1.0.0" in problem and "MAC_BASE" in problem
+    assert P.mac_base_problem(lock, True, 1, 2, "v1.0.0") is None            # raised
+    assert P.mac_base_problem(lock, False, 1, 1, "v1.0.0") is None           # the first lock: it was not there
+    assert P.mac_base_problem(["grillo/reader.py", "requirements-windows.lock", "requirements.txt"], True, 1, 1,
+                              "v1.0.0") is None                              # the libraries of Windows are a note
+    assert P.mac_base_problem(lock, True, 2, 1, "v1.0.0")                    # lowered is not raised
+
+
+def _mac_repo(tmp_path, lock_at_tag: bool):
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = 1\n', encoding="utf-8")
+    if lock_at_tag:
+        (tmp_path / "requirements-mac.lock").write_text("numpy==2.0.0\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.3.0")
+
+
+def _commit(repo, name, text):
+    (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+
+
+def test_changed_mac_libraries_without_a_higher_mac_base_stop_the_release(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=True)
+    assert P.check_base(tmp_path) is None                                   # nothing changed
+    _commit(tmp_path, "grillo/reader.py", "x = 1\n")
+    assert P.check_base(tmp_path) is None                                   # only the code
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    changed = ["requirements-mac.lock", "grillo/reader.py"]
+    problem = P.needs_mac_base(changed, "v0.3.0", tmp_path)
+    assert problem and "requirements-mac.lock" in problem and "v0.3.0" in problem and "MAC_BASE is still 1" in problem
+    assert P.check_base(tmp_path) == problem                                # and the release stops on it
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = 2\n', encoding="utf-8")
+    assert P.needs_mac_base(changed, "v0.3.0", tmp_path) is None
+    assert P.check_base(tmp_path) is None
+
+
+def test_the_first_mac_lock_does_not_stop_the_release(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=False)
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.0.0\n")
+    assert P.needs_mac_base(["requirements-mac.lock"], "v0.3.0", tmp_path) is None
+    assert P.check_base(tmp_path) is None
+
+
+def test_a_mac_lock_changed_since_a_tag_without_mac_base_needs_more_than_one(tmp_path):
+    """The tag's version.py has no MAC_BASE (it counts 1, as a manifest without base_mac): 1 now is not enough."""
+    _mac_repo(tmp_path, lock_at_tag=True)
+    _git(tmp_path, "tag", "-d", "v0.3.0")
+    _commit(tmp_path, "grillo/version.py", 'VERSION = "0.3.1"\nBASE = 4\n')
+    _git(tmp_path, "tag", "v0.3.1")
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    _commit(tmp_path, "grillo/version.py", 'VERSION = "0.3.1"\nBASE = 4\nMAC_BASE = 1\n')
+    assert "MAC_BASE is still 1" in P.check_base(tmp_path)
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.1"\nBASE = 4\nMAC_BASE = 2\n', encoding="utf-8")
+    assert P.check_base(tmp_path) is None
+
+
+def test_the_real_repo_passes_the_mac_rule_today():
+    """requirements-mac.lock is not there yet: whatever the last tag, the rule says nothing."""
+    if not (ROOT / ".git").exists() or (ROOT / "requirements-mac.lock").exists():
+        pytest.skip("needs a git checkout without the Mac lock")
+    assert P.needs_mac_base(["grillo/version.py", "avvio.py"], "v0.0.0") is None
+
+
 def test_check_base_sees_a_file_moved_out_of_the_package(tmp_path):
     """git shows a renamed file only with its new name, unless told otherwise: the old one must count."""
     import shutil

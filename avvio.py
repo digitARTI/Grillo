@@ -18,6 +18,11 @@ written there. Only the outcome the task wrote is read, and said, when the Grill
 (GRILLO_OUTCOME). If grillo\ does not start, nothing goes back by itself (only an administrator goes back, a
 decision of the user): it is written in the log, in %LOCALAPPDATA%\Grillo\logs, and said in a message box, with
 the way back (the Start menu shortcut "Grillo - previous version", in Italian "Grillo - versione precedente").
+
+On a Mac installed as an app (the mark mac-app.json next to this file) Grillo.app's launcher starts this file and
+waits for it. A restart starts no process: this one exits with the code 75 and the launcher starts it again, so the
+new Grillo stays a child of the app. The launcher's restart does not keep the environment: the sentence for the
+Grillo that restarts waits in aggiornamenti/avviso-riavvio.txt, read and deleted at the next start.
 """
 
 import importlib.util
@@ -34,6 +39,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ALL_USERS_MARK = "all-users.json"  # the same as grillo/install_mode.py (MARKER)
 MUTEX = "Local\\Grillo"  # the same as grillo/config.py (INSTANCE_MUTEX): it exists as long as Grillo is open
+MAC_APP_MARK = "mac-app.json"  # the same as grillo/mac/app_install.py (MARKER)
+RESTART = 75  # the same as grillo/mac/app_install.py (RESTART): the app's launcher starts this file again
+NOTICE_FILE = Path("aggiornamenti") / "avviso-riavvio.txt"  # under ROOT: UTF-8, one sentence
 
 
 def _json(path: Path, policies: bool = False) -> dict:
@@ -149,6 +157,37 @@ def all_users() -> bool:
     return (ROOT / ALL_USERS_MARK).exists()
 
 
+def mac_app() -> bool:
+    """Grillo installed as a Mac app, as grillo/mac/app_install.py (is_app) says it: macOS, and a mac-app.json that
+    holds a JSON object. Read by hand: nothing of grillo\\ is imported before it has been fixed."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        data = json.loads((ROOT / MAC_APP_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict)
+
+
+def _notice_from_file() -> None:
+    """The Mac app: the sentence left by the start before this one (_relaunch) goes to GRILLO_NOTICE, and the file is
+    deleted, read or not: it is said once."""
+    path = ROOT / NOTICE_FILE
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as e:
+        logging.getLogger("grillo.avvio").warning("The restart notice cannot be read: %s", type(e).__name__)
+        text = ""
+    try:
+        path.unlink()
+    except OSError as e:
+        logging.getLogger("grillo.avvio").warning("The restart notice cannot be deleted: %s", type(e).__name__)
+    if text:
+        os.environ["GRILLO_NOTICE"] = text
+
+
 def _program_data() -> Path:
     return Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData") / "Grillo"
 
@@ -216,6 +255,9 @@ def broken_update_notice() -> None:
 
 
 def _show(text: str) -> None:
+    if sys.platform == "darwin":  # no Windows message box: a line in the log
+        logging.getLogger("grillo.avvio").warning("%s", text)
+        return
     try:
         import ctypes
 
@@ -289,6 +331,17 @@ def restart_environment(environment=None) -> dict:
 
 
 def _relaunch() -> None:
+    if mac_app():
+        # The app's launcher starts this file again, without this environment: the sentence waits in a file.
+        text = os.environ.get("GRILLO_NOTICE", "")
+        if text:
+            try:
+                path = ROOT / NOTICE_FILE
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            except OSError as e:
+                logging.getLogger("grillo.avvio").warning("The restart notice cannot be written: %s", type(e).__name__)
+        raise SystemExit(RESTART)
     subprocess.Popen([sys.executable, *(["-E"] if sys.flags.ignore_environment else []),
                       *(["-s"] if sys.flags.no_user_site else []), "-m", "avvio", "--after", str(os.getpid())],  # this same file
                      cwd=ROOT, close_fds=True, env=restart_environment(),
@@ -310,6 +363,8 @@ def main() -> None:
         # launcher set it (not the user): the new Grillo must read the setting again, which may have changed.
         os.environ["GRILLO_LANGUAGE"] = language()
         os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
+    if mac_app():
+        _notice_from_file()
     if all_users():
         notice = task_outcome()
         if notice:

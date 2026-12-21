@@ -12,7 +12,8 @@ starts rilascio.yml, if it is turned on again). The release is published by hand
 builds and checks everything without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
 (with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not; the documents
-(*.md) and the sources of the programs in nativo/ do not count.
+(*.md) and the sources of the programs in nativo/ do not count. And when requirements-mac.lock (the libraries of the
+Mac package) changed since that tag but MAC_BASE did not.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
@@ -116,8 +117,45 @@ def libraries_note(changed: list[str], tag: str) -> str | None:
             "fixes a vulnerability, or the code needs it, raise BASE or ask for the full installer in the notes.")
 
 
+MAC_LIBRARIES = "requirements-mac.lock"
+
+
+def mac_base_of(text: str) -> int:
+    """MAC_BASE in the text of grillo/version.py; 1 where it is not there yet (up to 0.2.17), as a manifest without
+    base_mac counts."""
+    m = re.search(r"(?m)^MAC_BASE = (\d+)", text)
+    return int(m.group(1)) if m else 1
+
+
+def _at_tag(repo: Path, tag: str, name: str) -> str | None:
+    """The file as it was at the tag; None if it was not there."""
+    r = subprocess.run(["git", "-C", str(repo), "show", f"{tag}:{name}"], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def mac_base_problem(changed: list[str], existed: bool, old_mac_base: int, new_mac_base: int, tag: str) -> str | None:
+    """An explanation if the libraries of the Mac package changed since the tag but MAC_BASE did not; otherwise None.
+    A file that was not there at the tag is the first one: no Mac package has other libraries."""
+    if MAC_LIBRARIES not in changed or not existed or new_mac_base > old_mac_base:
+        return None
+    return (f"{MAC_LIBRARIES} changed since {tag}, but MAC_BASE is still {new_mac_base}. A code-only update replaces "
+            "only grillo/, so the Macs installed as an app would run the new code with the old libraries. Raise "
+            "MAC_BASE in grillo/version.py: those Macs will then ask for the whole package.")
+
+
+def needs_mac_base(changed: list[str], tag: str, repo: Path = ROOT) -> str | None:
+    """mac_base_problem() for the files changed since the tag, with MAC_BASE then and now. Stricter than the rule for
+    the Windows libraries, which is only a note."""
+    if MAC_LIBRARIES not in changed:
+        return None
+    old = _at_tag(repo, tag, "grillo/version.py")
+    return mac_base_problem(changed, _at_tag(repo, tag, MAC_LIBRARIES) is not None, mac_base_of(old or ""),
+                            mac_base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")), tag)
+
+
 def check_base(repo: Path = ROOT) -> str | None:
-    """base_problem() against the previous release tag; None if there is no tag to compare with."""
+    """base_problem() and needs_mac_base() against the previous release tag; None if there is no tag to compare
+    with."""
     if base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")) == 5:
         return "BASE 5 was only 0.2.6's, which would take this release without its new files: use 6."
     tag = previous_tag(repo)
@@ -134,7 +172,7 @@ def check_base(repo: Path = ROOT) -> str | None:
             old = base_of(r.stdout)
             break
     new = base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8"))
-    return base_problem(changed, old, new if new is not None else 0, tag)
+    return base_problem(changed, old, new if new is not None else 0, tag) or needs_mac_base(changed, tag, repo)
 
 
 PUSH_COMMAND = ["git", "push", "origin", "HEAD:main"]
@@ -174,7 +212,13 @@ def tracked(repo: Path) -> list[str]:
 
 
 def build(version: str, base: int, minimums: dict, note: str, output: Path, repo: Path = ROOT,
-               py_version: str | None = None) -> Path:
+               py_version: str | None = None, base_mac: int | None = None) -> Path:
+    """The zip and its manifest. base_mac (MAC_BASE of grillo/version.py, if not given) is for the Macs installed as
+    an app, which do not look at base; the versions that do not know the key ignore it."""
+    if base_mac is None:
+        from grillo import version as v
+
+        base_mac = v.MAC_BASE
     output.mkdir(parents=True, exist_ok=True)
     z = output / f"grillo-{version}.zip"
     names = sorted(tracked(repo))
@@ -189,7 +233,7 @@ def build(version: str, base: int, minimums: dict, note: str, output: Path, repo
                 zf.write(repo / name, name)
     aggiorna.check_zip(z)
     data = z.read_bytes()
-    manifest = {"versione": version, "base": base, "pacchetti_minimi": minimums, "file": z.name,
+    manifest = {"versione": version, "base": base, "base_mac": base_mac, "pacchetti_minimi": minimums, "file": z.name,
                  "dimensione": len(data), "sha256": hashlib.sha256(data).hexdigest(), "note": note}
     (output / f"grillo-{version}.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return z
@@ -265,7 +309,7 @@ def main() -> int:
     text = (ROOT / "grillo" / "version.py").read_text(encoding="utf-8")
     new = bump_version(text, a.version)
     output = ROOT / "dist" / "release"
-    z = build(a.version, v.BASE, {}, a.note, output, py_version=new)
+    z = build(a.version, v.BASE, {}, a.note, output, py_version=new, base_mac=v.MAC_BASE)
     s = signature(a.version, secret, output)
     file = [z, output / f"grillo-{a.version}.json", s]
     if any(contains_key(f, secret) for f in file):
