@@ -229,6 +229,109 @@ def test_the_message_box_of_windows_is_a_line_in_the_log_on_the_mac(monkeypatch,
     assert "Grillo does not start after the update." in caplog.text
 
 
+# --- the language, without GRILLO_LANGUAGE: the Mac's own folders and the Mac's own language -------------------------
+
+@pytest.fixture
+def mac_home(tmp_path, monkeypatch):
+    """A Mac with a home of the test and nothing in the environment that says the language or where the files are.
+    .setting(value) writes general.language where grillo/settings.py looks for it; .system(first) the Mac's language."""
+    import plistlib
+    from types import SimpleNamespace
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(avvio.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(avvio, "ROOT", tmp_path / "root")
+    for name in ("GRILLO_LANGUAGE", "GRILLO_LANGUAGE_FROM_LAUNCHER", "GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI",
+                 "GRILLO_POLICIES", "GRILLO_CRITERI", "APPDATA", "GRILLO_NOTICE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "machine"))   # never the real /Library
+
+    def setting(value, folder=None):
+        folder = folder or home / "Library" / "Application Support" / "Grillo"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "settings.json").write_text(json.dumps({"values": {"general.language": value}}), encoding="utf-8")
+
+    def system(*languages):
+        (home / "Library" / "Preferences").mkdir(parents=True, exist_ok=True)
+        (home / "Library" / "Preferences" / ".GlobalPreferences.plist").write_bytes(
+            plistlib.dumps({"AppleLanguages": list(languages)}))
+
+    return SimpleNamespace(home=home, setting=setting, system=system, tmp=tmp_path)
+
+
+def test_on_the_mac_the_setting_in_application_support_counts(mac_home):
+    mac_home.system("en-US")
+    mac_home.setting("it")
+    assert avvio.language() == "it"
+    mac_home.system("it-IT")
+    mac_home.setting("en")
+    assert avvio.language() == "en"
+
+
+@pytest.mark.parametrize("languages, expected", [(("it-IT", "en-US"), "it"), (("en-GB", "it-IT"), "en"),
+                                                 (("fr-FR",), "en")])
+def test_on_the_mac_without_a_setting_the_first_language_of_the_mac_counts(mac_home, languages, expected):
+    mac_home.system(*languages)
+    assert avvio.language() == expected
+    mac_home.setting("auto")
+    assert avvio.language() == expected
+
+
+def test_on_the_mac_with_no_setting_and_no_preferences_it_is_english(mac_home):
+    assert avvio.language() == "en"
+
+
+def test_on_the_mac_grillo_language_still_wins(mac_home, monkeypatch):
+    mac_home.system("it-IT")
+    mac_home.setting("it")
+    monkeypatch.setenv("GRILLO_LANGUAGE", "en")
+    assert avvio.language() == "en"
+
+
+def test_on_the_mac_appdata_and_grillo_settings_still_say_where(mac_home, monkeypatch):
+    mac_home.setting("en")
+    mac_home.setting("it", mac_home.tmp / "elsewhere" / "Grillo")
+    monkeypatch.setenv("APPDATA", str(mac_home.tmp / "elsewhere"))
+    assert avvio.language() == "it"
+    monkeypatch.setenv("GRILLO_SETTINGS", "none")
+    assert avvio.language() == "en"   # no file: the Mac's language, which nothing says
+
+
+def test_on_the_mac_a_locked_policy_of_the_machine_wins(mac_home):
+    mac_home.setting("en")
+    (mac_home.tmp / "machine" / "Grillo").mkdir(parents=True)
+    (mac_home.tmp / "machine" / "Grillo" / "policies.json").write_text(json.dumps({"locked": {"general.language": "it"}}))
+    assert avvio.language() == "it"
+
+
+def test_on_the_mac_main_gives_grillo_the_language_the_person_chose(mac_home, monkeypatch):
+    """What was wrong: main() exported "en" whatever the setting said, and grillo puts GRILLO_LANGUAGE above it."""
+    mac_home.system("en-US")
+    mac_home.setting("it")
+    (mac_home.tmp / "root").mkdir()
+    (mac_home.tmp / "root" / "mac-app.json").write_text(json.dumps(MARK))
+    monkeypatch.setattr(sys, "argv", ["avvio"])
+    monkeypatch.setattr(avvio, "_update", lambda: None)
+    seen = []
+    monkeypatch.setattr(avvio.runpy, "run_module", lambda name, **k: seen.append(
+        (os.environ.get("GRILLO_LANGUAGE"), os.environ.get("GRILLO_LANGUAGE_FROM_LAUNCHER"))))
+    avvio.main()
+    assert seen == [("it", "1")]
+
+
+def test_elsewhere_the_folders_and_the_language_are_those_of_windows(mac_home, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    mac_home.system("it-IT")
+    mac_home.setting("it")   # the Mac's folder: not looked at
+    monkeypatch.setattr(avvio, "_mac_it", lambda: pytest.fail("the Mac's language asked on another system"))
+    monkeypatch.setitem(sys.modules, "ctypes", None)   # no Windows here to ask: English
+    assert avvio.language() == "en"
+    folder = mac_home.home / "AppData" / "Roaming" / "Grillo"
+    mac_home.setting("it", folder)
+    assert avvio.language() == "it"
+
+
 # --- the real file, as a process: is 75 really the exit code of `python -m avvio`? --------------------------------
 
 # grillo/__main__.py ends as the real one does (_end): os._exit with the code the supervisor returned.
@@ -256,10 +359,34 @@ def installed(tmp_path, main=EXITS, code=75, aggiorna=None, app=True):
 
 
 def start(root, tmp_path) -> int:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_") and k != "PYTHONPATH"}
-    env.update(HOME=str(tmp_path / "home"), APPDATA=str(tmp_path / "home"), PROGRAMDATA=str(tmp_path / "machine"),
-               GRILLO_LANGUAGE="en")
+    """`python -m avvio` in the root, with a home of the test and no GRILLO_LANGUAGE: avvio.py decides it."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_") and k not in ("PYTHONPATH", "APPDATA")}
+    env.update(HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"), PROGRAMDATA=str(tmp_path / "machine"))
     return subprocess.run([sys.executable, "-m", "avvio"], cwd=root, env=env, capture_output=True, timeout=60).returncode
+
+
+SAYS_LANGUAGE = "import os\nwith open('language.txt', 'w') as f:\n    f.write(os.environ.get('GRILLO_LANGUAGE', '-'))\n" \
+                "os._exit(0)\n"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the Mac's folders and language")
+@pytest.mark.parametrize("setting, first, expected", [("it", "en-US", "it"), ("en", "it-IT", "en"),
+                                                      (None, "it-IT", "it"), (None, "en-US", "en"), (None, None, "en")])
+def test_as_a_process_grillo_gets_the_language_of_the_person(tmp_path, setting, first, expected):
+    import plistlib
+
+    root = installed(tmp_path, main=SAYS_LANGUAGE)
+    home = tmp_path / "home"
+    if setting:
+        (home / "Library" / "Application Support" / "Grillo").mkdir(parents=True)
+        (home / "Library" / "Application Support" / "Grillo" / "settings.json").write_text(
+            json.dumps({"values": {"general.language": setting}}))
+    if first:
+        (home / "Library" / "Preferences").mkdir(parents=True)
+        (home / "Library" / "Preferences" / ".GlobalPreferences.plist").write_bytes(
+            plistlib.dumps({"AppleLanguages": [first]}))
+    assert start(root, tmp_path) == 0
+    assert (root / "language.txt").read_text() == expected
 
 
 @pytest.mark.parametrize("code", [75, 0, 3])

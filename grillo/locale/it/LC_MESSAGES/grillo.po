@@ -4206,6 +4206,14 @@ msgid "The update did not start: I put the previous version back."
 msgstr "L'aggiornamento non è partito: ho rimesso la versione precedente."
 
 #: grillo/updater.py
+msgid ""
+"The update does not work and I could not put the previous version back. I am closing Grillo: "
+"install it again."
+msgstr ""
+"L'aggiornamento non funziona e non sono riuscito a rimettere la versione precedente. Chiudo Grillo: "
+"installalo di nuovo."
+
+#: grillo/updater.py
 msgid "The update does not work: I am going back to the previous version. I am restarting."
 msgstr "L'aggiornamento non funziona: torno alla versione precedente. Mi riavvio."
 

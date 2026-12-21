@@ -16,7 +16,7 @@ import pytest
 
 signing = pytest.importorskip("nacl.signing")
 
-from grillo import aggiorna, i18n  # noqa: E402
+from grillo import aggiorna, i18n, updater  # noqa: E402
 from grillo.mac import app_install  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -213,3 +213,69 @@ def test_the_code_of_an_installed_version_takes_a_manifest_with_the_new_key(site
         r = module.check(source, site.keys, 4, "0.2.3")
         answers.append((type(r).__name__, r.version, r.base, r.sha256, r.size))
     assert answers[0] == answers[1] == ("Available", VERSION, 4, "0" * 64, 1)
+
+
+# --- a version that does not work and cannot be taken away: no round of restarts -------------------------------------
+
+def _on_trial(root, **more):
+    (root / "grillo.vecchia").mkdir(parents=True, exist_ok=True)
+    aggiorna._write(root / "aggiornamenti" / "in_prova.json", {"versione": "9.0.0", "avvii": 1, **more})
+
+
+def _failing(tmp_path, monkeypatch, give_up):
+    monkeypatch.setattr(updater, "RESTART_WAIT", 0.0)
+    said, relaunched = [], []
+    u = updater.Updater(said.append, lambda: False, lambda: relaunched.append(1), threading.Event(), lambda: False,
+                        tmp_path, give_up=give_up)
+    return u, said, relaunched
+
+
+def test_marked_failed_reads_the_trial(tmp_path):
+    assert not aggiorna.marked_failed(tmp_path)
+    _on_trial(tmp_path)
+    assert not aggiorna.marked_failed(tmp_path)
+    assert aggiorna.mark_failed(tmp_path) and aggiorna.marked_failed(tmp_path)
+    (tmp_path / "aggiornamenti" / "in_prova.json").write_text("[1]")
+    assert not aggiorna.marked_failed(tmp_path)
+
+
+def test_in_the_app_the_first_failure_restarts_and_the_second_closes_for_good(tmp_path, monkeypatch):
+    i18n.set_language("en")
+    try:
+        closed = []
+        u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+        _on_trial(tmp_path)
+        u.fail()
+        assert relaunched == [1] and closed == [] and "I am restarting" in said[-1]
+        # the restart could not put the old version back (the trial is still there, marked): the same version fails again
+        u.fail()
+        assert relaunched == [1] and closed == [1]
+        assert said[-1] == ("The update does not work and I could not put the previous version back. I am closing "
+                            "Grillo: install it again.")
+        assert aggiorna.marked_failed(tmp_path)   # the next start by hand still tries to go back
+    finally:
+        i18n.set_language("it")
+
+
+def test_in_the_app_a_grillo_already_closing_is_not_closed_again(tmp_path, monkeypatch):
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    _on_trial(tmp_path, fallita=True)
+    u.stopped.set()
+    u.fail()
+    assert closed == [] and relaunched == []
+
+
+def test_elsewhere_a_second_failure_restarts_as_before(tmp_path, monkeypatch):
+    u, said, relaunched = _failing(tmp_path, monkeypatch, None)   # Windows, and Grillo from the source
+    _on_trial(tmp_path, fallita=True)
+    u.fail()
+    assert relaunched == [1]
+    assert said == [i18n._("The update does not work: I am going back to the previous version. I am restarting.")]
+
+
+def test_nothing_on_trial_nothing_happens(tmp_path, monkeypatch):
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    u.fail()
+    assert said == [] and relaunched == [] and closed == []

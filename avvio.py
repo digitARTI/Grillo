@@ -63,7 +63,23 @@ def _json(path: Path, policies: bool = False) -> dict:
     return data
 
 
+def _mac_it() -> bool:
+    """The first language of the Mac (System Settings, Language and region) is Italian: as i18n.mac_language() in
+    grillo\\, which cannot be imported here."""
+    try:
+        import plistlib
+
+        prefs = plistlib.loads((Path.home() / "Library" / "Preferences" / ".GlobalPreferences.plist").read_bytes())
+        first = (prefs.get("AppleLanguages") or [prefs.get("AppleLocale") or ""])[0]
+        return str(first).lower().startswith("it")
+    except Exception:
+        return False
+
+
 def _windows_it() -> bool:
+    """The display language of the system is Italian: Windows's, or on a Mac its first language."""
+    if sys.platform == "darwin":
+        return _mac_it()
     try:
         import ctypes
 
@@ -74,8 +90,10 @@ def _windows_it() -> bool:
 
 def language() -> str:
     """One of "it" or "en": GRILLO_LANGUAGE, then general.language (as grillo/settings.py: policies locked by the
-    IT administrators, the user's file, default policies), then Windows's language. Standard library only: it
-    imports nothing from grillo\\, which in the middle of an update may be in pieces. It never raises.
+    IT administrators, the user's file, default policies), then the system's language (Windows's, or the Mac's
+    first one). Standard library only: it imports nothing from grillo\\, which in the middle of an update may be in
+    pieces. It never raises. On a Mac the files are where grillo/settings.py (_open) looks for them: the user's and
+    the machine's Application Support, unless APPDATA and PROGRAMDATA say otherwise.
 
     It reads the new names and those of 0.1.x (docs/compat-contracts.md): settings.json, otherwise
     impostazioni.json (the first start after the update has not copied it yet); policies.json and
@@ -110,8 +128,11 @@ def language() -> str:
                     out.update(data[name])
             return out
 
-        appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-        programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
+        mac = sys.platform == "darwin"
+        appdata = Path(os.environ.get("APPDATA") or (Path.home() / "Library" / "Application Support" if mac
+                                                     else Path.home() / "AppData" / "Roaming"))
+        programdata = Path(os.environ.get("PROGRAMDATA") or ("/Library/Application Support" if mac
+                                                             else r"C:\ProgramData"))
         folder = appdata / "Grillo"
         user = file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"),
                     first(folder / "settings.json", folder / "impostazioni.json"))
@@ -128,7 +149,7 @@ def language() -> str:
                 choice = str(source["general.language"]).strip().lower()
                 if choice in ("en", "it"):
                     return choice
-                break  # "auto" or a value that does not work: Windows's language
+                break  # "auto" or a value that does not work: the system's language
     except Exception:
         pass
     return "it" if _windows_it() else "en"

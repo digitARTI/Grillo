@@ -220,6 +220,19 @@ def test_changed_mac_libraries_without_a_higher_mac_base_stop_the_release(tmp_pa
     assert P.check_base(tmp_path) is None
 
 
+def test_both_problems_are_said_together(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=True)
+    (tmp_path / "nativo").mkdir()
+    _commit(tmp_path, "nativo/b.dll", "b")
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    problem = P.check_base(tmp_path)
+    assert "nativo/b.dll" in problem and "BASE is still 4" in problem
+    assert "requirements-mac.lock" in problem and "MAC_BASE is still 1" in problem
+    assert len(problem.splitlines()) == 2
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 6\nMAC_BASE = 1\n', encoding="utf-8")
+    assert P.check_base(tmp_path) == P.needs_mac_base(["requirements-mac.lock"], "v0.3.0", tmp_path)
+
+
 def test_the_first_mac_lock_does_not_stop_the_release(tmp_path):
     _mac_repo(tmp_path, lock_at_tag=False)
     _commit(tmp_path, "requirements-mac.lock", "numpy==2.0.0\n")

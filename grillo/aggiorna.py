@@ -199,7 +199,7 @@ def _mac_app() -> dict | None:
 
 
 def _mac_base(value) -> int:
-    """base_mac of a manifest or of mac-app.json: 1 when it is missing (the releases up to 0.2.17) or not a number."""
+    """base_mac of a manifest or of mac-app.json: 1 when it is missing (the releases up to 0.2.18) or not a number."""
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -608,6 +608,13 @@ def mark_failed(root: Path) -> bool:
         return False
     _write(trial, {**info, "fallita": True})
     return True
+
+
+def marked_failed(root: Path) -> bool:
+    """The version on trial was already marked as not working: the start that should have put the old one back did
+    not manage to."""
+    info = _read(_cart(root) / "in_prova.json", None)
+    return isinstance(info, dict) and bool(info.get("fallita"))
 
 
 def fallita(root: Path) -> str | None:

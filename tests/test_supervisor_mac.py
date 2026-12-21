@@ -806,3 +806,21 @@ def test_in_the_app_the_updater_gets_no_windows_installer_and_only_the_voices_in
     s = make([])
     assert s.updater.open_installer is None
     assert s.updater.wanted_voices == s._wanted_voices
+
+
+def test_in_the_app_closing_for_good_is_not_the_restart_code(make, as_app, monkeypatch):
+    """updater.fail(), when a restart already failed to put the old version back: the launcher must not start again."""
+    s = make([])
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    assert s.updater.give_up == s._close_for_good
+    monkeypatch.setattr(s.updater, "loop", s.updater.give_up)
+    t, result = run_in_thread(s)
+    t.join(10)
+    assert result == [1] and s.exit.is_set()
+
+
+def test_from_the_source_the_updater_cannot_close_for_good(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    assert make([]).updater.give_up is None

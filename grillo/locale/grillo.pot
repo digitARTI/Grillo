@@ -3985,6 +3985,12 @@ msgid "The update did not start: I put the previous version back."
 msgstr ""
 
 #: grillo/updater.py
+msgid ""
+"The update does not work and I could not put the previous version back. I am closing Grillo: "
+"install it again."
+msgstr ""
+
+#: grillo/updater.py
 msgid "The update does not work: I am going back to the previous version. I am restarting."
 msgstr ""
 

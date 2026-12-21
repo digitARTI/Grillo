@@ -121,7 +121,7 @@ MAC_LIBRARIES = "requirements-mac.lock"
 
 
 def mac_base_of(text: str) -> int:
-    """MAC_BASE in the text of grillo/version.py; 1 where it is not there yet (up to 0.2.17), as a manifest without
+    """MAC_BASE in the text of grillo/version.py; 1 where it is not there yet (up to 0.2.18), as a manifest without
     base_mac counts."""
     m = re.search(r"(?m)^MAC_BASE = (\d+)", text)
     return int(m.group(1)) if m else 1
@@ -154,8 +154,8 @@ def needs_mac_base(changed: list[str], tag: str, repo: Path = ROOT) -> str | Non
 
 
 def check_base(repo: Path = ROOT) -> str | None:
-    """base_problem() and needs_mac_base() against the previous release tag; None if there is no tag to compare
-    with."""
+    """base_problem() and needs_mac_base() against the previous release tag, one per line if both; None if there
+    is no tag to compare with."""
     if base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")) == 5:
         return "BASE 5 was only 0.2.6's, which would take this release without its new files: use 6."
     tag = previous_tag(repo)
@@ -172,7 +172,8 @@ def check_base(repo: Path = ROOT) -> str | None:
             old = base_of(r.stdout)
             break
     new = base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8"))
-    return base_problem(changed, old, new if new is not None else 0, tag) or needs_mac_base(changed, tag, repo)
+    problems = [base_problem(changed, old, new if new is not None else 0, tag), needs_mac_base(changed, tag, repo)]
+    return "\n".join(p for p in problems if p) or None  # both, not the second only after the first is fixed
 
 
 PUSH_COMMAND = ["git", "push", "origin", "HEAD:main"]

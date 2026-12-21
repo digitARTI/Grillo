@@ -154,7 +154,8 @@ class Supervisor:
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
             open_installer=self._open_installer if sys.platform == "win32" else None, may_install=self._may_install,
-            wanted_voices=self._wanted_voices if sys.platform == "win32" or app_install.is_app() else None)
+            wanted_voices=self._wanted_voices if sys.platform == "win32" or app_install.is_app() else None,
+            give_up=self._close_for_good if app_install.is_app() else None)
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -193,6 +194,12 @@ class Supervisor:
         subprocess.Popen([sys.executable, *options, "-m", "avvio", "--dopo", str(os.getpid())],
                          cwd=str(aggiorna._root()), close_fds=True, env=self.restart_environment(),
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        self.exit.set()
+
+    def _close_for_good(self) -> None:
+        """A Mac installed as an app, when a restart would not help (updater.fail): Grillo closes with a code that
+        is not app_install.RESTART, so the app's launcher ends too."""
+        self.exit_code = 1
         self.exit.set()
 
     def _may_install(self) -> bool:
