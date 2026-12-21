@@ -36,7 +36,9 @@ class Endpointer:
         start_frames: int = 3,
         end_frames: int = 22,
         pre_roll_frames: int = 10,
-        max_seconds: float = 30.0,
+        long_seconds: float = 30.0,
+        long_end_frames: int = 11,
+        max_seconds: float = 90.0,
     ) -> None:
         self._probability = probability
         self._start = start
@@ -44,6 +46,10 @@ class Endpointer:
         self._start_frames = start_frames
         self._end_frames = end_frames
         self._pre_roll_frames = pre_roll_frames
+        # Past long_seconds a shorter pause ends the sentence (a breath, 350 ms): whoever talks that long is cut
+        # between two words, not inside one. max_seconds is for what is never quiet, like a television.
+        self._long_frames = int(long_seconds * SAMPLE_RATE / FRAME)
+        self._long_end_frames = long_end_frames
         self._max_frames = int(max_seconds * SAMPLE_RATE / FRAME)
         self.reset()
 
@@ -79,7 +85,8 @@ class Endpointer:
             self._speech += 1
         elif quiet:
             self._quiet += 1
-        if self._quiet >= self._end_frames or len(self._utterance) >= self._max_frames:
+        enough = self._long_end_frames if len(self._utterance) >= self._long_frames else self._end_frames
+        if self._quiet >= enough or len(self._utterance) >= self._max_frames:
             audio = np.concatenate(self._utterance).view(Utterance)
             audio.speech_seconds = self._speech * FRAME / SAMPLE_RATE
             self.reset()

@@ -35,7 +35,7 @@ certificato. I passi, e come vederlo o toglierlo, sono in [installatore.md](inst
 |---|---|---|
 | Una volta al giorno; si può spegnere | La domanda se c'è una versione nuova, con il nome del programma e la versione | GitHub |
 | Quando chiedi una voce o un modello | Lo scaricamento | Hugging Face o GitHub; ModelScope, in Cina, solo per RapidOCR |
-| Quando usi l'assistente con un servizio online | La tua domanda, il testo della finestra che sta usando e, quando serve, una sua immagine | Il servizio che hai scelto |
+| Quando usi l'assistente con un servizio online | La tua domanda, il testo della finestra che sta usando e, quando serve, una sua immagine con i campi password coperti (non quelli di un'app remota, che non si possono riconoscere) | Il servizio che hai scelto |
 | Solo se scegli JEV come decisore e metti la sua chiave | Il testo della finestra, per scegliere il controllo da cliccare | TypeSafe |
 | Quando chiedi all'assistente una ricerca sul web | Le parole della ricerca, nel tuo browser | Il motore di ricerca |
 

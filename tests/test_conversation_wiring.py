@@ -96,8 +96,9 @@ class FakeTranscriber:
 
 
 class FakeMic:
-    def __init__(self, on_start, on_utterance, on_failure, *, on_level=None, fail=False):
+    def __init__(self, on_start, on_utterance, on_failure, *, on_level=None, on_silent=None, fail=False):
         self.on_start, self.on_utterance, self.on_failure = on_start, on_utterance, on_failure
+        self.on_silent = on_silent
         self.fail = fail
         self.running = False
         self.muted = False
@@ -160,8 +161,9 @@ def grillo(monkeypatch, settings_tmp):
     mics: list[FakeMic] = []
     options = {"fail": False}
 
-    def factory(on_start, on_utterance, on_failure, *, on_level=None):
-        mics.append(FakeMic(on_start, on_utterance, on_failure, on_level=on_level, fail=options["fail"]))
+    def factory(on_start, on_utterance, on_failure, *, on_level=None, on_silent=None):
+        mics.append(FakeMic(on_start, on_utterance, on_failure, on_level=on_level, on_silent=on_silent,
+                            fail=options["fail"]))
         return mics[-1]
 
     def make(conversation=True, core=None, **values):
@@ -527,7 +529,7 @@ def test_grillo_v_does_not_wait_for_the_microphone_to_open(grillo):
     go = threading.Event()
     started = time.monotonic()
 
-    def factory(on_start, on_utterance, on_failure, *, on_level=None):
+    def factory(on_start, on_utterance, on_failure, *, on_level=None, on_silent=None):
         mic = FakeMic(on_start, on_utterance, on_failure)
         real = mic.start
         mic.start = lambda: (go.wait(5), real())
@@ -801,3 +803,12 @@ def test_the_answer_to_an_earlier_question_does_not_count(whole):
     whole.handle({"t": "confirm", "v": False, "src": "nucleo", "n": whole.overlay.asked})
     t.join(2)
     assert out == [False]
+
+
+def test_a_microphone_that_gives_only_zeros_is_told(grillo, language):
+    g = grillo()
+    _opened(g).on_silent()
+    msg = _("I hear nothing at all from the microphone: check that it is on and that Grillo may use it.")
+    assert msg in g.overlay.said() and g.conversation.is_open
+    if language == "it":
+        assert msg == "Dal microfono non arriva nessun suono: controlla che sia acceso e che Grillo possa usarlo."

@@ -583,7 +583,8 @@ class ConversationPort:
         factory = g.open_mic_factory
         if factory is None:
             from .open_mic import OpenMic as factory
-        mic = factory(conv.speech_started, conv.utterance, conv.mic_failed, on_level=g._level)
+        mic = factory(conv.speech_started, conv.utterance, conv.mic_failed, on_level=g._level,
+                      on_silent=conv.mic_silent)
         with g._lock:
             g._conversation_gen += 1
             self.gen = g._conversation_gen

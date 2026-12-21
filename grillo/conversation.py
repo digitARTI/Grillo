@@ -202,6 +202,14 @@ class Conversation:
             calls = self._close(_("The microphone stopped: conversation closed."))
         self._run(calls)
 
+    def mic_silent(self) -> None:
+        """The microphone is open, but gives only zeros: it stays open, since a switch on the headset can cure it."""
+        with self._lock:
+            if not self._open:
+                return
+        self._port.announce(_("I hear nothing at all from the microphone: check that it is on and that Grillo may "
+                              "use it."))
+
     # --- inside ---------------------------------------------------------------------------------
 
     def _open_mic(self) -> None:

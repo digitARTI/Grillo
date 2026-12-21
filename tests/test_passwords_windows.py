@@ -2,42 +2,33 @@
 # Copyright (C) 2026 digitARTI
 """The password fields of a real window, asked to UI Automation (grillo/passwords.py). Only on Windows."""
 
-import sys
-
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+from real_window import real_window, with_screen
+
+pytestmark = pytest.mark.skipif(not with_screen(), reason="serve Windows, con lo schermo")
 
 
-@pytest.fixture
-def window():
+def _window():
     import win32con
-    import win32gui
 
-    top = win32gui.CreateWindow("STATIC", "Grillo passwords", win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE,
-                                50, 50, 300, 200, 0, 0, 0, None)
-    style = win32con.WS_CHILD | win32con.WS_VISIBLE | win32con.WS_BORDER
-    win32gui.CreateWindow("EDIT", "anna", style, 10, 10, 150, 25, top, 0, 0, None)
-    secret = win32gui.CreateWindow("EDIT", "segreta", style | win32con.ES_PASSWORD, 10, 50, 150, 25, top, 0, 0, None)
-    yield top, secret
-    win32gui.DestroyWindow(top)
+    return real_window(("EDIT", "anna", win32con.WS_BORDER, (10, 10, 150, 25)),
+                       ("EDIT", "segreta", win32con.WS_BORDER | win32con.ES_PASSWORD, (10, 50, 150, 25)))
 
 
-def test_only_the_password_field_is_found(window):
+def test_only_the_password_field_is_found():
     import win32gui
 
     from grillo import passwords
 
-    top, secret = window
-    assert passwords.fields(top) == [win32gui.GetWindowRect(secret)]
+    with _window() as (top, __, secret):
+        assert passwords.fields(top) == [win32gui.GetWindowRect(secret)]
 
 
-def test_a_window_that_is_gone_gives_no_picture(window):
-    import win32gui
-
+def test_a_window_that_is_gone_gives_no_picture():
     from grillo import passwords
 
-    top, __ = window
-    win32gui.DestroyWindow(top)
+    with _window() as (top, *__):
+        pass
     with pytest.raises(passwords.CannotTell):
         passwords.fields(top)

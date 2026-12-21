@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from real_window import real_window, with_screen
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
@@ -133,21 +135,14 @@ def test_the_questions_of_the_assistant_have_a_time_limit(screen):
     assert uia.ConnectionTimeout == screen.CONNECTION_WAIT and uia.TransactionTimeout == screen.QUESTION_WAIT
 
 
+@pytest.mark.skipif(not with_screen(), reason="serve Windows, con lo schermo")
 def test_the_state_of_a_check_box_is_read(screen):
     """A real window with a check box: its state is in the reading, and changes with it."""
     import ctypes
 
     import win32con
-    import win32gui
 
-    top = win32gui.CreateWindow("STATIC", "Grillo states", win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE,
-                                50, 50, 300, 200, 0, 0, 0, None)
-    try:
-        box = win32gui.CreateWindow("BUTTON", "Ricordami", win32con.WS_CHILD | win32con.WS_VISIBLE
-                                    | win32con.BS_AUTOCHECKBOX, 10, 10, 150, 30, top, 0, 0, None)
-        ctypes.windll.user32.SendMessageW(box, 0x00F1, 1, 0)  # BM_SETCHECK
-        assert [c.state for c in screen.capture(top).controls if c.name == "Ricordami"] == ["checked"]
-        ctypes.windll.user32.SendMessageW(box, 0x00F1, 0, 0)
-        assert [c.state for c in screen.capture(top).controls if c.name == "Ricordami"] == ["not checked"]
-    finally:
-        win32gui.DestroyWindow(top)
+    with real_window(("BUTTON", "Ricordami", win32con.BS_AUTOCHECKBOX, (10, 10, 150, 30))) as (top, box):
+        for tick, state in ((1, "checked"), (0, "not checked")):
+            ctypes.windll.user32.SendMessageW(box, 0x00F1, tick, 0)  # BM_SETCHECK
+            assert [c.state for c in screen.capture(top).controls if c.name == "Ricordami"] == [state]

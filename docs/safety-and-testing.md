@@ -35,7 +35,7 @@ to see it or remove it, are in [installer.md](installer.md#the-all-users-install
 |---|---|---|
 | Once a day; you can turn it off | The question whether there is a new version, with the program name and version | GitHub |
 | When you ask for a voice or a model | The download | Hugging Face or GitHub; ModelScope, in China, only for RapidOCR |
-| When you use the assistant with an online service | Your question, the text of the window it is using and, when needed, an image of it | The service you chose |
+| When you use the assistant with an online service | Your question, the text of the window it is using and, when needed, an image of it with the password fields covered (not those of a remote app, which cannot be recognized) | The service you chose |
 | Only if you choose JEV as the decider and enter its key | Text of the window, to choose which control to click | TypeSafe |
 | When you ask the assistant for a web search | The words of the search, in your browser | The search engine |
 
