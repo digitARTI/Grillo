@@ -1944,9 +1944,15 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         def run() -> None:
             try:
                 answer = work(window)
-            except Exception:
-                log.exception("Error in a background job")
-                answer = _("Something went wrong.")
+            except Exception as e:
+                from .passwords import CannotTell
+
+                if isinstance(e, CannotTell):
+                    answer = _("I did not take the picture: the program does not say whether there are passwords on "
+                               "the screen. Try again.")
+                else:
+                    log.exception("Error in a background job")
+                    answer = _("Something went wrong.")
             self._q.put((event, n, answer, t))
 
         threading.Thread(target=run, name="capire", daemon=True).start()
@@ -2408,11 +2414,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.voice.say(_("Asking the model for the name"))
         role = ROLES.get(d.get("tipo"), "")
         self._open_request += 1
-        n = self._open_request
+        n, window = self._open_request, _foreground()
 
         def run() -> None:
             try:
-                image = understand.region_image(d["rect"])
+                image = understand.region_image(d["rect"], window)
                 if self.assistant_alive and self.channel:
                     r = self.channel.ask({"t": "capire", "a": "assistente", "tipo": "nome", "ruolo": role,
                                             "immagine": image}, wait=120)
@@ -2447,7 +2453,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         window = _foreground()
 
         def work(hwnd: int) -> str:
-            image, title = understand.region_image(d["rect"]), understand.title(hwnd)
+            image, title = understand.region_image(d["rect"], hwnd), understand.title(hwnd)
             if self.assistant_alive and self.channel:
                 r = self.channel.ask({"t": "capire", "a": "assistente", "tipo": "immagine", "titolo": title,
                                         "immagine": image}, wait=200)

@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import command_gate, decider, desktop, ocr, choice, tools, unexpected
+from . import command_gate, decider, desktop, ocr, choice, passwords, tools, unexpected
 from .i18n import _
 from .languages import profile
 from .private_log import said
@@ -1436,11 +1436,25 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     return [placed[i] for i in range(len(marks))]
 
 
+LOOKS = 3  # pictures at most for one look: a window that never stands still is looked at all the same
+
+
+def _if_moved(snap: Snapshot) -> Snapshot | None:
+    """A new reading, if the controls are no longer those of snap or where they were; None if nothing moved."""
+    if snap.ocr and desktop.foreground() == snap.hwnd and _pixels(snap.rect) == snap.pixels:
+        return None  # reading the pixels again takes seconds
+    again = capture()
+    places = lambda s: [(c.id, c.rect) for c in s.controls]  # noqa: E731
+    same = again.hwnd == snap.hwnd and again.rect == snap.rect and places(again) == places(snap)
+    return None if same else again
+
+
 def vision_image(snap: Snapshot) -> tuple[Image.Image, Image.Image, list]:
     """The window image as the vision receives it: shrunk to VISION_WIDTH, with the
-    boxes and numbers of the controls. Returns (clean, with the numbers, where the numbers are)."""
+    boxes and numbers of the controls, and the password fields covered (passwords.CannotTell if they cannot be
+    asked). Returns (clean, with the numbers, where the numbers are)."""
     w = snap.rect
-    img = ocr.grab(w).convert("RGB")
+    img = passwords.grab(w, snap.hwnd)
     # First it is shrunk, then the numbers are drawn: so they stay legible even
     # when the window is much wider than the image sent.
     k = min(1.0, VISION_WIDTH / max(1, img.width))
@@ -1468,7 +1482,18 @@ def look_at_screen(question: str) -> str:
     from . import llm, provider
 
     snap = capture()
-    __, img, ___ = vision_image(snap)
+    try:
+        for __ in range(LOOKS):
+            ___, img, ____ = vision_image(snap)
+            # The picture is taken after the reading: if the window moved on meanwhile (a page that scrolls, a list
+            # that loads), the numbers would be drawn on other controls, and a click would go there.
+            again = _if_moved(snap)
+            if again is None:
+                break
+            snap = again
+    except passwords.CannotTell:
+        return ("Error: the program did not say whether there are passwords on the screen, so I did not take the "
+                "picture. Use read_screen, or try again shortly")
     buf = io.BytesIO()
     img.save(buf, "PNG")
     url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()

@@ -74,6 +74,29 @@ def test_a_window_is_read_in_order_without_the_hidden_and_the_disabled(fake_tree
     assert texts == ["Nuovo messaggio", "Caro Mario,\nti scrivo"]  # the text of a document is read too
 
 
+def test_the_password_fields_of_a_window_are_found(fake_tree):
+    fake_tree.children.append(Node("AXGroup", (0, 200, 400, 240), children=[
+        Node("AXTextField", (10, 210, 200, 230), "Password", value="••••", subrole="AXSecureTextField")]))
+    assert ax.secure_fields(5) == [(10, 210, 200, 230)]
+    assert ax.secure_fields(6) == []
+
+
+def test_an_app_that_stops_answering_has_not_said_where_the_passwords_are(fake_tree, monkeypatch):
+    def hung(el, names, strict=False):
+        raise ax.Hung("AXSubrole")
+
+    monkeypatch.setattr(ax, "attrs", hung)
+    with pytest.raises(ax.Hung):
+        ax.secure_fields(5)
+
+
+@pytest.mark.parametrize("subrole, value", [("AXSecureTextField", ""), (None, "segreta")])
+def test_what_is_in_a_password_field_is_not_read(monkeypatch, subrole, value):
+    monkeypatch.setattr(ax, "attr", lambda el, name: "field")
+    monkeypatch.setattr(ax, "attrs", lambda el, names: ["AXTextField", subrole, "Accesso", "", "segreta", None])
+    assert ax.focused() == ("campo di testo", "Accesso", value)
+
+
 def test_capture_numbers_the_controls_as_on_windows(fake_tree, monkeypatch):
     monkeypatch.setattr(desktop, "foreground", lambda: 5)
     monkeypatch.setattr(desktop, "title", lambda w: "Posta")
