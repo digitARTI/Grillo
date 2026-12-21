@@ -109,7 +109,11 @@ _STALE_KEEP = 300
 # Results that say the action was not done.
 _FAILED = ("No program called", "Unknown control", "Control [", "I am not sure which control", "No window",
            "No open windows", "No process", "Unknown key", "Error", "Unknown tool", "Invalid arguments",
-           "Give me the number", "The window has no", "Invalid command", "Invalid action", "The user cancelled")
+           "Give me the number", "The window has no", "Invalid command", "Invalid action", "The user cancelled",
+           "Where [", "I cannot bring", "In apps started as administrator")
+_NO_CHANGE = "Effect: no visible change"
+# What only reads: it is still done after an action of the same reply that failed (see Brain._skipped).
+_ONLY_READS = {"read_screen", "read_page", "read_text", "list_windows", "look_at_screen", "read_clipboard"}
 
 # Hints of a request made of several actions.
 
@@ -336,11 +340,13 @@ class Brain:
                 return self._abort()
             # The answers are all prepared and added together with the call: in the history
             # a tool call never stays without its answer (the API would refuse it).
-            results = []
+            results, before = [], []
             for call in reply.calls:
-                self._tool_names[call["id"]] = call["function"]["name"]
-                results.append({"role": "tool", "tool_call_id": call["id"],
-                                "content": self._run(call["function"]["name"], call["function"]["arguments"])})
+                name = call["function"]["name"]
+                self._tool_names[call["id"]] = name
+                content = self._skipped(name, before) or self._run(name, call["function"]["arguments"])
+                before.append((name, content))
+                results.append({"role": "tool", "tool_call_id": call["id"], "content": content})
                 if gen != self._gen:
                     return self._abort()
             self._history.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls})
@@ -405,7 +411,7 @@ class Brain:
         change: what appeared and what disappeared on the screen after the action."""
         if result.startswith(_FAILED):
             outcome = "failed"
-        elif "Effect: no visible change" in result:
+        elif _NO_CHANGE in result:
             outcome = "no effect"
         else:
             outcome = "ok"  # a wait with nothing new too: waiting is not a failed attempt
@@ -583,6 +589,24 @@ class Brain:
                 m["content"] = m["content"][:_STALE_KEEP] + " … (old, read the screen again if needed)"
 
     # --- tools -----------------------------------------------------------------
+
+    @staticmethod
+    def _skipped(name: str, before: list[tuple[str, str]]) -> str:
+        """Why an action of a reply with several is not done, or ''. before: the ones done until now, with their
+        results. The model wrote them all before seeing any result: after one that failed, or that the person
+        refused, the next would act on something that did not happen (the text for a field that was not clicked
+        goes into the old one)."""
+        if name in _ONLY_READS:
+            return ""
+        failed = next((n for n, result in before if result.startswith(_FAILED)), "")
+        if not failed and name in _TYPES_IN | {"write_clipboard"}:
+            # A click that changed nothing did not move the focus either: what is typed would go where it was.
+            failed = next((n for n, result in before if n == "click" and _NO_CHANGE in result), "")
+        if not failed:
+            return ""
+        log.info("Tool %s not done: %s before it did not work", name, failed)
+        return (f"Not done: {failed}, before this in the same reply, did not do what it had to. Read its result "
+                "and decide again")
 
     def _run(self, name: str, raw_args: str) -> str:
         """Runs a tool and always returns a text, even if something goes wrong:

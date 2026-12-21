@@ -24,6 +24,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -765,10 +766,26 @@ def prepare(args: dict) -> None:
         time.sleep(0.4)
 
 
+# Letters of other alphabets drawn as Latin ones: with one of them "Delete" is another word for a program, not for
+# whoever reads it.
+_LOOKALIKES = str.maketrans("\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u04bb\u051b\u051d"
+                            "\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0423\u0406\u0408\u0405"
+                            "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf\u0131",
+                            "aeopcyxijsdhqw" "ABEKMHOPCTXYIJS" "ABEZHIKMNOPTYXoi")
+
+
+def _as_read(text: str) -> str:
+    """A name as a person reads it, for the checks on what it does: without invisible characters, with the letters
+    that look alike made equal, and "send_button" in two words. Only to compare: what is said stays as it is."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    return text.translate(_LOOKALIKES).replace("_", " ")
+
+
 def commits(name: str, kind: str = "pulsante") -> bool:
     """A control that does something irreversible, from its name (see _DANGER). Not a field, a tab or a row, which a
     click only chooses, nor a long name that only talks about it: a headline, the subject of a mail."""
-    name = name.replace("&", "").strip()
+    name = _as_read(name).replace("&", "").strip()
     words = len(name.split())
     if kind in ("campo di testo", "scheda", "riga") or kind not in ("pulsante", "link", "voce di menu") and words > 4:
         return False
@@ -791,7 +808,7 @@ def dialog_question(hwnd: int) -> str:
         unexpected.note()
         return ""
     snap = last if last and last.hwnd == hwnd else capture(hwnd)
-    question = next((t for t in snap.texts if _RISKY_QUESTION.search(t)), "")
+    question = next((t for t in snap.texts if _RISKY_QUESTION.search(_as_read(t))), "")
     question = " ".join(question.split())
     return question if len(question) <= QUESTION_MAX else question[:QUESTION_MAX - 1] + "…"
 
@@ -802,7 +819,8 @@ def dialog_commits(hwnd: int) -> bool:
 
 def goes_ahead(name: str, kind: str = "pulsante") -> bool:
     """A button that only says yes to the question of a dialog: OK, Continue."""
-    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "", name.replace("&", "").strip().lower()) in _GO_AHEAD
+    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "",
+                                             _as_read(name).replace("&", "").strip().lower()) in _GO_AHEAD
 
 
 def asks_to_press(kind: str, name: str, hwnd: int) -> bool:
