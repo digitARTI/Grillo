@@ -18,7 +18,8 @@ What is a date or a time:
   date, because elsewhere it is a number.
 A weekday in front, even short, is said whole. A date followed by its time gets a pause between them (the
 "at" of the language), so that they are heard as two things. Two dates or two times joined by a hyphen are a range.
-What does not make a valid date (32/13/24) stays as it is.
+What does not make a valid date (32/13/24) stays as it is, but numbers joined by two or more dots (a version, 0.2.17,
+an address) get the dots in words: some Windows voices take them for a date by themselves ("zero febbraio").
 """
 
 import datetime
@@ -176,10 +177,18 @@ def _said(m: re.Match, w: DateWords) -> tuple[str, str] | None:
 # \u200e03/\u200e2026 \u200f\u200e09:05"): they are not heard, and without them the date is recognized.
 _DIRECTION_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
 _RANGE = re.compile(r"\s*[-–]\s*")
+# 0.2.17, 192.168.1.1; not 1.234.567 (thousands) nor a piece of a longer number
+_DOTTED = re.compile(r"(?<![\d.,/:])(?!\d{1,3}(?:\.\d{3})+(?![.\d]))\d+(?:\.\d+){2,}(?![\d/:]|[.,]\d)")
+
+
+def _dots(text: str, language: str | None) -> str:
+    """The dots of a version in words, "0 punto 2 punto 17", as in the file names."""
+    dot = f" {profile(language).file_names.dot} "
+    return _DOTTED.sub(lambda m: m.group().replace(".", dot), text)
 
 
 def normalize(text: str, language: str | None = None) -> str:
-    """The text with dates and times written in words; the rest does not change. In Grillo's language, or in the
+    """The text with dates, times and the dots of a version written in words; the rest does not change. In Grillo's language, or in the
     one given ("it", "en")."""
     if not any(c.isdigit() for c in text):
         return text
@@ -201,8 +210,8 @@ def normalize(text: str, language: str | None = None) -> str:
             out += [gap, words]
         at, before = m.end(), kind
     if not out:
-        return text
-    return "".join(out) + text[at:]
+        return _dots(text, language)
+    return _dots("".join(out) + text[at:], language)
 
 
 def said_date(day: datetime.date, language: str | None = None, weekday: bool = True) -> str:

@@ -144,6 +144,11 @@ class Module:
         consequence is then called with before and after equal. False: no change, nothing said."""
         return False
 
+    def moving(self, snap: "Snapshot") -> frozenset[str]:
+        """The fields that in this reading change by themselves (the position during playback): after a key the
+        reader does not wait for them to settle, or it would say nothing until playback stops."""
+        return frozenset()
+
     def consequence(self, kind: str, before: "Snapshot", after: "Snapshot") -> str | None:
         """What to say after a command of that kind, once the fields have settled. None: the generic sentence
         (label and value of each changed field); "": nothing."""

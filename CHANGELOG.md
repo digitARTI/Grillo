@@ -3,6 +3,12 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## 0.2.18 (2026-12-21)
+
+- mp3DirectCut: Space and S say where playback got when they stop it; B and N say «Selection start» and «Selection
+  end», also during playback, when Grillo said nothing; Up and Down say which edge of the selection they reached.
+- Version numbers such as 0.2.17 are said with the dots in words, so that a Windows voice does not take them for a date.
+
 ## 0.2.17 (2026-12-20)
 
 - Thunderbird: the text of a message is read in browse mode, as a web page; the list, the folders and the window where

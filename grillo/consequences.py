@@ -8,7 +8,7 @@ this module parses the times, finds what changed and waits for the values to set
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Literal, Protocol
+from typing import Callable, Collection, Literal, Protocol
 
 from .i18n import _, ngettext
 
@@ -130,6 +130,11 @@ def changed(before: Snapshot, after: Snapshot) -> list[str]:
     return keys
 
 
+def unchanged(a: Snapshot, b: Snapshot, moving: Collection[str] = ()) -> bool:
+    """True if the two snapshots are equal, without looking at the fields that move by themselves."""
+    return all(a.get(key) == b.get(key) for key in (a.keys() | b.keys()) - set(moving))
+
+
 def generic_phrase(fields: list[Field], before: Snapshot, after: Snapshot) -> str:
     """"label value" for each changed field, separated by ", "."""
     labels = {field.key: field.label for field in fields}
@@ -149,9 +154,10 @@ class Settler:
         self._started = started
         self._last: Snapshot | None = None
 
-    def step(self, now: Snapshot, t: float) -> Snapshot | None | Literal[False]:
-        """The settled snapshot; None to keep reading; False to give up (past SETTLE_MAX)."""
-        if now != self._before and now == self._last:
+    def step(self, now: Snapshot, t: float, moving: Collection[str] = ()) -> Snapshot | None | Literal[False]:
+        """The settled snapshot; None to keep reading; False to give up (past SETTLE_MAX). moving: the fields that
+        change by themselves (the position during playback), which are not waited for."""
+        if not unchanged(now, self._before, moving) and self._last is not None and unchanged(now, self._last, moving):
             return now
         self._last = now
         if t - self._started > SETTLE_MAX + _EPSILON:

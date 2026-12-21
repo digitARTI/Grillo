@@ -41,15 +41,15 @@ def language_it():
     i18n.set_language("it")
 
 
-def module(position=POS_IT, selection=PART_IT):
+def module(position=POS_IT, selection=PART_IT, playing="stopped"):
     m = Mp3DirectCutModule(None)
     texts = {"161": position, "160": selection}
-    m._fields_from(lambda control_id: FakeSource(texts[control_id]))
+    m._fields_from(lambda control_id: FakeSource(texts[control_id]), FakeSource(playing))
     return m
 
 
-def snap(position=POS_IT, selection=PART_IT):
-    return snapshot(module(position, selection)._watched)
+def snap(position=POS_IT, selection=PART_IT, playing="stopped"):
+    return snapshot(module(position, selection, playing)._watched)
 
 
 m = Mp3DirectCutModule(None)
@@ -78,7 +78,7 @@ def test_letters_are_commands_not_echoed():
 
 def test_fields_are_position_and_selection_by_control_id():
     asked = []
-    Mp3DirectCutModule(None)._fields_from(lambda cid: asked.append(cid) or FakeSource(None))
+    Mp3DirectCutModule(None)._fields_from(lambda cid: asked.append(cid) or FakeSource(None), FakeSource(None))
     assert asked == ["161", "160"]
 
 
@@ -109,9 +109,14 @@ def test_moves(key):
     assert kind(key, SHIFT) == "move"   # Shift+Left/Right: one frame
 
 
-@pytest.mark.parametrize("key", ["B", "N", "1", "6"])
-def test_selection_keys(key):
-    assert kind(key) == "select"
+@pytest.mark.parametrize("key, expected", [("B", "begin"), ("1", "begin"), ("N", "end"), ("6", "select")])
+def test_selection_keys(key, expected):
+    assert kind(key) == expected
+
+
+@pytest.mark.parametrize("key", ["SPACE", "P", "S"])
+def test_play_and_stop_keys(key):
+    assert kind(key) == "play"
 
 
 @pytest.mark.parametrize("key,expected", [("A", "select"), ("K", "select"), ("R", "select"), ("HOME", "select"),
@@ -124,8 +129,7 @@ def test_ctrl_keys(key, expected):
 def test_cut_restore_and_silent_keys():
     assert kind("DELETE") == kind("C") == "cut"
     assert kind("E") == "restore"
-    for key in ("SPACE", "P", "S", "7"):
-        assert kind(key) is None   # play and stop: the position moves by itself, nothing is said
+    assert kind("7") is None
     assert kind("B", SHIFT) is None
     assert m.command_kind(VK["LEFT"], False, False, True) is None   # Alt+Left moves a cue: not followed
     assert m.confirms("undo") and not m.confirms("move")
@@ -142,6 +146,44 @@ def test_move_close_to_before_gets_more_decimals():
     before = snap(" Totale: 0'23.01   Attuale: 0'02.24   (9%)")
     after = snap(" Totale: 0'23.01   Attuale: 0'02.27   (9%)")
     assert m.consequence("move", before, after) == "0:02,27"
+
+
+def test_a_move_to_an_edge_of_the_selection_says_which():
+    at = " Totale: 0'23.01   Attuale: {}   (9%)".format
+    assert m.consequence("move", snap(at("0'20.00"), SEL_IT), snap(at("0'02.24"), SEL_IT)) == "Inizio selezione 0:02,2"
+    assert m.consequence("move", snap(at("0'20.00"), SEL_IT), snap(at("0'14.56"), SEL_IT)) == "Fine selezione 0:14,5"
+    assert m.consequence("move", snap(at("0'20.00"), SEL_IT), snap(at("0'14.58"), SEL_IT)) == "0:14,5"
+    assert m.consequence("move", snap(at("0'20.00")), snap(at("0'00.00"))) == "0:00,0"   # the edge of a part is not one
+
+
+def test_begin_and_end_say_which_edge_was_set():
+    empty = " Selezione: 0'02.24 - 0'02.24 (0'00.00)"
+    assert m.consequence("begin", snap(), snap(selection=empty)) == "Inizio selezione 0:02,2"
+    assert m.consequence("end", snap(selection=empty), snap(selection=SEL_IT)) == \
+        "Fine selezione 0:14,5, durata 12,3 secondi"
+    assert m.consequence("begin", snap(), snap()) == "Nessuna selezione"
+    assert m.confirms("begin") and m.confirms("end")   # also when the edge was already there
+
+
+def test_an_edge_moved_by_a_frame_gets_more_decimals():
+    moved = " Selezione: 0'02.26 - 0'14.56 (0'12.30)"
+    assert m.consequence("begin", snap(selection=SEL_IT), snap(selection=moved)).startswith("Inizio selezione 0:02,26")
+
+
+def test_stop_says_where_playback_got_and_start_is_silent():
+    assert m.consequence("play", snap(playing="playing"), snap(playing="stopped")) == "Fermo a 0:02,2"
+    assert m.consequence("play", snap(playing="stopped"), snap(playing="playing")) == ""
+    assert m.consequence("play", snap(playing=None), snap(playing=None)) == ""   # not known: better silent
+
+
+def test_only_while_playing_the_position_moves_by_itself():
+    assert m.moving(snap(playing="playing")) == {"position"}
+    assert not m.moving(snap(playing="stopped")) and not m.moving(snap(playing=None))
+
+
+def test_restore_does_not_say_the_play_button():
+    said = module().consequence("restore", snap(playing="playing"), snap(selection=SEL_IT, playing="stopped"))
+    assert said.startswith("Selezione ") and "," in said and "stopped" not in said
 
 
 def test_select_says_start_end_and_length():
@@ -167,7 +209,6 @@ def test_cut_without_selection_is_a_cue_and_says_the_new_part():
 def test_undo_and_paste():
     assert m.consequence("undo", snap(), snap()) == "Annullato. Cursore a 0:02,2"
     assert m.consequence("paste", snap(), snap()) == "Incollato a 0:02,2"
-    assert m.consequence("restore", snap(), snap()) is None   # the generic phrase
 
 
 def test_english():
