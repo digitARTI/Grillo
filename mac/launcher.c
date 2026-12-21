@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 digitARTI
+// The program inside Grillo.app (built by tools/create_mac_app.py). Python and Grillo's code live outside the app, in
+// the root (~/Library/Application Support/Grillo; GRILLO_ROOT only for the tests): this starts
+// <root>/python/bin/python3.12 -m avvio with the arguments it got and stays alive as long as it, so macOS gives the
+// permissions to Grillo.app. It starts it again when it exits with 75 (RESTART in avvio.py), and holds
+// <root>/app.lock, with its PID, so that there is only one Grillo. What Python prints goes to <root>/logs/avvio.log.
+// GRILLO_LAUNCHER_QUIET=1 (tests): a broken installation is only written, not spoken nor shown.
+
+#include <CoreFoundation/CoreFoundation.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+extern char **environ;
+
+#define RESTART 75
+#define LOG_LIMIT (1024 * 1024)
+
+static sigset_t waited;  // SIGTERM, SIGINT, SIGCHLD: blocked, and taken one at a time with sigwait
+
+static void nothing(int number) { (void)number; }  // a signal with a handler is never discarded while blocked
+
+static void join(char *out, const char *folder, const char *name) {
+    if (snprintf(out, PATH_MAX, "%s/%s", folder, name) >= PATH_MAX) exit(1);
+}
+
+// Start a program with no signal blocked and the usual dispositions. 0 if it could not be started.
+static pid_t start(const char *path, char *const argv[]) {
+    posix_spawnattr_t attributes;
+    sigset_t none;
+    pid_t pid = 0;
+    sigemptyset(&none);
+    posix_spawnattr_init(&attributes);
+    posix_spawnattr_setsigmask(&attributes, &none);
+    posix_spawnattr_setsigdefault(&attributes, &waited);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    int error = posix_spawn(&pid, path, NULL, &attributes, argv, environ);
+    posix_spawnattr_destroy(&attributes);
+    if (error != 0) {
+        fprintf(stderr, "Grillo: cannot start %s: %s\n", path, strerror(error));
+        return 0;
+    }
+    return pid;
+}
+
+static int italian(void) {
+    CFArrayRef languages = CFLocaleCopyPreferredLanguages();
+    int found = languages && CFArrayGetCount(languages) > 0 &&
+                CFStringHasPrefix(CFArrayGetValueAtIndex(languages, 0), CFSTR("it"));
+    if (languages) CFRelease(languages);
+    return found;
+}
+
+// The installation is broken: said aloud and in a window, in the Mac's language (only English and Italian: the
+// catalog of grillo/ may not be there).
+static int not_installed(void) {
+    int it = italian();
+    const char *text = it ? "Grillo non è installato completamente. Esegui di nuovo il comando di installazione."
+                          : "Grillo is not installed completely. Run the install command again.";
+    fprintf(stderr, "%s\n", text);
+    fflush(stderr);
+    const char *quiet = getenv("GRILLO_LAUNCHER_QUIET");
+    if (quiet && strcmp(quiet, "1") == 0) return 1;
+    signal(SIGTERM, SIG_DFL);  // while the window is open a request to quit ends this program
+    signal(SIGINT, SIG_DFL);
+    signal(SIGCHLD, SIG_DFL);
+    sigprocmask(SIG_UNBLOCK, &waited, NULL);
+    char script[512];
+    snprintf(script, sizeof script,
+             "display dialog \"%s\" with title \"Grillo\" buttons {\"OK\"} default button \"OK\" with icon caution",
+             text);
+    char *say[] = {"/usr/bin/say", (char *)text, NULL};
+    char *dialog[] = {"/usr/bin/osascript", "-e", script, NULL};
+    start(say[0], say);
+    start(dialog[0], dialog);
+    while (wait(NULL) > 0 || errno == EINTR) {
+    }
+    return 1;
+}
+
+// Python's stdout and stderr (avvio.py sets no log handler) to <root>/logs/avvio.log. Over 1 MB it is set aside.
+static void open_log(const char *root) {
+    char folder[PATH_MAX], path[PATH_MAX], older[PATH_MAX];
+    struct stat status;
+    join(folder, root, "logs");
+    mkdir(folder, 0700);
+    join(path, folder, "avvio.log");
+    join(older, folder, "avvio.log.1");
+    if (stat(path, &status) == 0 && status.st_size > LOG_LIMIT) rename(path, older);
+    int log = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+    if (log < 0) return;  // Grillo starts even without a log
+    dup2(log, STDOUT_FILENO);
+    dup2(log, STDERR_FILENO);
+    close(log);
+}
+
+static double now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+// SIGTERM or SIGINT arrived while nothing was there to receive it; 0 if none.
+static int asked_to_stop(void) {
+    sigset_t pending;
+    sigpending(&pending);
+    if (sigismember(&pending, SIGTERM)) return SIGTERM;
+    if (sigismember(&pending, SIGINT)) return SIGINT;
+    return 0;
+}
+
+int main(int argc, char *argv[]) {
+    // 0, 1 and 2 must be taken, or the lock or the log would get one of them.
+    int fd;
+    do fd = open("/dev/null", O_RDWR);
+    while (fd >= 0 && fd <= STDERR_FILENO);
+    if (fd > STDERR_FILENO) close(fd);
+
+    sigemptyset(&waited);
+    sigaddset(&waited, SIGTERM);
+    sigaddset(&waited, SIGINT);
+    sigaddset(&waited, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &waited, NULL);
+    signal(SIGTERM, nothing);
+    signal(SIGINT, nothing);
+    signal(SIGCHLD, nothing);
+
+    char root[PATH_MAX];
+    const char *chosen = getenv("GRILLO_ROOT");
+    if (chosen && *chosen) {
+        if (snprintf(root, sizeof root, "%s", chosen) >= (int)sizeof root) return 1;
+    } else {
+        const char *home = getenv("HOME");
+        join(root, home ? home : "", "Library/Application Support/Grillo");
+    }
+    if (chdir(root) != 0) return not_installed();
+
+    // Before anything else is touched: one Grillo only. The lock stays until this process ends; O_CLOEXEC keeps
+    // Python, and what it leaves running, from holding it.
+    char path[PATH_MAX];
+    join(path, root, "app.lock");
+    int lock = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0) {
+        fprintf(stderr, "Grillo: cannot open %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+    if (flock(lock, LOCK_EX | LOCK_NB) != 0) {
+        if (errno == EWOULDBLOCK) return 0;  // Grillo is already on
+        fprintf(stderr, "Grillo: cannot lock %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+    if (ftruncate(lock, 0) != 0 || dprintf(lock, "%d\n", (int)getpid()) < 0)
+        fprintf(stderr, "Grillo: cannot write %s: %s\n", path, strerror(errno));
+
+    open_log(root);
+
+    char python[PATH_MAX];
+    join(python, root, "python/bin/python3.12");
+    char **command = calloc((size_t)argc + 3, sizeof *command);
+    if (!command) return 1;
+    command[0] = python;
+    command[1] = "-m";
+    command[2] = "avvio";
+    for (int i = 1; i < argc; i++) command[i + 2] = argv[i];
+
+    for (;;) {
+        int stop = asked_to_stop();
+        if (stop) return 128 + stop;
+        double started = now();
+        pid_t child = access(python, X_OK) == 0 ? start(python, command) : 0;
+        if (child == 0) return not_installed();
+
+        int status = 0, number;
+        for (;;) {
+            if (sigwait(&waited, &number) != 0) continue;
+            if (number == SIGCHLD) {
+                if (waitpid(child, &status, WNOHANG) == child) break;
+            } else {
+                stop = number;
+                kill(child, number);  // not yet waited for, so the PID is still its own
+            }
+        }
+        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+        if (WEXITSTATUS(status) != RESTART) return WEXITSTATUS(status);
+        if (stop) return 128 + stop;  // it was asked to quit: no restart
+        while (now() - started < 1.0 && !asked_to_stop()) usleep(50000);  // at most one start a second
+    }
+}

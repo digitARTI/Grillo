@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Grillo.app (tools/create_mac_app.py puts APP_MAC of grillo/version.py in place of @APP_MAC@). The identifier is a
+     contract: macOS ties the permissions to it. The two permission texts are also in mac/*.lproj. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>it.digitarti.grillo</string>
+	<key>CFBundleName</key>
+	<string>Grillo</string>
+	<key>CFBundleDisplayName</key>
+	<string>Grillo</string>
+	<key>CFBundleExecutable</key>
+	<string>Grillo</string>
+	<key>CFBundleIconFile</key>
+	<string>Grillo</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@APP_MAC@</string>
+	<key>CFBundleVersion</key>
+	<string>@APP_MAC@</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Grillo uses the microphone to hear what you say to the assistant.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Grillo controls other programs to read them and to do what you ask.</string>
+</dict>
+</plist>
