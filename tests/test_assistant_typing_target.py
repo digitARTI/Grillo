@@ -122,3 +122,67 @@ def test_the_start_of_a_request_forgets_what_was_seen(desk, brain, monkeypatch):
     with pytest.raises(Stop):
         brain._ask("scrivi ciao")
     assert brain._seen is None
+
+
+# --- after the yes -------------------------------------------------------------------------
+
+@pytest.fixture
+def risky(desk, brain, monkeypatch):
+    """The tools ask; meanwhile(fn): what happens while the person answers yes."""
+    for name in ("write_text", "press_keys", "click"):
+        monkeypatch.setitem(tools.TOOLS, name, {**tools.TOOLS[name], "rischioso": True})
+    monkeypatch.setattr(tools, "describe_call", lambda name, args: name)
+    monkeypatch.setattr(llm.desktop, "exists", lambda w: True)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    desk.question, desk.control = "", screen.Control(3, "pulsante", "OK", (0, 0, 9, 9), None)
+    monkeypatch.setattr(screen, "dialog_question", lambda w: desk.question)
+    monkeypatch.setattr(screen, "_target", lambda args: ("window 7", desk.control, ""))
+
+    def meanwhile(fn):
+        monkeypatch.setattr(brain, "_confirm", lambda text: fn() or True)
+    return meanwhile
+
+
+def test_a_yes_does_what_was_asked(desk, brain, risky):
+    risky(lambda: None)
+    assert not brain._run_tool("press_keys", '{"keys": "enter"}').startswith("Error")
+    assert not brain._run_tool("click", '{"number": 3}').startswith("Error")
+    assert desk.done == ["press_keys", "click"]
+
+
+@pytest.mark.parametrize("tool, args", [("press_keys", '{"keys": "enter"}'), ("write_text", '{"text": "a"}')])
+def test_a_yes_does_not_count_for_another_field(desk, brain, risky, tool, args):
+    """In the same window: the page moved the focus from the draft to the button that deletes it."""
+    risky(lambda: setattr(desk, "focus", "button «Elimina»"))
+    result = brain._run_tool(tool, args)
+    assert result.startswith("Error") and "during the confirmation" in result
+    assert desk.done == []
+
+
+def test_a_yes_does_not_count_for_another_question(desk, brain, risky):
+    desk.question = "Eliminare il file bozza.txt?"
+    risky(lambda: setattr(desk, "question", "Eliminare definitivamente 300 file?"))
+    assert brain._run_tool("click", '{"number": 3}').startswith("Error")
+    assert desk.done == []
+
+
+def test_a_yes_does_not_count_for_a_control_that_changed_name(desk, brain, risky):
+    risky(lambda: setattr(desk, "control", screen.Control(3, "pulsante", "Elimina tutto", (0, 0, 9, 9), None)))
+    assert brain._run_tool("click", '{"number": 3}').startswith("Error")
+    assert desk.done == []
+
+
+def test_what_is_already_written_in_the_field_does_not_count_as_a_change(desk, brain, risky):
+    risky(lambda: setattr(desk, "focus", desk.focus + " containing «ciao»"))
+    assert not brain._run_tool("press_keys", '{"keys": "enter"}').startswith("Error")
+
+
+def test_the_control_chosen_from_words_lasts_as_long_as_the_question(monkeypatch):
+    """The question is read, then there are up to two minutes to answer: the click uses the confirmed control."""
+    c = screen.Control(3, "pulsante", "Invia", (0, 0, 9, 9), None)
+    monkeypatch.setattr(screen.desktop, "foreground", lambda: 7)
+    key = ("the send button", 7)
+    monkeypatch.setattr(screen, "_resolved", {key: (screen.time.monotonic() - 200, "Posta", c, "")})
+    monkeypatch.setattr(screen, "capture", lambda hwnd=None: pytest.fail("it chose again"))
+    screen.keep_choice({"goal": "the send button"})
+    assert screen._resolve("the send button")[1] is c

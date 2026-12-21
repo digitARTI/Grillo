@@ -787,8 +787,16 @@ def test_the_button_that_backs_out_of_a_dialog_that_deletes_does_not(dialog, mon
 
 def test_the_dialog_is_judged_by_the_reading_of_its_own_window(dialog, monkeypatch):
     """The last reading is of the dialog itself: it is used without reading again."""
-    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Delete 5 items?"]))
+    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Delete 5 items?"],
+                                                        at=screen.time.monotonic()))
     monkeypatch.setattr(screen, "capture", lambda hwnd=None: pytest.fail("read again"))
+    _click_on(monkeypatch, "pulsante", "OK")
+    assert asks("click", number=41)
+
+
+def test_a_dialog_that_went_on_to_another_question_is_read_again(dialog, monkeypatch):
+    monkeypatch.setattr(screen, "last", screen.Snapshot(7, "Elimina", (0, 0, 9, 9), [], "", ["Welcome"],
+                                                        at=screen.time.monotonic() - 5))
     _click_on(monkeypatch, "pulsante", "OK")
     assert asks("click", number=41)
 

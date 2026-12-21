@@ -647,7 +647,7 @@ class Brain:
             return self._note(name, args, moved)
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
         if risky:
-            target = desktop.foreground()
+            target, asked = desktop.foreground(), _acts_on(name, args)
             if not self._confirm(tools.describe_call(name, args)):
                 log.info("Cancelled by the user")
                 return self._note(name, args, "The user cancelled the action")
@@ -659,6 +659,11 @@ class Brain:
             if desktop.foreground() != target:
                 return self._note(name, args, "Error: the window changed during the confirmation, I did not do "
                                               "the action")
+            if name == "click":
+                screen.keep_choice(args)
+            if _acts_on(name, args) != asked:  # the same window, but the yes was for something else
+                return self._note(name, args, "Error: what this acts on changed during the confirmation, I did not "
+                                              "do the action: read the screen again")
         self._on_tool(name)
         started = time.monotonic()
         wait = _WATCH.get(name)
@@ -824,6 +829,17 @@ def _expected_silence(name: str, args: dict, result: str, after) -> str:
         if clicked and after and after.focus.startswith(f"{field} «{clicked.group(1)}»"):
             return "Effect: nothing visible: the field was already the active one, you can write."
     return ""
+
+
+def _acts_on(name: str, args: dict) -> tuple:
+    """What a risky action acts on, to compare before the confirmation and after the yes: the control of a click, the
+    field of the keys, and the question of the dialog they are in. The window has its own check."""
+    if name == "click":
+        __, control, ___ = screen._target(args)
+        return (control.kind, control.name) if control else (), screen.dialog_question(desktop.foreground())
+    if name in _TYPES_IN or name == "write_clipboard" and args.get("paste"):
+        return _field_of(screen.focused_label()), screen.dialog_question(desktop.foreground())
+    return ()
 
 
 def _field_of(focus: str) -> str:

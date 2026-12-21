@@ -740,7 +740,15 @@ def _live_name_mac(el) -> str:
 
 
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
-RESOLVED_TTL = 45  # more than the confirmation wait (30 s): the click uses the confirmed control
+RESOLVED_TTL = 45  # a click repeated soon after uses the same control; for a confirmation see keep_choice
+
+
+def keep_choice(args: dict) -> None:
+    """The person has just confirmed a click on a control described in words: however long the answer took, the click
+    uses the control that the question named, and does not choose again."""
+    key = (args.get("goal", ""), desktop.foreground())
+    if hit := _resolved.get(key):
+        _resolved[key] = (time.monotonic(), *hit[1:])
 
 
 def _local_choice(target: str, title: str, items: list[Control]) -> Control | None:
@@ -865,7 +873,9 @@ def dialog_question(hwnd: int) -> str:
     except Exception:
         unexpected.note()
         return ""
-    snap = last if last and last.hwnd == hwnd else capture(hwnd)
+    # The same dialog can go on to another question: an old reading does not count.
+    fresh = last and last.hwnd == hwnd and time.monotonic() - last.at < 1.0
+    snap = last if fresh else capture(hwnd)
     question = next((t for t in snap.texts if _RISKY_QUESTION.search(_as_read(t))), "")
     question = " ".join(question.split())
     return question if len(question) <= QUESTION_MAX else question[:QUESTION_MAX - 1] + "…"
