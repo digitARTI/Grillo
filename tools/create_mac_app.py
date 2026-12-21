@@ -58,8 +58,7 @@ def keeping_search_list():
     try:
         yield before
     finally:
-        if search_list() != before:
-            set_search_list(before)
+        set_search_list(before)  # without reading it again: a failed read must not stop the restore
 
 
 @contextlib.contextmanager

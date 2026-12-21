@@ -21,7 +21,8 @@ the way back (the Start menu shortcut "Grillo - previous version", in Italian "G
 
 On a Mac installed as an app (the mark mac-app.json next to this file) Grillo.app's launcher starts this file and
 waits for it. A restart starts no process: this one exits with the code 75 and the launcher starts it again, so the
-new Grillo stays a child of the app. The launcher's restart does not keep the environment: the sentence for the
+new Grillo stays a child of the app. If the launcher is killed, this Grillo stays on without it: a second start then
+finds the lock of grillo.lock held and changes nothing. The launcher's restart does not keep the environment: the sentence for the
 Grillo that restarts waits in aggiornamenti/avviso-riavvio.txt, read and deleted at the next start.
 """
 
@@ -317,10 +318,33 @@ def _recover() -> None:
                 time.sleep(1)
 
 
-def _already_open() -> bool:
-    """Another Grillo is running: no folder swaps under its feet, and this start does not count."""
-    if sys.platform != "win32":
+def _mac_lock_held() -> bool:
+    """Another process holds grillo.lock of the settings folder, the lock of grillo/instance.py (APPDATA only if set,
+    as there). It looks by taking a shared lock for a moment, and never creates the file."""
+    import fcntl
+
+    support = Path(os.environ.get("APPDATA") or Path.home() / "Library" / "Application Support")
+    try:
+        f = open(support / "Grillo" / "grillo.lock")
+    except OSError:
         return False
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError as e:
+            logging.getLogger("grillo.avvio").warning("The lock of Grillo cannot be looked at: %s", type(e).__name__)
+            return False
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+
+
+def _already_open() -> bool:
+    """Another Grillo is running: no folder swaps under its feet, and this start does not count. In the Mac app the
+    launcher holds app.lock, but a Grillo whose launcher was killed stays on without it."""
+    if sys.platform != "win32":
+        return mac_app() and _mac_lock_held()
     import ctypes
 
     k = ctypes.windll.kernel32
@@ -384,13 +408,13 @@ def main() -> None:
         # launcher set it (not the user): the new Grillo must read the setting again, which may have changed.
         os.environ["GRILLO_LANGUAGE"] = language()
         os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
-    if mac_app():
-        _notice_from_file()
     if all_users():
         notice = task_outcome()
         if notice:
             os.environ["GRILLO_NOTICE"] = notice
     elif not _already_open():
+        if mac_app():
+            _notice_from_file()  # only by the start that goes on: otherwise it waits for one
         _recover()
         update = _update()
         notice = ""

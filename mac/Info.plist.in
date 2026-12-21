@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Grillo.app (tools/create_mac_app.py puts APP_MAC of grillo/version.py in place of @APP_MAC@). The identifier is a
-     contract: macOS ties the permissions to it. The two permission texts are also in mac/*.lproj. -->
+<!-- Grillo.app. tools/create_mac_app.py writes the two versions below from APP_MAC of grillo/version.py. The
+     identifier is a contract: macOS ties the permissions to it. The two permission texts are also in mac/*.lproj. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>

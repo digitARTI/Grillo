@@ -5,7 +5,7 @@
 // <root>/python/bin/python3.12 -m avvio with the arguments it got and stays alive as long as it, so macOS gives the
 // permissions to Grillo.app. It starts it again when it exits with 75 (RESTART in avvio.py), and holds
 // <root>/app.lock, with its PID, so that there is only one Grillo. What Python prints goes to <root>/logs/avvio.log.
-// GRILLO_LAUNCHER_QUIET=1 (tests): a broken installation is only written, not spoken nor shown.
+// GRILLO_LAUNCHER_QUIET=1 (tests): what stops Grillo is only written, not spoken nor shown.
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <errno.h>
@@ -62,12 +62,10 @@ static int italian(void) {
     return found;
 }
 
-// The installation is broken: said aloud and in a window, in the Mac's language (only English and Italian: the
-// catalog of grillo/ may not be there).
-static int not_installed(void) {
-    int it = italian();
-    const char *text = it ? "Grillo non è installato completamente. Esegui di nuovo il comando di installazione."
-                          : "Grillo is not installed completely. Run the install command again.";
+// Why Grillo cannot start, said aloud and in a window, in the Mac's language (only English and Italian: the catalog of
+// grillo/ may not be there). The sentences hold no double quote and no backslash: they go into an AppleScript.
+static int say_why(const char *english, const char *italian_text) {
+    const char *text = italian() ? italian_text : english;
     fprintf(stderr, "%s\n", text);
     fflush(stderr);
     const char *quiet = getenv("GRILLO_LAUNCHER_QUIET");
@@ -87,6 +85,17 @@ static int not_installed(void) {
     while (wait(NULL) > 0 || errno == EINTR) {
     }
     return 1;
+}
+
+static int not_installed(void) {
+    return say_why("Grillo is not installed completely. Run the install command again.",
+                   "Grillo non è installato completamente. Esegui di nuovo il comando di installazione.");
+}
+
+// The root or its lock cannot be used: the folder of another user, permissions, a full disk.
+static int cannot_start(void) {
+    return say_why("Grillo cannot start: it cannot use its folder, Library, Application Support, Grillo.",
+                   "Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.");
 }
 
 // Python's stdout and stderr (avvio.py sets no log handler) to <root>/logs/avvio.log. Over 1 MB it is set aside.
@@ -144,7 +153,11 @@ int main(int argc, char *argv[]) {
         const char *home = getenv("HOME");
         join(root, home ? home : "", "Library/Application Support/Grillo");
     }
-    if (chdir(root) != 0) return not_installed();
+    if (chdir(root) != 0) {
+        if (errno == ENOENT) return not_installed();
+        fprintf(stderr, "Grillo: cannot enter %s: %s\n", root, strerror(errno));
+        return cannot_start();
+    }
 
     // Before anything else is touched: one Grillo only. The lock stays until this process ends; O_CLOEXEC keeps
     // Python, and what it leaves running, from holding it.
@@ -153,12 +166,12 @@ int main(int argc, char *argv[]) {
     int lock = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0) {
         fprintf(stderr, "Grillo: cannot open %s: %s\n", path, strerror(errno));
-        return 1;
+        return cannot_start();
     }
     if (flock(lock, LOCK_EX | LOCK_NB) != 0) {
         if (errno == EWOULDBLOCK) return 0;  // Grillo is already on
         fprintf(stderr, "Grillo: cannot lock %s: %s\n", path, strerror(errno));
-        return 1;
+        return cannot_start();
     }
     if (ftruncate(lock, 0) != 0 || dprintf(lock, "%d\n", (int)getpid()) < 0)
         fprintf(stderr, "Grillo: cannot write %s: %s\n", path, strerror(errno));
@@ -178,7 +191,8 @@ int main(int argc, char *argv[]) {
         int stop = asked_to_stop();
         if (stop) return 128 + stop;
         double started = now();
-        pid_t child = access(python, X_OK) == 0 ? start(python, command) : 0;
+        int installed = access(python, X_OK) == 0 && access("avvio.py", R_OK) == 0;  // the cwd is the root
+        pid_t child = installed ? start(python, command) : 0;
         if (child == 0) return not_installed();
 
         int status = 0, number;

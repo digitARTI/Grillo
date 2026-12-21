@@ -74,6 +74,7 @@ def fake_python(root: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
     path.chmod(0o755)
+    (root / "avvio.py").touch()
 
 
 def environment(root: Path, **more) -> dict:
@@ -177,7 +178,7 @@ def test_75_starts_python_again_no_more_than_once_a_second(launcher, root):
     assert time.monotonic() - before >= 2.0
 
 
-@pytest.mark.parametrize("body,code", [("exit 3\n", 3), ("kill -KILL $$\n", 128 + signal.SIGKILL),
+@pytest.mark.parametrize("body,code", [("exit 3\n", 3), ("kill -KILL $$\n", 128 + 9),  # no signal.SIGKILL on Windows: this runs at import
                                        ("kill -TERM $$\n", 128 + signal.SIGTERM), ("exit 76\n", 76)])
 def test_any_other_end_of_python_ends_the_launcher(launcher, root, body, code):
     fake_python(root, "echo start >>starts\n" + body)
@@ -215,6 +216,34 @@ def test_without_python_it_says_so_in_the_log_and_fails(launcher, root):
     r = launch(launcher, root)
     assert r.returncode == 1
     assert "install" in log_of(root)
+
+
+def test_without_avvio_it_says_so_and_starts_nothing(launcher, root):
+    fake_python(root, "echo start >>starts\n")
+    (root / "avvio.py").unlink()
+    r = launch(launcher, root)
+    assert r.returncode == 1
+    assert "install" in log_of(root)
+    assert not (root / "starts").exists()
+
+
+def test_a_lock_that_cannot_be_opened_is_said(launcher, root):
+    fake_python(root, "echo start >>starts\n")
+    (root / "app.lock").mkdir()  # as a lock of another user: it cannot be opened for writing
+    r = launch(launcher, root)
+    assert r.returncode == 1
+    assert "Grillo cannot start" in r.stderr or "Grillo non può partire" in r.stderr
+    assert not (root / "starts").exists()
+
+
+def test_a_root_that_cannot_be_entered_is_said(launcher, root):
+    root.chmod(0o000)
+    try:
+        r = launch(launcher, root)
+    finally:
+        root.chmod(0o700)
+    assert r.returncode == 1
+    assert "Grillo cannot start" in r.stderr or "Grillo non può partire" in r.stderr
 
 
 def test_a_log_over_one_megabyte_is_set_aside(launcher, root):
@@ -260,6 +289,34 @@ def check_bundle(app: Path) -> None:
         assert set(texts) == {"NSMicrophoneUsageDescription", "NSAppleEventsUsageDescription"}
     assert (app / "Contents" / "MacOS" / "Grillo").stat().st_mode & 0o111
     run("/usr/bin/codesign", "--verify", "--strict", app)
+
+
+def test_the_version_is_put_only_where_it_belongs():
+    assert (ROOT / "mac" / "Info.plist.in").read_text(encoding="utf-8").count("@APP_MAC@") == 2
+
+
+def test_the_search_list_is_put_back_even_if_it_cannot_be_read_again(monkeypatch):
+    reads, written = [], []
+
+    def search_list():
+        reads.append(None)
+        if len(reads) > 1:
+            raise SystemExit("security failed")
+        return ["/a.keychain-db"]
+
+    monkeypatch.setattr(create_mac_app, "search_list", search_list)  # nothing here touches the real list
+    monkeypatch.setattr(create_mac_app, "set_search_list", written.append)
+    with create_mac_app.keeping_search_list():
+        pass
+    assert written == [["/a.keychain-db"]]
+
+
+def test_without_the_list_of_working_trees_nothing_is_made(tmp_path, monkeypatch):
+    failed = subprocess.CompletedProcess([], 128, "", "fatal: not a git repository")
+    monkeypatch.setattr(generate_mac_certificate.subprocess, "run", lambda *a, **k: failed)
+    with pytest.raises(SystemExit, match="git"):
+        generate_mac_certificate.generate(tmp_path / "keys")
+    assert not (tmp_path / "keys").exists()
 
 
 def test_without_an_identity_the_app_is_signed_ad_hoc(tmp_path):

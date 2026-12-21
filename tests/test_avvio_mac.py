@@ -21,6 +21,11 @@ import avvio  # noqa: E402
 from grillo.mac import app_install  # noqa: E402
 
 MARK = {"base_mac": 1, "arch": "arm64", "app_mac": 1}
+ALREADY_OPEN = avvio._already_open  # the real one: the fixture root replaces it
+needs_fcntl = pytest.mark.skipif(sys.platform == "win32", reason="the lock file: on Windows it is a mutex")
+# Another Grillo: it holds grillo.lock as grillo/instance.py does, until its input is closed.
+HOLDER = "import fcntl, sys\nf = open(sys.argv[1], 'a')\nfcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n" \
+         "print('held', flush=True)\nsys.stdin.read()\n"
 
 
 @pytest.fixture
@@ -330,6 +335,85 @@ def test_elsewhere_the_folders_and_the_language_are_those_of_windows(mac_home, m
     folder = mac_home.home / "AppData" / "Roaming" / "Grillo"
     mac_home.setting("it", folder)
     assert avvio.language() == "it"
+
+
+# --- a Grillo left running by a launcher that was killed ----------------------------------------------------------
+
+@pytest.fixture
+def other_grillo():
+    """Start a process that holds the lock of Grillo in the given Application Support folder."""
+    started = []
+
+    def start(support: Path):
+        (support / "Grillo").mkdir(parents=True, exist_ok=True)
+        p = subprocess.Popen([sys.executable, "-c", HOLDER, str(support / "Grillo" / "grillo.lock")],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        started.append(p)
+        assert p.stdout.readline() == "held\n"
+        return p
+
+    yield start
+    for p in started:
+        p.communicate(timeout=60)
+
+
+@needs_fcntl
+def test_in_the_app_a_grillo_that_holds_the_lock_is_already_open(root, monkeypatch, other_grillo):
+    mark(root, monkeypatch)
+    monkeypatch.setenv("APPDATA", str(root / "support"))
+    assert not ALREADY_OPEN()   # no file yet
+    holder = other_grillo(root / "support")
+    assert ALREADY_OPEN()
+    holder.communicate(timeout=60)
+    assert not ALREADY_OPEN()   # the file stays, the lock does not
+
+
+@needs_fcntl
+def test_the_look_at_the_lock_is_released_at_once(root, monkeypatch):
+    import fcntl
+
+    mark(root, monkeypatch)
+    monkeypatch.setenv("APPDATA", str(root))
+    (root / "Grillo").mkdir()
+    (root / "Grillo" / "grillo.lock").write_text("1 supervisor")
+    assert not ALREADY_OPEN()
+    with open(root / "Grillo" / "grillo.lock", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)   # raises if something still holds it
+    assert (root / "Grillo" / "grillo.lock").read_text() == "1 supervisor"
+
+
+@needs_fcntl
+def test_without_appdata_the_lock_looked_at_is_in_application_support(root, monkeypatch, other_grillo):
+    mark(root, monkeypatch)
+    monkeypatch.delenv("APPDATA", raising=False)
+    monkeypatch.setattr(avvio.Path, "home", classmethod(lambda cls: root / "home"))
+    other_grillo(root / "home" / "Library" / "Application Support")
+    assert ALREADY_OPEN()
+
+
+@needs_fcntl
+def test_from_the_source_the_lock_is_not_looked_at(root, monkeypatch, other_grillo):
+    monkeypatch.setattr(sys, "platform", "darwin")   # no mark
+    monkeypatch.setenv("APPDATA", str(root / "support"))
+    other_grillo(root / "support")
+    assert not ALREADY_OPEN()
+
+
+@needs_fcntl
+def test_with_another_grillo_open_main_changes_nothing(root, monkeypatch, other_grillo):
+    mark(root, monkeypatch)
+    monkeypatch.setattr(avvio, "_already_open", ALREADY_OPEN)
+    monkeypatch.setenv("APPDATA", str(root / "support"))
+    other_grillo(root / "support")
+    leave_notice(root)
+
+    class Untouchable:
+        def __getattr__(self, name):
+            pytest.fail(f"aggiorna.{name} with another Grillo open")
+
+    monkeypatch.setattr(avvio, "_recover", lambda: pytest.fail("folders moved with another Grillo open"))
+    assert run_main(monkeypatch, update=Untouchable()) == [None]   # grillo starts, and says itself it is open
+    assert notice_file(root).read_text(encoding="utf-8") == "I put the previous version back."
 
 
 # --- the real file, as a process: is 75 really the exit code of `python -m avvio`? --------------------------------

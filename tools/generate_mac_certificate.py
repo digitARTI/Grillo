@@ -36,11 +36,12 @@ extendedKeyUsage = critical,codeSigning
 
 
 def working_trees() -> list[Path]:
-    """This repository: this folder and, with git, its other working trees (the main one holds the worktrees)."""
-    trees = [ROOT]
+    """This repository: this folder and its other working trees (the main one holds the worktrees). Without git's
+    list nothing is made: a folder of another tree could not be told apart."""
     r = subprocess.run(["git", "-C", str(ROOT), "worktree", "list", "--porcelain"], capture_output=True, text=True)
-    if r.returncode == 0:
-        trees += [Path(line[len("worktree "):]) for line in r.stdout.splitlines() if line.startswith("worktree ")]
+    if r.returncode != 0:
+        raise SystemExit(f"git cannot list the working trees of the repository: {r.stderr.strip()}")
+    trees = [ROOT] + [Path(line[len("worktree "):]) for line in r.stdout.splitlines() if line.startswith("worktree ")]
     return [tree for tree in trees if tree.is_dir()]
 
 
