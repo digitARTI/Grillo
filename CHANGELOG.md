@@ -7,7 +7,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 - mp3DirectCut: Space and S say where playback got when they stop it; B and N say «Selection start» and «Selection
   end», also during playback, when Grillo said nothing; Up and Down say which edge of the selection they reached.
-- Version numbers such as 0.2.17 are said with the dots in words, so that a Windows voice does not take them for a date.
+- Dates: more ways to write them are said with the name of the month, not as «02»: 1/02, 1.02.26, 10 02 2026,
+  10 / 02 / 2026, and in file names 10_02_26 or 10-02-26. A number such as 02 in a file name reaches the voice in words
+  («zero two»): some Windows voices could take the separate digits for a date.
 
 ## 0.2.17 (2026-12-20)
 

@@ -9,17 +9,17 @@ same text, so every voice says a date the same way.
 
 What is a date or a time:
 - three numbers with the same separator, / . or -, in the order of the language (day first in Italian, month first
-  in English), the year of two or four digits; with the dot only 12.03.24 or 3.12.2024, not 3.12.10 (a version);
+  in English), the year of two or four digits; with the dot only 12.03.24, 1.02.24 or 3.12.2024, not 3.12.10 (a
+  version); with spaces around or between the numbers (10 / 02 / 2026, 10 02 2026) only with a year of four digits;
 - the year first: 2024-03-12, 2024/03/12, and with the time 2024-03-12T15:45:02;
 - a day and a month in words, the month full or short (18 dic 2026, 18-dic-2026, 1° gennaio, Dec 18, 2026). A short
   month without the year only with a dot, a weekday or a time ("2 set" can be two sets of tennis);
-- two numbers of two digits, 15/03, only with a leading zero or a weekday ("10/10" is a mark); 03/2024, month and year;
+- two numbers, 15/03 or 1/03, only with a leading zero or a weekday ("10/10" is a mark); 03/2024, month and year;
 - a time h:mm or h:mm:ss, 10h30, with AM or PM; 10.30 only after a word that announces a time (ore, alle) or after a
   date, because elsewhere it is a number.
 A weekday in front, even short, is said whole. A date followed by its time gets a pause between them (the
 "at" of the language), so that they are heard as two things. Two dates or two times joined by a hyphen are a range.
-What does not make a valid date (32/13/24) stays as it is, but numbers joined by two or more dots (a version, 0.2.17,
-an address) get the dots in words: some Windows voices take them for a date by themselves ("zero febbraio").
+What does not make a valid date (32/13/24) stays as it is.
 """
 
 import datetime
@@ -31,6 +31,10 @@ from .languages import DateWords, profile
 
 def _names(words) -> str:
     return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+
+
+# Also the hyphens and slashes of typography: ‐ ‑ – − ⁄ ∕
+_SEPARATORS = r"/.\-\u2010\u2011\u2013\u2212\u2044\u2215"
 
 
 @lru_cache(maxsize=4)
@@ -50,11 +54,13 @@ def _pattern(language: str) -> re.Pattern:
       (?:
           (?P<iy>\d{{4}})(?P<isep>[-/.])(?P<im>\d{{1,2}})(?P=isep)(?P<id>\d{{1,2}})(?!\d)
         | (?P<n1>\d{{1,2}})(?P<nsep>[/.-])(?P<n2>\d{{1,2}})(?P=nsep)(?P<n3>\d{{4}}|\d{{2}})(?!\d)
+        | (?<!\d[ ])(?P<s1_>\d{{1,2}})[ ]?(?P<ssep>[{_SEPARATORS}])[ ]?(?P<s2_>\d{{1,2}})[ ]?(?P=ssep)[ ]?(?P<s3_>\d{{4}})(?!\d)
+        | (?<!\d[ ])(?P<w1>\d{{2}})[ ](?P<w2>\d{{2}})[ ](?P<w3>(?:19|20)\d{{2}})(?![ ]?\d)
         | (?P<td>\d{{1,2}})(?:°|º)?(?:\s+|-)(?P<tm>(?i:{months}))(?P<tdot>\.)?(?!\w)
             (?:(?:\s+|-)(?P<ty>\d{{4}}|'\d{{2}})(?!\d))?
         {month_first}
         | (?P<my_m>\d{{1,2}})/(?P<my_y>\d{{4}})(?!\d)
-        | (?P<p1>\d{{2}})/(?P<p2>\d{{2}})(?!\d)
+        | (?P<p1>\d{{2}}|\d(?=/0))/(?P<p2>\d{{2}})(?!\d)
       )
       (?:
         (?P<join>,?\s+(?:(?i:{time_words})\s+)?|T|\s*[-–]\s*)
@@ -97,8 +103,11 @@ def _date(m: re.Match, w: DateWords) -> str | None:
         day, month, year = int(m["id"]), int(m["im"]), m["iy"]
     elif m["n1"]:
         a, b, year = m["n1"], m["n2"], m["n3"]
-        if m["nsep"] == "." and len(year) != 4 and (len(a) != 2 or len(b) != 2):
+        if m["nsep"] == "." and len(year) != 4 and (len(a) != 2 or len(b) != 2) and "0" not in (a[0], b[0]):
             return None  # 3.12.10 is a version
+        day, month = (int(a), int(b)) if w.order == "dmy" else (int(b), int(a))
+    elif m["s1_"] or m["w1"]:
+        a, b, year = (m["s1_"], m["s2_"], m["s3_"]) if m["s1_"] else (m["w1"], m["w2"], m["w3"])
         day, month = (int(a), int(b)) if w.order == "dmy" else (int(b), int(a))
     elif m["tm"]:
         day, month, year = int(m["td"]), _month(m["tm"], w), m["ty"]
@@ -177,18 +186,10 @@ def _said(m: re.Match, w: DateWords) -> tuple[str, str] | None:
 # \u200e03/\u200e2026 \u200f\u200e09:05"): they are not heard, and without them the date is recognized.
 _DIRECTION_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
 _RANGE = re.compile(r"\s*[-–]\s*")
-# 0.2.17, 192.168.1.1; not 1.234.567 (thousands) nor a piece of a longer number
-_DOTTED = re.compile(r"(?<![\d.,/:])(?!\d{1,3}(?:\.\d{3})+(?![.\d]))\d+(?:\.\d+){2,}(?![\d/:]|[.,]\d)")
-
-
-def _dots(text: str, language: str | None) -> str:
-    """The dots of a version in words, "0 punto 2 punto 17", as in the file names."""
-    dot = f" {profile(language).file_names.dot} "
-    return _DOTTED.sub(lambda m: m.group().replace(".", dot), text)
 
 
 def normalize(text: str, language: str | None = None) -> str:
-    """The text with dates, times and the dots of a version written in words; the rest does not change. In Grillo's language, or in the
+    """The text with dates and times written in words; the rest does not change. In Grillo's language, or in the
     one given ("it", "en")."""
     if not any(c.isdigit() for c in text):
         return text
@@ -210,8 +211,8 @@ def normalize(text: str, language: str | None = None) -> str:
             out += [gap, words]
         at, before = m.end(), kind
     if not out:
-        return _dots(text, language)
-    return _dots("".join(out) + text[at:], language)
+        return text
+    return "".join(out) + text[at:]
 
 
 def said_date(day: datetime.date, language: str | None = None, weekday: bool = True) -> str:

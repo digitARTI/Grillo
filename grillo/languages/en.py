@@ -182,6 +182,7 @@ _FILE_NAMES = FileNameWords(
     date="{month} {day}, {year}",
     time="at {hour}:{minute:02d}",
     seconds=":{second:02d}",
+    digits=("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"),
 )
 
 _DATES = DateWords(
