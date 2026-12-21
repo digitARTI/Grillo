@@ -301,7 +301,7 @@ def test_the_supervisor_prepares_before_reading_the_settings(tmp_path, monkeypat
     monkeypatch.setattr(supervisor.ctypes, "get_last_error", lambda: 0, raising=False)
     monkeypatch.setattr(supervisor, "_mutex", None)
     monkeypatch.setenv("APPDATA", str(tmp_path))   # on the Mac the lock is a file there
-    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda: None)   # no real permission asked
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)   # no real permission asked
     monkeypatch.setattr(supervisor, "Supervisor", FakeSupervisor)
     monkeypatch.setattr(supervisor.first_run, "prepare",
                         lambda spec: order.append(("prepare", spec is settings.SETTINGS)) or True)

@@ -762,14 +762,16 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def mac_permissions() -> None:
+def mac_permissions(reader: bool = False) -> None:
     """On macOS: says which permission of Privacy and security is missing (the first one) and opens its page. Grillo
     starts anyway: without them it talks, but it does not read the windows or press keys. Installed as an app nobody
-    reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it."""
+    reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it.
+    reader: the screen reader starts too. It says by itself, with its own voice, that Accessibility or Input monitoring
+    is missing, and opens the page (mac/startup.py): here they are left to it, or they would be said twice."""
     from .mac import app_install, permissions
 
-    missing = permissions.missing(ask=True)
-    if missing:
+    missing = permissions.missing(ask=True, keys=reader)   # asked all the same: macOS then lists Grillo
+    if missing and not (reader and missing[0] in ("accessibility", "input")):
         which = missing[0]
         if app_install.is_app():
             from .supervisor import say_without_core   # prints it too
@@ -778,9 +780,6 @@ def mac_permissions() -> None:
         elif which == "accessibility":
             print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
                     "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
-        elif which == "input":
-            print(_("Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
-                    "turn on the program you started Grillo from, then start Grillo again."))
         else:
             print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
                     "turn on the program you started Grillo from (Terminal), then start Grillo again."))

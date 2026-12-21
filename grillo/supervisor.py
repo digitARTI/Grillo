@@ -968,7 +968,7 @@ def main() -> int:
     if sys.platform == "darwin":
         from .__main__ import mac_permissions   # prints what is missing; Grillo starts anyway
 
-        mac_permissions()
+        mac_permissions(reader=read("general.start_reader"))
     log.info("Starting Grillo from %s", ROOT)
     # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
     # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).

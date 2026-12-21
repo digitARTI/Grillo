@@ -495,7 +495,7 @@ def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
         raise SystemExit
 
     monkeypatch.setattr(supervisor.first_run, "prepare", stop)
-    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda: None)
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)
     supervisor._early_request.clear()
     try:
         with pytest.raises(SystemExit):

@@ -65,12 +65,13 @@ def app_message(which: str) -> str:
              "turn on Grillo, then close Grillo and open it again.")
 
 
-def missing(ask: bool = False) -> list[str]:
-    """The permissions not given, in the order in which they matter: "accessibility", "input", "screen"."""
+def missing(ask: bool = False, keys: bool = True) -> list[str]:
+    """The permissions not given, in the order in which they matter: "accessibility", "input", "screen". keys: the
+    reader runs, which hears the keys; without it Input monitoring is neither looked at nor asked."""
     out = []
     if not accessibility(ask):
         out.append("accessibility")
-    if not input_monitoring(ask):
+    if keys and not input_monitoring(ask):
         out.append("input")
     if not screen_recording(ask):
         out.append("screen")

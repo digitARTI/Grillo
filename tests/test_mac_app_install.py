@@ -158,14 +158,15 @@ APP = {
 def mac(monkeypatch):
     """permissions.missing, the panes and the system's voice, all fake."""
     state = SimpleNamespace(missing=[], panes=[], spoken=[], app=False)
-    monkeypatch.setattr(permissions, "missing", lambda ask=False: list(state.missing))
+    monkeypatch.setattr(permissions, "missing",
+                        lambda ask=False, keys=True: [w for w in state.missing if keys or w != "input"])
     monkeypatch.setattr(permissions, "open_pane", state.panes.append)
     monkeypatch.setattr(supervisor, "say_without_core", state.spoken.append)
     monkeypatch.setattr(app_install, "is_app", lambda root=None: state.app)
     return state
 
 
-@pytest.mark.parametrize("which", ["accessibility", "input", "screen"])
+@pytest.mark.parametrize("which", ["accessibility", "screen"])
 def test_from_source_the_sentence_is_written_and_names_the_program(language, mac, capsys, which):
     mac.missing = [which]
     mac_permissions()
@@ -173,7 +174,7 @@ def test_from_source_the_sentence_is_written_and_names_the_program(language, mac
     assert mac.spoken == [] and mac.panes == [which]
 
 
-@pytest.mark.parametrize("which", ["accessibility", "input", "screen"])
+@pytest.mark.parametrize("which", ["accessibility", "screen"])
 def test_in_the_app_the_sentence_is_spoken_and_names_grillo(language, mac, which):
     mac.app, mac.missing = True, [which]
     mac_permissions()
@@ -193,6 +194,64 @@ def test_only_the_first_missing_permission_is_said(mac):
 def test_nothing_missing_nothing_said(mac, capsys):
     mac_permissions()
     assert capsys.readouterr().out == "" and mac.spoken == [] and mac.panes == []
+
+
+@pytest.mark.parametrize("app", [True, False])
+@pytest.mark.parametrize("which", ["accessibility", "input"])
+def test_with_the_reader_the_sentence_is_said_once_and_the_page_opened_once(mac, monkeypatch, capsys, app, which):
+    from grillo.mac import startup
+
+    mac.app, mac.missing = app, [which, "screen"]
+    monkeypatch.setattr(permissions, "accessibility", lambda ask=False: which != "accessibility")
+    monkeypatch.setattr(permissions, "input_monitoring", lambda ask=False: which != "input")
+    mac_permissions(reader=True)
+    by_reader = []
+    startup._permissions(by_reader.append)
+    assert len(mac.spoken + by_reader) == 1 and capsys.readouterr().out == ""
+    assert mac.panes == [which]
+
+
+@pytest.mark.parametrize("app", [True, False])
+def test_with_the_reader_the_screen_is_still_said_by_mac_permissions(mac, capsys, app):
+    mac.app, mac.missing = app, ["screen"]
+    mac_permissions(reader=True)
+    assert mac.panes == ["screen"]
+    said = mac.spoken[0] + "\n" if app else capsys.readouterr().out
+    assert said == _((APP if app else SOURCE)["screen"]) + "\n"
+
+
+def test_without_the_reader_input_monitoring_is_not_looked_at(mac):
+    mac.app, mac.missing = True, ["input", "screen"]
+    mac_permissions()
+    assert mac.spoken == [_(APP["screen"])] and mac.panes == ["screen"]
+
+
+def test_without_keys_input_monitoring_is_not_asked(monkeypatch):
+    asked = []
+    for name in ("accessibility", "input_monitoring", "screen_recording"):
+        monkeypatch.setattr(permissions, name, lambda ask=False, name=name: asked.append(name) or False)
+    assert permissions.missing(ask=True, keys=False) == ["accessibility", "screen"]
+    assert asked == ["accessibility", "screen_recording"]
+
+
+@needs_fcntl
+@pytest.mark.parametrize("start_reader", [True, False])
+def test_the_supervisor_says_whether_the_reader_starts(tmp_path, monkeypatch, start_reader):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr(supervisor, "_mutex", None)
+    monkeypatch.setattr(supervisor.signal, "signal", lambda *a: None)
+    read = supervisor.read
+    monkeypatch.setattr(supervisor, "read", lambda key: start_reader if key == "general.start_reader" else read(key))
+    monkeypatch.setattr(supervisor.first_run, "prepare", lambda spec: False)
+    monkeypatch.setattr(supervisor, "Supervisor", lambda **kw: SimpleNamespace(run=lambda: 0))
+    seen = []
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: seen.append(reader))
+    try:
+        assert supervisor.main() == 0
+    finally:
+        supervisor._mutex.close()
+    assert seen == [start_reader]
 
 
 @pytest.mark.parametrize("app", [True, False])

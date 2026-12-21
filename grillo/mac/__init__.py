@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """What the assistant needs on macOS: windows and controls (ax), keys and mouse (keyboard), the system (system),
-the permissions of Privacy and security (permissions). Loaded only on macOS: it needs PyObjC
-(requirements-mac.txt)."""
+the permissions of Privacy and security (permissions). Those need PyObjC (requirements-mac.txt) and are loaded only
+on macOS; app_install (is Grillo installed as an app?) is imported on every system, so it and this file must stay free
+of PyObjC."""
 
 
 def load_now(framework, names: str) -> None:

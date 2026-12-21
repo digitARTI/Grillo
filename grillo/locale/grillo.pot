@@ -1327,7 +1327,7 @@ msgid ""
 " on Grillo, then close Grillo and open it again."
 msgstr ""
 
-#: grillo/__main__.py grillo/mac/startup.py
+#: grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
 " on the program you started Grillo from, then start Grillo again."

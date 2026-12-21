@@ -1379,7 +1379,7 @@ msgstr ""
 "Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
 "Monitoraggio input, attiva Grillo, poi chiudi Grillo e riaprilo."
 
-#: grillo/__main__.py grillo/mac/startup.py
+#: grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
 " on the program you started Grillo from, then start Grillo again."
