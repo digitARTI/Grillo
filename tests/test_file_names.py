@@ -107,7 +107,7 @@ SPOKEN = {
     "en": [("IMG_20240312_154502.jpg", "eye em gee March 12, 2024 at 15:45:02 dot jay peg"),
            ("report_v1.0.3.pdf", "report version 1 dot 0 dot 3 dot P D F"),
            ("Screenshot 2024-03-12.png", "Screenshot March 12, 2024 dot P N G"),
-           ("foto_31-02-2024.jpg", "foto 31 0 2 2024 dot jay peg")],
+           ("foto_31-02-2024.jpg", "foto 31 zero two 2024 dot jay peg")],
 }
 
 
@@ -116,3 +116,18 @@ def test_in_every_language(language):
     for written, spoken in SPOKEN[language]:
         assert n(written) == spoken
         assert n(written, language) == spoken  # and when it is given the result is the same
+
+
+@pytest.mark.parametrize("written, said", [
+    ("intervista_10_02_26.mp3", "intervista 10 febbraio 26 punto emme pi tre"),
+    ("10-02-26.mp3", "10 febbraio 26 punto emme pi tre"),
+    ("10.02.26.mp3", "10 febbraio 26 punto emme pi tre"),
+    ("06_11_26, 00.34", "6 novembre 26, 00.34"),
+    ("31_02_26.mp3", "31 zero due 26 punto emme pi tre"),        # not a date
+    ("02_canzone.mp3", "zero due canzone punto emme pi tre"),    # a track
+    ("2026-10-03 alle 21.01.16.jpeg", "3 ottobre 2026 alle 21 zero uno 16 punto gei peg"),   # a time
+    ("2026-10-03 at 21.01.16.jpeg", "3 ottobre 2026 at 21 zero uno 16 punto gei peg"),
+    ("1_10_02_26.zip", "1 10 zero due 26 punto zip"),            # four numbers: who knows
+])
+def test_short_dates_and_leading_zeros_in_names(written, said):
+    assert n(written, "it") == said

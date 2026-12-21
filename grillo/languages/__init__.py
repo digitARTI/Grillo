@@ -27,6 +27,7 @@ class FileNameWords:
     date: str                   # {day} {month} {year}
     time: str                   # {hour} {minute} (ints)
     seconds: str                # added to time when there are seconds: {second} (int)
+    digits: tuple[str, ...]     # 0..9 in words: "02" is said "zero due", never "0 2", which a voice can take for a date
 
 
 @dataclass(frozen=True, eq=False)
