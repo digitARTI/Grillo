@@ -70,8 +70,9 @@ class FakeStream:
 
     def start(self):
         self.alive = True
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
+        thread = threading.Thread(target=self._run, daemon=True)
+        thread.start()
+        self.thread = thread  # only once started: the end of the test joins it from another thread
 
     def _run(self):
         out = np.zeros((self.samplerate // 200, self.channels), np.int16)
