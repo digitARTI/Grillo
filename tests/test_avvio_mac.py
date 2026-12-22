@@ -4,6 +4,7 @@
 sentence for the Grillo that restarts waits in a file, since the launcher's restart loses the environment. The root is
 a folder of the test; the real avvio.py also runs as a process, with a fake grillo package."""
 
+import importlib.util
 import json
 import logging
 import os
@@ -22,7 +23,7 @@ from grillo.mac import app_install  # noqa: E402
 
 MARK = {"base_mac": 1, "arch": "arm64", "app_mac": 1}
 ALREADY_OPEN = avvio._already_open  # the real one: the fixture root replaces it
-needs_fcntl = pytest.mark.skipif(sys.platform == "win32", reason="the lock file: on Windows it is a mutex")
+needs_fcntl = pytest.mark.skipif(importlib.util.find_spec("fcntl") is None, reason="needs a real file lock (flock)")
 # Another Grillo: it holds grillo.lock as grillo/instance.py does, until its input is closed.
 HOLDER = "import fcntl, sys\nf = open(sys.argv[1], 'a')\nfcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n" \
          "print('held', flush=True)\nsys.stdin.read()\n"
@@ -318,6 +319,7 @@ def test_on_the_mac_main_gives_grillo_the_language_the_person_chose(mac_home, mo
     (mac_home.tmp / "root" / "mac-app.json").write_text(json.dumps(MARK))
     monkeypatch.setattr(sys, "argv", ["avvio"])
     monkeypatch.setattr(avvio, "_update", lambda: None)
+    monkeypatch.setattr(avvio, "_already_open", lambda: False)   # about the language: no look at any lock
     seen = []
     monkeypatch.setattr(avvio.runpy, "run_module", lambda name, **k: seen.append(
         (os.environ.get("GRILLO_LANGUAGE"), os.environ.get("GRILLO_LANGUAGE_FROM_LAUNCHER"))))
@@ -397,6 +399,14 @@ def test_from_the_source_the_lock_is_not_looked_at(root, monkeypatch, other_gril
     monkeypatch.setenv("APPDATA", str(root / "support"))
     other_grillo(root / "support")
     assert not ALREADY_OPEN()
+
+
+def test_without_fcntl_the_look_at_the_lock_does_not_stop_a_start(root, monkeypatch, caplog):
+    mark(root, monkeypatch)
+    monkeypatch.setitem(sys.modules, "fcntl", None)   # an import of it raises ImportError
+    with caplog.at_level(logging.WARNING):
+        assert not ALREADY_OPEN()
+    assert "cannot be looked at" in caplog.text
 
 
 @needs_fcntl

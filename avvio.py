@@ -320,8 +320,13 @@ def _recover() -> None:
 
 def _mac_lock_held() -> bool:
     """Another process holds grillo.lock of the settings folder, the lock of grillo/instance.py (APPDATA only if set,
-    as there). It looks by taking a shared lock for a moment, and never creates the file."""
-    import fcntl
+    as there). It looks by taking a shared lock for a moment, and never creates the file. False when it cannot look:
+    a Grillo not known to be open must not keep every start from applying its update."""
+    try:
+        import fcntl
+    except ImportError:  # macOS always has it: never a reason for Grillo not to start
+        logging.getLogger("grillo.avvio").warning("The lock of Grillo cannot be looked at: no fcntl")
+        return False
 
     support = Path(os.environ.get("APPDATA") or Path.home() / "Library" / "Application Support")
     try:
