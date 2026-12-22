@@ -18,9 +18,9 @@ Il comando funziona con le release successive alla 0.2.18, le prime che portano 
 Serve un Mac con chip Apple o con processore Intel e una connessione a Internet. Non servono git, Python né la password di
 amministratore.
 
-<!-- DA DEFINIRE dopo le prove dal vivo: sistemi supportati, e se il pacchetto Intel è stato provato. -->
-Quello che è stato provato è macOS 15 o successivo; il 13 e il 14 no. Il comando di installazione rifiuta le versioni più
-vecchie di macOS 13.
+Grillo è stato installato, aperto, chiuso e disinstallato su un Mac vero con macOS 26 (chip Apple) e con macOS 15.8
+(processore Intel). macOS 13 e 14 non sono stati provati. Il comando di installazione rifiuta le versioni più vecchie di
+macOS 13.
 
 ### Eseguire il comando
 
@@ -184,6 +184,12 @@ restano nel Portachiavi.
 - «Grillo non è installato completamente. Esegui di nuovo il comando di installazione.»
 - «Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.» Controlla lo spazio
   libero sul disco e i permessi di quella cartella.
+- «Grillo si è fermato per un errore. Attiva VoiceOver con Comando F5, poi apri di nuovo Grillo dalla cartella
+  Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.» Prima premi OK.
+
+**Grillo non parte e lo dice** solo con la voce del Mac, senza finestra: «Grillo non parte. Attiva VoiceOver con Comando
+F5, apri Terminale ed esegui di nuovo il comando di installazione.» Se un aggiornamento era in prova, Grillo torna invece
+alla versione precedente e te lo dice.
 
 **Il comando di installazione si ferma e dice perché.** Le frasi più comuni:
 

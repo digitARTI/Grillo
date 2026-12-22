@@ -16,8 +16,8 @@ The command works with the releases after 0.2.18, the first ones that carry the 
 You need a Mac with an Apple chip or an Intel processor and an Internet connection. You do not need git, Python or an
 administrator password.
 
-<!-- TO SETTLE after the live tests: supported systems, and whether the Intel package has been tried. -->
-macOS 15 or later is what has been tried; 13 and 14 are not. The install command refuses anything older than macOS 13.
+Grillo has been installed, opened, closed and uninstalled on a real Mac with macOS 26 (Apple chip) and with macOS 15.8
+(Intel processor). macOS 13 and 14 have not been tried. The install command refuses anything older than macOS 13.
 
 ### Run the command
 
@@ -178,6 +178,12 @@ in the keychain.
 - «Grillo is not installed completely. Run the install command again.»
 - «Grillo cannot start: it cannot use its folder, Library, Application Support, Grillo.» Check the free space on the
   disk and the permissions of that folder.
+- «Grillo stopped because of an error. Turn on VoiceOver with Command F5, then open Grillo again from the Applications
+  folder. If it stops again, run the install command again.» Press OK first.
+
+**Grillo does not start and says so** with the Mac's voice only, without a window: «Grillo does not start. Turn on
+VoiceOver with Command F5, open Terminal and run the install command again.» If an update was on trial, Grillo goes back
+to the previous version instead, and tells you.
 
 **The install command stops and says why.** The most common sentences:
 
