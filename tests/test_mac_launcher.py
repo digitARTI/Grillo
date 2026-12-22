@@ -123,9 +123,54 @@ def test_starts_python_in_the_root_with_the_arguments_and_the_environment(launch
     env.pop("GRILLO_LANGUAGE", None)
     r = subprocess.run([str(launcher), "--settings", "two words"], env=env, capture_output=True, text=True, timeout=WAIT)
     assert r.returncode == 0, r.stderr
-    assert log_of(root).splitlines() == [str(root.resolve()), "[-m]", "[avvio]", "[--settings]", "[two words]",
+    assert log_of(root).splitlines() == [str(root.resolve()), "[-E]", "[-s]", "[-m]", "[avvio]", "[--settings]", "[two words]",
                                          "from the launcher", "oops", "language=unset"]
     assert r.stdout == r.stderr == ""
+
+
+def test_the_libraries_and_variables_of_the_person_are_not_loaded(launcher, root, tmp_path):
+    """-E -s, as every start on Windows: nothing of PYTHONPATH & co. nor of ~/.local comes before the package."""
+    theirs = tmp_path / "theirs" / "grillo"
+    theirs.mkdir(parents=True)
+    (theirs / "__init__.py").write_text("")
+    fake_python(root, f'exec "{sys.executable}" "$@"\n')
+    (root / "avvio.py").write_text("import importlib.util, sys\n"
+                                   "spec = importlib.util.find_spec('grillo')\n"
+                                   "print(spec.origin if spec else 'no grillo')\n"
+                                   "print(sys.flags.ignore_environment, sys.flags.no_user_site)\n")
+    r = launch(launcher, root, PYTHONPATH=str(theirs.parent))
+    assert r.returncode == 0, log_of(root)
+    assert str(theirs) not in log_of(root)
+    assert log_of(root).splitlines()[-1] == "1 1"
+
+
+DIED = ("Grillo stopped because of an error", "Grillo si è fermato per un errore")  # the Mac's language
+
+
+@pytest.mark.parametrize("name", ["KILL", "SEGV", "ABRT"])
+def test_a_python_killed_by_a_signal_nobody_asked_for_is_said(launcher, root, name):
+    fake_python(root, f"kill -{name} $$\n")
+    r = launch(launcher, root)
+    assert r.returncode == 128 + getattr(signal, f"SIG{name}")
+    assert any(text in log_of(root) for text in DIED)
+
+
+@pytest.mark.parametrize("body", ["kill -TERM $$\n", "kill -INT $$\n", "exit 1\n", "exit 0\n"])
+def test_a_quit_or_a_python_that_ends_by_itself_is_not_said(launcher, root, body):
+    """With exit 1 it is avvio.py that has spoken: the launcher does not say a second sentence."""
+    fake_python(root, body)
+    launch(launcher, root)
+    assert "Grillo" not in log_of(root)
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_python_that_dies_of_the_forwarded_quit_is_not_said(launcher, root, running, number):
+    fake_python(root, 'trap "kill -KILL $$" TERM INT\ntouch ready\nwhile :; do sleep 0.1; done\n')
+    p = running(root)
+    until((root / "ready").exists)
+    p.send_signal(number)
+    p.wait(timeout=WAIT)
+    assert not any(text in log_of(root) for text in DIED)
 
 
 def test_the_root_is_in_the_home_folder_without_grillo_root(launcher, root, tmp_path):

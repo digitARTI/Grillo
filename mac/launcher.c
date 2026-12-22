@@ -74,7 +74,7 @@ static int say_why(const char *english, const char *italian_text) {
     signal(SIGINT, SIG_DFL);
     signal(SIGCHLD, SIG_DFL);
     sigprocmask(SIG_UNBLOCK, &waited, NULL);
-    char script[512];
+    char script[640];
     snprintf(script, sizeof script,
              "display dialog \"%s\" with title \"Grillo\" buttons {\"OK\"} default button \"OK\" with icon caution",
              text);
@@ -90,6 +90,16 @@ static int say_why(const char *english, const char *italian_text) {
 static int not_installed(void) {
     return say_why("Grillo is not installed completely. Run the install command again.",
                    "Grillo non è installato completamente. Esegui di nuovo il comando di installazione.");
+}
+
+// Python was killed, by a crash for example: nothing of Grillo is left to say it. A Python that ends by itself has
+// said why (avvio.py), and a request to quit (SIGTERM, SIGINT), forwarded or not, needs no words.
+static void stopped_by(int number, int asked) {
+    if (asked || number == SIGTERM || number == SIGINT) return;
+    say_why("Grillo stopped because of an error. Turn on VoiceOver with Command F5, then open Grillo again from "
+            "the Applications folder. If it stops again, run the install command again.",
+            "Grillo si è fermato per un errore. Attiva VoiceOver con Comando F5, poi apri di nuovo Grillo dalla "
+            "cartella Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.");
 }
 
 // The root or its lock cannot be used: the folder of another user, permissions, a full disk.
@@ -180,12 +190,16 @@ int main(int argc, char *argv[]) {
 
     char python[PATH_MAX];
     join(python, root, "python/bin/python3.12");
-    char **command = calloc((size_t)argc + 3, sizeof *command);
+    // -E -s, as every start on Windows: no PYTHONPATH & co., no libraries of the user (~/.local) before the package's.
+    // The children of Grillo get them from the supervisor.
+    char **command = calloc((size_t)argc + 5, sizeof *command);
     if (!command) return 1;
     command[0] = python;
-    command[1] = "-m";
-    command[2] = "avvio";
-    for (int i = 1; i < argc; i++) command[i + 2] = argv[i];
+    command[1] = "-E";
+    command[2] = "-s";
+    command[3] = "-m";
+    command[4] = "avvio";
+    for (int i = 1; i < argc; i++) command[i + 4] = argv[i];
 
     for (;;) {
         int stop = asked_to_stop();
@@ -205,7 +219,10 @@ int main(int argc, char *argv[]) {
                 kill(child, number);  // not yet waited for, so the PID is still its own
             }
         }
-        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+        if (WIFSIGNALED(status)) {
+            stopped_by(WTERMSIG(status), stop || asked_to_stop());
+            return 128 + WTERMSIG(status);
+        }
         if (WEXITSTATUS(status) != RESTART) return WEXITSTATUS(status);
         if (stop) return 128 + stop;  // it was asked to quit: no restart
         while (now() - started < 1.0 && !asked_to_stop()) usleep(50000);  // at most one start a second
