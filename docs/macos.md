@@ -167,7 +167,7 @@ in the keychain.
 - **Models, logs, the assistant's memory and `.env`** stay in your copy of the source code. They are not moved: the app
   downloads the models again when it needs them.
 - **The app and the source code cannot run together**, because they share the settings. If one is on, the other does not
-  start. From Terminal you read «Grillo is already open.»; the app just does not open.
+  start. From Terminal you read «Grillo is already open.»; the app says it aloud with the Mac's voice.
 - The install command closes a Grillo started from the source code too.
 - `--purge` deletes the settings that the source code uses as well.
 

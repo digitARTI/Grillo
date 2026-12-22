@@ -486,6 +486,29 @@ def test_signal_before_the_interface_links_is_held_and_delivered(make, log_file)
     assert not s._open_pending.is_set()
 
 
+@pytest.mark.parametrize("app", [True, False])
+def test_a_second_start_is_said_aloud_only_by_the_mac_app(tmp_path, monkeypatch, capsys, app):
+    """Opened while Grillo is already on (from the source, or left on by a launcher that was killed): nobody reads
+    what the app prints, so it is said with the system's voice, once. From the source the Terminal shows it."""
+    from grillo.mac import app_install
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: app)
+    spoken: list[str] = []
+    monkeypatch.setattr(supervisor, "say_without_core", spoken.append)   # nothing is really said
+    held = instance.lock(role="supervisor")
+    before = signal.getsignal(signal.SIGUSR1)
+    try:
+        assert supervisor.main() == 0
+    finally:
+        held.close()
+        supervisor._mutex = None
+    assert signal.getsignal(signal.SIGUSR1) == before
+    sentence = _("Grillo is already open.")
+    assert spoken == ([sentence] if app else [])
+    assert (sentence in capsys.readouterr().out) is not app   # say_without_core prints it itself
+
+
 def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     before = signal.getsignal(signal.SIGUSR1)

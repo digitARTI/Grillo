@@ -198,7 +198,7 @@ asks an administrator again.
 
 This is Grillo installed with `install-grillo.sh` ([macos.md](macos.md)), not Grillo run from the source code, which is
 updated with `git pull`. The mark is `mac-app.json` in the Grillo folder. The check, the daily notice and Grillo plus U
-work as above; the «Update Grillo» and «Go back to the previous version» items of the menu are Windows only.
+work as above, and so do the «Update Grillo» and «Go back to the previous version» items of the menu.
 
 **Which update.** The Mac ignores `base` and `pacchetti_minimi`, which are about the Windows libraries. It compares the
 manifest's `base_mac` (1 if missing) with the one in its `mac-app.json`: if the manifest's is higher, the whole package of

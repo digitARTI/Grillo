@@ -198,7 +198,7 @@ l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
 
 È Grillo installato con `install-grillo.sh` ([macos.md](macos.md)), non Grillo avviato dal codice sorgente, che si aggiorna
 con `git pull`. Il segno è `mac-app.json` nella cartella di Grillo. Il controllo, l'avviso giornaliero e tasto Grillo più U
-funzionano come sopra; le voci «Aggiorna Grillo» e «Torna alla versione precedente» del menu ci sono solo su Windows.
+funzionano come sopra, e così le voci «Aggiorna Grillo» e «Torna alla versione precedente» del menu.
 
 **Quale aggiornamento.** Il Mac ignora `base` e `pacchetti_minimi`, che riguardano le librerie di Windows. Confronta il
 `base_mac` del manifesto (1 se manca) con quello del suo `mac-app.json`: se quello del manifesto è più alto serve il

@@ -173,7 +173,7 @@ restano nel Portachiavi.
 - **Modelli, diari, memoria dell'assistente e `.env`** restano nella tua copia del codice sorgente. Non vengono spostati:
   l'app riscarica i modelli quando le servono.
 - **L'app e il codice sorgente non possono girare insieme**, perché usano le stesse impostazioni. Se uno è acceso, l'altro
-  non parte. Da Terminale leggi «Grillo è già aperto.»; l'app semplicemente non si apre.
+  non parte. Da Terminale leggi «Grillo è già aperto.»; l'app lo dice a voce, con la voce del Mac.
 - Il comando di installazione chiude anche un Grillo avviato dal codice sorgente.
 - `--purge` cancella anche le impostazioni che usa il codice sorgente.
 

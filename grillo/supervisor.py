@@ -1037,7 +1037,12 @@ def main() -> int:
             signal.signal(signal.SIGUSR1, lambda number, frame: _early_request.set())
     if already:
         log.info("Grillo is already open: not starting another one")
-        print(_("Grillo is already open."))
+        if app_install.is_app():
+            # Nobody reads what the app prints: said once, without waiting for the voice. A second double click
+            # while the app runs does not come here: macOS starts no second launcher.
+            say_without_core(_("Grillo is already open."))
+        else:
+            print(_("Grillo is already open."))
         return 0
     if sys.platform == "darwin":
         from .__main__ import mac_permissions   # prints what is missing; Grillo starts anyway
