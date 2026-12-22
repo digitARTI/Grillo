@@ -27,6 +27,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .. import channel, settings, overlay
 from ..i18n import N_, _
+from ..mac import app_install
 from .disc import Disc
 from ..settings import read
 
@@ -35,22 +36,27 @@ log = logging.getLogger("grillo.ui")
 HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(HINT) where it is shown
 
 # (key, text in the menu, to translate with _() when shown): the icon menu and the Grillo+N one are the same list.
-MENU_ITEMS = [
-    ("impostazioni", N_("&Settings…")),
-    ("comandi", N_("&Keyboard commands…")),
-    ("dizionario", N_("Pronunciation &dictionary…")),
-    ("cronologia", N_("Conversation &history…")),
-    ("overlay", N_("Show the &overlay")),
-    ("voce", N_("Pause &voice")),
-    ("diagnostica", N_("Diagnosti&cs…")),
-    ("guida", N_("&Guided setup…")),
-    # Windows only: the Mac downloads its models as before.
-    *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
-    # Windows only: on the Mac the update and the way back are not there yet.
-    *([("aggiorna", N_("&Update Grillo")),
-       ("indietro", N_("Go &back to the previous version"))] if sys.platform == "win32" else []),
-    ("esci", N_("&Exit Grillo")),
-]
+def menu_items() -> list[tuple[str, str]]:
+    # The update and the way back: on Windows, and on a Mac installed as an app. From the source, git does both.
+    updates = sys.platform == "win32" or app_install.is_app()
+    return [
+        ("impostazioni", N_("&Settings…")),
+        ("comandi", N_("&Keyboard commands…")),
+        ("dizionario", N_("Pronunciation &dictionary…")),
+        ("cronologia", N_("Conversation &history…")),
+        ("overlay", N_("Show the &overlay")),
+        ("voce", N_("Pause &voice")),
+        ("diagnostica", N_("Diagnosti&cs…")),
+        ("guida", N_("&Guided setup…")),
+        # Windows only: the Mac downloads its models as before.
+        *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
+        *([("aggiorna", N_("&Update Grillo")),
+           ("indietro", N_("Go &back to the previous version"))] if updates else []),
+        ("esci", N_("&Exit Grillo")),
+    ]
+
+
+MENU_ITEMS = menu_items()
 
 
 def bring_to_front(w) -> None:

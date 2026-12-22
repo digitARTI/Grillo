@@ -828,6 +828,33 @@ def test_from_the_source_the_updater_cannot_close_for_good(make, monkeypatch):
     assert make([]).updater.give_up is None
 
 
+def test_in_the_app_the_menus_way_back_goes_all_the_way_to_the_restart_code(make, as_app, monkeypatch, tmp_path):
+    """"Go back to the previous version" from the Grillo menu: the interface's message marks the version, says so
+    and ends with the code the launcher starts Grillo again on. avvio.py then puts the old one back."""
+    from grillo import aggiorna, updater
+
+    root = tmp_path / "root"
+    (root / "grillo.vecchia").mkdir(parents=True)
+    (root / "aggiornamenti").mkdir()
+    monkeypatch.setattr(aggiorna, "_root", lambda: root)
+    monkeypatch.setattr(updater, "RESTART_WAIT", 0)
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    s = make([])
+    s._message("interfaccia", {"t": "torna_indietro"}, b"")
+    assert s.exit.wait(10) and s.exit_code == as_app.RESTART
+    assert aggiorna.marked_failed(root)
+    assert any(_("I am going back to the previous version. I am restarting, I will be back in a few seconds.") == text
+               for text in s.spoken)
+
+
+def test_in_the_app_the_menus_update_item_asks_the_updater(make, as_app, monkeypatch):
+    s = make([])
+    asked = threading.Event()
+    monkeypatch.setattr(s.updater, "request", asked.set)
+    s._message("interfaccia", {"t": "aggiorna"}, b"")
+    assert asked.wait(10)
+
+
 @pytest.fixture
 def late_sigterm_harmless():
     """A second SIGTERM that a loaded Mac delivers after run() has put the previous handler back must not end pytest:

@@ -118,8 +118,10 @@ dall'icona nella barra dei menu, e scegliere «Esci da Grillo». Blocco maiuscol
 
 ## Aggiornare: Grillo più U
 
-Grillo controlla una volta al giorno se c'è una versione nuova e te lo dice. Per averla premi tasto Grillo più U. Sul Mac
-il menu di Grillo non ha la voce per aggiornare né «Torna alla versione precedente»: si usa il tasto.
+Grillo controlla una volta al giorno se c'è una versione nuova e te lo dice. Per averla premi tasto Grillo più U, oppure
+scegli «Aggiorna Grillo» nel menu di Grillo (Grillo più N, o l'icona nella barra dei menu). Lo stesso menu ha «Torna alla
+versione precedente», per la versione prima dell'ultimo aggiornamento del codice; dopo un aggiornamento del pacchetto
+intero non ce n'è una.
 
 **Un aggiornamento del codice** è piccolo. Grillo dice «Scarico Grillo X.», poi «Aggiornamento pronto.» con le note, poi
 «Mi riavvio per aggiornarmi, torno tra pochi secondi». Dopo il riavvio dice che è aggiornato. Se la versione nuova non

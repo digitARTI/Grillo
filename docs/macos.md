@@ -113,8 +113,9 @@ icon in the menu bar, and choose «Exit Grillo». Caps Lock goes back as it was,
 
 ## Updating: Grillo plus U
 
-Grillo checks for a new version once a day and tells you. Press Grillo plus U to get it. The Grillo menu on the Mac has no
-update item and no «Go back to the previous version»: the key is the way.
+Grillo checks for a new version once a day and tells you. Press Grillo plus U to get it, or choose «Update Grillo» in the
+Grillo menu (Grillo plus N, or the icon in the menu bar). The same menu has «Go back to the previous version», for the
+version before the last update of the code; after an update of the whole package there is none.
 
 **An update of the code** is small. Grillo says «Downloading Grillo X.», then «Update ready.» with the notes, then «I am
 restarting to update, I will be back in a few seconds.» After the restart it says that it is updated. If the new version
