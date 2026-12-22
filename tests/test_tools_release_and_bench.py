@@ -260,6 +260,80 @@ def test_the_real_repo_passes_the_mac_rule_today():
     assert P.needs_mac_base(["grillo/version.py", "avvio.py"], "v0.0.0") is None
 
 
+# --- what of the Mac app reaches an installed Mac only with the whole package ---------------------------------------
+
+def _app_repo(tmp_path, app_at_tag: bool = True):
+    """A repo with a tag v0.3.0; app_at_tag: the Mac app's files were already there."""
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "grillo" / "version.py").write_text(_versions(1, 1), encoding="utf-8")
+    (tmp_path / "avvio.py").write_text("x = 1\n", encoding="utf-8")
+    if app_at_tag:
+        (tmp_path / "mac" / "it.lproj").mkdir(parents=True)
+        for name in ("launcher.c", "Info.plist.in", "Grillo.icns", "it.lproj/InfoPlist.strings"):
+            (tmp_path / "mac" / name).write_text("old\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.3.0")
+
+
+def _versions(mac_base: int, app_mac: int) -> str:
+    return f'VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = {mac_base}\nAPP_MAC = {app_mac}\n'
+
+
+def _set_versions(repo, mac_base: int, app_mac: int):
+    (repo / "grillo" / "version.py").write_text(_versions(mac_base, app_mac), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["avvio.py", "mac/Grillo.icns", "mac/new-file"])
+def test_outside_grillo_on_the_mac_needs_a_higher_mac_base(tmp_path, name):
+    _app_repo(tmp_path)
+    _commit(tmp_path, name, "new\n")
+    problem = P.check_base(tmp_path)
+    assert problem and name in problem and "v0.3.0" in problem and "MAC_BASE is still 1" in problem
+    assert "APP_MAC is still" not in problem
+    _set_versions(tmp_path, 2, 1)
+    assert P.check_base(tmp_path) is None
+
+
+@pytest.mark.parametrize("name", ["mac/launcher.c", "mac/Info.plist.in", "mac/it.lproj/InfoPlist.strings"])
+def test_a_changed_app_needs_a_higher_app_mac_too(tmp_path, name):
+    _app_repo(tmp_path)
+    _commit(tmp_path, name, "new\n")
+    problem = P.check_base(tmp_path)
+    assert "MAC_BASE is still 1" in problem and "APP_MAC is still 1" in problem and name in problem
+    _set_versions(tmp_path, 2, 1)   # the Macs get the package, whose script keeps the old app
+    problem = P.check_base(tmp_path)
+    assert "APP_MAC is still 1" in problem and "MAC_BASE is still" not in problem
+    _set_versions(tmp_path, 1, 2)   # a new app that installed Macs never ask for
+    problem = P.check_base(tmp_path)
+    assert "MAC_BASE is still 1" in problem and "APP_MAC is still" not in problem
+    _set_versions(tmp_path, 2, 2)
+    assert P.check_base(tmp_path) is None
+
+
+def test_a_higher_app_mac_alone_needs_a_higher_mac_base(tmp_path):
+    _app_repo(tmp_path)
+    _commit(tmp_path, "grillo/version.py", _versions(1, 2))
+    problem = P.check_base(tmp_path)
+    assert problem and "APP_MAC" in problem and "MAC_BASE is still 1" in problem
+    _set_versions(tmp_path, 2, 2)
+    assert P.check_base(tmp_path) is None
+
+
+def test_the_first_release_of_the_mac_app_is_not_refused(tmp_path):
+    """The app was not there at the last tag: no Mac is installed, although avvio.py is older and has changed."""
+    _app_repo(tmp_path, app_at_tag=False)
+    (tmp_path / "mac").mkdir()
+    _commit(tmp_path, "mac/launcher.c", "new\n")
+    _commit(tmp_path, "mac/Info.plist.in", "new\n")
+    _commit(tmp_path, "avvio.py", "x = 2\n")
+    assert P.check_base(tmp_path) is None
+
+
 def test_check_base_sees_a_file_moved_out_of_the_package(tmp_path):
     """git shows a renamed file only with its new name, unless told otherwise: the old one must count."""
     import shutil

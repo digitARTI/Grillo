@@ -182,11 +182,20 @@ installed Mac only with the whole package, and a Mac asks for the whole package 
 own.
 
 - **`MAC_BASE`** goes up whenever the new code does not work with what an installed Mac has outside `grillo/`: the
-  libraries of `requirements-mac.lock`, Python, or `avvio.py`. `publish_release.py` refuses to publish if
-  `requirements-mac.lock` changed since the last release tag and `MAC_BASE` did not. It checks nothing else.
+  libraries of `requirements-mac.lock`, Python, `avvio.py`, `Grillo.app`. Raise it also when installed Macs must get
+  something else the package brings: a change of `install-grillo.sh` they need, or the license texts.
 - **`APP_MAC`** goes up when `Grillo.app` changes: `mac/launcher.c`, `mac/Info.plist.in`, the permission texts or the
-  icon. The install script replaces the app only when it is missing, not signed with our certificate, or older. Nothing
-  checks that you raised it. For the Macs already installed to receive the new app at once, raise `MAC_BASE` too.
+  icon. The install script replaces the app only when it is missing, not signed with our certificate, or older. A new
+  `APP_MAC` reaches the Macs already installed only with a higher `MAC_BASE`.
+
+`publish_release.py` refuses to publish, compared with the last release tag:
+
+- if `requirements-mac.lock`, `avvio.py`, any file of `mac/` or `APP_MAC` changed and `MAC_BASE` did not go up;
+- if `mac/launcher.c`, `mac/Info.plist.in` or a `mac/*.lproj` file changed and `APP_MAC` did not go up.
+
+While the last release has no Mac app (no `mac/launcher.c` in its tag), only the rule for `requirements-mac.lock` counts.
+It does not check the rest: Python, the icon against `APP_MAC`, `tools/create_mac_app.py` (which also shapes the app),
+`install-grillo.sh` and the licenses are yours to decide.
 
 ## An urgent fix
 

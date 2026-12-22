@@ -13,7 +13,9 @@ builds and checks everything without touching anything. Without --dry-run the tr
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
 (with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not; the documents
 (*.md) and the sources of the programs in nativo/ do not count. And when requirements-mac.lock (the libraries of the
-Mac package) changed since that tag but MAC_BASE did not.
+Mac package) changed since that tag but MAC_BASE did not. Once the tag has the Mac app, also when mac/, avvio.py or
+APP_MAC changed without a higher MAC_BASE, and when mac/launcher.c, mac/Info.plist.in or mac/*.lproj changed without a
+higher APP_MAC.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
@@ -143,14 +145,50 @@ def mac_base_problem(changed: list[str], existed: bool, old_mac_base: int, new_m
             "MAC_BASE in grillo/version.py: those Macs will then ask for the whole package.")
 
 
+def app_mac_of(text: str) -> int:
+    """APP_MAC in the text of grillo/version.py; 1 where it is not written."""
+    m = re.search(r"(?m)^APP_MAC = (\d+)", text)
+    return int(m.group(1)) if m else 1
+
+
+# What of the Mac app is outside grillo/: it reaches an installed Mac only with the whole package.
+MAC_OUTSIDE = ("mac/", "avvio.py")
+# The files the app is built from. The install script replaces Grillo.app only for a higher APP_MAC.
+APP_SOURCES = re.compile(r"mac/(launcher\.c|Info\.plist\.in|[^/]+\.lproj/.+)")
+MAC_APP = "mac/launcher.c"  # at the last tag: Macs may have Grillo installed as an app
+
+
+def mac_app_problems(changed: list[str], old: str, new: str, tag: str) -> list[str]:
+    """What the installed Macs would never receive, old and new being grillo/version.py at the tag and now: files of
+    the app and avvio.py without a higher MAC_BASE, a changed app without a higher APP_MAC."""
+    problems = []
+    outside = sorted(f for f in changed if f.startswith(MAC_OUTSIDE))
+    if app_mac_of(new) != app_mac_of(old):
+        outside.append("APP_MAC")
+    if outside and mac_base_of(new) <= mac_base_of(old):
+        shown = ", ".join(outside[:5]) + (f" and {len(outside) - 5} more" if len(outside) > 5 else "")
+        problems.append(f"What an installed Mac gets only with the whole package changed since {tag} ({shown}), but "
+                        f"MAC_BASE is still {mac_base_of(new)}: raise it in grillo/version.py.")
+    app = sorted(f for f in changed if APP_SOURCES.fullmatch(f))
+    if app and app_mac_of(new) <= app_mac_of(old):
+        problems.append(f"Grillo.app changed since {tag} ({', '.join(app)}), but APP_MAC is still {app_mac_of(new)}: "
+                        "the install script would keep the old app. Raise APP_MAC in grillo/version.py.")
+    return problems
+
+
 def needs_mac_base(changed: list[str], tag: str, repo: Path = ROOT) -> str | None:
-    """mac_base_problem() for the files changed since the tag, with MAC_BASE then and now. Stricter than the rule for
-    the Windows libraries, which is only a note."""
-    if MAC_LIBRARIES not in changed:
-        return None
-    old = _at_tag(repo, tag, "grillo/version.py")
-    return mac_base_problem(changed, _at_tag(repo, tag, MAC_LIBRARIES) is not None, mac_base_of(old or ""),
-                            mac_base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")), tag)
+    """What the files changed since the tag ask of MAC_BASE and APP_MAC, one problem per line; None if nothing.
+    Stricter than the rule for the Windows libraries, which is only a note. Where the tag has no Mac app, only the
+    libraries count: no Mac has an app or an avvio.py to replace."""
+    old = _at_tag(repo, tag, "grillo/version.py") or ""
+    new = (repo / "grillo" / "version.py").read_text(encoding="utf-8")
+    problems = []
+    if MAC_LIBRARIES in changed:
+        problems.append(mac_base_problem(changed, _at_tag(repo, tag, MAC_LIBRARIES) is not None, mac_base_of(old),
+                                         mac_base_of(new), tag))
+    if _at_tag(repo, tag, MAC_APP) is not None:
+        problems += mac_app_problems(changed, old, new, tag)
+    return "\n".join(p for p in problems if p) or None
 
 
 def check_base(repo: Path = ROOT) -> str | None:
