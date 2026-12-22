@@ -116,22 +116,7 @@ standard di un'installazione per tutti gli utenti (l'installatore ne farebbe una
 non conoscono questa strada. A chi ha installato la 0.2.6 (l'unica con `BASE` 5) Grillo dice che è già aggiornato: deve
 installare a mano una versione successiva.
 
-**Su un Mac con Grillo installato come app** il codice si aggiorna allo stesso modo. Quando cambiano le librerie (il
-`base_mac` del manifesto è più alto di quello installato) serve il pacchetto intero per il processore del Mac, con le
-stesse frasi e gli stessi consensi dell'installatore di Windows: il primo Grillo+U dice la dimensione, il secondo
-scarica, il terzo installa. Il pacchetto ha il suo manifesto firmato, `grillo-X.Y.Z-mac-<arch>.json` con il suo `.sig`
-(`versione`, `arch`, `base_mac`, `pacchetto`, `dimensione`, `sha256`); un manifesto con `trial` si rifiuta. Dopo
-dimensione e SHA-256, ricontrollati subito prima, il pacchetto si estrae in `aggiornamenti/mac-package/extracted` (ci
-entra solo questo utente; percorsi assoluti, `..`, collegamenti che escono e file di dispositivo lo fanno rifiutare).
-Grillo dice «Installo Grillo X: Grillo si chiude e si riapre da solo.» ed esegue `install-grillo.sh --from <cartella>
---open` del pacchetto, che chiude Grillo, scambia i file e lo riapre; quello che dice lo script va in
-`logs/install.log`. Se lo script fallisce, Grillo lo dice: subito se era ancora aperto, altrimenti al prossimo avvio
-(lo script riapre il Grillo che aveva chiuso). Mentre lo script lavora l'assistente non comincia niente di nuovo, e lo
-dice. Con `--open` la persona non resta senza Grillo in silenzio: lo script riprova ad aprirlo e, se non ci riesce, o
-Grillo non si chiude, o i file di prima non si sono potuti rimettere (allora non apre niente), lo dice con il `say` del
-Mac. Un pacchetto con un `base_mac` più basso di quello che chiede il manifesto del codice non viene offerto. La cartella
-estratta si toglie quando lo script finisce o al prossimo
-avvio; il file scaricato resta per riprovare finché quella versione non è installata.
+Un Mac con Grillo installato come app è diverso in alcuni punti: [sotto](#il-mac-installato-come-app).
 
 **Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un
 aggiornamento non lo sostituisce mai. Prima di avviare Grillo carica `grillo\aggiorna.py` dal suo percorso
@@ -208,6 +193,49 @@ lo scrive nel diario e in un messaggio che dice a un amministratore di usare que
 **Limiti.** Un utente può tenere occupata l'attività e ritardare gli altri per al massimo 15 minuti (il suo tempo
 massimo); i file dei pacchetti (Python, librerie, modelli) richiedono comunque l'installatore completo, come sempre, e
 l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
+
+## Il Mac installato come app
+
+È Grillo installato con `install-grillo.sh` ([macos.md](macos.md)), non Grillo avviato dal codice sorgente, che si aggiorna
+con `git pull`. Il segno è `mac-app.json` nella cartella di Grillo. Il controllo, l'avviso giornaliero e tasto Grillo più U
+funzionano come sopra; le voci «Aggiorna Grillo» e «Torna alla versione precedente» del menu ci sono solo su Windows.
+
+**Quale aggiornamento.** Il Mac ignora `base` e `pacchetti_minimi`, che riguardano le librerie di Windows. Confronta il
+`base_mac` del manifesto (1 se manca) con quello del suo `mac-app.json`: se quello del manifesto è più alto serve il
+pacchetto intero per il processore del Mac; altrimenti si prende il codice, dallo stesso zip di Windows.
+
+**Riavvio.** Nessun processo nuovo parte per conto suo. Grillo si chiude ed esce con il codice 75, e il programma di avvio
+dentro `Grillo.app` avvia di nuovo `-m avvio`, così il Grillo nuovo tiene i permessi dell'app. Il programma di avvio non
+conserva l'ambiente: una frase per l'avvio successivo (per esempio dopo un ritorno indietro) aspetta in
+`aggiornamenti/avviso-riavvio.txt`, che si legge una volta e si cancella.
+
+**La prova del codice nuovo** è quella descritta sopra, con il file `in_prova.json`: dopo due minuti di funzionamento la
+versione vale come buona. Se la versione precedente non si riesce a rimettere, Grillo lo dice e si chiude senza chiedere un
+altro riavvio.
+
+**Il pacchetto intero.** Le frasi e i consensi sono quelli dell'installatore di Windows: il primo tasto Grillo più U dice la
+dimensione, il secondo scarica, il terzo installa. La release ha, per ogni processore:
+
+- `Grillo-mac-<arch>-X.Y.Z.tar.gz`, il pacchetto, con dentro `install-grillo.sh`;
+- `Grillo-mac-<arch>-X.Y.Z.tar.gz.sig`, una firma RSA fatta con la chiave del nostro certificato, che `install-grillo.sh`
+  controlla quando una persona esegue il comando;
+- `grillo-X.Y.Z-mac-<arch>.json` e `.json.sig`, il manifesto firmato con la chiave Ed25519 degli aggiornamenti (`versione`,
+  `arch`, `base_mac`, `pacchetto`, `dimensione`, `sha256`), che controlla Grillo più U. Un manifesto segnato `trial`, fatto
+  per provare un pacchetto, si rifiuta.
+
+Grillo controlla dimensione e SHA-256 dopo lo scaricamento e di nuovo prima di installare, estrae in
+`aggiornamenti/mac-package/extracted` (ci entra solo questo utente; percorsi assoluti, `..`, collegamenti che escono e file
+di dispositivo fanno rifiutare il pacchetto) ed esegue l'`install-grillo.sh` di quel pacchetto con `--from <cartella>
+--open`, in una sessione sua. Lo script chiude Grillo, scambia i file e lo riapre; quello che dice va in
+`logs/install.log`. Mentre lavora, l'assistente non comincia niente di nuovo. Un pacchetto con un `base_mac` più basso di
+quello che chiede il codice non viene offerto.
+
+**Quando non riesce.** L'installazione di un pacchetto **non ha un periodo di prova né un ritorno automatico**. Se lo script
+fallisce, Grillo dice «Non sono riuscito a installare Grillo X»: subito se era ancora aperto, altrimenti al prossimo avvio,
+e lo sa da `aggiornamenti/mac-install.json`. Se uno scambio dei file non arriva in fondo, lo script rimette quelli di prima.
+Con `--open` la persona non resta senza Grillo in silenzio: lo script lo riapre e, se non ci riesce, o Grillo non si chiude,
+o i file di prima non si sono potuti rimettere (allora non apre niente), lo dice con il `say` del Mac. La cartella estratta
+si toglie quando lo script finisce o al prossimo avvio; il file scaricato resta per riprovare.
 
 ## Sicurezza
 

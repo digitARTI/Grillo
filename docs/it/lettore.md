@@ -269,9 +269,9 @@ touchpad](#il-rotore-sul-touchpad))
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
-    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](../macos.md#web-pages-in-apps) (in inglese).
+    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](macos.md#pagine-web-nelle-app).
   - Sul Mac non funzionano tutti i comandi di questa guida: manca la barra braille, e con il solo `--reader` anche le
-    domande al modello. L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
+    domande al modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la

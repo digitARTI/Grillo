@@ -118,21 +118,7 @@ daily notice), when it runs elevated (the installer would not start it again), a
 install (the installer would make a second one). Versions up to 0.2.6 do not know this way. Who installed 0.2.6 (the only
 one with `BASE` 5) is told that it is up to date, and installs a later version by hand.
 
-**On a Mac installed as an app** the code is updated in the same way. When the libraries change (the manifest's
-`base_mac` is higher than the installed one) the whole package of the Mac's chip is needed, with the same sentences and
-the same consent as the Windows installer: the first Grillo plus U says the size, the second downloads, the third
-installs. The package has its own signed manifest, `grillo-X.Y.Z-mac-<arch>.json` with its `.sig` (`versione`, `arch`,
-`base_mac`, `pacchetto`, `dimensione`, `sha256`); a manifest with `trial` is refused. After the size and the SHA-256,
-checked again just before, the package is extracted into `aggiornamenti/mac-package/extracted` (only this user can
-enter it; absolute paths, `..`, links leading outside and device files refuse it). Grillo says «I am installing Grillo
-X: Grillo closes and opens again by itself.» and runs the package's `install-grillo.sh --from <folder> --open`, which
-closes Grillo, swaps the files and opens it again; what the script says goes to `logs/install.log`. If the script
-fails, Grillo says so: at once if it was still open, otherwise at its next start (the script opens again the Grillo it
-had closed). While the script is at work the assistant starts nothing new, and says so. With `--open` the person
-does not end without Grillo in silence: the script tries again to open it and, if it cannot, or Grillo does not close,
-or the old files could not be put back (then it opens nothing), it says so with the Mac's `say`. A package whose
-`base_mac` is lower than the code's manifest asks is not offered. The extracted folder is removed when the script ends or at the next start; the downloaded file stays for
-another try until that version is installed.
+A Mac with Grillo installed as an app differs in a few points: [below](#the-mac-installed-as-an-app).
 
 **Applying.** A launcher, `avvio.py`, sits in the install folder, outside `grillo\`: an update never replaces it.
 Before starting Grillo it loads `grillo\aggiorna.py` from its path (standard library only) and renames `grillo\` to
@@ -207,6 +193,48 @@ in the log and in a message that tells an administrator to use that shortcut.
 **Limits.** A user can keep the task busy and delay the others by 15 minutes at most (its time limit); the files of the
 packages (Python, libraries, models) still need the full installer, as always, and the full installer for all the users
 asks an administrator again.
+
+## The Mac installed as an app
+
+This is Grillo installed with `install-grillo.sh` ([macos.md](macos.md)), not Grillo run from the source code, which is
+updated with `git pull`. The mark is `mac-app.json` in the Grillo folder. The check, the daily notice and Grillo plus U
+work as above; the «Update Grillo» and «Go back to the previous version» items of the menu are Windows only.
+
+**Which update.** The Mac ignores `base` and `pacchetti_minimi`, which are about the Windows libraries. It compares the
+manifest's `base_mac` (1 if missing) with the one in its `mac-app.json`: if the manifest's is higher, the whole package of
+the Mac's chip is needed; otherwise the code is taken, from the same zip as on Windows.
+
+**Restart.** Nothing starts a new process by itself. Grillo closes and exits with code 75, and the launcher inside
+`Grillo.app` starts `-m avvio` again, so the new Grillo keeps the app's permissions. The launcher does not keep the
+environment: a sentence for the next start (for example after going back) waits in `aggiornamenti/avviso-riavvio.txt`,
+which is read once and deleted.
+
+**The trial of new code** is the one described above, with the file `in_prova.json`: after two minutes of running the
+version counts as good. If the previous version cannot be put back, Grillo says that it could not and closes without
+asking for another restart.
+
+**The whole package.** The sentences and the consent are those of the Windows installer: the first Grillo plus U says the
+size, the second downloads, the third installs. The release has, for each chip:
+
+- `Grillo-mac-<arch>-X.Y.Z.tar.gz`, the package, with `install-grillo.sh` inside;
+- `Grillo-mac-<arch>-X.Y.Z.tar.gz.sig`, an RSA signature made with the key of our certificate, which `install-grillo.sh`
+  checks when a person runs the command;
+- `grillo-X.Y.Z-mac-<arch>.json` and `.json.sig`, the manifest signed with the Ed25519 update key (`versione`, `arch`,
+  `base_mac`, `pacchetto`, `dimensione`, `sha256`), which Grillo plus U checks. A manifest marked `trial`, made to try a
+  package, is refused.
+
+Grillo checks size and SHA-256 after the download and again before installing, extracts into
+`aggiornamenti/mac-package/extracted` (only this user can enter it; absolute paths, `..`, links leading outside and device
+files refuse the package) and runs the `install-grillo.sh` of that package with `--from <folder> --open`, in a session of
+its own. The script closes Grillo, swaps the files and opens it again; what it says goes to `logs/install.log`. While it
+works, the assistant starts nothing new. A package whose `base_mac` is lower than the code asks for is not offered.
+
+**When it fails.** A package install has **no trial period and no automatic rollback**. If the script fails, Grillo says
+«I could not install Grillo X»: at once if it was still open, otherwise at its next start, which it knows from
+`aggiornamenti/mac-install.json`. During a swap that does not complete, the script puts the old files back. With `--open`
+the person is not left without Grillo in silence: the script opens it again and, if it cannot, or Grillo does not close,
+or the old files could not be put back (then it opens nothing), it says so with the Mac's `say`. The extracted folder is
+removed when the script ends or at the next start; the downloaded file stays for another try.
 
 ## Security
 

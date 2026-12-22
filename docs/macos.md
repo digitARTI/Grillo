@@ -1,8 +1,201 @@
 # Grillo on macOS (preview)
 
-Grillo is a Windows program. On a Mac the **whole Grillo** starts from the source code: the screen reader, the voice
-assistant and the icon in the menu bar, with the Grillo menu, the settings and the first-start guide. The installer
-and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
+Grillo is a Windows program. On a Mac there is a preview of the **whole Grillo**: the screen reader, the voice
+assistant and the icon in the menu bar, with the Grillo menu, the settings and the first-start guide. You can install it
+as an app with one command, which is what this page explains first. Developers can also
+[run it from the source code](#from-the-source-code-for-developers).
+
+The app is **not signed by Apple**: it is signed with a certificate of our own. There is no disk image to download and
+open, and Grillo does not start by itself when you log in. The steps on this page have not been tried with VoiceOver by a
+new user yet.
+
+## Install Grillo as an app
+
+The command works with the releases after 0.2.18, the first ones that carry the Mac files.
+
+You need a Mac with an Apple chip or an Intel processor and an Internet connection. You do not need git, Python or an
+administrator password.
+
+<!-- TO SETTLE after the live tests: supported systems, and whether the Intel package has been tried. -->
+macOS 15 or later is what has been tried; 13 and 14 are not. The install command refuses anything older than macOS 13.
+
+### Run the command
+
+If Grillo is already on, the command closes it. VoiceOver comes back by itself only if it was on when Grillo started:
+Command plus F5 turns it on.
+
+1. Open Terminal: press Command plus Space, type «Terminal» and press Return.
+2. Copy this whole line: select it here and press Command plus C.
+
+   ```bash
+   curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
+   ```
+
+3. Go back to the Terminal window, press Command plus V to paste the line, then Return.
+4. Wait. Do not close the window. VoiceOver reads the new lines as they appear; if it does not, move through the text of
+   the window to read them.
+
+### What the script says
+
+The script speaks the language of the Mac, English or Italian. It writes one sentence for each step, in this order:
+
+- «Downloading Grillo, about N megabytes.» The download is big: it can take several minutes.
+- «Unpacking.»
+- «Closing Grillo.», only if Grillo was on.
+- «Installing.»
+- «Grillo X is installed.»
+- «Open Grillo from the Applications folder.», or «from the Applications folder inside your home folder».
+- A reminder of the permissions and that Grillo must then be closed and opened again.
+
+Before installing anything the script checks the signature of the package. If the check fails, it installs nothing and
+says so.
+
+### Where things go
+
+- **Grillo.app** goes in the Applications folder. If you cannot write there, it goes in the Applications folder inside
+  your home folder.
+- Everything else goes in your home folder, in Library, Application Support, Grillo: Python and its libraries, Grillo's
+  code, your settings, the logs, and the voices and models that Grillo downloads when it needs them. They are not in the
+  package.
+
+## The first start
+
+### Open Grillo
+
+Press Command plus Space, type «Grillo» and press Return. You can also open it from the Applications folder. Grillo has
+no icon in the Dock: it has an icon in the menu bar. Opening it again while it is on does nothing.
+
+### The permissions
+
+macOS asks four permissions for Grillo. They are lists in System Settings, under Privacy and security:
+
+- **Accessibility**: to read the windows and press keys.
+- **Input Monitoring**: for the screen reader, to hear the keys.
+- **Screen Recording** (recent versions of macOS call it «Screen & System Audio Recording»): for the text read from the
+  pixels, screen review and the descriptions of the screen.
+- **Microphone**: to hear you when you talk to the assistant.
+
+**Microphone is the only one that macOS asks with an «Allow» button**, the first time Grillo listens: press Allow.
+
+**The other three you turn on by hand.** Grillo says which one is missing and opens its page. It names only the first
+missing one, so turn on all three before you close it. macOS may also show windows of its own about them: they have no
+«Allow» button, and you can close them or let them open System Settings. Until Grillo has Accessibility and Input
+Monitoring, VoiceOver stays on, so you can do this with VoiceOver.
+
+1. If no page has opened, open System Settings from the Apple menu, then «Privacy & Security».
+2. Choose «Accessibility».
+3. Move with VoiceOver to the list, find «Grillo» and its switch, and press Control plus Option plus Space to turn it
+   on. If macOS asks for your password or Touch ID, give it.
+4. Go back to «Privacy & Security», choose «Input Monitoring» and turn on Grillo in the same way.
+5. Go back again, choose «Screen Recording» and turn on Grillo in the same way.
+6. If macOS offers to quit Grillo now or later, choose later: you close it yourself in the next step.
+
+If Grillo is not in a list, these lists have a button to add an app: choose Grillo in the Applications folder. If a
+window says that Grillo could not use a microphone and you did not press Allow, turn on Grillo in the «Microphone» list.
+
+### Close Grillo and open it again
+
+A permission you have just given is not seen until Grillo starts again. Grillo cannot hear its keys yet, so close it
+from the icon in the menu bar: with VoiceOver, hold Control plus Option and press M twice, move with the arrows to
+Grillo, open its menu and choose «Exit Grillo». Then open Grillo again.
+
+From this start the screen reader works. If VoiceOver was on, Grillo turns it off, says so, and turns it on again when
+it closes. Grillo plus F5 hands the Mac to VoiceOver, and back. The first time, the first-start guide opens by itself:
+the voice, the speed, the assistant's service and key, the microphone.
+
+The permissions are Grillo's and should stay after an update, because every version is signed with the same certificate.
+
+## Closing Grillo
+
+Press Grillo plus Q twice. The Grillo key is Caps Lock. You can also open the Grillo menu with Grillo plus N, or from the
+icon in the menu bar, and choose «Exit Grillo». Caps Lock goes back as it was, and so does VoiceOver
+([with two exceptions](#from-the-source-code-for-developers)).
+
+## Updating: Grillo plus U
+
+Grillo checks for a new version once a day and tells you. Press Grillo plus U to get it. The Grillo menu on the Mac has no
+update item and no «Go back to the previous version»: the key is the way.
+
+**An update of the code** is small. Grillo says «Downloading Grillo X.», then «Update ready.» with the notes, then «I am
+restarting to update, I will be back in a few seconds.» After the restart it says that it is updated. If the new version
+does not start, Grillo goes back to the previous one by itself and says so.
+
+**An update of the whole package** is needed when the libraries change. It is big, and nothing is downloaded without your
+yes. Grillo calls the package «the installer».
+
+1. The first Grillo plus U says how many megabytes it is.
+2. Press Grillo plus U again within two minutes to download it. You can keep working: Grillo says every 25 percent, and
+   then that it is ready.
+3. Press Grillo plus U a third time to install it. Grillo says «I am preparing the installation.» and «I am installing
+   Grillo X: Grillo closes and opens again by itself.»
+
+While it installs, the assistant takes no new requests: it says «Grillo is installing an update: try again when it has
+opened again.» If the install fails, Grillo says «I could not install Grillo X.»: press Grillo plus U to try again, or run
+the install command again.
+
+**A whole-package update has no automatic way back.** If the new version installs but does not work, run the install
+command again, with VoiceOver on.
+
+If Grillo says that the new version needs the full package and to download it from the releases page, run the install
+command again instead.
+
+## Uninstalling
+
+Open Terminal and run:
+
+```bash
+curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash -s -- --uninstall
+```
+
+It closes Grillo and removes the app, Python and Grillo's code. Your settings, logs and downloaded voices and models stay
+in the Grillo folder, and macOS keeps the permissions.
+
+To remove those too, add `--purge`:
+
+```bash
+curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash -s -- --uninstall --purge
+```
+
+This deletes the whole Grillo folder and makes macOS forget the permissions. It cannot be undone. The keys you saved stay
+in the keychain.
+
+## If you used Grillo from the source code
+
+- The app finds your **settings and keys**: they are already in the Grillo folder and in the keychain. macOS may ask once
+  whether Grillo may use a saved key.
+- **Models, logs, the assistant's memory and `.env`** stay in your copy of the source code. They are not moved: the app
+  downloads the models again when it needs them.
+- **The app and the source code cannot run together**, because they share the settings. If one is on, the other does not
+  start. From Terminal you read «Grillo is already open.»; the app just does not open.
+- The install command closes a Grillo started from the source code too.
+- `--purge` deletes the settings that the source code uses as well.
+
+## When something goes wrong
+
+**Grillo does not start and says why**, aloud and in a window with an OK button:
+
+- «Grillo is not installed completely. Run the install command again.»
+- «Grillo cannot start: it cannot use its folder, Library, Application Support, Grillo.» Check the free space on the
+  disk and the permissions of that folder.
+
+**The install command stops and says why.** The most common sentences:
+
+- «The download did not work.» Check the connection and the free space, then run the command again.
+- «The signature of the package is not valid, so nothing was installed.» Do not go on: try again later, and report it if
+  it happens again.
+- «Grillo does not close, so nothing was changed.» Close Grillo from its menu and run the command again.
+- «Another Grillo installation is running. Wait for it to finish.»
+- «Another program called Grillo is in the Applications folder. Move it, then run the command again.»
+
+**Running the install command again** is safe and repairs a broken install. Your settings stay. A newer Grillo already
+installed is kept.
+
+**If you force Grillo.app to quit**, Grillo may stay on without it. In that state, when it needs to restart it only
+closes: open Grillo again.
+
+**The logs** are in the Grillo folder, under `logs`. In Finder press Command plus Shift plus G and type
+`~/Library/Application Support/Grillo/logs`. `avvio.log` holds what stopped Grillo from starting, `install.log` what the
+install said during a Grillo plus U update, and `grillo.log` is Grillo's own log.
 
 ## What the assistant does
 
@@ -117,7 +310,11 @@ Talking to the assistant (Grillo + V) works: it was tried on a Mac with Apple si
 Whisper `small` runs on the processor: about 1-2.3 seconds for 2-3 seconds of speech. It misheard short sentences,
 2 of 4.
 
-## Starting it
+## From the source code (for developers)
+
+From the source code Grillo is updated with `git pull`: Grillo plus U says so.
+
+### Starting it
 
 Python 3.12 and the libraries of `requirements-mac.txt`, then Grillo from Terminal:
 
@@ -152,7 +349,7 @@ For development, `--console` and `--overlay` start the assistant alone, with the
 `--reader` the screen reader alone, which needs no API key. The API key and the models are set as on Windows (in the
 settings, or `.env`, see [configuration.md](configuration.md)).
 
-## Permissions
+### Permissions from Terminal
 
 macOS gives the permissions to the program you start Grillo from (Terminal), not to Python. The first time, in
 **System Settings › Privacy and security**:
@@ -184,5 +381,9 @@ VoiceOver was on when Grillo started, and gives it to each core it starts (`GRIL
 VoiceOver back, also when the old core fell before it was ready (the guardian is found by its command line). A core
 closed to start again (a reader setting, Finish in the guide) does not turn VoiceOver on: the new one would turn it
 off again, and two voices would speak meanwhile.
+
+The app is `Grillo.app` (`mac/launcher.c`), a small program that starts the Python in the Grillo folder and stays on as
+long as it, so that macOS gives the permissions to the app. It is described in [the updates](updates.md#the-mac-installed-as-an-app),
+in [publishing a release](releasing.md#the-mac-files) and in [the compatibility contracts](compat-contracts.md#17-grillo-installed-as-a-mac-app).
 
 The tests that need macOS (`tests/test_mac_*.py` and a few others) are skipped on Windows.

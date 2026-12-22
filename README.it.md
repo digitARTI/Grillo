@@ -59,7 +59,7 @@ dire qualcosa mentre l'assistente parla, la risposta si ferma e poi riprende.
 
 ## Stato del progetto
 
-Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore, e provato nell'uso reale dalla
+Grillo è fatto per Windows 10 e 11; su macOS c'è un'[anteprima](docs/it/macos.md). È usato e provato dall'autore, e provato nell'uso reale dalla
 redazione di Radio Risorse, tutta di persone non vedenti che lavorano ogni giorno con lo screen reader. Grillo parla e scrive in italiano e
 in inglese: segue la lingua di Windows (italiano se Windows è in italiano, altrimenti inglese), e la lingua si
 può scegliere dalle impostazioni. La guida per chi usa Grillo è in italiano in [docs/it](docs/it/lettore.md);
@@ -118,6 +118,17 @@ internet.
 
 Su Windows Grillo non scarica mai un modello che non hai chiesto. Altro in
 [docs/it/installatore.md](docs/it/installatore.md#voci-e-modelli-a-richiesta).
+
+### Sul Mac (anteprima)
+
+Apri Terminale, incolla questa riga e premi Invio:
+
+```
+curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
+```
+
+Funziona con le release successive alla 0.2.18. L'app non è firmata da Apple. Leggi prima
+[Grillo su macOS](docs/it/macos.md): i permessi si attivano a mano, e non c'è tutto quello di Windows.
 
 ### Dal codice sorgente
 
@@ -243,7 +254,7 @@ Per chi sviluppa, in inglese:
 - [Publishing a release](docs/releasing.md): i passi per pubblicare, le correzioni urgenti, le chiavi di firma.
 - [Compatibility contracts](docs/compat-contracts.md): i nomi che restano su disco dalla 0.1.x e che cosa
   succede a ciascuno.
-- [Grillo on macOS](docs/macos.md): un'anteprima, solo dal codice sorgente: l'assistente e una parte del lettore.
+- [Grillo su macOS](docs/it/macos.md): un'anteprima, installata come app con un comando o avviata dal codice sorgente.
 - [Tutta la documentazione in inglese](README.md#documentation).
 
 ## Contribuire
