@@ -47,8 +47,8 @@ ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
 # The state of the updates of the grillo/ being replaced (grillo/aggiorna.py), set aside with it: left there, the next
 # start would apply a waiting update over the new grillo/, or go back from it to the one before
 STATE='aggiornamenti/pronto.json aggiornamenti/in_prova.json grillo.vecchia grillo.guasta'
-# What an uninstall removes
-INSTALLED='python grillo grillo.vecchia grillo.guasta avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock'
+# What an uninstall removes: the program, and what its runs leave behind (with the reader.heartbeat.* files)
+INSTALLED='python grillo grillo.vecchia grillo.guasta avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock __pycache__ grillo.lock reader.lock'
 OLD_APP='.Grillo.app.grillo-old'                 # beside Grillo.app while it is replaced
 NEW_APP='.Grillo.app.grillo-new'
 
@@ -660,6 +660,7 @@ EOF
     for item in $INSTALLED; do
         rm -rf "${ROOT:?}/$item" 2>/dev/null || left=1
     done
+    rm -f "${ROOT:?}"/reader.heartbeat.* 2>/dev/null || left=1
     if [ "$1" = 1 ] && [ ! -L "$ROOT" ]; then
         rm -rf "${ROOT:?}" 2>/dev/null || left=1
     fi

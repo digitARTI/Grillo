@@ -935,6 +935,23 @@ def test_uninstall_removes_only_the_fixed_list(mac):
     assert mac.leftovers() == []
 
 
+def test_uninstall_leaves_nothing_of_a_run_but_the_logs(mac):
+    """What a run of Grillo leaves in the root: Python's cache of avvio.py, the locks and the reader's heartbeats."""
+    mac.installed()
+    (mac.root / "settings.json").unlink()
+    write(mac.root / "__pycache__" / "avvio.cpython-312.pyc")
+    for name in ("app.lock", "grillo.lock", "reader.lock"):
+        write(mac.root / name, "99999\n")
+    for name in ("reader.heartbeat.123", "reader.heartbeat.4567"):
+        write(mac.root / name, "beat")
+    write(mac.root / "aggiornamenti" / "stato.json", "{}")
+    out = said(mac.run("--uninstall"))
+    assert sorted(p.name for p in mac.root.iterdir()) == ["logs"]
+    assert (mac.root / "logs" / "avvio.log").read_text() == "line"
+    assert "settings stay" in out and "--purge" in out
+    assert mac.leftovers() == []
+
+
 def test_uninstall_with_purge_removes_the_settings_and_the_permissions(mac):
     mac.installed()
     out = said(mac.run("--uninstall", "--purge"))
