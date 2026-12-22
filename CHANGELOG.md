@@ -3,6 +3,15 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Web pages: a new setting, «Change voice according to the language of the page» (off by default): a text marked in
+  another language is read by a voice of that language, if there is one. With Piper, Grillo offers to download the
+  voice of the other language (Italian or English).
+- Windows, live regions (the parts of a page that change by themselves): as on the Mac, you hear only what was added at
+  the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
+  together are read once.
+
 ## 0.2.18 (2026-12-21)
 
 - mp3DirectCut: Space and S say where playback got when they stop it; B and N say «Selection start» and «Selection

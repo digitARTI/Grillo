@@ -323,7 +323,7 @@ def test_web_arrive_does_not_move_focus_or_scroll_in_a_refused_channel_command(s
         w = web.Page.__new__(web.Page)
         w.voice = _Speaker()
         w._announcement = lambda v: "x"
-        w.index = SimpleNamespace(voices=[SimpleNamespace(el=el, tab=tab, rid=1)])
+        w.index = SimpleNamespace(voices=[SimpleNamespace(el=el, tab=tab, rid=1, name="x", lang="")])
         token = command_gate.from_channel.set(True)
         try:
             w._arrive(0, 0.0)

@@ -28,8 +28,9 @@ import threading
 from typing import Any, Callable
 
 from . import download_voices, install_mode, model_files
-from .i18n import _
+from .i18n import _, current_language
 from .model_download import DownloadError, NoRoom, download_group
+from .model_urls import PIPER_CATALOG
 
 log = logging.getLogger("grillo.model_fetch")
 
@@ -41,7 +42,7 @@ MAX_FILE = 4096
 RETRIES = (60.0, 300.0, 900.0, 3600.0)   # seconds between the tries without network; then the last one again
 # The settings that change which items are needed (wanted): a change of one made by the person brings a download.
 KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
-                  "reader.voice_piper"})
+                  "reader.voice_piper", "reader.voice_by_language"})
 
 
 def _voice(item: str) -> dict | None:
@@ -86,7 +87,11 @@ def for_reader(read: Callable[[str], Any], default_voice: str) -> list[str]:
     """The reader's Piper voice, if it reads with Piper: as speech.py chooses it."""
     if read("reader.engine") != "piper":
         return []
-    return _piper(read("reader.voice_piper") or read("assistant.voice_piper") or default_voice)
+    items = _piper(read("reader.voice_piper") or read("assistant.voice_piper") or default_voice)
+    if read("reader.voice_by_language"):  # and the catalog's voice of the other language, for the pages in it
+        items += [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items()
+                  if language != current_language()]
+    return items
 
 
 def wanted(read: Callable[[str], Any], default_voice: str) -> list[str]:
@@ -103,7 +108,7 @@ def brought(keys: set[str], read: Callable[[str], Any], default_voice: str) -> l
         items += wanted(read, default_voice)
     if keys & {"assistant.voice_engine", "assistant.voice_piper"}:
         items += [i for i in for_assistant(read, default_voice) if i == "kokoro" or i.startswith(PIPER)]
-    if keys & {"reader.engine", "reader.voice_piper"}:
+    if keys & {"reader.engine", "reader.voice_piper", "reader.voice_by_language"}:
         items += for_reader(read, default_voice)
     return _unique(items)
 

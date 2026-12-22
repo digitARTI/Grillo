@@ -259,6 +259,13 @@ touchpad](#il-rotore-sul-touchpad))
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
   - Misure senza tasti: `tools\measure_page.py`.
+  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano, come sul Mac (sotto):
+    solo quello che si è aggiunto in fondo, e quelle urgenti interrompono la voce.
+  - Con «Cambia voce secondo la lingua della pagina» nelle impostazioni (spenta di partenza), un testo che la pagina
+    marca in un'altra lingua (l'attributo `lang`) è letto da una voce di quella lingua, con le frecce, i tasti rapidi
+    e «leggi da qui»; il ruolo resta nella lingua di Grillo. Con Piper prende una voce Piper di quella lingua (Grillo
+    propone di scaricare quella italiana o inglese), altrimenti una voce di sistema di quella lingua. Se non c'è, la
+    voce non cambia. Non ancora con Tab, nelle celle delle tabelle, nei campi e nei documenti.
 - **Pagine web sul Mac** (Safari, Chrome e Firefox; Edge non è stato provato,
   [grillo/mac/web.py](../../grillo/mac/web.py)): gli stessi tasti e gli stessi due tempi. Nelle tabelle si
   preme Ctrl + Opzione + frecce al posto di Ctrl + Alt.

@@ -629,6 +629,10 @@ msgstr "Categorie"
 msgid "Change &key…"
 msgstr "C&ambia il tasto…"
 
+#: grillo/settings.py
+msgid "Change voice according to the language of the page"
+msgstr "Cambia voce secondo la lingua della pagina"
+
 #: grillo/rotor.py grillo/settings.py
 msgid "Character echo"
 msgstr "Eco dei caratteri"
@@ -1946,9 +1950,7 @@ msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
-msgstr ""
-"Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. "
-"Riprova."
+msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."
@@ -2092,6 +2094,14 @@ msgid ""
 msgstr ""
 "In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato nei"
 " testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one. With Piper, Grillo offers to download the voice of the other language."
+msgstr ""
+"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
+"c'è. Con Piper, Grillo propone di scaricare la voce dell'altra lingua."
 
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."

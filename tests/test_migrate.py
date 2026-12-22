@@ -58,7 +58,8 @@ def test_alias_tables_cover_the_schema():
              "reader.spelling_alphabet", "reader.spelling_rate", "reader.spelling_pause", "reader.capital_beep",
              "reader.chart_meter_always", "reader.secure_desktop", "general.old_defaults_kept",
              "security.log_texts", "reader.progress", "reader.voice_apple", "reader.watch_fields",
-             "assistant.conversation", "assistant.conversation_silence", "assistant.headphones"}
+             "assistant.conversation", "assistant.conversation_silence", "assistant.headphones",
+             "reader.voice_by_language"}
     assert new | added == set(settings.SCHEMA)
     assert len(new) == len(migrate.SETTING_ALIASES)  # never two old keys on one new key
     for key, values in migrate.VALUE_ALIASES.items():

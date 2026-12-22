@@ -131,7 +131,28 @@ def voice_name() -> str:
         return "Apple"
 
 
-def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
+_by_language: dict[str, str] = {}  # language -> the identifier of its best voice, "" if there is none
+
+
+def _voice_of(language: str) -> str:
+    if language not in _by_language:
+        try:
+            import AVFoundation
+
+            voice = _pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), language)
+            _by_language[language] = str(voice.identifier()) if voice is not None else ""
+        except Exception:  # asked while speaking: without the list, the voice just does not change
+            log.warning("Apple voices not listed", exc_info=True)
+            _by_language[language] = ""
+    return _by_language[language]
+
+
+def speaks(language: str) -> bool:
+    """A voice of that language is on this Mac (for reader.voice_by_language)."""
+    return bool(_voice_of(language))
+
+
+def _with_ns(text: str, rate: int, language: str = "") -> tuple[np.ndarray, int]:
     """NSSpeechSynthesizer to a temporary file, read back with AVAudioFile as 16-bit samples."""
     import AppKit
     import Foundation
@@ -149,8 +170,12 @@ def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
     _ns.setRate_(_NORMAL_WPM * _factor(rate))
     url = Foundation.NSURL.fileURLWithPath_(_ns_file)
     try:
+        if language and not _ns.setVoice_(_voice_of(language)):
+            raise RuntimeError("NSSpeechSynthesizer does not know the voice of the language")
         return _speak_and_read(text, url)
     finally:
+        if language:
+            _ns.setVoice_(_voice_id or None)
         # Removed at once: the reader ends with os._exit, which skips the atexit, and each start left a file.
         _remove(_ns_file)
 
@@ -189,12 +214,12 @@ def _remove(path: str) -> None:
         pass
 
 
-def synthesize(text: str, rate: int, hz: int) -> np.ndarray:
+def synthesize(text: str, rate: int, hz: int, language: str = "") -> np.ndarray:
     """The sentence spoken by the Apple voice: 16-bit mono samples at hz. rate: the reader's speed (-10..10)."""
     import objc
 
     from ..speech import _resample
 
     with _ns_lock, objc.autorelease_pool():  # the voice's thread never ends: nothing else would free its objects
-        pcm, since = _with_ns(text, rate)
+        pcm, since = _with_ns(text, rate, language)
     return _resample(pcm, since, hz)

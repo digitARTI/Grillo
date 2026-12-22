@@ -609,6 +609,10 @@ msgstr ""
 msgid "Change &key…"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Change voice according to the language of the page"
+msgstr ""
+
 #: grillo/rotor.py grillo/settings.py
 msgid "Character echo"
 msgstr ""
@@ -1956,6 +1960,12 @@ msgstr ""
 msgid ""
 "In a program that draws its own controls, after a key Grillo says what changed in the texts next "
 "to them (a position, a total, a status), when the focus says nothing by itself."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 
 #: grillo/reader.py grillo/review.py

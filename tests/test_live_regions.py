@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Live regions on Windows (grillo/events.py): what is said when one changes, when, and if it interrupts. With fake
+UI Automation elements, so it runs on every system."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from grillo import events
+
+TEXT, LINK, GROUP = 50020, 50005, 50026
+
+
+class Node:
+    def __init__(self, kind=GROUP, name="", children=(), rid=None, **properties):
+        self.kind, self.name, self.children = kind, name, list(children)
+        self.rid = rid or (id(self),)
+        self.values = {30003: kind, 30005: name, 30101: "", 30102: "", 30135: 0}
+        self.values.update({{"role": 30101, "aria": 30102, "live": 30135}[k]: v for k, v in properties.items()})
+        self.CachedControlType, self.CachedName = kind, name
+
+    def BuildUpdatedCache(self, request):
+        return self
+
+    def GetCachedPropertyValue(self, pid):
+        return self.values[pid]
+
+    def GetCachedChildren(self):
+        if not self.children:
+            return None
+        return SimpleNamespace(Length=len(self.children), GetElement=self.children.__getitem__)
+
+    def GetRuntimeId(self):
+        return self.rid
+
+
+def text(name):
+    return Node(TEXT, name)
+
+
+def region(*children, aria="live=polite", live=1, **more):
+    return Node(children=children, rid=(1,), aria=aria, live=live, **more)
+
+
+@pytest.fixture
+def regions():
+    said = []
+    r = events.LiveRegions(None, lambda words, pid, t, source: said.append((words, source.get("assertive", False))),
+                           lambda el: {"tipo": el.CachedControlType, "nome": el.CachedName, "padre": 0})
+
+    def change(el, at, pid=5):
+        r.changed(el, pid, at)
+        r.late(at + events.REGION_SETTLE + events.REGION_EVERY)
+
+    return SimpleNamespace(change=change, said=said, object=r)
+
+
+def test_only_what_is_added_to_a_chat_is_said(regions):
+    old = [text(f"message {i}") for i in range(300)]
+    regions.change(region(*old), 10)
+    regions.change(region(*old, text("the new one")), 20)
+    assert regions.said[-1] == ("the new one", False)
+
+
+def test_the_first_time_the_opening_is_said_within_the_limit(regions):
+    regions.change(region(*[text("word") for _ in range(300)]), 10)
+    assert len(regions.said[0][0]) <= 600
+
+
+def test_an_atomic_region_is_said_whole(regions):
+    atomic = "live=polite;atomic=true"
+    regions.change(region(text("Total"), text("3"), aria=atomic), 10)
+    regions.change(region(text("Total"), text("3"), text("euro"), aria=atomic), 20)
+    assert regions.said[-1][0] == "Total 3 euro"
+
+
+@pytest.mark.parametrize("values", ({"live": 2}, {"aria": "live=assertive", "live": 0},
+                                    {"role": "alert", "aria": "", "live": 0}))
+def test_an_assertive_region_interrupts(regions, values):
+    regions.change(region(text("Error"), **values), 10)
+    assert regions.said == [("Error", True)]
+
+
+@pytest.mark.parametrize("aria", ("live=off", "live=polite;busy=true"))
+def test_a_region_that_is_off_or_busy_says_nothing(regions, aria):
+    regions.change(region(text("loading"), aria=aria), 10)
+    assert regions.said == []
+
+
+def test_a_link_is_said_by_its_name_once(regions):
+    link = Node(LINK, "Read more", children=[text("Read"), text("more")])
+    regions.change(region(text("News."), link), 10)
+    assert regions.said[0][0] == "News. Read more"
+
+
+def test_a_labelled_web_region_says_its_contents_and_a_native_one_its_name(regions):
+    regions.change(region(text("hello"), name="Chat"), 10)
+    native = Node(GROUP, "3 results", children=[text("inside")])
+    regions.change(native, 20)
+    assert [words for words, _ in regions.said] == ["hello", "3 results"]
+
+
+def test_changes_close_together_are_read_once_when_the_region_settles(regions):
+    r, el = regions.object, region(text("Hel"))
+    r.changed(el, 5, 10.0)
+    r.late(10.05)
+    assert regions.said == [] and r.next_due() == pytest.approx(10.0 + events.REGION_SETTLE)
+    el.children = [text("Hello")]
+    r.changed(el, 5, 10.1)
+    r.late(10.3)
+    assert [words for words, _ in regions.said] == ["Hello"]
+    assert r.next_due() is None
+
+
+def test_the_same_text_is_said_again_only_after_a_while(regions):
+    el = region(text("Saved"))
+    for at in (10, 11.5, 20):
+        regions.change(el, at)
+    assert [words for words, _ in regions.said] == ["Saved", "Saved"]
+
+
+def test_the_first_change_of_a_log_says_its_last_entry_not_the_old_ones(regions):
+    # On Windows nothing says that a region was there before its first change: in a log, what is new is at the end.
+    regions.change(region(*[text(f"message {i}") for i in range(60)], role="log"), 10)
+    assert regions.said[0][0] == "message 59"

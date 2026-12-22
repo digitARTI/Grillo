@@ -690,7 +690,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     def _announcement_from(self, text: str, pid: int, source: dict | None, t: float) -> None:
         """A live region or an alert, with where it comes from (see Module.announcement). The time last in the job,
         as in every job of an event (see _FROM_EVENT)."""
-        self._announcement(text, pid, t, source=source)
+        assertive = {"interrupt": True} if source and source.get("assertive") else {}
+        self._announcement(text, pid, t, source=source, **assertive)
 
     def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement",
                       source: dict | None = None) -> None:
