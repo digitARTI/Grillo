@@ -185,7 +185,7 @@ restano nel Portachiavi.
 - «Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.» Controlla lo spazio
   libero sul disco e i permessi di quella cartella.
 - «Grillo si è fermato per un errore. Attiva VoiceOver con Comando F5, poi apri di nuovo Grillo dalla cartella
-  Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.» Prima premi OK.
+  Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.»
 
 **Grillo non parte e lo dice** solo con la voce del Mac, senza finestra: «Grillo non parte. Attiva VoiceOver con Comando
 F5, apri Terminale ed esegui di nuovo il comando di installazione.» Se un aggiornamento era in prova, Grillo torna invece

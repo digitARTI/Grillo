@@ -24,6 +24,14 @@
 
 extern char **environ;
 
+// Compiled in, never read from the environment; only the tests give others.
+#ifndef SAY
+#define SAY "/usr/bin/say"
+#endif
+#ifndef OSASCRIPT
+#define OSASCRIPT "/usr/bin/osascript"
+#endif
+
 #define RESTART 75
 #define LOG_LIMIT (1024 * 1024)
 
@@ -35,8 +43,9 @@ static void join(char *out, const char *folder, const char *name) {
     if (snprintf(out, PATH_MAX, "%s/%s", folder, name) >= PATH_MAX) exit(1);
 }
 
-// Start a program with no signal blocked and the usual dispositions. 0 if it could not be started.
-static pid_t start(const char *path, char *const argv[]) {
+// Start a program with no signal blocked and the usual dispositions; extra: more flags of posix_spawn.
+// 0 if it could not be started.
+static pid_t start(const char *path, char *const argv[], short extra) {
     posix_spawnattr_t attributes;
     sigset_t none;
     pid_t pid = 0;
@@ -44,7 +53,7 @@ static pid_t start(const char *path, char *const argv[]) {
     posix_spawnattr_init(&attributes);
     posix_spawnattr_setsigmask(&attributes, &none);
     posix_spawnattr_setsigdefault(&attributes, &waited);
-    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | extra);
     int error = posix_spawn(&pid, path, NULL, &attributes, argv, environ);
     posix_spawnattr_destroy(&attributes);
     if (error != 0) {
@@ -64,48 +73,54 @@ static int italian(void) {
 
 // Why Grillo cannot start, said aloud and in a window, in the Mac's language (only English and Italian: the catalog of
 // grillo/ may not be there). The sentences hold no double quote and no backslash: they go into an AppleScript.
-static int say_why(const char *english, const char *italian_text) {
+// stay: wait for the voice and the window. Without it they go on by themselves, in sessions of their own so that they
+// outlive the app, and this process can end at once: app.lock (O_CLOEXEC, they do not get it) is let go.
+static int say_why(const char *english, const char *italian_text, int stay) {
     const char *text = italian() ? italian_text : english;
     fprintf(stderr, "%s\n", text);
     fflush(stderr);
     const char *quiet = getenv("GRILLO_LAUNCHER_QUIET");
     if (quiet && strcmp(quiet, "1") == 0) return 1;
-    signal(SIGTERM, SIG_DFL);  // while the window is open a request to quit ends this program
-    signal(SIGINT, SIG_DFL);
-    signal(SIGCHLD, SIG_DFL);
-    sigprocmask(SIG_UNBLOCK, &waited, NULL);
+    if (stay) {
+        signal(SIGTERM, SIG_DFL);  // while the window is open a request to quit ends this program
+        signal(SIGINT, SIG_DFL);
+        signal(SIGCHLD, SIG_DFL);
+        sigprocmask(SIG_UNBLOCK, &waited, NULL);
+    }
     char script[640];
     snprintf(script, sizeof script,
              "display dialog \"%s\" with title \"Grillo\" buttons {\"OK\"} default button \"OK\" with icon caution",
              text);
-    char *say[] = {"/usr/bin/say", (char *)text, NULL};
-    char *dialog[] = {"/usr/bin/osascript", "-e", script, NULL};
-    start(say[0], say);
-    start(dialog[0], dialog);
-    while (wait(NULL) > 0 || errno == EINTR) {
+    char *say[] = {SAY, (char *)text, NULL};
+    char *dialog[] = {OSASCRIPT, "-e", script, NULL};
+    short alone = stay ? 0 : POSIX_SPAWN_SETSID;
+    start(say[0], say, alone);
+    start(dialog[0], dialog, alone);
+    while (stay && (wait(NULL) > 0 || errno == EINTR)) {
     }
     return 1;
 }
 
 static int not_installed(void) {
     return say_why("Grillo is not installed completely. Run the install command again.",
-                   "Grillo non è installato completamente. Esegui di nuovo il comando di installazione.");
+                   "Grillo non è installato completamente. Esegui di nuovo il comando di installazione.", 1);
 }
 
 // Python was killed, by a crash for example: nothing of Grillo is left to say it. A Python that ends by itself has
-// said why (avvio.py), and a request to quit (SIGTERM, SIGINT), forwarded or not, needs no words.
+// said why (avvio.py), and a request to quit (SIGTERM, SIGINT), forwarded or not, needs no words. Nothing is waited
+// for: the sentence says to open Grillo again, which does nothing while this process is there.
 static void stopped_by(int number, int asked) {
     if (asked || number == SIGTERM || number == SIGINT) return;
     say_why("Grillo stopped because of an error. Turn on VoiceOver with Command F5, then open Grillo again from "
             "the Applications folder. If it stops again, run the install command again.",
             "Grillo si è fermato per un errore. Attiva VoiceOver con Comando F5, poi apri di nuovo Grillo dalla "
-            "cartella Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.");
+            "cartella Applicazioni. Se si ferma ancora, esegui di nuovo il comando di installazione.", 0);
 }
 
 // The root or its lock cannot be used: the folder of another user, permissions, a full disk.
 static int cannot_start(void) {
     return say_why("Grillo cannot start: it cannot use its folder, Library, Application Support, Grillo.",
-                   "Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.");
+                   "Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.", 1);
 }
 
 // Python's stdout and stderr (avvio.py sets no log handler) to <root>/logs/avvio.log. Over 1 MB it is set aside.
@@ -206,7 +221,7 @@ int main(int argc, char *argv[]) {
         if (stop) return 128 + stop;
         double started = now();
         int installed = access(python, X_OK) == 0 && access("avvio.py", R_OK) == 0;  // the cwd is the root
-        pid_t child = installed ? start(python, command) : 0;
+        pid_t child = installed ? start(python, command, 0) : 0;
         if (child == 0) return not_installed();
 
         int status = 0, number;

@@ -79,10 +79,11 @@ def stop_like_ctrl_c() -> None:
         signal.signal(number, signal.default_int_handler)
 
 
-def compile_launcher(binary: Path) -> None:
+def compile_launcher(binary: Path, defines: tuple[str, ...] = ()) -> None:
+    """defines: only for the tests, which put stubs in the place of the programs that speak and show a window."""
     arches = [option for arch in ARCHITECTURES for option in ("-arch", arch)]
     run("/usr/bin/clang", *arches, f"-mmacosx-version-min={MINIMUM_MACOS}", "-O2", "-Wall", "-Wextra",
-        "-o", binary, SOURCES / "launcher.c", "-framework", "CoreFoundation")
+        *(f"-D{define}" for define in defines), "-o", binary, SOURCES / "launcher.c", "-framework", "CoreFoundation")
 
 
 def _copy(source: Path, target: Path) -> None:

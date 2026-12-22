@@ -173,6 +173,62 @@ def test_a_python_that_dies_of_the_forwarded_quit_is_not_said(launcher, root, ru
     assert not any(text in log_of(root) for text in DIED)
 
 
+@pytest.fixture
+def stubbed(tmp_path_factory):
+    """A launcher whose say and osascript are a stub that records itself and stays, as a sentence being said and a
+    window nobody has closed. Compiled in: a real launcher has no way to be pointed elsewhere. What the stubs left
+    running is killed at the end."""
+    folder = tmp_path_factory.mktemp("stubbed")
+    started = folder / "started"
+
+    def make(seconds: int) -> tuple[Path, Path]:
+        stub = folder / "stub"
+        stub.write_text(f'#!/bin/sh\necho $$ >> "{started}"\nexec /bin/sleep {seconds}\n', encoding="utf-8")
+        stub.chmod(0o755)
+        binary = folder / "Grillo"
+        create_mac_app.compile_launcher(binary, (f'SAY="{stub}"', f'OSASCRIPT="{stub}"'))
+        code = binary.read_bytes()
+        assert b"/usr/bin/say" not in code and b"/usr/bin/osascript" not in code   # or the Mac would speak
+        return binary, started
+
+    yield make
+    for pid in (started.read_text().split() if started.exists() else []):
+        if subprocess.run(["/bin/ps", "-o", "command=", "-p", pid], capture_output=True, text=True).stdout.startswith(
+                "/bin/sleep "):
+            os.kill(int(pid), signal.SIGKILL)
+
+
+def aloud(binary: Path, root: Path):
+    """Without GRILLO_LAUNCHER_QUIET, for a stubbed launcher only; how long it took."""
+    env = environment(root)
+    del env["GRILLO_LAUNCHER_QUIET"]
+    before = time.monotonic()
+    r = subprocess.run([str(binary)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=WAIT)
+    return r, time.monotonic() - before
+
+
+def test_after_a_crash_the_launcher_does_not_wait_for_its_window(stubbed, root):
+    """Waiting, it would hold app.lock and Grillo, which the sentence says to open again, would not open."""
+    binary, started = stubbed(40)
+    fake_python(root, "kill -KILL $$\n")
+    r, took = aloud(binary, root)
+    assert r.returncode == 128 + signal.SIGKILL and took < 20
+    assert lock_is_free(root)
+    until(lambda: started.exists() and len(started.read_text().split()) == 2)
+    for pid in map(int, started.read_text().split()):
+        assert os.getsid(pid) == pid   # alive, in a session of its own: it outlives the app
+        opened = subprocess.run(["/usr/sbin/lsof", "-a", "-p", str(pid), "--", str(root / "app.lock")],
+                                capture_output=True, text=True).stdout
+        assert opened == ""
+
+
+def test_without_an_install_the_launcher_waits_for_its_window(stubbed, root):
+    binary, started = stubbed(3)
+    r, took = aloud(binary, root)
+    assert r.returncode == 1 and took >= 3
+    assert len(started.read_text().split()) == 2
+
+
 def test_the_root_is_in_the_home_folder_without_grillo_root(launcher, root, tmp_path):
     fake_python(root, "exit 7\n")
     env = environment(root, HOME=str(tmp_path))

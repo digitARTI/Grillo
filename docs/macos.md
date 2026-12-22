@@ -179,7 +179,7 @@ in the keychain.
 - «Grillo cannot start: it cannot use its folder, Library, Application Support, Grillo.» Check the free space on the
   disk and the permissions of that folder.
 - «Grillo stopped because of an error. Turn on VoiceOver with Command F5, then open Grillo again from the Applications
-  folder. If it stops again, run the install command again.» Press OK first.
+  folder. If it stops again, run the install command again.»
 
 **Grillo does not start and says so** with the Mac's voice only, without a window: «Grillo does not start. Turn on
 VoiceOver with Command F5, open Terminal and run the install command again.» If an update was on trial, Grillo goes back
