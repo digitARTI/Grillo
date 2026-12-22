@@ -113,13 +113,18 @@ def update() -> None:
         print(f"{path.relative_to(ROOT)}: {len(catalog)} messages, {todo} to translate or review")
 
 
+def compiled(po: Path, lang: str) -> bytes:
+    """The .mo of a .po file (also used by tools/create_mac_package.py, on its copy of grillo/)."""
+    catalog = _read_po(po, lang)
+    catalog.creation_date = MO_DATE
+    buf = io.BytesIO()
+    write_mo(buf, catalog, use_fuzzy=False)
+    return buf.getvalue()
+
+
 def compile_all() -> None:
     for lang in TRANSLATED:
-        catalog = _read_po(po_path(lang), lang)
-        catalog.creation_date = MO_DATE
-        buf = io.BytesIO()
-        write_mo(buf, catalog, use_fuzzy=False)
-        mo_path(lang).write_bytes(buf.getvalue())
+        mo_path(lang).write_bytes(compiled(po_path(lang), lang))
         print(f"{mo_path(lang).relative_to(ROOT)} compiled")
 
 

@@ -132,6 +132,52 @@ Generated from `requirements-windows.lock` with `tools/generate_third_party.py`:
 - winrt-Windows.Storage.Streams 10.0.28000.2957: MIT
 <!-- fine-librerie -->
 
+## Python libraries of the Mac package that differ from the list above
+
+The Mac packages (`requirements-mac.lock`, Apple and Intel chips the same) hold the libraries of the list above, except
+those of Windows, and these: other libraries, or the same at another version. Their license texts are in the
+`*.dist-info` folders of `python/lib/python3.12/site-packages`, or in the `licenses` folder. Generated as the list
+above: do not edit by hand.
+
+<!-- inizio-librerie-mac -->
+- av 15.1.0: BSD-3-Clause; contains FFmpeg built with GPL parts (x264, x265)
+- coloredlogs 15.0.1: MIT
+- ctranslate2 4.9.4: MIT
+- filelock 4.7.0: MIT
+- flatbuffers 26.12.11: Apache-2.0
+- hf-xet 1.8.2: Apache-2.0
+- httpcore2 2.18.1: BSD-3-Clause
+- httpx2 2.18.1: BSD-3-Clause
+- huggingface-hub 2.8.0: Apache-2.0
+- humanfriendly 10.1: MIT
+- idna 3.22: BSD-3-Clause
+- jiter 0.21.0: MIT
+- mpmath 1.3.0: BSD
+- onnxruntime 1.23.2: MIT (with ThirdPartyNotices.txt)
+- openai 3.74.1: Apache-2.0
+- opencv-python-headless 4.11.0.86: Apache-2.0; contains FFmpeg (LGPL-2.1)
+- piper-tts 1.9.2: GPL-3.0-or-later (with g2pW, Apache-2.0)
+- protobuf 7.37.1: BSD-3-Clause
+- pyobjc-core 13.1: MIT
+- pyobjc-framework-applicationservices 13.1: MIT
+- pyobjc-framework-avfoundation 13.1: MIT
+- pyobjc-framework-cocoa 13.1: MIT
+- pyobjc-framework-coreaudio 13.1: MIT
+- pyobjc-framework-coremedia 13.1: MIT
+- pyobjc-framework-coreml 13.1: MIT
+- pyobjc-framework-coretext 13.1: MIT
+- pyobjc-framework-quartz 13.1: MIT
+- pyobjc-framework-security 13.1: MIT
+- pyobjc-framework-vision 13.1: MIT
+- pyside6-essentials 6.11.3: LGPL-3.0 (chosen among LGPL-3.0, GPL-2.0 and GPL-3.0)
+- pyyaml 6.0.5: MIT
+- rapidocr 3.10.1: Apache-2.0
+- shiboken6 6.11.3: LGPL-3.0 (like PySide6)
+- sympy 1.14.0: BSD
+- tqdm 4.70.2: MPL-2.0 and MIT
+- urllib3 2.8.1: MIT
+<!-- fine-librerie-mac -->
+
 ## Models (not in the package: Grillo downloads them when the person asks; in development `tools\download_models.py`)
 
 The packages up to 0.2.7 had these models inside. Since the light installer none is distributed with Grillo: each one
