@@ -85,7 +85,15 @@ Replace `X.Y.Z` with the version. The key in use is in `~/.grillo-firma/uso.key`
    gh release edit vX.Y.Z --notes-file notes.md --tag vX.Y.Z --target SHA
    ```
 
-9. **Check the draft.** It has 16 files. No script checks this: count them.
+9. **Check the draft** before publishing it, from the clean checkout of step 2 (with `gh` signed in):
+
+   ```
+   python tools/check_release_assets.py X.Y.Z
+   ```
+
+   It says which files are missing or unexpected, and checks that `install-grillo.sh` is, byte for byte, the one of the
+   release's commit and does not carry the development key. Publish only if it ends without an error. The draft has these
+   16 files:
 
    - `grillo-X.Y.Z.zip`
    - `grillo-X.Y.Z.json`
@@ -123,8 +131,8 @@ written in `main`, so after deleting a draft start again with the next number.
 
 ## The Mac files
 
-`tools/publish_release.py` puts `base_mac` in the manifest of the code and checks `MAC_BASE`, but it does not build,
-upload, count or check the Mac files: all of this is by hand. Use a clean checkout of the commit `SHA` of step 2, on each
+`tools/publish_release.py` puts `base_mac` in the manifest of the code and checks `MAC_BASE`, but it does not build or
+upload the Mac files: this is by hand, and `tools/check_release_assets.py` (step 9) says if one is missing. Use a clean checkout of the commit `SHA` of step 2, on each
 Mac, with a virtual environment that has `babel` and `pynacl` (`python3.12 -m venv .venv`, then
 `.venv/bin/pip install babel pynacl`). The tools refuse to build from uncommitted files.
 
