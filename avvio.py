@@ -23,7 +23,9 @@ On a Mac installed as an app (the mark mac-app.json next to this file) Grillo.ap
 waits for it. A restart starts no process: this one exits with the code 75 and the launcher starts it again, so the
 new Grillo stays a child of the app. If the launcher is killed, this Grillo stays on without it: a second start then
 finds the lock of grillo.lock held and changes nothing. The launcher's restart does not keep the environment: the sentence for the
-Grillo that restarts waits in aggiornamenti/avviso-riavvio.txt, read and deleted at the next start.
+Grillo that restarts waits in aggiornamenti/avviso-riavvio.txt, read and deleted at the next start. If grillo\ does
+not start and nothing can go back, a sentence says what to do (the log and /usr/bin/say) and this exits with the
+error: the launcher speaks only when Python is killed, so there is never a second sentence.
 """
 
 import importlib.util
@@ -168,6 +170,10 @@ TEXTS = {
                         "version with the Start menu shortcut \"Grillo - previous version\".",
                   "it": "Grillo non parte dopo l'aggiornamento. Un amministratore può tornare alla versione precedente "
                         "con il collegamento «Grillo - versione precedente» nel menu Start."},
+    "non_parte_mac": {"en": "Grillo does not start. Turn on VoiceOver with Command F5, open Terminal and run the "
+                            "install command again.",
+                      "it": "Grillo non parte. Attiva VoiceOver con Comando F5, apri Terminale ed esegui di nuovo il "
+                            "comando di installazione."},
 }
 
 
@@ -277,8 +283,15 @@ def broken_update_notice() -> None:
 
 
 def _show(text: str) -> None:
-    if sys.platform == "darwin":  # no Windows message box: a line in the log
+    if sys.platform == "darwin":  # no Windows message box: a line in the log, and the Mac's voice
         logging.getLogger("grillo.avvio").warning("%s", text)
+        if os.environ.get("GRILLO_LAUNCHER_QUIET") != "1":  # the launcher's switch, for the tests
+            try:
+                # Not waited for, in a session of its own: it finishes the sentence after this process and the app.
+                subprocess.Popen(["/usr/bin/say", text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as e:
+                logging.getLogger("grillo.avvio").warning("The voice of the Mac cannot be used: %s", type(e).__name__)
         return
     try:
         import ctypes
@@ -455,6 +468,9 @@ def main() -> None:
                 pass
         elif all_users():
             broken_update_notice()
+        # Nothing went back: in the Mac app nobody else would say a word (the launcher is silent on a plain error).
+        if mac_app():
+            _show(message("non_parte_mac"))
         raise
 
 

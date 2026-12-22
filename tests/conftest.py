@@ -18,6 +18,8 @@ import pytest
 # The tests speak Italian, before any grillo import: the assertions on the Italian messages
 # stay a guard for the translation (grillo/i18n.py).
 os.environ["GRILLO_LANGUAGE"] = "it"
+# avvio.py and the Mac launcher only write what they would say aloud: no test speaks on the computer that runs it.
+os.environ["GRILLO_LAUNCHER_QUIET"] = "1"
 
 
 @pytest.fixture(autouse=True)

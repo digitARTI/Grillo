@@ -34,6 +34,7 @@ def root(tmp_path, monkeypatch):
     """A fake root, and nothing of this process's environment left changed."""
     monkeypatch.setattr(avvio, "ROOT", tmp_path)
     monkeypatch.setenv("GRILLO_LANGUAGE", "en")
+    monkeypatch.setenv("GRILLO_LAUNCHER_QUIET", "1")   # nothing is spoken on the Mac that runs the tests
     for name in ("GRILLO_NOTICE", "GRILLO_OUTCOME", "GRILLO_LANGUAGE_FROM_LAUNCHER"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(sys, "argv", ["avvio"])
@@ -229,10 +230,94 @@ def test_a_version_that_does_not_load_elsewhere_restarts_as_before(root, monkeyp
 
 def test_the_message_box_of_windows_is_a_line_in_the_log_on_the_mac(monkeypatch, caplog):
     monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("GRILLO_LAUNCHER_QUIET", "1")
     monkeypatch.setitem(sys.modules, "ctypes", None)   # an import of ctypes would fail the test
     with caplog.at_level(logging.WARNING):
         avvio._show("Grillo does not start after the update.")
     assert "Grillo does not start after the update." in caplog.text
+
+
+# --- a Grillo that does not load ---------------------------------------------------------------------------------
+
+@pytest.fixture
+def voice(monkeypatch):
+    """What would be started to speak; nothing is."""
+    started = []
+    monkeypatch.delenv("GRILLO_LAUNCHER_QUIET", raising=False)
+    monkeypatch.setattr(avvio.subprocess, "Popen", lambda command, **k: started.append((command, k)))
+    return started
+
+
+def test_on_the_mac_the_notice_is_also_spoken_without_waiting(monkeypatch, voice):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    avvio._show("Grillo does not start.")
+    [(command, options)] = voice   # Popen only: nothing waits for the end of the sentence
+    assert command == ["/usr/bin/say", "Grillo does not start."]
+    assert options["start_new_session"]   # it goes on when avvio has ended and the app with it
+
+
+def test_on_the_mac_the_notice_is_not_spoken_under_the_quiet_switch(monkeypatch, voice):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("GRILLO_LAUNCHER_QUIET", "1")
+    avvio._show("Grillo does not start.")
+    assert voice == []
+
+
+def test_a_say_that_cannot_start_does_not_hide_the_error(monkeypatch, voice):
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    def no(*a, **k):
+        raise OSError("no say")
+
+    monkeypatch.setattr(avvio.subprocess, "Popen", no)
+    avvio._show("Grillo does not start.")
+
+
+class NothingOnTrial(Trial):
+    fallita = staticmethod(lambda root: None)
+
+
+class GoingBackFails(Trial):
+    @staticmethod
+    def fallita(root):
+        raise OSError("the folder cannot be moved")
+
+
+@pytest.mark.parametrize("update", [None, NothingOnTrial, GoingBackFails])
+@pytest.mark.parametrize("language, said", [("en", "Grillo does not start. Turn on VoiceOver with Command F5"),
+                                            ("it", "Grillo non parte. Attiva VoiceOver con Comando F5")])
+def test_in_the_app_a_grillo_that_does_not_load_says_what_to_do(root, monkeypatch, voice, update, language, said):
+    mark(root, monkeypatch)
+    monkeypatch.setenv("GRILLO_LANGUAGE", language)
+    with pytest.raises(ImportError):
+        run_main(monkeypatch, grillo=broken, update=update)
+    [(command, _)] = voice   # one sentence; the exit code 1 keeps the launcher from adding another
+    assert command[0] == "/usr/bin/say" and command[1].startswith(said)
+
+
+def test_a_version_that_goes_back_is_not_told_to_be_installed_again(root, monkeypatch, voice):
+    mark(root, monkeypatch)
+    with pytest.raises(SystemExit):
+        run_main(monkeypatch, grillo=broken, update=Trial)
+    assert voice == []
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_elsewhere_a_grillo_that_does_not_load_says_nothing_new(root, monkeypatch, voice, platform):
+    monkeypatch.setattr(sys, "platform", platform)   # from the source, or Windows
+    with pytest.raises(ImportError):
+        run_main(monkeypatch, grillo=broken, update=NothingOnTrial)
+    assert voice == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the mark of a Mac app counts only on macOS")
+def test_as_a_process_a_grillo_that_does_not_load_exits_with_1_and_logs_the_sentence(tmp_path):
+    root = installed(tmp_path, main="raise ImportError('broken')\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_") and k != "PYTHONPATH"}
+    env.update(HOME=str(tmp_path / "home"), GRILLO_LAUNCHER_QUIET="1", GRILLO_LANGUAGE="en")
+    r = subprocess.run([sys.executable, "-m", "avvio"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert r.stderr.count("Grillo does not start. Turn on VoiceOver") == 1
 
 
 # --- the language, without GRILLO_LANGUAGE: the Mac's own folders and the Mac's own language -------------------------
@@ -455,7 +540,8 @@ def installed(tmp_path, main=EXITS, code=75, aggiorna=None, app=True):
 def start(root, tmp_path) -> int:
     """`python -m avvio` in the root, with a home of the test and no GRILLO_LANGUAGE: avvio.py decides it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_") and k not in ("PYTHONPATH", "APPDATA")}
-    env.update(HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"), PROGRAMDATA=str(tmp_path / "machine"))
+    env.update(HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"), PROGRAMDATA=str(tmp_path / "machine"),
+               GRILLO_LAUNCHER_QUIET="1")
     return subprocess.run([sys.executable, "-m", "avvio"], cwd=root, env=env, capture_output=True, timeout=60).returncode
 
 
