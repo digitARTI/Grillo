@@ -13,8 +13,8 @@ of requirements-mac.lock, downloaded by uv for the architecture and for the olde
 In Grillo-mac-ARCH-X.Y.Z.tar.gz: Grillo.app, python/, grillo/ with the compiled translations, avvio.py, mac-app.json,
 install-grillo.sh, SOURCE_CODE.txt, THIRD_PARTY.md, LICENSE and licenses/. Before the file takes its name, its Python
 is run from an extracted copy and imports what Grillo cannot do without. tools/sign_mac_package.py then signs it.
-The build stops if a library has no license text, in its own folder or in licenses/, and if grillo/ or avvio.py hold
-changes that are not committed (--allow-dirty builds anyway, and SOURCE_CODE.txt says so).
+The build stops if a library has no license text, in its own folder or in licenses/, outside a git checkout, and if
+something it packs from the folder is not committed (--allow-dirty builds anyway, and SOURCE_CODE.txt says so).
 
 With our certificate (tools/generate_mac_certificate.py) the Python executable is signed with its own identifier, so
 that the keychain goes on answering it from one package to the next. A package without it is for trials only."""
@@ -43,6 +43,8 @@ from grillo.version import APP_MAC, MAC_BASE, VERSION  # noqa: E402
 
 LOCK = ROOT / "requirements-mac.lock"
 INSTALL_SCRIPT = ROOT / "install-grillo.sh"
+# Besides grillo/ and avvio.py, what the package takes from the folder.
+OTHER_SOURCES = ("install-grillo.sh", "requirements-mac.lock", "licenses", "LICENSE", "THIRD_PARTY.md")
 PYTHON_IDENTIFIER = IDENTIFIER + ".python"
 PYTHON = Path("python") / "bin" / "python3.12"
 TARGETS = {"arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin"}  # as uv names them
@@ -177,10 +179,18 @@ def without_license(site: Path) -> list[str]:
 
 
 def uncommitted(repo: Path) -> list[str]:
-    """The files of grillo/ and avvio.py, as git knows them, that differ from the commit."""
-    out = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", "grillo",
-                          "avvio.py"], capture_output=True, text=True, check=True).stdout
-    return sorted(line[3:] for line in out.splitlines() if line)
+    """What the package takes from the folder that differs from the commit: of grillo/ and avvio.py what git knows
+    (only that is copied), and of the rest also the files git does not know."""
+    def status(untracked: str, *paths: str) -> list[str]:
+        command = ["git", "-C", str(repo), "status", "--porcelain", f"--untracked-files={untracked}", "--", *paths]
+        try:
+            out = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError) as e:
+            why = (getattr(e, "stderr", "") or str(e)).strip()
+            raise SystemExit(f"Cannot tell what is committed, build from a git checkout: {why}") from None
+        return [line[3:] for line in out.splitlines() if line]
+
+    return sorted(status("no", "grillo", "avvio.py") + status("all", *OTHER_SOURCES))
 
 
 def forget_the_builder(copy: Path, original: Path) -> None:
@@ -348,8 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keychain", type=Path, metavar="PATH", help="the keychain that holds it")
     parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
                         "(for SOURCE_CODE.txt; by default the one of this folder)")
-    parser.add_argument("--allow-dirty", action="store_true", help="build with changes in grillo/ or avvio.py that "
-                        "are not committed, and say so in SOURCE_CODE.txt")
+    parser.add_argument("--allow-dirty", action="store_true", help="build with changes that are not "
+                        "committed, and say so in SOURCE_CODE.txt")
     args = parser.parse_args(argv)
     if sys.platform != "darwin":
         raise SystemExit("The Mac package is built on macOS only.")

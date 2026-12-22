@@ -1,0 +1,800 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""install-grillo.sh, run for real with /bin/bash in a temporary home: a small fake package signed with a temporary
+certificate, a release in a folder (or on a local server), and fake Grillos that hold the locks.
+
+Nothing here touches the real home, /Applications or ~/Applications: HOME, GRILLO_APPS and TMPDIR are in the test's
+folder. The script sets its own PATH, so the tests run a copy of it whose PATH starts with a folder of stubs: open,
+say, osascript, tccutil, defaults, uname, sysctl, sw_vers and id never reach the real ones (the script calls them by
+name only, which test_the_script_reaches_nothing_by_its_full_path keeps so)."""
+
+import contextlib
+import http.server
+import json
+import os
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "install-grillo.sh"
+sys.path.insert(0, str(ROOT / "tools"))
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="install-grillo.sh runs on macOS only")
+
+VERSION = "0.2.18"
+WAIT = 120
+KEY_BLOCK = re.compile(r"# BEGIN GRILLO KEY\n.*?# END GRILLO KEY\n", re.DOTALL)
+PATH_LINE = "PATH='/usr/bin:/bin:/usr/sbin:/sbin'"
+KILL_POINT = ': # after-rename "$item"'
+FIXED = ["python", "grillo", "grillo.vecchia", "avvio.py", "mac-app.json", "aggiornamenti", "app.lock"]
+
+# A fake Grillo: takes the lock as the launcher and instance.py do (flock), writes a PID in it and waits. "exit" ends
+# on SIGTERM, "stay" ignores it; a third argument is the PID written instead of its own.
+HOLDER = r"""
+import fcntl, os, signal, sys, time
+path, mode, log = sys.argv[1:4]
+f = open(path, "a")
+fcntl.flock(f, fcntl.LOCK_EX)
+f.truncate(0)
+f.write((sys.argv[4] if len(sys.argv) > 4 else str(os.getpid())) + "\n")
+f.flush()
+
+def term(number, frame):
+    with open(log, "a") as out:
+        out.write("term\n")
+    if mode == "exit":
+        sys.exit(0)
+
+signal.signal(signal.SIGTERM, term)
+open(log + ".ready", "w").close()
+end = time.monotonic() + 90
+while time.monotonic() < end:
+    time.sleep(0.05)
+"""
+
+
+def write(path: Path, data: str | bytes = "", mode: int | None = None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data.encode() if isinstance(data, str) else data)
+    if mode:
+        path.chmod(mode)
+    return path
+
+
+def run(*command) -> None:
+    subprocess.run([str(c) for c in command], check=True, capture_output=True, timeout=WAIT)
+
+
+def wait_until(condition, timeout: float = 30.0) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def locked(path: Path) -> bool:
+    import fcntl
+
+    try:
+        f = open(path)
+    except FileNotFoundError:
+        return False
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+@pytest.fixture(scope="module")
+def signing(tmp_path_factory):
+    """A temporary certificate and Grillo.app signed with it, versions 1, 2 and 3, and one signed ad hoc. The
+    certificate's keychain is deleted at the end and the search list must be as before."""
+    import create_mac_app
+    import generate_mac_certificate
+
+    def search_list():
+        return create_mac_app.search_list()
+
+    before = search_list()
+    base = tmp_path_factory.mktemp("signing")
+    folder = base / "mac"
+    keychain = folder / "grillo-mac.keychain-db"
+    try:
+        sha1 = generate_mac_certificate.generate(folder)
+        template = base / "template" / "Grillo.app"
+        create_mac_app.assemble(template)
+        apps = {}
+        for name, version, identity in (("1", "1", sha1), ("2", "2", sha1), ("3", "3", sha1), ("adhoc", "1", None)):
+            app = base / name / "Grillo.app"
+            shutil.copytree(template, app)
+            plist = app / "Contents" / "Info.plist"
+            info = plistlib.loads(plist.read_bytes())
+            info["CFBundleVersion"] = version
+            plist.write_bytes(plistlib.dumps(info))
+            create_mac_app.sign(app, identity, keychain if identity else None)
+            apps[name] = app
+        yield {"key": folder / "grillo-mac.pem", "public": (folder / "grillo-mac.pub.pem").read_text(),
+               "sha1": sha1, "apps": apps}
+    finally:
+        if keychain.exists():
+            subprocess.run(["/usr/bin/security", "delete-keychain", str(keychain)], capture_output=True, timeout=WAIT)
+        assert search_list() == before
+
+
+class Mac:
+    """A temporary home, a folder of releases and a copy of the script that trusts the temporary certificate."""
+
+    def __init__(self, base: Path, signing: dict):
+        self.base, self.signing = base, signing
+        self.home = base / "home"
+        self.apps = base / "apps"
+        self.releases = base / "releases"
+        self.tmp = base / "tmp"
+        self.stubs = base / "stubs"
+        self.calls = base / "calls.log"
+        for folder in (self.home, self.tmp, self.stubs, self.releases):
+            folder.mkdir(parents=True)
+        self.root = self.home / "Library" / "Application Support" / "Grillo"
+        self.support = self.root.parent
+        self.url = self.releases.as_uri()
+        self.processes: list[subprocess.Popen] = []
+        self.packages = 0
+        for name in ("open", "say", "osascript", "tccutil"):
+            self.stub(name, f'echo "{name} $*" >> "{self.calls}"')
+        self.language("en-US")
+        self.machine("arm64", "15.5")
+        self.stub("id", 'exec /usr/bin/id "$@"')
+
+    def stub(self, name: str, body: str) -> None:
+        write(self.stubs / name, f"#!/bin/sh\n{body}\n", 0o755)
+
+    def language(self, first: str) -> None:
+        self.stub("defaults", f"printf '(\\n    \"{first}\",\\n    \"en-GB\"\\n)\\n'")
+
+    def machine(self, arch: str, macos: str) -> None:
+        self.stub("uname", f"echo {arch}")
+        self.stub("sysctl", f"echo {1 if arch == 'arm64' else 0}")
+        self.stub("sw_vers", f"echo {macos}")
+
+    def script(self, *edits, key: bool = True) -> str:
+        text = SCRIPT.read_text(encoding="utf-8")
+        if key:
+            block = (f"# BEGIN GRILLO KEY\nGRILLO_KEY='{self.signing['public'].strip()}'\n"
+                     f"GRILLO_CERT='{self.signing['sha1']}'\n# END GRILLO KEY\n")
+            text, count = KEY_BLOCK.subn(lambda m: block, text)
+            assert count == 1
+        for old, new in ((PATH_LINE, f"PATH='{self.stubs}:/usr/bin:/bin:/usr/sbin:/sbin'"), *edits):
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        return text
+
+    def environment(self, **more) -> dict:
+        return {"HOME": str(self.home), "TMPDIR": str(self.tmp), "GRILLO_APPS": str(self.apps),
+                "GRILLO_INSTALL_URL": self.url, "GRILLO_LAUNCHER_QUIET": "1", "PATH": "/usr/bin:/bin", **more}
+
+    def command(self, args) -> list[str]:
+        return ["/bin/bash", "-s", "--", *map(str, args)]  # as `curl ... | bash -s -- ...`
+
+    def run(self, *args, script: str | None = None, shell: str = "") -> subprocess.CompletedProcess:
+        command = self.command(args)
+        if shell:
+            command = ["/bin/bash", "-c", f'{shell}; exec "$@"', "sh", *command]
+        return subprocess.run(command, input=script or self.script(), capture_output=True, text=True,
+                              env=self.environment(), cwd=self.base, timeout=WAIT)
+
+    def start(self, *args, script: str | None = None) -> subprocess.Popen:
+        p = subprocess.Popen(self.command(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, env=self.environment(), cwd=self.base)
+        p.stdin.write(script or self.script())
+        p.stdin.close()
+        self.processes.append(p)
+        return p
+
+    # --- releases -------------------------------------------------------------------------------------------------
+    def folder(self, version=VERSION, app="1", base_mac=1, arch="arm64", mark="new") -> Path:
+        """What a package holds."""
+        self.packages += 1
+        out = self.base / "build" / str(self.packages)
+        write(out / "python" / "bin" / "python3.12", f"#!/bin/sh\n# {mark}\n", 0o755)
+        (out / "python" / "bin" / "python3").symlink_to("python3.12")
+        write(out / "python" / "lib" / "mark", mark)
+        write(out / "grillo" / "version.py", f'VERSION = "{version}"\n')
+        write(out / "grillo" / "mark", mark)
+        write(out / "avvio.py", f"# {mark}\n")
+        write(out / "mac-app.json",
+              json.dumps({"base_mac": base_mac, "arch": arch, "app_mac": 1 if app == "adhoc" else int(app)}))
+        for name in ("LICENSE", "SOURCE_CODE.txt", "THIRD_PARTY.md"):
+            write(out / name, name)
+        shutil.copytree(self.signing["apps"][app], out / "Grillo.app", symlinks=True)
+        shutil.copyfile(SCRIPT, out / "install-grillo.sh")
+        return out
+
+    def release(self, version=VERSION, arch="arm64", key: Path | None = None, extra=None, **content) -> Path:
+        """releases/download/vX.Y.Z/: the package and its signature, and releases/latest."""
+        folder = content.pop("folder", None) or self.folder(version=version, arch=arch, **content)
+        download = self.releases / "download" / f"v{version}"
+        download.mkdir(parents=True, exist_ok=True)
+        package = download / f"Grillo-mac-{arch}-{version}.tar.gz"
+        with tarfile.open(package, "w:gz") as t:
+            for item in sorted(folder.iterdir()):
+                t.add(item, item.name)
+            if extra:
+                extra(t)
+        run("/usr/bin/openssl", "dgst", "-sha256", "-sign", key or self.signing["key"], "-out", f"{package}.sig",
+            package)
+        write(self.releases / "latest", f"v{version}\n")
+        return package
+
+    # --- what is on the Mac ---------------------------------------------------------------------------------------
+    def installed(self, version="0.2.17", app="1", base_mac=1) -> None:
+        """An earlier install, with settings, an update folder and a log."""
+        folder = self.folder(version=version, app=app, base_mac=base_mac, mark="old")
+        self.root.mkdir(parents=True)
+        for name in ("python", "grillo", "avvio.py", "mac-app.json"):
+            (folder / name).rename(self.root / name)
+        self.apps.mkdir(exist_ok=True)
+        (folder / "Grillo.app").rename(self.apps / "Grillo.app")
+        write(self.root / "settings.json", '{"values": {}}')
+        write(self.root / "aggiornamenti" / "stato.json", "{}")
+        write(self.root / "logs" / "avvio.log", "line")
+
+    def mark(self, name="python/lib/mark") -> str:
+        return (self.root / name).read_text()
+
+    def app_version(self) -> str:
+        return plistlib.loads((self.apps / "Grillo.app" / "Contents" / "Info.plist").read_bytes())["CFBundleVersion"]
+
+    def app_inode(self) -> int:
+        return (self.apps / "Grillo.app" / "Contents" / "MacOS" / "Grillo").stat().st_ino
+
+    def snapshot(self) -> dict:
+        """Every file of the root and of the apps folder, with what it holds."""
+        out = {}
+        for top in (self.root, self.apps):
+            for path in sorted(top.rglob("*")):
+                if path.is_file() and path.name != "app.lock":
+                    out[path.relative_to(self.base).as_posix()] = path.read_bytes()
+        return out
+
+    def leftovers(self) -> list[str]:
+        """What an install must not leave: staging folders, temporary folders, half-copied apps, its lock."""
+        found = [p.name for p in self.support.glob(".grillo-install.*")] if self.support.is_dir() else []
+        found += [p.name for p in self.tmp.iterdir()]
+        found += [p.name for p in self.apps.glob(".Grillo.app.*")] if self.apps.is_dir() else []
+        found += ["install.lock"] if (self.root / "install.lock").exists() else []
+        return found
+
+    def called(self) -> list[str]:
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def grillo(self, lock: str = "app.lock", mode: str = "exit", pid: int | None = None) -> Path:
+        """A fake Grillo holding a lock of the root; the file where it says it got SIGTERM."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        log = self.base / f"holder{len(self.processes)}.log"
+        command = [sys.executable, "-c", HOLDER, str(self.root / lock), mode, str(log)]
+        p = subprocess.Popen(command + ([str(pid)] if pid else []))
+        self.processes.append(p)
+        assert wait_until(lambda: Path(f"{log}.ready").exists())
+        return log
+
+    def free(self) -> None:
+        """Waits for the locks of a script that was killed to be let go."""
+        assert wait_until(lambda: not locked(self.root / "app.lock") and not locked(self.root / "install.lock"))
+
+    def close(self) -> None:
+        for p in self.processes:
+            if p.poll() is None:
+                p.kill()
+                p.wait(10)
+
+
+@pytest.fixture
+def mac(tmp_path, signing):
+    m = Mac(tmp_path, signing)
+    yield m
+    m.close()
+    assert not [c for c in m.called() if c.startswith(("say ", "osascript "))]
+
+
+def said(result: subprocess.CompletedProcess, code: int = 0) -> str:
+    assert result.returncode == code, result.stdout + result.stderr
+    assert result.stderr == "", result.stderr
+    return result.stdout
+
+
+# --- install ----------------------------------------------------------------------------------------------------
+
+def test_a_clean_install(mac):
+    mac.release()
+    out = said(mac.run())
+    assert mac.mark() == "new" and mac.mark("grillo/mark") == "new"
+    assert sorted(p.name for p in mac.root.iterdir()) == ["app.lock", "avvio.py", "grillo", "mac-app.json", "python"]
+    assert os.readlink(mac.root / "python" / "bin" / "python3") == "python3.12"
+    run("/usr/bin/codesign", "--verify", "--strict", mac.apps / "Grillo.app")
+    assert mac.leftovers() == []
+    assert mac.called() == []
+    assert f"Grillo {VERSION} is installed." in out and "Accessibility" in out
+    assert "Downloading from the address in GRILLO_INSTALL_URL" in out
+    assert "development" not in out
+
+
+def test_the_messages_are_plain_lines_in_italian_on_an_italian_mac(mac):
+    mac.language("it-IT")
+    mac.release()
+    out = said(mac.run())
+    assert f"Grillo {VERSION} è installato." in out and "Scarico Grillo" in out
+    assert "installed" not in out
+    for line in out.splitlines():
+        assert line.endswith(".") and not re.search(r"[%#=*|<>\[\]{}]", line), line
+
+
+def test_the_size_is_said_before_the_download(mac):
+    folder = mac.folder()
+    write(folder / "python" / "lib" / "big", os.urandom(3_000_000))
+    mac.release(folder=folder)
+    assert "Downloading Grillo, about 3 megabytes." in said(mac.run())
+
+
+def test_the_latest_release_is_the_one_github_redirects_to(mac):
+    mac.release()
+    with serve(mac) as url:
+        mac.url = url
+        said(mac.run())
+    assert mac.mark() == "new"
+
+
+@contextlib.contextmanager
+def serve(mac, cut: str = ""):
+    """A local server of the releases: releases/latest redirects to releases/tag/vX.Y.Z, as GitHub does. cut: the
+    file with this ending is sent only by half."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_HEAD(self):
+            self.answer(body=False)
+
+        def do_GET(self):
+            self.answer(body=True)
+
+        def answer(self, body):
+            if self.path == "/latest":
+                self.send_response(302)
+                self.send_header("Location", "/tag/" + (mac.releases / "latest").read_text().strip())
+                self.end_headers()
+                return
+            path = mac.releases / self.path.lstrip("/")
+            data = b"<html></html>" if self.path.startswith("/tag/") else path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if body:
+                self.wfile.write(data[:len(data) // 2] if cut and self.path.endswith(cut) else data)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_from_a_verified_folder_it_installs_and_opens(mac):
+    folder = mac.folder()
+    mac.url = "file:///nowhere"
+    out = said(mac.run("--from", folder, "--open"))
+    assert mac.mark() == "new"
+    assert mac.called() == [f"open {mac.apps / 'Grillo.app'}"]
+    assert "Downloading" not in out and mac.leftovers() == []
+    assert (folder / "python").is_dir()  # the folder stays with whoever made it
+
+
+# --- what is refused --------------------------------------------------------------------------------------------
+
+def nothing_installed(mac) -> None:
+    assert not mac.root.exists()
+    assert not mac.apps.exists() or list(mac.apps.iterdir()) == []
+    assert mac.leftovers() == []
+    assert mac.called() == []
+
+
+def test_a_signature_of_another_key_installs_nothing(mac, tmp_path):
+    other = tmp_path / "other.pem"
+    run("/usr/bin/openssl", "genrsa", "-out", other, "2048")
+    mac.release(key=other)
+    assert "signature" in said(mac.run(), 2)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize("damage", ["cut", "changed"])
+def test_a_package_that_is_not_the_signed_one_installs_nothing(mac, damage):
+    package = mac.release()
+    data = bytearray(package.read_bytes())
+    if damage == "cut":
+        data = data[:len(data) // 2]
+    else:
+        data[len(data) // 2] ^= 1
+    package.write_bytes(bytes(data))
+    said(mac.run(), 2)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize("cut", [".tar.gz", ".sig"])
+def test_a_download_cut_in_the_middle_leaves_the_earlier_install(mac, cut):
+    mac.installed()
+    mac.release()
+    before = mac.snapshot()
+    with serve(mac, cut=cut) as url:
+        mac.url = url
+        assert "download did not work" in said(mac.run(), 1)
+    assert mac.snapshot() == before and mac.leftovers() == []
+
+
+def test_a_release_that_is_not_there(mac):
+    said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+def test_an_app_not_signed_with_our_certificate_installs_nothing(mac):
+    mac.release(app="adhoc")
+    said(mac.run(), 2)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize("name", ["../outside", "python/../../outside", "/tmp/grillo-outside-test"])
+def test_a_package_with_a_path_that_leaves_it_is_refused(mac, name):
+    def extra(t):
+        info = tarfile.TarInfo(name)
+        t.addfile(info)
+
+    mac.release(extra=extra)
+    assert "damaged" in said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize("target", ["/etc", "../../..", "missing/../../../x"])
+def test_a_package_with_a_link_that_leaves_it_is_refused(mac, target):
+    folder = mac.folder()
+    (folder / "grillo" / "way-out").symlink_to(target)
+    mac.release(folder=folder)
+    assert "damaged" in said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+def test_a_package_for_another_chip_or_with_another_version_is_refused(mac):
+    mac.release(folder=mac.folder(arch="x86_64"))
+    said(mac.run(), 1)
+    mac.release(folder=mac.folder(version="0.1.0"))
+    said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize(("arch", "macos", "text"), [("ppc64", "15.0", "processor"), ("arm64", "12.7.6", "macOS 13")])
+def test_a_mac_grillo_cannot_run_on(mac, arch, macos, text):
+    mac.machine(arch, macos)
+    mac.release()
+    assert text in said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+def test_an_intel_mac_takes_the_intel_package(mac):
+    mac.machine("x86_64", "13.0")
+    mac.release(arch="x86_64")
+    said(mac.run())
+    assert '"x86_64"' in (mac.root / "mac-app.json").read_text()
+
+
+def test_it_does_not_run_as_root(mac):
+    mac.stub("id", "echo 0")
+    mac.release()
+    assert "without sudo" in said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+@pytest.mark.parametrize("args", [["--nothing"], ["--purge"], ["--from"], ["--from", "/not/there"]])
+def test_wrong_options(mac, args):
+    mac.release()
+    said(mac.run(*args), 1)
+    nothing_installed(mac)
+
+
+def test_another_program_called_grillo_is_left_alone(mac):
+    log = mac.grillo(mode="stay")
+    write(mac.apps / "Grillo.app" / "Contents" / "Info.plist",
+          plistlib.dumps({"CFBundleIdentifier": "com.example.grillo", "CFBundleVersion": "1"}))
+    mac.release()
+    assert "Another program" in said(mac.run(), 1)
+    assert not log.exists()  # refused before Grillo was asked to close
+    mac.processes[0].kill()
+    mac.processes[0].wait(10)
+    assert [p.name for p in (mac.apps / "Grillo.app" / "Contents").iterdir()] == ["Info.plist"]
+    said(mac.run("--uninstall"))
+    assert (mac.apps / "Grillo.app" / "Contents" / "Info.plist").exists()
+
+
+@pytest.mark.parametrize("fraction", [0.05, 0.3, 0.6, 0.9, 0.999])
+def test_a_script_cut_in_the_middle_runs_nothing(mac, fraction):
+    mac.release()
+    text = mac.script()
+    cut = text[:int(len(text) * fraction)]
+    if fraction == 0.999:
+        cut = text[:text.rindex("}")]  # everything but the closing brace of the last line
+    r = subprocess.run(mac.command([]), input=cut, capture_output=True, text=True, env=mac.environment(),
+                       timeout=WAIT)
+    assert r.stdout == ""
+    assert not mac.support.exists() and mac.called() == [] and list(mac.tmp.iterdir()) == []
+
+
+def test_with_the_key_of_the_repository_the_first_line_says_it_is_a_development_copy(mac):
+    mac.release()
+    out = said(mac.run(script=mac.script(key=False)), 2)
+    assert "development copy" in out.splitlines()[0]
+    nothing_installed(mac)
+
+
+def test_the_script_reaches_nothing_by_its_full_path():
+    """What the tests replace with stubs is called by name."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"/(open|say|osascript|tccutil|defaults|uname|sysctl|sw_vers|id)\b(?![.-])",
+                         text.replace("/Grillo.app", ""))
+    assert "sudo " not in re.sub(r"(without|senza) sudo|uses sudo", "", text)
+    assert text.rstrip().splitlines()[-1] == '{ main "$@" </dev/null; exit $?; }'
+    assert "\r" not in text
+
+
+@pytest.mark.parametrize(("case", "expected"), [("writable", "system"), ("not writable", "user"),
+                                                ("already in the home", "user"), ("another's", "user")])
+def test_where_the_app_goes(mac, tmp_path, case, expected):
+    """A stand-in for /Applications, so that nothing of this Mac is looked at or written."""
+    system, user = tmp_path / "system-applications", mac.home / "Applications"
+    system.mkdir()
+    if case == "not writable":
+        system.chmod(0o500)
+    elif case == "already in the home":
+        shutil.copytree(mac.signing["apps"]["1"], user / "Grillo.app")
+    elif case == "another's":
+        write(system / "Grillo.app" / "Contents" / "Info.plist", plistlib.dumps({"CFBundleIdentifier": "x.y"}))
+    mac.release()
+    script = mac.script(("SYSTEM_APPS='/Applications'", f"SYSTEM_APPS='{system}'"))
+    environment = mac.environment()
+    del environment["GRILLO_APPS"]
+    r = subprocess.run(mac.command([]), input=script, capture_output=True, text=True, env=environment, timeout=WAIT)
+    out = said(r)
+    target = system if expected == "system" else user
+    run("/usr/bin/codesign", "--verify", "--strict", target / "Grillo.app")
+    assert ("inside your home folder" in out) is (expected == "user")
+    if expected == "system":
+        assert not (user / "Grillo.app").exists()
+    r = subprocess.run(mac.command(["--uninstall"]), input=script, capture_output=True, text=True, env=environment,
+                       timeout=WAIT)
+    said(r)
+    assert not (target / "Grillo.app").exists()
+
+
+# --- over an earlier install ------------------------------------------------------------------------------------
+
+def test_settings_logs_and_the_update_folder_stay(mac):
+    mac.installed()
+    mac.release()
+    said(mac.run())
+    assert mac.mark() == "new" and mac.mark("grillo/mark") == "new"
+    assert (mac.root / "settings.json").read_text() == '{"values": {}}'
+    assert (mac.root / "aggiornamenti" / "stato.json").exists() and (mac.root / "logs" / "avvio.log").exists()
+    assert mac.leftovers() == []
+
+
+def test_a_newer_grillo_is_kept(mac):
+    mac.installed(version="0.2.19")
+    mac.release()
+    out = said(mac.run())
+    assert mac.mark("grillo/mark") == "old" and mac.mark() == "new"
+    assert "version 0.2.19" in out and "Grillo 0.2.19 is installed." in out
+
+
+def test_a_newer_grillo_with_newer_libraries_keeps_them_too(mac):
+    mac.installed(version="0.2.100", base_mac=2)  # 100 is more than 18: compared as numbers
+    mac.release()
+    said(mac.run())
+    assert mac.mark("grillo/mark") == "old" and mac.mark() == "old"
+
+
+@pytest.mark.parametrize(("installed", "package", "replaced"), [("1", "1", False), ("1", "2", True),
+                                                                ("3", "2", False)])
+def test_the_app_changes_only_for_a_higher_version(mac, installed, package, replaced):
+    mac.installed(app=installed)
+    mac.release(app=package)
+    inode = mac.app_inode()
+    said(mac.run())
+    assert (mac.app_inode() != inode) is replaced
+    assert mac.app_version() == (package if replaced else installed)
+
+
+def test_a_damaged_app_is_replaced(mac):
+    mac.installed()
+    write(mac.apps / "Grillo.app" / "Contents" / "Resources" / "Grillo.icns", "damaged")
+    mac.release()
+    said(mac.run())
+    run("/usr/bin/codesign", "--verify", "--strict", mac.apps / "Grillo.app")
+
+
+# --- with Grillo on ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("lock", ["app.lock", "grillo.lock"])
+def test_a_running_grillo_is_closed(mac, lock):
+    """app.lock: the launcher. grillo.lock: Grillo from the source code, or left on by a killed launcher."""
+    mac.installed()
+    log = mac.grillo(lock)
+    mac.release()
+    assert "Closing Grillo." in said(mac.run())
+    assert log.read_text() == "term\n" and mac.mark() == "new"
+
+
+@pytest.mark.parametrize("lock", ["app.lock", "grillo.lock"])
+def test_a_grillo_that_does_not_close_stops_the_install(mac, lock):
+    mac.installed()
+    log = mac.grillo(lock, mode="stay")
+    mac.release()
+    before = mac.snapshot()
+    assert "does not close" in said(mac.run(script=mac.script(("CLOSE_WAIT=30 ", "CLOSE_WAIT=2 "))), 3)
+    assert log.read_text() == "term\n"  # asked once
+    assert mac.snapshot() == before and mac.leftovers() == []
+
+
+@pytest.mark.parametrize("lock", ["app.lock", "grillo.lock"])
+def test_a_pid_left_in_a_free_lock_is_not_signalled(mac, lock):
+    """app.lock keeps the PID after Grillo ends, and the system gives it to another process."""
+    innocent = subprocess.Popen(["/bin/sleep", "60"])
+    mac.processes.append(innocent)
+    mac.installed()
+    write(mac.root / lock, f"{innocent.pid}\n")
+    mac.release()
+    out = said(mac.run())
+    assert innocent.poll() is None and "Closing" not in out
+
+
+def test_only_the_process_that_has_the_lock_file_open_is_signalled(mac):
+    innocent = subprocess.Popen(["/bin/sleep", "60"])
+    mac.processes.append(innocent)
+    mac.installed()
+    mac.grillo(mode="stay", pid=innocent.pid)  # held, but the number in the file is another process's
+    mac.release()
+    said(mac.run(script=mac.script(("CLOSE_WAIT=30 ", "CLOSE_WAIT=2 "))), 3)
+    assert innocent.poll() is None
+
+
+def test_the_launcher_of_the_app_passes_the_request_to_close_on(mac):
+    """The real launcher, with a fake Python in the root of the temporary home."""
+    mac.installed()
+    started, closed = mac.base / "started", mac.base / "closed"
+    write(mac.root / "python" / "bin" / "python3.12",
+          f"#!/bin/sh\ntrap 'echo > \"{closed}\"; exit 0' TERM\necho > \"{started}\"\n"
+          "i=0; while [ $i -lt 900 ]; do sleep 0.1; i=$((i+1)); done\n", 0o755)
+    launcher = subprocess.Popen([str(mac.apps / "Grillo.app" / "Contents" / "MacOS" / "Grillo")],
+                                env=mac.environment(GRILLO_ROOT=str(mac.root)))
+    mac.processes.append(launcher)
+    assert wait_until(started.exists)
+    mac.release()
+    said(mac.run())
+    assert closed.exists() and launcher.wait(10) == 0 and mac.mark() == "new"
+
+
+def test_the_launcher_cannot_start_grillo_while_the_files_move(mac):
+    mac.installed()
+    mac.release()
+    seen = mac.base / "seen"
+    probe = f'/usr/bin/lockf -s -n -k -t 0 "$ROOT/app.lock" /usr/bin/true; echo $? >> "{seen}"'
+    said(mac.run(script=mac.script((KILL_POINT, probe))))
+    assert set(seen.read_text().split()) == {"75"}  # held, at every rename
+
+
+def test_two_installs_at_once(mac):
+    mac.installed()
+    log = mac.grillo(mode="stay")
+    mac.release()
+    first = mac.start()  # it waits for Grillo to close
+    assert wait_until(log.exists)
+    assert "Another Grillo installation" in said(mac.run(), 1)
+    assert mac.mark() == "old"
+    mac.processes[0].kill()  # Grillo closes: the first goes on
+    assert first.wait(WAIT) == 0, first.stdout.read()
+    assert mac.mark() == "new" and mac.leftovers() == []
+
+
+# --- interrupted ------------------------------------------------------------------------------------------------
+
+def stop_after(item: str, what: str) -> tuple[str, str]:
+    """An edit of the script: what happens after the rename of this item."""
+    return KILL_POINT, f'[ "$item" != {item} ] || {what}'
+
+
+@pytest.mark.parametrize("item", ["python", "grillo", "mac-app.json"])
+@pytest.mark.parametrize("how", ["kill -TERM $$", "cannot_write"])
+def test_an_install_stopped_between_two_renames_puts_things_back(mac, item, how):
+    mac.installed()
+    mac.release(app="2")
+    before = mac.snapshot()
+    said(mac.run(script=mac.script(stop_after(item, how))), 1)
+    assert mac.snapshot() == before and mac.leftovers() == []
+
+
+@pytest.mark.parametrize("edit", [
+    stop_after("python", "kill -9 $$"), stop_after("avvio.py", "kill -9 $$"),
+    ('        mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write\n', "        kill -9 $$\n")],
+    ids=["python", "avvio", "app"])
+def test_the_next_run_undoes_an_install_that_was_killed(mac, edit):
+    mac.installed()
+    mac.release(app="2")
+    before = mac.snapshot()
+    assert mac.run(script=mac.script(edit)).returncode == -signal.SIGKILL
+    mac.free()
+    assert mac.snapshot() != before and list(mac.support.glob(".grillo-install.*"))
+    (mac.releases / "latest").unlink()  # even a run that cannot download puts things back first
+    said(mac.run(), 1)
+    assert mac.snapshot() == before and mac.leftovers() == []
+    mac.release(app="2")
+    said(mac.run())
+    assert mac.mark() == "new" and mac.app_version() == "2" and mac.leftovers() == []
+
+
+def test_a_full_disk_leaves_the_earlier_install(mac):
+    mac.installed()
+    folder = mac.folder()
+    write(folder / "python" / "lib" / "big", bytes(20_000_000))  # small in the package, big on the disk
+    mac.release(folder=folder)
+    before = mac.snapshot()
+    assert "free space" in said(mac.run(shell="ulimit -f 4096"), 1)
+    assert mac.snapshot() == before and mac.leftovers() == []
+
+
+# --- uninstall --------------------------------------------------------------------------------------------------
+
+def test_uninstall_removes_only_the_fixed_list(mac):
+    mac.installed()
+    write(mac.root / "grillo.vecchia" / "x")
+    write(mac.root / "models" / "voice")
+    write(mac.root / "app.lock", "1\n")
+    log = mac.grillo()
+    out = said(mac.run("--uninstall"))
+    assert log.read_text() == "term\n"
+    assert sorted(p.name for p in mac.root.iterdir()) == ["logs", "models", "settings.json"]
+    assert not any((mac.root / name).exists() for name in FIXED)
+    assert not (mac.apps / "Grillo.app").exists()
+    assert mac.called() == []
+    assert "settings stay" in out and "--purge" in out
+    assert mac.leftovers() == []
+
+
+def test_uninstall_with_purge_removes_the_settings_and_the_permissions(mac):
+    mac.installed()
+    out = said(mac.run("--uninstall", "--purge"))
+    assert not mac.root.exists() and not (mac.apps / "Grillo.app").exists()
+    assert mac.called() == ["tccutil reset All it.digitarti.grillo"]
+    assert "deleted" in out and mac.leftovers() == []
+
+
+def test_uninstall_where_there_is_nothing(mac):
+    said(mac.run("--uninstall"))
+    nothing_installed(mac)
+
+
+def test_uninstall_with_a_grillo_that_does_not_close_removes_nothing(mac):
+    mac.installed()
+    mac.grillo(mode="stay")
+    before = mac.snapshot()
+    said(mac.run("--uninstall", "--purge", script=mac.script(("CLOSE_WAIT=30 ", "CLOSE_WAIT=2 "))), 3)
+    assert mac.snapshot() == before and mac.called() == []

@@ -17,7 +17,7 @@ import pytest
 
 from grillo import instance, supervisor
 from grillo.i18n import _
-from grillo.mac import safety
+from grillo.mac import app_install, safety
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac's supervisor: not on Windows")
 
@@ -96,8 +96,10 @@ if who == "nucleo":
             time.sleep(0.3)
             note("fall")
             os._exit(3)
-    link.send({"t": "pronto", "a": "supervisore"})
-done.wait(30)
+    if mode != "silent":  # "silent": a reader that is never ready
+        link.send({"t": "pronto", "a": "supervisore"})
+if done.wait(30):
+    note("end")  # it was asked to close, not killed
 link.close()
 """
 
@@ -824,3 +826,63 @@ def test_from_the_source_the_updater_cannot_close_for_good(make, monkeypatch):
 
     monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
     assert make([]).updater.give_up is None
+
+
+def terminate_when_ready(s, log_file, times=1):
+    """SIGTERM to this process once the children are up, only while the supervisor's handler is there: without it the
+    signal would end pytest."""
+    before = signal.getsignal(signal.SIGTERM)
+    sent: list[float] = []
+
+    def send():
+        if wait_for(lambda: s.core_ready.is_set() and s.children["interfaccia"].connected
+                    and signal.getsignal(signal.SIGTERM) != before):
+            for _ in range(times):
+                sent.append(time.monotonic())
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(0.1)
+        else:
+            s.exit.set()
+
+    threading.Thread(target=send, daemon=True).start()
+    return sent
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_sigterm_closes_grillo_like_the_exit_of_the_menu(make, log_file, tmp_path):
+    """The app's launcher forwards SIGTERM, and install-grillo.sh closes Grillo with it."""
+    before = signal.getsignal(signal.SIGTERM)
+    s = make(["nucleo", "interfaccia"])
+    s.exit_code = app_install.RESTART  # even with a restart pending it must not ask to be started again
+    sent = terminate_when_ready(s, log_file, times=2)
+    assert s.run() == 0
+    assert sent and time.monotonic() - sent[0] < 10
+    assert all(f.process is None or f.process.poll() is not None for f in s.children.values())
+    assert {"nucleo end", "interfaccia end"} <= set(lines(log_file))  # asked with "esci", not killed
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_sigterm_while_waiting_for_the_reader_closes_all(make, log_file, monkeypatch):
+    s = make(["nucleo", "interfaccia"], {"nucleo": "silent"})
+    before = signal.getsignal(signal.SIGTERM)
+
+    def send():
+        if wait_for(lambda: "nucleo start" in lines(log_file) and signal.getsignal(signal.SIGTERM) != before):
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            s.exit.set()
+
+    threading.Thread(target=send, daemon=True).start()
+    t0 = time.monotonic()
+    assert s.run() == 0
+    assert time.monotonic() - t0 < supervisor.CORE_WAIT
+    assert "interfaccia start" not in lines(log_file)
+
+
+def test_sigterm_is_left_alone_off_the_mac(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    before = signal.getsignal(signal.SIGTERM)
+    s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+    s._terminate_from_signal()
+    assert signal.getsignal(signal.SIGTERM) == before

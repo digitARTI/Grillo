@@ -10,6 +10,7 @@ seconds. It loads nothing heavy: it must stay up even when the others fall.
 Why a process of its own and not the core: who would restart the core if it fell?
 """
 
+import _thread
 import ctypes
 import logging
 import os
@@ -115,6 +116,8 @@ def say_without_core(text: str) -> None:
 
 class Supervisor:
     _signal_before = None   # SIGUSR1's handler before ours (the Mac); class-level: tests build one without __init__
+    _sigterm_before = None  # SIGTERM's, the same
+    _terminated = False     # SIGTERM came: whatever else was pending, Grillo closes and does not ask to be restarted
     voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
     _voiceover_looked = False  # the Mac: voiceover_at_start was looked for (once, even if it failed)
 
@@ -860,10 +863,29 @@ class Supervisor:
 
     # --- life ----------------------------------------------------------------------------------
 
+    def _terminate_from_signal(self) -> None:
+        """The Mac: SIGTERM (the app's launcher forwards it; install-grillo.sh closes Grillo with it) closes Grillo as
+        the menu's exit does. Its default action would end this process and leave the children and VoiceOver as they
+        are."""
+        if sys.platform != "darwin":
+            return
+
+        def terminate(number, frame):
+            self._terminated = True
+            # Not set() here: the signal may interrupt this very thread while it holds the event's lock. A bare
+            # thread takes no lock of the threading module either.
+            _thread.start_new_thread(self.exit.set, ())
+
+        try:
+            self._sigterm_before = signal.signal(signal.SIGTERM, terminate)
+        except ValueError:
+            log.warning("Not in the main thread: SIGTERM does not close Grillo cleanly")
+
     def run(self) -> int:
         # The reader first, which must speak right away; interface and assistant when the reader is ready
         # (or after CORE_WAIT seconds): Qt and the models would take the processor from the reader that is
         # getting ready (measured: Piper loads in 2.5 s alone, in 9 with the others starting together).
+        self._terminate_from_signal()
         try:
             for who in self.processes:
                 if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
@@ -893,7 +915,7 @@ class Supervisor:
         except KeyboardInterrupt:   # also in the middle of the start: whoever has started closes with the rest
             pass
         self.close()
-        return self.exit_code
+        return 0 if self._terminated else self.exit_code
 
     def _wait_for_core(self, deadline: float) -> bool:
         """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once
@@ -930,6 +952,12 @@ class Supervisor:
             self._signal_before = None
         if sys.platform != "win32":
             self.hub.close()   # the socket and its folder (a pipe needs nothing)
+        if self._sigterm_before is not None:   # last: a second SIGTERM must not cut the closing short
+            try:
+                signal.signal(signal.SIGTERM, self._sigterm_before)
+            except ValueError:
+                pass
+            self._sigterm_before = None
 
 
 def already_open() -> bool:

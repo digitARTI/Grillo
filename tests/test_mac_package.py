@@ -27,6 +27,7 @@ import create_mac_app  # noqa: E402
 import create_mac_package  # noqa: E402
 import generate_mac_certificate  # noqa: E402
 import generate_third_party  # noqa: E402
+import i18n  # noqa: E402
 import sign_mac_package  # noqa: E402
 
 from grillo import aggiorna  # noqa: E402
@@ -145,14 +146,16 @@ def test_the_code_the_launcher_and_the_texts(tree):
 def test_the_translations_are_compiled_from_the_catalogs(tree, tmp_path, monkeypatch):
     stale = tmp_path / "stale"
     for name in ("grillo/__init__.py", "grillo/locale/it/LC_MESSAGES/grillo.po"):
-        write(stale / name, (ROOT / name).read_text(encoding="utf-8"))
+        (stale / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, stale / name)
     write(stale / "grillo/locale/it/LC_MESSAGES/grillo.mo", "stale")
     monkeypatch.setattr(create_mac_package, "tracked", lambda repo: [
         "grillo/__init__.py", "grillo/locale/it/LC_MESSAGES/grillo.po", "grillo/locale/it/LC_MESSAGES/grillo.mo"])
     out = tmp_path / "copy"
     create_mac_package.copy_code(stale, out)
-    compiled = (out / "grillo/locale/it/LC_MESSAGES/grillo.mo").read_bytes()
-    assert compiled == (ROOT / "grillo/locale/it/LC_MESSAGES/grillo.mo").read_bytes()
+    packed = (out / "grillo/locale/it/LC_MESSAGES/grillo.mo").read_bytes()
+    # Not the .mo of the repository: its header names the version of Babel that compiled it.
+    assert packed == i18n.compiled(ROOT / "grillo/locale/it/LC_MESSAGES/grillo.po", "it")
 
 
 def test_python_without_tests_documentation_caches_and_the_mark_of_uv(tree):
@@ -257,24 +260,64 @@ def test_a_clean_tree_says_only_the_commit(tree):
     assert "uncommitted" not in content(tree.build(), "SOURCE_CODE.txt").decode("utf-8")
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_what_counts_as_uncommitted(tmp_path):
+def git_in(folder: Path):
     def git(*args):
-        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com",
+        subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com",
                         "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, timeout=WAIT)
 
-    write(tmp_path / "grillo" / "a.py")
-    write(tmp_path / "avvio.py")
-    write(tmp_path / "other.py")
+    return git
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_what_counts_as_uncommitted(tmp_path):
+    git = git_in(tmp_path)
+    packed = ("avvio.py", "install-grillo.sh", "requirements-mac.lock", "LICENSE", "THIRD_PARTY.md", "licenses/a.txt")
+    for name in ("grillo/a.py", "other.py", *packed):
+        write(tmp_path / name)
     git("init", "-q")
     git("add", ".")
     git("commit", "-qm", "x")
     write(tmp_path / "other.py", "changed")
     write(tmp_path / "grillo" / "untracked.py")  # not packed: only what git knows is
     assert create_mac_package.uncommitted(tmp_path) == []
-    write(tmp_path / "grillo" / "a.py", "changed")
-    write(tmp_path / "avvio.py", "changed")
-    assert create_mac_package.uncommitted(tmp_path) == ["avvio.py", "grillo/a.py"]
+    for name in ("grillo/a.py", *packed):
+        write(tmp_path / name, "changed")
+    assert create_mac_package.uncommitted(tmp_path) == sorted(["grillo/a.py", *packed])
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_an_install_script_git_does_not_know_is_uncommitted(tmp_path):
+    git = git_in(tmp_path)
+    write(tmp_path / "avvio.py")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    write(tmp_path / "install-grillo.sh")  # copied into the package as it is on disk
+    write(tmp_path / "licenses" / "new.txt")  # licenses/ is copied whole
+    assert create_mac_package.uncommitted(tmp_path) == ["install-grillo.sh", "licenses/new.txt"]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_outside_a_git_checkout_nothing_is_built(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    with pytest.raises(SystemExit, match="git checkout"):
+        create_mac_package.uncommitted(tmp_path)
+
+
+def test_without_git_nothing_is_built(tmp_path, monkeypatch):
+    def no_git(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(create_mac_package.subprocess, "run", no_git)
+    with pytest.raises(SystemExit, match="git checkout"):
+        create_mac_package.uncommitted(tmp_path)
+
+
+def test_the_package_holds_the_install_script_of_the_repository(tree, monkeypatch):
+    """The copy inside the package is the one the two signatures cover, and the one Grillo plus U runs."""
+    script = ROOT / "install-grillo.sh"
+    monkeypatch.setattr(create_mac_package, "INSTALL_SCRIPT", script)
+    assert content(tree.build(), "install-grillo.sh") == script.read_bytes()
 
 
 def test_the_shadow_files_of_macos_are_not_packed(tree):
