@@ -1374,10 +1374,10 @@ msgstr "Grillo può partire da solo quando accedi a Windows."
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
-" on Grillo, then close Grillo and open it again."
+" on Grillo. Grillo goes on by itself."
 msgstr ""
 "Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
-"Monitoraggio input, attiva Grillo, poi chiudi Grillo e riaprilo."
+"Monitoraggio input, attiva Grillo. Grillo prosegue da solo."
 
 #: grillo/mac/startup.py
 msgid ""
@@ -1390,10 +1390,10 @@ msgstr ""
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
-"Accessibility, turn on Grillo, then close Grillo and open it again."
+"Accessibility, turn on Grillo. Grillo goes on by itself."
 msgstr ""
 "Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e"
-" sicurezza, Accessibilità, attiva Grillo, poi chiudi Grillo e riaprilo."
+" sicurezza, Accessibilità, attiva Grillo. Grillo prosegue da solo."
 
 #: grillo/__main__.py
 msgid ""
@@ -1415,10 +1415,10 @@ msgstr ""
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
-"turn on Grillo, then close Grillo and open it again."
+"turn on Grillo. Grillo goes on by itself."
 msgstr ""
 "Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, "
-"Registrazione schermo, attiva Grillo, poi chiudi Grillo e riaprilo."
+"Registrazione schermo, attiva Grillo. Grillo prosegue da solo."
 
 #: grillo/__main__.py
 msgid ""
@@ -1992,9 +1992,7 @@ msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
-msgstr ""
-"Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. "
-"Riprova."
+msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."
@@ -4992,6 +4990,10 @@ msgstr "Voce Windows SAPI5"
 #: grillo/settings.py
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
 msgstr "Windows è veloce; RapidOCR legge meglio le scritte piccole ma è più lento."
+
+#: grillo/mac/permission_wait.py
+msgid "Without it, Grillo goes on all the same in one minute."
+msgstr "Anche senza, Grillo prosegue lo stesso fra un minuto."
 
 #: grillo/ui/guide.py
 #, python-brace-format

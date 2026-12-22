@@ -131,8 +131,23 @@ class Interface(QObject):
         self._tray()
         if read("appearance.overlay"):
             self.show_overlay(True)
-        if not read("general.first_start_done"):
+        if not read("general.first_start_done") and not self._waits_for_permissions():
             QTimer.singleShot(2500, lambda: self.open_("guida"))
+
+    @staticmethod
+    def _waits_for_permissions() -> bool:
+        """The Mac: the reader started without a permission of its own, so it neither hears the keys nor reads the
+        windows, and the first-run guide would not be read. The supervisor opens the guide when the permissions have
+        been given and the reader has started again (Supervisor._follow_permissions)."""
+        if sys.platform != "darwin" or not read("general.start_reader"):
+            return False
+        try:
+            from ..mac import app_install, permissions
+
+            return app_install.is_app() and bool({"accessibility", "input"} & set(permissions.missing(keys=True)))
+        except Exception as e:
+            log.warning("The macOS permissions were not looked at: %s", e)
+            return False
 
     # --- channel ------------------------------------------------------------------------------
 

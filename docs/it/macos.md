@@ -80,9 +80,9 @@ macOS chiede quattro permessi per Grillo. Sono elenchi nelle Impostazioni di Sis
 
 **Il microfono è l'unico che macOS chiede con un pulsante «Consenti»**, la prima volta che Grillo ascolta: premi Consenti.
 
-**Gli altri tre li attivi a mano.** Grillo dice quale manca e apre la sua pagina. Nomina solo il primo che manca, quindi
-attivali tutti e tre prima di chiuderlo. macOS può anche mostrare delle sue finestre: non hanno un pulsante «Consenti», e
-puoi chiuderle o farti portare da loro nelle Impostazioni di Sistema. Finché Grillo non ha Accessibilità e Monitoraggio
+**Gli altri tre li attivi a mano.** Grillo dice quale manca e apre la sua pagina; quando l'hai attivato, dice il
+successivo e apre quella pagina. macOS può anche mostrare delle sue finestre: non hanno un pulsante «Consenti», e puoi
+chiuderle o farti portare da loro nelle Impostazioni di Sistema. Finché Grillo non ha Accessibilità e Monitoraggio
 input, VoiceOver resta acceso, quindi questi passi si fanno con VoiceOver.
 
 1. Se non si è aperta nessuna pagina, apri le Impostazioni di Sistema dal menu Apple, poi «Privacy e sicurezza».
@@ -91,21 +91,21 @@ input, VoiceOver resta acceso, quindi questi passi si fanno con VoiceOver.
    attivarlo. Se macOS chiede la password o Touch ID, dalli.
 4. Torna a «Privacy e sicurezza», scegli «Monitoraggio input» e attiva Grillo allo stesso modo.
 5. Torna indietro ancora, scegli «Registrazione schermo» e attiva Grillo allo stesso modo.
-6. Se macOS propone di chiudere Grillo adesso o più tardi, scegli più tardi: lo chiudi tu al passo seguente.
+6. Se macOS propone di chiudere e riaprire Grillo, va bene qualunque risposta: Grillo prosegue da solo.
 
 Se Grillo non è in un elenco, questi elenchi hanno un pulsante per aggiungere un'app: scegli Grillo nella cartella
 Applicazioni. Se una finestra dice che Grillo non ha potuto usare il microfono e non hai premuto Consenti, attiva Grillo
 nell'elenco «Microfono».
 
-### Chiudere Grillo e riaprirlo
+### Grillo prosegue da solo
 
-Un permesso appena dato non si vede finché Grillo non riparte. Grillo non sente ancora i suoi tasti, quindi chiudilo
-dall'icona nella barra dei menu: con VoiceOver tieni Control più Opzione e premi M due volte, spostati con le frecce fino a
-Grillo, apri il suo menu e scegli «Esci da Grillo». Poi apri di nuovo Grillo.
+Non devi chiudere Grillo. Quando Accessibilità e Monitoraggio input sono attivi, Grillo chiede la Registrazione schermo;
+quando è attiva anche quella, o dopo un minuto senza, il lettore di schermo riparte da solo e da lì funziona. La
+Registrazione schermo data più tardi conta dalla prossima volta che apri Grillo, o entro un minuto dal suo avvio.
 
-Da questo avvio il lettore di schermo funziona. Se VoiceOver era acceso, Grillo lo spegne, lo dice, e lo riaccende quando
-si chiude. Grillo più F5 passa il Mac a VoiceOver, e viceversa. La prima volta si apre da sola la procedura guidata: la
-voce, la velocità, il servizio e la chiave dell'assistente, il microfono.
+Se VoiceOver era acceso, Grillo lo spegne, lo dice, e lo riaccende quando si chiude. Grillo più F5 passa il Mac a
+VoiceOver, e viceversa. La prima volta la procedura guidata si apre quando il lettore di schermo funziona: la voce, la
+velocità, il servizio e la chiave dell'assistente, il microfono.
 
 I permessi sono di Grillo e dovrebbero restare dopo un aggiornamento, perché ogni versione è firmata con lo stesso
 certificato.

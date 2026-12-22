@@ -793,8 +793,9 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def mac_permissions(reader: bool = False) -> None:
-    """On macOS: says which permission of Privacy and security is missing (the first one) and opens its page. Grillo
+def mac_permissions(reader: bool = False) -> list[str]:
+    """On macOS: says which permission of Privacy and security is missing (the first one) and opens its page, and
+    returns the missing ones (the supervisor follows them until they are given, mac/permission_wait.py). Grillo
     starts anyway: without them it talks, but it does not read the windows or press keys. Installed as an app nobody
     reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it.
     reader: the screen reader starts too. It says by itself, with its own voice, that Accessibility or Input monitoring
@@ -817,6 +818,7 @@ def mac_permissions(reader: bool = False) -> None:
         permissions.open_pane(which)
     for which in missing:
         log.warning("macOS permission missing: %s", which)
+    return missing
 
 
 def _end(code: int, at_once: bool = False) -> None:

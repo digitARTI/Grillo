@@ -122,8 +122,11 @@ class Supervisor:
     voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
     _voiceover_looked = False  # the Mac: voiceover_at_start was looked for (once, even if it failed)
 
-    def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
+    def __init__(self, processes: list[str] | None = None, download_asked: bool = False,
+                 permissions_missing: list[str] | None = None):
         self.processes = processes if processes is not None else self._to_start()
+        # The Mac: the permissions missing at the start (the first one has been said), followed until they are given
+        self.permissions_missing = list(permissions_missing or [])
         # The installer asked for the assistant's models (first_run.prepare): the downloads start without asking.
         self.download_asked = download_asked
         self.children = {who: Child(who) for who in self.processes}
@@ -930,6 +933,8 @@ class Supervisor:
                     # The only one that marks an update as succeeded (aggiorna.mark_succeeded) and announces the new ones
                     threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
             self._start_models()
+            if self.permissions_missing:
+                threading.Thread(target=self._follow_permissions, name="permessi", daemon=True).start()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
             if self._notice:
                 self._say(self._notice)
@@ -940,6 +945,30 @@ class Supervisor:
             pass
         self.close()
         return 0 if self._terminated else self.exit_code
+
+    def _follow_permissions(self) -> None:
+        """The Mac: asks for the missing permissions one after the other and, when they have been given, starts again
+        who started without them: a process does not see a permission given after its start. A reader that started
+        without its own neither hears the keys nor reads the windows, so the first-run guide waits for the new one
+        (the interface does not open it by itself: ui, _waits_for_permissions)."""
+        from .mac import permission_wait, permissions
+
+        first = self.permissions_missing
+        with_reader = "nucleo" in self.children
+        given = permission_wait.follow(first, lambda: permission_wait.probe(keys=with_reader), self._say,
+                                       permissions.open_pane, self.exit.wait)
+        if not given or self.exit.is_set():
+            return
+        log.info("macOS permissions given: %s", ", ".join(sorted(given)))
+        if with_reader:
+            self.core_ready.clear()  # until the new reader is ready, what there is to say goes to the system's voice
+            self.restart("nucleo")
+        if "assistente" in self.children:
+            self.restart("assistente")
+        if with_reader and given & {"accessibility", "input"} and not read("general.first_start_done"):
+            self.core_ready.wait(CORE_WAIT)
+            if not self.exit.is_set():
+                self.hub.send("interfaccia", {"t": "apri", "cosa": "guida"})
 
     def _wait_for_core(self, deadline: float) -> bool:
         """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once
@@ -1047,9 +1076,12 @@ def main() -> int:
     if sys.platform == "darwin":
         from .__main__ import mac_permissions   # prints what is missing; Grillo starts anyway
 
-        mac_permissions(reader=read("general.start_reader"))
+        # Followed only for Grillo installed as an app: from the sources the permissions belong to the program that
+        # started it, and the sentences name that one.
+        missing = mac_permissions(reader=read("general.start_reader"))
     log.info("Starting Grillo from %s", ROOT)
     # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
     # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).
     download_asked = first_run.prepare(settings.SETTINGS)
-    return Supervisor(download_asked=download_asked).run()
+    return Supervisor(download_asked=download_asked,
+                      permissions_missing=missing if app_install.is_app() else None).run()

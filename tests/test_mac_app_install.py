@@ -146,11 +146,11 @@ SOURCE = {
 }
 APP = {
     "accessibility": "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
-                     "Accessibility, turn on Grillo, then close Grillo and open it again.",
+                     "Accessibility, turn on Grillo. Grillo goes on by itself.",
     "input": "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
-             "turn on Grillo, then close Grillo and open it again.",
+             "turn on Grillo. Grillo goes on by itself.",
     "screen": "Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
-              "turn on Grillo, then close Grillo and open it again.",
+              "turn on Grillo. Grillo goes on by itself.",
 }
 
 
@@ -181,7 +181,7 @@ def test_in_the_app_the_sentence_is_spoken_and_names_grillo(language, mac, which
     assert mac.spoken == [_(APP[which])]
     assert mac.panes == [which]
     if language == "it":
-        assert "attiva Grillo, poi chiudi Grillo e riaprilo" in mac.spoken[0]
+        assert "attiva Grillo. Grillo prosegue da solo." in mac.spoken[0]
         assert "Terminal" not in mac.spoken[0]
 
 

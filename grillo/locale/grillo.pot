@@ -1324,7 +1324,7 @@ msgstr ""
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
-" on Grillo, then close Grillo and open it again."
+" on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/mac/startup.py
@@ -1336,7 +1336,7 @@ msgstr ""
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
-"Accessibility, turn on Grillo, then close Grillo and open it again."
+"Accessibility, turn on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1354,7 +1354,7 @@ msgstr ""
 #: grillo/mac/permissions.py
 msgid ""
 "Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
-"turn on Grillo, then close Grillo and open it again."
+"turn on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/__main__.py
@@ -4706,6 +4706,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
+msgstr ""
+
+#: grillo/mac/permission_wait.py
+msgid "Without it, Grillo goes on all the same in one minute."
 msgstr ""
 
 #: grillo/ui/guide.py

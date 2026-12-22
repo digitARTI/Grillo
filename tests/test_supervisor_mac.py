@@ -794,7 +794,7 @@ def test_in_the_app_main_returns_the_restart_code(make, as_app, monkeypatch):
     """supervisor.main() gives run()'s code, and grillo/__main__.py ends the process with it (_end)."""
     s = make([])
     monkeypatch.setattr(s.updater, "loop", s.relaunch)
-    monkeypatch.setattr(supervisor, "Supervisor", lambda download_asked=False: s)
+    monkeypatch.setattr(supervisor, "Supervisor", lambda download_asked=False, permissions_missing=None: s)
     monkeypatch.setattr(supervisor.first_run, "prepare", lambda settings_: False)
     monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)
     before = signal.getsignal(signal.SIGUSR1)
@@ -949,3 +949,63 @@ def test_sigterm_is_left_alone_off_the_mac(monkeypatch):
     s = supervisor.Supervisor.__new__(supervisor.Supervisor)
     s._terminate_from_signal()
     assert signal.getsignal(signal.SIGTERM) == before
+
+
+@pytest.fixture
+def permissions_given(monkeypatch):
+    """follow(looks): the supervisor's wait for the permissions finds what each look says, the last one for ever, a
+    look every 0.1 s; no page of System Settings is opened. The pages asked for are in follow.opened."""
+    from grillo.mac import permission_wait, permissions
+
+    def follow(looks):
+        looks = list(looks)
+        monkeypatch.setattr(permission_wait, "probe",
+                            lambda keys=True: looks.pop(0) if len(looks) > 1 else looks[0])
+
+    follow.opened = []
+    monkeypatch.setattr(permission_wait, "EVERY", 0.1)
+    monkeypatch.setattr(permissions, "open_pane", follow.opened.append)
+    return follow
+
+
+def test_permissions_given_start_the_reader_again_and_then_open_the_guide(make, log_file, monkeypatch,
+                                                                          permissions_given):
+    monkeypatch.setattr(supervisor, "read", lambda key: False if key == "general.first_start_done" else None)
+    permissions_given([["accessibility", "input"], ["input"], []])
+    s = make(["nucleo", "interfaccia"])
+    s.permissions_missing = ["accessibility", "input"]
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    seen = lines(log_file)
+    assert seen.count("nucleo start") == 2 and seen.count("interfaccia start") == 1
+    # The guide waits for the reader that has the permissions
+    assert seen.index("interfaccia apri guida") > [i for i, x in enumerate(seen) if x == "nucleo ready"][1]
+    assert permissions_given.opened == ["input"]
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_permission_given_after_the_first_start_opens_no_guide(make, log_file, monkeypatch, permissions_given):
+    monkeypatch.setattr(supervisor, "read", lambda key: True if key == "general.first_start_done" else None)
+    permissions_given([["screen"], []])
+    s = make(["nucleo", "interfaccia", "assistente"])
+    s.permissions_missing = ["screen"]
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo ready") == 2
+                    and lines(log_file).count("assistente start") == 2)
+    time.sleep(0.5)
+    assert "interfaccia apri guida" not in lines(log_file)
+    s.exit.set()
+    t.join(10)
+
+
+def test_no_permission_missing_follows_nothing(make, log_file, monkeypatch, permissions_given):
+    permissions_given([["accessibility"]])
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia start" in lines(log_file))
+    time.sleep(0.5)
+    assert not [x for x in threading.enumerate() if x.name == "permessi"]
+    assert lines(log_file).count("nucleo start") == 1
+    s.exit.set()
+    t.join(10)

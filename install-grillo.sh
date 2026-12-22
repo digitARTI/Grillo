@@ -636,8 +636,8 @@ install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open
     [ -n "$from" ] && return 0
     tell "The first time, open System Settings, Privacy and security, and turn on Grillo under Accessibility, Input monitoring and Screen recording." \
         "La prima volta apri Impostazioni di Sistema, Privacy e sicurezza, e attiva Grillo in Accessibilità, Monitoraggio input e Registrazione schermo."
-    tell "Then close Grillo and open it again. It asks for the microphone when you first talk to the assistant." \
-        "Poi chiudi Grillo e riaprilo. Il microfono lo chiede la prima volta che parli con l'assistente."
+    tell "Grillo asks for them one at a time and goes on by itself. It asks for the microphone when you first talk to the assistant." \
+        "Grillo li chiede uno alla volta e prosegue da solo. Il microfono lo chiede la prima volta che parli con l'assistente."
 }
 
 # --- uninstall -------------------------------------------------------------------------------------------------------

@@ -77,10 +77,10 @@ macOS asks four permissions for Grillo. They are lists in System Settings, under
 
 **Microphone is the only one that macOS asks with an «Allow» button**, the first time Grillo listens: press Allow.
 
-**The other three you turn on by hand.** Grillo says which one is missing and opens its page. It names only the first
-missing one, so turn on all three before you close it. macOS may also show windows of its own about them: they have no
-«Allow» button, and you can close them or let them open System Settings. Until Grillo has Accessibility and Input
-Monitoring, VoiceOver stays on, so you can do this with VoiceOver.
+**The other three you turn on by hand.** Grillo says which one is missing and opens its page; when you have turned it
+on, it says the next one and opens that page. macOS may also show windows of its own about them: they have no «Allow»
+button, and you can close them or let them open System Settings. Until Grillo has Accessibility and Input Monitoring,
+VoiceOver stays on, so you can do this with VoiceOver.
 
 1. If no page has opened, open System Settings from the Apple menu, then «Privacy & Security».
 2. Choose «Accessibility».
@@ -88,20 +88,20 @@ Monitoring, VoiceOver stays on, so you can do this with VoiceOver.
    on. If macOS asks for your password or Touch ID, give it.
 4. Go back to «Privacy & Security», choose «Input Monitoring» and turn on Grillo in the same way.
 5. Go back again, choose «Screen Recording» and turn on Grillo in the same way.
-6. If macOS offers to quit Grillo now or later, choose later: you close it yourself in the next step.
+6. If macOS offers to quit and reopen Grillo, either answer is fine: Grillo goes on by itself.
 
 If Grillo is not in a list, these lists have a button to add an app: choose Grillo in the Applications folder. If a
 window says that Grillo could not use a microphone and you did not press Allow, turn on Grillo in the «Microphone» list.
 
-### Close Grillo and open it again
+### Grillo goes on by itself
 
-A permission you have just given is not seen until Grillo starts again. Grillo cannot hear its keys yet, so close it
-from the icon in the menu bar: with VoiceOver, hold Control plus Option and press M twice, move with the arrows to
-Grillo, open its menu and choose «Exit Grillo». Then open Grillo again.
+You do not have to close Grillo. When Accessibility and Input Monitoring are on, Grillo asks for Screen Recording; when
+that is on too, or after one minute without it, the screen reader starts again by itself and from then on it works.
+Screen Recording given later counts from the next time you open Grillo, or within a minute of its start.
 
-From this start the screen reader works. If VoiceOver was on, Grillo turns it off, says so, and turns it on again when
-it closes. Grillo plus F5 hands the Mac to VoiceOver, and back. The first time, the first-start guide opens by itself:
-the voice, the speed, the assistant's service and key, the microphone.
+If VoiceOver was on, Grillo turns it off, says so, and turns it on again when it closes. Grillo plus F5 hands the Mac
+to VoiceOver, and back. The first time, the first-start guide opens once the screen reader works: the voice, the
+speed, the assistant's service and key, the microphone.
 
 The permissions are Grillo's and should stay after an update, because every version is signed with the same certificate.
 
