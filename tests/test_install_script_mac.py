@@ -36,7 +36,8 @@ WAIT = 120
 KEY_BLOCK = re.compile(r"# BEGIN GRILLO KEY\n.*?# END GRILLO KEY\n", re.DOTALL)
 PATH_LINE = "PATH='/usr/bin:/bin:/usr/sbin:/sbin'"
 KILL_POINT = ': # after-rename "$item"'
-FIXED = ["python", "grillo", "grillo.vecchia", "avvio.py", "mac-app.json", "aggiornamenti", "app.lock"]
+FIXED = ["python", "grillo", "grillo.vecchia", "avvio.py", "mac-app.json", "LICENSE", "THIRD_PARTY.md", "licenses",
+         "aggiornamenti", "app.lock"]
 
 # A fake Grillo: takes the lock as the launcher and instance.py do (flock), writes a PID in it and waits. "exit" ends
 # on SIGTERM, "stay" ignores it; a third argument is the PID written instead of its own.
@@ -217,8 +218,8 @@ class Mac:
         write(out / "avvio.py", f"# {mark}\n")
         write(out / "mac-app.json",
               json.dumps({"base_mac": base_mac, "arch": arch, "app_mac": 1 if app == "adhoc" else int(app)}))
-        for name in ("LICENSE", "SOURCE_CODE.txt", "THIRD_PARTY.md"):
-            write(out / name, name)
+        for name in ("LICENSE", "SOURCE_CODE.txt", "THIRD_PARTY.md", "licenses/library.txt"):
+            write(out / name, f"{name} {mark}")
         shutil.copytree(self.signing["apps"][app], out / "Grillo.app", symlinks=True)
         shutil.copyfile(SCRIPT, out / "install-grillo.sh")
         return out
@@ -322,7 +323,9 @@ def test_a_clean_install(mac):
     mac.release()
     out = said(mac.run())
     assert mac.mark() == "new" and mac.mark("grillo/mark") == "new"
-    assert sorted(p.name for p in mac.root.iterdir()) == ["app.lock", "avvio.py", "grillo", "mac-app.json", "python"]
+    assert sorted(p.name for p in mac.root.iterdir()) == ["LICENSE", "THIRD_PARTY.md", "app.lock", "avvio.py",
+                                                          "grillo", "licenses", "mac-app.json", "python"]
+    assert mac.mark("licenses/library.txt") == "licenses/library.txt new"
     assert os.readlink(mac.root / "python" / "bin" / "python3") == "python3.12"
     run("/usr/bin/codesign", "--verify", "--strict", mac.apps / "Grillo.app")
     assert mac.leftovers() == []
@@ -798,3 +801,155 @@ def test_uninstall_with_a_grillo_that_does_not_close_removes_nothing(mac):
     before = mac.snapshot()
     said(mac.run("--uninstall", "--purge", script=mac.script(("CLOSE_WAIT=30 ", "CLOSE_WAIT=2 "))), 3)
     assert mac.snapshot() == before and mac.called() == []
+
+
+# --- the state of the updates --------------------------------------------------------------------------------------
+
+def update_state(mac) -> None:
+    """A downloaded update waiting, a version on trial, the one before and a faulty one beside grillo/."""
+    write(mac.root / "aggiornamenti" / "pronto.json", '{"versione": "0.2.18"}')
+    write(mac.root / "aggiornamenti" / "nuova" / "grillo" / "version.py", 'VERSION = "0.2.18"\n')
+    write(mac.root / "aggiornamenti" / "in_prova.json", '{"versione": "0.2.17", "avvii": 2}')
+    write(mac.root / "grillo.vecchia" / "version.py", 'VERSION = "0.2.16"\n')
+    write(mac.root / "grillo.guasta" / "version.py", 'VERSION = "0.2.15"\n')
+
+
+def start_of_grillo(mac) -> None:
+    """What avvio.main() does with the updates at every start."""
+    from grillo import aggiorna
+
+    aggiorna.applica(mac.root)
+    aggiorna.all_avvio(mac.root)
+
+
+@pytest.mark.parametrize("state", ["waiting", "on trial", "both"])
+def test_the_state_of_the_updates_does_not_undo_an_install(mac, state):
+    mac.installed()
+    update_state(mac)
+    if state == "waiting":
+        (mac.root / "aggiornamenti" / "in_prova.json").unlink()
+    elif state == "on trial":
+        (mac.root / "aggiornamenti" / "pronto.json").unlink()
+    mac.release(version="0.2.20")
+    said(mac.run())
+    for _ in range(4):  # more than the starts a version on trial is given
+        start_of_grillo(mac)
+    assert mac.mark("grillo/version.py") == 'VERSION = "0.2.20"\n' and mac.mark("grillo/mark") == "new"
+    assert not (mac.root / "grillo.vecchia").exists() and not (mac.root / "grillo.guasta").exists()
+    assert (mac.root / "aggiornamenti" / "stato.json").exists() and (mac.root / "aggiornamenti" / "nuova").is_dir()
+    assert mac.leftovers() == []
+
+
+def test_a_kept_newer_grillo_keeps_the_state_of_its_updates(mac):
+    mac.installed(version="0.2.25")
+    update_state(mac)
+    mac.release(version="0.2.20")
+    said(mac.run())
+    for name in ("aggiornamenti/pronto.json", "aggiornamenti/in_prova.json", "grillo.vecchia", "grillo.guasta"):
+        assert (mac.root / name).exists(), name
+
+
+@pytest.mark.parametrize("how", ["kill -TERM $$", "cannot_write", "kill -9 $$"])
+def test_an_undone_install_gives_the_state_of_the_updates_back(mac, how):
+    mac.installed()
+    update_state(mac)
+    mac.release(version="0.2.20")
+    before = mac.snapshot()
+    r = mac.run(script=mac.script(stop_after("grillo", how)))
+    if how == "kill -9 $$":
+        assert r.returncode == -signal.SIGKILL
+        mac.free()
+        (mac.releases / "latest").unlink()
+        said(mac.run(), 1)
+    else:
+        said(r, 1)
+    assert mac.snapshot() == before and mac.leftovers() == []
+
+
+# --- what is not there before an install is not there after a failed one --------------------------------------------
+
+SIGNATURE_FAILS = ('signed "$APPS/Grillo.app" || fail 2', "false || fail 2")
+DONE_FAILS = ('"$STAGE/done"; }', '"$STAGE/none/done"; }')
+
+
+@pytest.mark.parametrize(("edit", "code"), [
+    (stop_after("python", "cannot_write"), 1), (stop_after("grillo", "cannot_write"), 1),
+    (stop_after("licenses", "kill -TERM $$"), 1), (SIGNATURE_FAILS, 2), (DONE_FAILS, 1)],
+    ids=["python", "grillo", "licenses", "signature", "done"])
+def test_a_clean_install_that_fails_leaves_nothing(mac, edit, code):
+    mac.release()
+    said(mac.run(script=mac.script(edit)), code)
+    assert not mac.root.exists() and list(mac.apps.iterdir()) == []
+    assert mac.leftovers() == []
+
+
+@pytest.mark.parametrize(("edit", "code"), [(SIGNATURE_FAILS, 2), (DONE_FAILS, 1)], ids=["signature", "done"])
+def test_a_failure_at_the_very_end_puts_the_earlier_install_back(mac, edit, code):
+    mac.installed()
+    mac.release(app="2")
+    before = mac.snapshot()
+    out = said(mac.run(script=mac.script(edit)), code)
+    assert "is installed" not in out and "put things back" in out
+    assert mac.snapshot() == before and mac.app_version() == "1" and mac.leftovers() == []
+
+
+def test_a_clean_install_that_was_killed_leaves_nothing_after_the_next_run(mac):
+    mac.release()
+    edit = stop_after("mac-app.json", "kill -9 $$")
+    assert mac.run(script=mac.script(edit)).returncode == -signal.SIGKILL
+    mac.free()
+    (mac.releases / "latest").unlink()
+    said(mac.run(), 1)
+    assert [p.name for p in mac.root.iterdir() if p.name != "app.lock"] == [] and mac.leftovers() == []
+
+
+def test_a_lock_that_cannot_be_read_is_said_at_once(mac):
+    mac.installed()
+    write(mac.root / "app.lock", "1\n").chmod(0)
+    mac.release()
+    before = mac.snapshot()
+    begun = time.monotonic()
+    out = said(mac.run(), 1)
+    (mac.root / "app.lock").chmod(0o600)
+    assert "lock" in out and "does not close" not in out and time.monotonic() - begun < 25
+    assert mac.snapshot() == before
+
+
+@pytest.mark.parametrize("flag", ['"$WORK/app" -k\n    case $? in\n        0)  # Grillo is not on',
+                                  "\"$WORK/install\" '' 2"], ids=["app", "install"])
+def test_a_lock_that_cannot_be_taken_is_not_said_to_be_taken_by_another(mac, flag):
+    """A temporary folder that cannot be written, for one of the two locks."""
+    mac.installed()
+    mac.release()
+    before = mac.snapshot()
+    out = said(mac.run(script=mac.script((flag, flag.replace("$WORK/", "$WORK/none/")))), 1)
+    assert "lock" in out and "does not close" not in out and "Another" not in out
+    assert mac.snapshot() == before
+
+
+def test_uninstall_leaves_the_app_of_another_person(mac, tmp_path):
+    """Not writable stands for owned by someone else."""
+    system, user = tmp_path / "system-applications", mac.home / "Applications"
+    for folder in (system, user):
+        shutil.copytree(mac.signing["apps"]["1"], folder / "Grillo.app")
+    (system / "Grillo.app").chmod(0o555)
+    environment = mac.environment()
+    del environment["GRILLO_APPS"]
+    script = mac.script(("SYSTEM_APPS='/Applications'", f"SYSTEM_APPS='{system}'"))
+    r = subprocess.run(mac.command(["--uninstall"]), input=script, capture_output=True, text=True, env=environment,
+                       timeout=WAIT)
+    (system / "Grillo.app").chmod(0o755)
+    out = said(r)
+    assert "another person" in out and "Grillo has been removed." in out
+    assert (system / "Grillo.app" / "Contents" / "Info.plist").exists() and not (user / "Grillo.app").exists()
+
+
+def test_purge_does_not_follow_a_root_that_is_a_link(mac, tmp_path):
+    mac.installed()
+    elsewhere = tmp_path / "elsewhere"
+    mac.root.rename(elsewhere)
+    mac.root.symlink_to(elsewhere)
+    out = said(mac.run("--uninstall", "--purge"))
+    assert mac.root.is_symlink() and (elsewhere / "settings.json").exists()
+    assert not (elsewhere / "python").exists()  # the program is removed all the same
+    assert "did not delete" in out and "have been deleted" not in out

@@ -40,8 +40,13 @@ RELEASES='https://github.com/digitARTI/Grillo/releases'
 MINIMUM_MACOS=13
 CLOSE_WAIT=30                                    # seconds Grillo has to close
 SYSTEM_APPS='/Applications'
-ITEMS='python grillo avvio.py mac-app.json'      # what an install swaps in the root: nothing else is touched
-INSTALLED='python grillo grillo.vecchia avvio.py mac-app.json aggiornamenti app.lock'  # what an uninstall removes
+# What an install swaps in the root
+ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
+# The state of the updates of the grillo/ being replaced (grillo/aggiorna.py), set aside with it: left there, the next
+# start would apply a waiting update over the new grillo/, or go back from it to the one before
+STATE='aggiornamenti/pronto.json aggiornamenti/in_prova.json grillo.vecchia grillo.guasta'
+# What an uninstall removes
+INSTALLED='python grillo grillo.vecchia avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock'
 OLD_APP='.Grillo.app.grillo-old'                 # beside Grillo.app while it is replaced
 NEW_APP='.Grillo.app.grillo-new'
 
@@ -68,9 +73,19 @@ speaks_italian() {
 # --- locks -----------------------------------------------------------------------------------------------------------
 # macOS has no flock(1); lockf(1) takes the same lock as flock(2), which Grillo and its launcher use.
 
+cannot_lock() {
+    fail 1 "I cannot use a lock file of Grillo. Check the free space and the permissions of the folder Library, Application Support, Grillo." \
+        "Non riesco a usare un file di blocco di Grillo. Controlla lo spazio libero e i permessi della cartella Libreria, Application Support, Grillo."
+}
+
 held() {  # whether another process holds the lock of the file
     [ -e "$1" ] || return 1
-    ! lockf -s -n -k -t 0 "$1" /usr/bin/true >/dev/null 2>&1
+    lockf -s -n -k -t 0 "$1" /usr/bin/true >/dev/null 2>&1
+    case $? in
+        75) return 0 ;;          # EX_TEMPFAIL: locked
+        0 | 69) return 1 ;;      # free, or gone in the meantime
+        *) cannot_lock ;;
+    esac
 }
 
 holder_of() {  # the PID written in the lock file, only if that process has the file open
@@ -83,12 +98,12 @@ holder_of() {  # the PID written in the lock file, only if that process has the 
 
 # Takes the lock and keeps it until release(), or until this script ends even if it is killed: a small shell holds
 # it while the flag file is there and this script is alive. Sets HOLDER. $1 lock, $2 flag, $3 -k to keep the file,
-# $4 the seconds to wait for it.
+# $4 the seconds to wait for it. Returns 1 if another process holds it, 2 if it cannot be taken for another reason.
 hold() {
-    : > "$2" || return 1
+    { : > "$2"; } 2>/dev/null || return 2
     # If this script is killed, the small shell also removes its temporary folder.
     # shellcheck disable=SC2016,SC2086  # $1, $2 and $3 of the text belong to the inner shell; $3 here is -k or nothing
-    lockf -s $3 -t "${4:-0}" "$1" /bin/bash -c 'echo held > "$1"
+    lockf -s $3 -t "${4:-0}" "$1" /bin/bash -c 'echo held > "$1" || exit 74
         while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 0.2; done
         kill -0 "$2" 2>/dev/null || rm -rf "$3"' \
         grillo-lock "$2" "$$" "$WORK" </dev/null >/dev/null 2>&1 &
@@ -98,7 +113,10 @@ hold() {
         kill -0 "$HOLDER" 2>/dev/null || break
         sleep 0.05
     done
-    [ -s "$2" ]
+    [ -s "$2" ] && return 0
+    wait "$HOLDER" 2>/dev/null
+    [ $? = 75 ] && return 1
+    return 2
 }
 
 release() {  # the flag file, the PID of hold()
@@ -146,11 +164,15 @@ stop_grillo() {
     while [ "$tries" -lt 3 ]; do
         close_grillo || break
         [ -d "$ROOT" ] || return 0
-        if hold "$ROOT/app.lock" "$WORK/app" -k; then
-            APP_HOLDER=$HOLDER
-            return 0
-        fi
-        tries=$((tries + 1))  # someone opened Grillo in between
+        hold "$ROOT/app.lock" "$WORK/app" -k
+        case $? in
+            0)
+                APP_HOLDER=$HOLDER
+                return 0
+                ;;
+            1) tries=$((tries + 1)) ;;  # someone opened Grillo in between
+            *) cannot_lock ;;
+        esac
     done
     fail 3 "Grillo does not close, so nothing was changed. Close it from its menu and run the command again." \
         "Grillo non si chiude, quindi non ho cambiato niente. Chiudilo dal suo menu ed esegui di nuovo il comando."
@@ -211,23 +233,36 @@ app_dirs() {  # where Grillo.app may be, one per line
 
 # --- an install interrupted between two renames ----------------------------------------------------------------------
 # STAGE/swapping is written before the first rename (it holds the folder of the app) and STAGE/done after the last:
-# with the first and not the second, what was there goes back.
+# with the first and not the second, what was there goes back: what was moved to STAGE/old returns, and what
+# STAGE/absent names, which was not there, is removed.
 
 unfinished() {
     [ -f "$1/swapping" ] && [ ! -f "$1/done" ]
 }
 
+was_absent() {
+    grep -qxF -- "$2" "$1/absent" 2>/dev/null
+}
+
 put_back() {  # the folder of the interrupted install
     local item apps
-    for item in $ITEMS; do
-        [ -e "$1/old/$item" ] || continue
-        rm -rf "${ROOT:?}/$item" && mv "$1/old/$item" "$ROOT/$item" || return 1
+    for item in $ITEMS $STATE; do
+        if [ -e "$1/old/$item" ]; then
+            rm -rf "${ROOT:?}/$item" && mv "$1/old/$item" "$ROOT/$item" || return 1
+        elif was_absent "$1" "$item"; then
+            rm -rf "${ROOT:?}/$item" || return 1
+        fi
     done
-    apps=$(cat "$1/swapping")
-    if [ -n "$apps" ] && [ -e "$apps/$OLD_APP" ]; then
-        rm -rf "${apps:?}/Grillo.app" && mv "$apps/$OLD_APP" "$apps/Grillo.app" || return 1
+    apps=$(cat "$1/swapping") || return 1
+    if [ -n "$apps" ]; then
+        if [ -e "$apps/$OLD_APP" ]; then
+            rm -rf "${apps:?}/Grillo.app" && mv "$apps/$OLD_APP" "$apps/Grillo.app" || return 1
+        elif was_absent "$1" app && ours "$apps/Grillo.app"; then
+            rm -rf "${apps:?}/Grillo.app" || return 1
+        fi
     fi
-    : > "$1/done"
+    # Removing needs no space: the journal is closed even on a full disk
+    { : > "$1/done"; } 2>/dev/null || rm -f "$1/swapping"
 }
 
 # What a run that was killed left behind. An unfinished swap is undone only with Grillo closed ($1 = closed).
@@ -246,7 +281,11 @@ settle() {
     while IFS= read -r dir; do
         [ -e "$dir/$NEW_APP" ] && rm -rf "${dir:?}/$NEW_APP"
         [ -e "$dir/$OLD_APP" ] || continue
-        if [ -e "$dir/Grillo.app" ]; then rm -rf "${dir:?}/$OLD_APP"; else mv "$dir/$OLD_APP" "$dir/Grillo.app"; fi
+        if [ -e "$dir/Grillo.app" ]; then
+            rm -rf "${dir:?}/$OLD_APP"
+        else
+            mv "$dir/$OLD_APP" "$dir/Grillo.app" || cannot_write
+        fi
     done <<EOF
 $(app_dirs)
 EOF
@@ -258,6 +297,9 @@ cleanup() {
     if [ -n "$STAGE" ]; then
         if ! unfinished "$STAGE" || put_back "$STAGE"; then
             rm -rf "$STAGE"
+        else
+            tell "I could not put everything back. Run the command again." \
+                "Non sono riuscito a rimettere tutto com'era. Esegui di nuovo il comando."
         fi
     fi
     [ -n "$APPS" ] && [ -n "$APP_HOLDER" ] && rm -rf "${APPS:?}/$NEW_APP"
@@ -274,10 +316,13 @@ cleanup() {
 
 one_at_a_time() {  # the lock file goes away with the lock
     # two seconds: the small shell of a run that was just killed takes a moment to let go
-    hold "$ROOT/install.lock" "$WORK/install" '' 2 || fail 1 \
-        "Another Grillo installation is running. Wait for it to finish." \
-        "C'è un'altra installazione di Grillo in corso. Aspetta che finisca."
-    INSTALL_HOLDER=$HOLDER
+    hold "$ROOT/install.lock" "$WORK/install" '' 2
+    case $? in
+        0) INSTALL_HOLDER=$HOLDER ;;
+        1) fail 1 "Another Grillo installation is running. Wait for it to finish." \
+            "C'è un'altra installazione di Grillo in corso. Aspetta che finisca." ;;
+        *) cannot_lock ;;
+    esac
 }
 
 # --- the package -----------------------------------------------------------------------------------------------------
@@ -365,7 +410,8 @@ check_links() {  # no link in the folder leads out of it
 
 unpack() {  # the verified package into STAGE/new
     tar -tzf "$STAGE/package.tar.gz" > "$WORK/names" 2>/dev/null || bad_package
-    grep -Eq '^/|(^|/)\.\.(/|$)' "$WORK/names" && bad_package
+    grep -Eq '^/|(^|/)\.\.(/|$)' "$WORK/names"
+    [ $? = 1 ] || bad_package  # 1: no such name; an error of grep refuses too
     tell "Unpacking." "Apro il pacchetto."
     # The braces keep quiet also what the shell says of a tar stopped by a signal
     { tar -xzf "$STAGE/package.tar.gz" -C "$STAGE/new"; } 2>/dev/null || fail 1 \
@@ -388,6 +434,7 @@ check_package() {  # STAGE/new is a package of this Mac; VERSION, if set, is the
     local new="$STAGE/new" found
     check_links "$new" || bad_package
     [ -x "$new/python/bin/python3.12" ] && [ -f "$new/avvio.py" ] && [ -f "$new/mac-app.json" ] &&
+        [ -f "$new/LICENSE" ] && [ -f "$new/THIRD_PARTY.md" ] && [ -d "$new/licenses" ] &&
         ours "$new/Grillo.app" || bad_package
     [ "$(plist_value arch "$new/mac-app.json")" = "$ARCH" ] || bad_package
     found=$(version_of "$new/grillo/version.py")
@@ -400,8 +447,16 @@ check_package() {  # STAGE/new is a package of this Mac; VERSION, if set, is the
 # --- install ---------------------------------------------------------------------------------------------------------
 
 cannot_write() {  # the EXIT trap puts back what was already moved
-    fail 1 "I could not write the new files, so I put things back. Check the free space and try again." \
-        "Non sono riuscito a scrivere i file nuovi, quindi rimetto tutto com'era. Controlla lo spazio libero e riprova."
+    if [ -n "$STAGE" ] && unfinished "$STAGE"; then
+        fail 1 "I could not write the new files, so I put things back. Check the free space and try again." \
+            "Non sono riuscito a scrivere i file nuovi, quindi rimetto tutto com'era. Controlla lo spazio libero e riprova."
+    fi
+    fail 1 "I could not write the new files, so nothing was changed. Check the free space and try again." \
+        "Non sono riuscito a scrivere i file nuovi, quindi non ho cambiato niente. Controlla lo spazio libero e riprova."
+}
+
+note_absent() {  # before a rename puts in its place something that was not there
+    { printf '%s\n' "$1" >> "$STAGE/absent"; } 2>/dev/null || cannot_write
 }
 
 swap() {  # the new files take the place of the old ones; sets SHOWN, the version now installed
@@ -415,7 +470,8 @@ swap() {  # the new files take the place of the old ones; sets SHOWN, the versio
         if [ "${base:-0}" -gt "${package_base:-0}" ]; then
             items=''                             # its libraries are newer too
         else
-            items='python avvio.py mac-app.json'  # Grillo plus U brought a newer grillo/
+            # Grillo plus U brought a newer grillo/
+            items='python avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
         fi
         tell "A newer Grillo, version $here, is already installed: I keep it." \
             "C'è già un Grillo più nuovo, la versione $here: lo tengo."
@@ -430,9 +486,20 @@ swap() {  # the new files take the place of the old ones; sets SHOWN, the versio
     fi
 
     mkdir "$STAGE/old" && printf '%s\n' "$APPS" > "$STAGE/swapping" || cannot_write
+    case " $items " in
+        *' grillo '*)  # before grillo/ changes: the new one never meets the state of the old one
+            mkdir "$STAGE/old/aggiornamenti" || cannot_write
+            for item in $STATE; do
+                [ -e "$ROOT/$item" ] || continue
+                mv "$ROOT/$item" "$STAGE/old/$item" || cannot_write
+            done
+            ;;
+    esac
     for item in $items; do
         if [ -e "$ROOT/$item" ]; then
             mv "$ROOT/$item" "$STAGE/old/$item" || cannot_write
+        else
+            note_absent "$item"
         fi
         mv "$new/$item" "$ROOT/$item" || cannot_write
         : # after-rename "$item"
@@ -440,12 +507,14 @@ swap() {  # the new files take the place of the old ones; sets SHOWN, the versio
     if [ "$replace_app" = 1 ]; then
         if [ -e "$APPS/Grillo.app" ]; then
             mv "$APPS/Grillo.app" "$APPS/$OLD_APP" || cannot_write
+        else
+            note_absent app
         fi
         mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write
     fi
     signed "$APPS/Grillo.app" || fail 2 "The installed app does not pass the signature check: I put things back." \
         "L'app installata non passa il controllo della firma: rimetto tutto com'era."
-    : > "$STAGE/done"
+    { : > "$STAGE/done"; } 2>/dev/null || cannot_write
     rm -rf "${APPS:?}/$OLD_APP"
 }
 
@@ -454,11 +523,16 @@ install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open
     [ -d "$ROOT" ] || CREATED_ROOT=1
     mkdir -p "$ROOT" 2>/dev/null || cannot_write
     one_at_a_time
-    if hold "$ROOT/app.lock" "$WORK/app" -k; then  # Grillo is not on: an unfinished install is undone at once
-        APP_HOLDER=$HOLDER
-        held "$(own_lock)" || settle closed
-        let_go
-    fi
+    hold "$ROOT/app.lock" "$WORK/app" -k
+    case $? in
+        0)  # Grillo is not on: an unfinished install is undone at once
+            APP_HOLDER=$HOLDER
+            held "$(own_lock)" || settle closed
+            let_go
+            ;;
+        1) ;;
+        *) cannot_lock ;;
+    esac
     settle open
     STAGE=$(mktemp -d "$SUPPORT/.grillo-install.XXXXXX") && mkdir "$STAGE/new" || cannot_write
     VERSION=''
@@ -466,7 +540,7 @@ install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open
         copy_from "$from"
     else
         download
-        printf '%s\n' "$GRILLO_KEY" > "$WORK/key.pem"
+        { printf '%s\n' "$GRILLO_KEY" > "$WORK/key.pem"; } 2>/dev/null || cannot_write
         /usr/bin/openssl dgst -sha256 -verify "$WORK/key.pem" -signature "$STAGE/package.sig" \
             "$STAGE/package.tar.gz" >/dev/null 2>&1 || bad_signature
         unpack
@@ -513,6 +587,11 @@ uninstall() {  # $1: 1 for --purge
     fi
     while IFS= read -r dir; do
         ours "$dir/Grillo.app" || continue
+        if [ ! -w "$dir/Grillo.app" ]; then
+            tell "A Grillo in the Applications folder belongs to another person of this Mac: I leave it there." \
+                "Un Grillo nella cartella Applicazioni è di un'altra persona di questo Mac: lo lascio lì."
+            continue
+        fi
         rm -rf "${dir:?}/Grillo.app" 2>/dev/null || left=1
     done <<EOF
 $(app_dirs)
@@ -520,11 +599,14 @@ EOF
     for item in $INSTALLED; do
         rm -rf "${ROOT:?}/$item" 2>/dev/null || left=1
     done
-    if [ "$1" = 1 ]; then
+    if [ "$1" = 1 ] && [ ! -L "$ROOT" ]; then
         rm -rf "${ROOT:?}" 2>/dev/null || left=1
     fi
     [ "$left" = 0 ] || fail 1 "Some files of Grillo could not be removed." "Non sono riuscito a togliere alcuni file di Grillo."
-    if [ "$1" = 1 ]; then
+    if [ "$1" = 1 ] && [ -L "$ROOT" ]; then
+        tell "Grillo has been removed. Its folder is a link to another place, so I did not delete the settings and data there." \
+            "Ho tolto Grillo. La sua cartella è un collegamento a un altro posto, quindi non ho cancellato le impostazioni e i dati che stanno lì."
+    elif [ "$1" = 1 ]; then
         tell "Grillo, its settings and its data have been deleted. Keys you saved stay in the keychain." \
             "Ho cancellato Grillo, le sue impostazioni e i suoi dati. Le chiavi salvate restano nel Portachiavi."
     else
