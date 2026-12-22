@@ -41,6 +41,7 @@ MINIMUM_MACOS=13
 CLOSE_WAIT=30                                    # seconds Grillo has to close
 LATE_WAIT=30                                     # with --open, seconds more for one that did not, to open it again
 OPEN_TRIES=10                                    # one a second: macOS may refuse an app that has just quit
+LAUNCH_WAIT=5                                    # seconds, after open, for the app to show that it is on
 SYSTEM_APPS='/Applications'
 # What an install swaps in the root
 ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
@@ -244,9 +245,17 @@ app_dirs() {  # where Grillo.app may be, one per line
 
 # --- opening Grillo again (--open) ------------------------------------------------------------------------------------
 
-open_app() {  # 0 once macOS has opened Grillo.app
+launched() {  # whether the app's launcher comes up: it writes its PID in app.lock. held would take the lock from it.
+    local end=$((SECONDS + LAUNCH_WAIT))
+    until holder_of "$ROOT/app.lock" >/dev/null; do
+        [ "$SECONDS" -ge "$end" ] && return 1
+        sleep 0.2
+    done
+}
+
+open_app() {  # 0 once Grillo.app is on: a yes from open alone does not say it
     local try=1
-    while ! open "$APPS/Grillo.app" >/dev/null 2>&1; do
+    until open "$APPS/Grillo.app" >/dev/null 2>&1 && launched; do
         [ "$try" -ge "$OPEN_TRIES" ] && return 1
         try=$((try + 1))
         sleep 1

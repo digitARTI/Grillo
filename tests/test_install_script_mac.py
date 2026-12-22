@@ -69,6 +69,23 @@ while time.monotonic() < end and not (late and time.monotonic() > late[0]):
 """
 
 
+# What the stub of open starts: the launcher of the app, which takes app.lock, writes its PID there and stays.
+LAUNCHER = r"""
+import fcntl, os, sys, time
+f = open(sys.argv[1], "a")
+try:
+    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+f.truncate(0)
+f.write(f"{os.getpid()}\n")
+f.flush()
+with open(sys.argv[2], "a") as out:
+    out.write(f"{os.getpid()}\n")
+time.sleep(60)
+"""
+
+
 def write(path: Path, data: str | bytes = "", mode: int | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data.encode() if isinstance(data, str) else data)
@@ -160,14 +177,29 @@ class Mac:
         self.processes: list[subprocess.Popen] = []
         self.packages = 0
         self.may_speak = False   # only the tests of the sentences the script speaks (the stub of say) allow it
-        for name in ("open", "say", "osascript", "tccutil"):
+        for name in ("say", "osascript", "tccutil"):
             self.stub(name, f'echo "{name} $*" >> "{self.calls}"')
+        self.launched = base / "launched.pids"
+        self.opens()
         self.language("en-US")
         self.machine("arm64", "15.5")
         self.stub("id", 'exec /usr/bin/id "$@"')
 
     def stub(self, name: str, body: str) -> None:
         write(self.stubs / name, f"#!/bin/sh\n{body}\n", 0o755)
+
+    def opens(self, refused: int = 0, silent: int = 0) -> None:
+        """The stub of open: it refuses the first `refused` times, then says yes `silent` times with no launcher
+        coming up, then starts a launcher as macOS does."""
+        nth = f'$(grep -c "^open " "{self.calls}")'
+        launcher = self.stubs / "launcher.py"
+        write(launcher, LAUNCHER)
+        self.stub("open", f'echo "open $*" >> "{self.calls}"\n'
+                          f'[ "{nth}" -gt {refused} ] || exit 1\n'
+                          f'[ "{nth}" -gt {refused + silent} ] || exit 0\n'
+                          f'[ -d "{self.root}" ] || exit 0\n'
+                          f'"{sys.executable}" "{launcher}" "{self.root / "app.lock"}" "{self.launched}" '
+                          '</dev/null >/dev/null 2>&1 &')
 
     def language(self, first: str) -> None:
         self.stub("defaults", f"printf '(\\n    \"{first}\",\\n    \"en-GB\"\\n)\\n'")
@@ -303,6 +335,11 @@ class Mac:
         assert wait_until(lambda: not locked(self.root / "app.lock") and not locked(self.root / "install.lock"))
 
     def close(self) -> None:
+        for pid in (self.launched.read_text().split() if self.launched.exists() else []):
+            # still ours only if it is the process that holds the file open (the PID may have been used again)
+            if subprocess.run(["/usr/sbin/lsof", "-a", "-p", pid, "-t", "--", str(self.root / "app.lock")],
+                              capture_output=True).returncode == 0:
+                os.kill(int(pid), signal.SIGTERM)
         for p in self.processes:
             if p.poll() is None:
                 p.kill()
@@ -457,8 +494,7 @@ def spoken(mac) -> list[str]:
 
 def failing_open(mac, times: int = 99) -> None:
     """open refuses the first times, as Launch Services may just after the app has quit."""
-    mac.stub("open", f'echo "open $*" >> "{mac.calls}"\n'
-                     f'[ "$(grep -c "^open " "{mac.calls}")" -gt {times} ]')
+    mac.opens(refused=times)
 
 
 def test_an_open_that_is_refused_is_tried_again(mac):
@@ -480,6 +516,30 @@ def test_an_open_that_never_works_after_the_install_is_spoken(mac, language, tex
     failing_open(mac)
     out = said(mac.run("--from", mac.folder(), "--open", script=mac.script(("OPEN_TRIES=10 ", "OPEN_TRIES=3 "))))
     assert len(opened(mac)) == 3 and spoken(mac) == [text] and text in out
+
+
+QUICK_OPEN = (("OPEN_TRIES=10 ", "OPEN_TRIES=2 "), ("LAUNCH_WAIT=5 ", "LAUNCH_WAIT=1 "))
+
+
+def test_an_open_that_brings_no_launcher_up_is_tried_again(mac):
+    """open may say yes while macOS still counts the old app as running: nothing comes up."""
+    mac.installed()
+    mac.opens(silent=1)
+    out = said(mac.run("--from", mac.folder(), "--open", script=mac.script(*QUICK_OPEN)))
+    assert len(opened(mac)) == 2 and spoken(mac) == [] and "could not" not in out
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_an_open_that_never_brings_a_launcher_up_is_spoken(mac, stale):
+    mac.may_speak = True
+    mac.installed()
+    if stale:   # the PID of a launcher that is gone: this process, which does not have the file open
+        write(mac.root / "app.lock", f"{os.getpid()}\n")
+    mac.opens(silent=99)
+    said(mac.run("--from", mac.folder(), "--open", script=mac.script(*QUICK_OPEN)))
+    assert len(opened(mac)) == 2
+    assert spoken(mac) == [f"Grillo {VERSION} is installed, but I could not open it. Open Grillo from the "
+                           "Applications folder."]
 
 
 def test_an_open_that_never_works_after_a_failure_is_spoken(mac):
