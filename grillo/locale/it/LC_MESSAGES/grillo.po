@@ -1840,8 +1840,17 @@ msgstr "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi."
 
 #: grillo/updater.py
 #, python-brace-format
+msgid "I am installing Grillo {version}: Grillo closes and opens again by itself."
+msgstr "Installo Grillo {version}: Grillo si chiude e si riapre da solo."
+
+#: grillo/updater.py
+#, python-brace-format
 msgid "I am opening the installer of Grillo {version}. It speaks by itself."
 msgstr "Apro l'installatore di Grillo {version}. Parla da solo."
+
+#: grillo/updater.py
+msgid "I am preparing the installation."
+msgstr "Preparo l'installazione."
 
 #: grillo/installa.py
 #, python-brace-format
@@ -1957,6 +1966,15 @@ msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
 msgstr "Non sono riuscito a tornare alla versione precedente."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"I could not install Grillo {version}. Press Grillo plus U to try again, or run the install "
+"command again."
+msgstr ""
+"Non sono riuscito a installare Grillo {version}. Premi tasto Grillo più U per riprovare, oppure "
+"esegui di nuovo il comando di installazione."
 
 #: grillo/updater.py
 msgid "I could not open the installer."
@@ -4210,8 +4228,8 @@ msgid ""
 "The update does not work and I could not put the previous version back. I am closing Grillo: "
 "install it again."
 msgstr ""
-"L'aggiornamento non funziona e non sono riuscito a rimettere la versione precedente. Chiudo Grillo: "
-"installalo di nuovo."
+"L'aggiornamento non funziona e non sono riuscito a rimettere la versione precedente. Chiudo "
+"Grillo: installalo di nuovo."
 
 #: grillo/updater.py
 msgid "The update does not work: I am going back to the previous version. I am restarting."
@@ -4383,6 +4401,10 @@ msgstr "Non c'è abbastanza spazio sul disco per scaricare i modelli."
 #, python-brace-format
 msgid "There is not enough room on the disk to download the voice {voice}."
 msgstr "Non c'è abbastanza spazio sul disco per scaricare la voce {voice}."
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to install Grillo."
+msgstr "Non c'è abbastanza spazio sul disco per installare Grillo."
 
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."

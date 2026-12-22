@@ -590,6 +590,19 @@ def test_a_trial_is_signed_under_names_no_release_has(tree, tmp_path, monkeypatc
     assert [f.name for f in files] == [f"{package.name}.TRIAL-DO-NOT-RELEASE.sig", manifest, f"{manifest}.sig"]
     assert not Path(f"{package}.sig").exists()
     assert not (tmp_path / "release" / f"grillo-{VERSION}-mac-arm64.json").exists()
+    assert json.loads(files[1].read_bytes())["trial"] is True   # the mark is in what is signed
+
+
+@pytest.mark.parametrize("trial, folder", [(True, "trial"), (False, "release")])
+def test_a_trial_does_not_go_to_the_release_folder(tmp_path, monkeypatch, trial, folder):
+    outputs = []
+    monkeypatch.setattr(sign_mac_package, "write_signed",
+                        lambda *args, **kw: outputs.append(args[5]) or [])
+    key = write(tmp_path / "uso.key", "00" * 32)
+    argv = [VERSION, "--arch", "arm64", "--package", str(tmp_path / "p.tar.gz"),
+            "--mac-key", str(tmp_path / "grillo-mac.pem"), "--key", str(key)]
+    assert sign_mac_package.main(argv + (["--trial"] if trial else ["--certificate", "0" * 40])) == 0
+    assert outputs == [ROOT / "dist" / folder]
 
 
 def test_a_release_needs_the_certificate_on_the_command_line(tmp_path, capsys):

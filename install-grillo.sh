@@ -46,11 +46,12 @@ ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
 # start would apply a waiting update over the new grillo/, or go back from it to the one before
 STATE='aggiornamenti/pronto.json aggiornamenti/in_prova.json grillo.vecchia grillo.guasta'
 # What an uninstall removes
-INSTALLED='python grillo grillo.vecchia avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock'
+INSTALLED='python grillo grillo.vecchia grillo.guasta avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock'
 OLD_APP='.Grillo.app.grillo-old'                 # beside Grillo.app while it is replaced
 NEW_APP='.Grillo.app.grillo-new'
 
 ITALIAN=0 WORK='' STAGE='' APPS='' CREATED_ROOT=0 INSTALL_HOLDER='' APP_HOLDER=''
+OPEN=0 CLOSED=0                                  # --open was asked; this run has closed Grillo
 
 tell() {  # English, Italian: one line, plain sentences a speech synthesiser reads well
     local text=$1
@@ -148,6 +149,7 @@ close_grillo() {  # 0 when neither lock is held, 1 after CLOSE_WAIT seconds
                 *" $pid "*) ;;
                 *)
                     [ "$signalled" = ' ' ] && tell "Closing Grillo." "Chiudo Grillo."
+                    CLOSED=1
                     kill -TERM "$pid" 2>/dev/null
                     signalled="$signalled$pid "
                     ;;
@@ -293,6 +295,7 @@ EOF
 
 # shellcheck disable=SC2329  # the EXIT trap calls it
 cleanup() {
+    local status=$?
     trap '' INT TERM HUP
     if [ -n "$STAGE" ]; then
         if ! unfinished "$STAGE" || put_back "$STAGE"; then
@@ -312,6 +315,11 @@ cleanup() {
         fi
     fi
     [ -n "$WORK" ] && rm -rf "$WORK"
+    # With --open (Grillo plus U) a failure does not leave the person without Grillo: the one that was there, which
+    # this run closed, opens again and says that the install did not work.
+    if [ "$status" != 0 ] && [ "$OPEN" = 1 ] && [ "$CLOSED" = 1 ] && [ -e "$APPS/Grillo.app" ]; then
+        open "$APPS/Grillo.app" >/dev/null 2>&1 || :
+    fi
 }
 
 one_at_a_time() {  # the lock file goes away with the lock
@@ -646,7 +654,7 @@ main() {
         "Questa è una copia di sviluppo dello script, con una chiave di prova: non può installare un Grillo rilasciato."
     while [ $# -gt 0 ]; do
         case $1 in
-            --open) open=1 ;;
+            --open) open=1 OPEN=1 ;;
             --uninstall) remove=1 ;;
             --purge) purge=1 ;;
             --from)

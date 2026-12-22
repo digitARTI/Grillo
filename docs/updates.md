@@ -118,6 +118,19 @@ daily notice), when it runs elevated (the installer would not start it again), a
 install (the installer would make a second one). Versions up to 0.2.6 do not know this way. Who installed 0.2.6 (the only
 one with `BASE` 5) is told that it is up to date, and installs a later version by hand.
 
+**On a Mac installed as an app** the code is updated in the same way. When the libraries change (the manifest's
+`base_mac` is higher than the installed one) the whole package of the Mac's chip is needed, with the same sentences and
+the same consent as the Windows installer: the first Grillo plus U says the size, the second downloads, the third
+installs. The package has its own signed manifest, `grillo-X.Y.Z-mac-<arch>.json` with its `.sig` (`versione`, `arch`,
+`base_mac`, `pacchetto`, `dimensione`, `sha256`); a manifest with `trial` is refused. After the size and the SHA-256,
+checked again just before, the package is extracted into `aggiornamenti/mac-package/extracted` (only this user can
+enter it; absolute paths, `..`, links leading outside and device files refuse it). Grillo says «I am installing Grillo
+X: Grillo closes and opens again by itself.» and runs the package's `install-grillo.sh --from <folder> --open`, which
+closes Grillo, swaps the files and opens it again; what the script says goes to `logs/install.log`. If the script
+fails, Grillo says so: at once if it was still open, otherwise at its next start (the script opens again the Grillo it
+had closed). The extracted folder is removed when the script ends or at the next start; the downloaded file stays for
+another try until that version is installed.
+
 **Applying.** A launcher, `avvio.py`, sits in the install folder, outside `grillo\`: an update never replaces it.
 Before starting Grillo it loads `grillo\aggiorna.py` from its path (standard library only) and renames `grillo\` to
 `grillo.vecchia\` and the new folder to `grillo\`, then rebuilds the `.pyc` files. This is done with Grillo stopped,

@@ -804,9 +804,9 @@ def test_the_process_ends_with_the_code_the_supervisor_returns(tmp_path):
     assert (tmp_path / "logs" / "supervisor.log").exists()
 
 
-def test_in_the_app_the_updater_gets_no_windows_installer_and_only_the_voices_in_use(make, as_app):
+def test_in_the_app_the_updater_gets_the_mac_install_and_only_the_voices_in_use(make, as_app):
     s = make([])
-    assert s.updater.open_installer is None
+    assert s.updater.open_installer == s._open_mac_installer
     assert s.updater.wanted_voices == s._wanted_voices
 
 
@@ -826,6 +826,15 @@ def test_from_the_source_the_updater_cannot_close_for_good(make, monkeypatch):
 
     monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
     assert make([]).updater.give_up is None
+
+
+@pytest.fixture
+def late_sigterm_harmless():
+    """A second SIGTERM that a loaded Mac delivers after run() has put the previous handler back must not end pytest:
+    that handler is one that does nothing."""
+    before = signal.signal(signal.SIGTERM, lambda number, frame: None)
+    yield
+    signal.signal(signal.SIGTERM, before)
 
 
 def terminate_when_ready(s, log_file, times=1):
@@ -849,6 +858,7 @@ def terminate_when_ready(s, log_file, times=1):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+@pytest.mark.usefixtures("late_sigterm_harmless")
 def test_sigterm_closes_grillo_like_the_exit_of_the_menu(make, log_file, tmp_path):
     """The app's launcher forwards SIGTERM, and install-grillo.sh closes Grillo with it."""
     before = signal.getsignal(signal.SIGTERM)

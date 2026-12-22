@@ -21,8 +21,10 @@ import hashlib
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
+import tarfile
 import time
 import zipfile
 from dataclasses import dataclass
@@ -88,6 +90,7 @@ MAX_ZIP = 50 << 20            # a code-only update is a few MB
 MAX_UNPACKED = 200 << 20
 MAX_INSTALLER = 4 << 30       # the full installer is about 1.7 GB
 INSTALLER_TRIES = 5           # network errors in a row, without a byte in between, before giving up
+MAC_ARCHITECTURES = ("arm64", "x86_64")
 FORBIDDEN = {".exe", ".dll", ".pyd", ".bat", ".cmd", ".lnk", ".msi", ".scr", ".ps1", ".vbs", ".com"}
 START_TRIES = 2               # unsuccessful starts after an update before going back
 RETRIES = 5                   # attempts to rename the folders (an antivirus may hold them for a moment)
@@ -133,6 +136,16 @@ class Installer:
     url: str
     sha256: str
     size: int
+
+
+@dataclass(frozen=True)
+class MacPackage:
+    """The whole package of a Mac installed as an app, from its own signed manifest (tools/sign_mac_package.py)."""
+    version: str
+    url: str
+    sha256: str
+    size: int
+    arch: str
 
 
 class NeedsInstaller(str):
@@ -275,8 +288,10 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         if whole:
             text = NeedsInstaller(_("Grillo {version} is available, but it needs the full package: download it from the "
                                     "releases page.").format(version=v))
-            if mac is None:  # the Windows installer; the Mac's package (mac_package) stays None
+            if mac is None:
                 text.installer = _installer(v, url, source, public_keys)
+            else:
+                text.mac_package = _mac_package(v, url, source, public_keys, mac.get("arch"))
             return text
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
                            str(man["sha256"]), int(man["dimensione"]), manifest, signature)
@@ -310,6 +325,34 @@ def _installer(version: str, url: dict, source: Source, public_keys: tuple[str, 
         return None
 
 
+def _mac_package(version: str, url: dict, source: Source, public_keys: tuple[str, ...], arch) -> MacPackage | None:
+    """The package of this version for this Mac's chip, if the release has it with its signed manifest. Only the exact
+    release names count, and a manifest signed for trials is refused. Any error: None, and the user is sent to the
+    releases page."""
+    if arch not in MAC_ARCHITECTURES:
+        log.warning("No package to download: mac-app.json names no known chip")
+        return None
+    name = f"grillo-{version}-mac-{arch}.json"
+    file = f"Grillo-mac-{arch}-{version}.tar.gz"
+    if name not in url or name + ".sig" not in url:
+        return None
+    try:
+        manifest, signature = _fetch(url[name], source, 1 << 16), _fetch(url[name + ".sig"], source, 1 << 10)
+        man = verify_manifest(manifest, signature, public_keys)
+        if "trial" in man and man["trial"] is not False:
+            raise ErroreAggiornamento("A trial package is never installed")
+        sha256, size = str(man["sha256"]), int(man["dimensione"])
+        if (str(man["versione"]) != version or man["arch"] != arch or man["pacchetto"] != file
+                or not re.fullmatch(r"[0-9a-f]{64}", sha256)):
+            raise ErroreAggiornamento(_("The manifest does not match the release"))
+        if not 0 < size <= MAX_INSTALLER:
+            raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
+        return MacPackage(version, url[file], sha256, size, arch)
+    except Exception as e:
+        log.warning("The Mac package of %s cannot be downloaded from here: %s", version, e)
+        return None
+
+
 def installer_path(i: Installer, folder: Path) -> Path:
     return folder / f"Grillo-Setup-{i.version}.exe"
 
@@ -324,7 +367,19 @@ def _sha256(path: Path) -> "hashlib._Hash":
 
 def installer_ready(i: Installer, folder: Path) -> bool:
     """The whole installer is in the folder and is the signed one. A wrong file is deleted."""
-    path = installer_path(i, folder)
+    return _ready(installer_path(i, folder), i)
+
+
+def mac_package_path(p: MacPackage, folder: Path) -> Path:
+    return folder / f"Grillo-mac-{p.arch}-{p.version}.tar.gz"
+
+
+def mac_package_ready(p: MacPackage, folder: Path) -> bool:
+    """The whole package is in the folder and is the signed one. A wrong file is deleted."""
+    return _ready(mac_package_path(p, folder), p)
+
+
+def _ready(path: Path, i) -> bool:
     try:
         if path.stat().st_size == i.size and _sha256(path).hexdigest() == i.sha256:
             return True
@@ -340,10 +395,23 @@ def download_installer(i: Installer, folder: Path, source: Source = SOURCE, prog
                        stopped=lambda: False) -> Path | None:
     """The installer in the folder, checked. It goes on from where an earlier download stopped, and tries again when the
     network drops. None if Grillo is closing (the piece stays for the next time)."""
+    return _download_whole(i, installer_path(i, folder), "Grillo-Setup-*", source, progress, stopped)
+
+
+def download_mac_package(p: MacPackage, folder: Path, source: Source = SOURCE, progress=None,
+                         stopped=lambda: False) -> Path | None:
+    """As download_installer, for the package of a Mac."""
+    return _download_whole(p, mac_package_path(p, folder), "Grillo-mac-*", source, progress, stopped)
+
+
+def _download_whole(i, final: Path, others: str, source: Source, progress, stopped) -> Path | None:
+    """A big file (i: url, sha256, size) as `final`, going on from final.parte; `others` are the files of other
+    versions, removed first."""
+    folder = final.parent
     folder.mkdir(parents=True, exist_ok=True)
-    part, final = folder / f"Grillo-Setup-{i.version}.exe.parte", installer_path(i, folder)
-    for old in folder.glob("Grillo-Setup-*"):  # the ones of other versions: 1.7 GB each
-        if old not in (part, final):
+    part = folder / f"{final.name}.parte"
+    for old in folder.glob(others):  # the ones of other versions: hundreds of MB or more each
+        if old not in (part, final) and old.is_file():
             old.unlink(missing_ok=True)
     done = part.stat().st_size if part.exists() else 0
     if done > i.size:
@@ -388,6 +456,68 @@ def download_installer(i: Installer, folder: Path, source: Source = SOURCE, prog
         raise ErroreAggiornamento(_("The downloaded update fails the check: I am discarding it"))
     os.replace(part, final)
     return final
+
+
+def extract_mac_package(p: MacPackage, folder: Path) -> Path:
+    """The package, checked again (size and SHA-256), extracted into folder/extracted, which only this user can enter.
+    Nothing may lead out of it: absolute paths, "..", links to the outside and device files refuse the whole package,
+    which is then deleted."""
+    if not mac_package_ready(p, folder):
+        raise ErroreAggiornamento(_("The downloaded update fails the check: I am discarding it"))
+    archive, out = mac_package_path(p, folder), folder / "extracted"
+    shutil.rmtree(out, ignore_errors=True)
+    try:
+        with tarfile.open(archive, "r:gz") as t:
+            members = t.getmembers()
+            for m in members:
+                _check_member(m)
+            if not any(m.name == "install-grillo.sh" and m.isfile() for m in members):
+                raise ErroreAggiornamento(_("The update is not a version of Grillo: I am discarding it"))
+            # Twice the package: here, and the copy the install script makes before it swaps the folders
+            if shutil.disk_usage(folder).free < 2 * sum(m.size for m in members) + (200 << 20):
+                raise _NoRoom(_("There is not enough room on the disk to install Grillo."))
+            os.chmod(folder, 0o700)
+            out.mkdir(mode=0o700)
+            t.extractall(out, members, filter="data")
+        inside = out.resolve()
+        # Once more on what is really on the disk: a link through another link reads inside and leads outside
+        if any(q.is_symlink() and not q.resolve().is_relative_to(inside) for q in out.rglob("*")):
+            raise ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it"))
+        return out
+    except _NoRoom:
+        raise  # the file is good: it stays
+    except (ErroreAggiornamento, tarfile.TarError, EOFError) as e:
+        shutil.rmtree(out, ignore_errors=True)
+        archive.unlink(missing_ok=True)
+        if isinstance(e, tarfile.FilterError):
+            raise ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it")) from e
+        if isinstance(e, ErroreAggiornamento):
+            raise
+        raise ErroreAggiornamento(_("The update file is damaged: I am discarding it")) from e
+    except OSError:  # the disk, not the package
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+
+
+class _NoRoom(ErroreAggiornamento):
+    pass
+
+
+def _check_member(m: tarfile.TarInfo) -> None:
+    """Refuses an entry that is not a plain file, folder or link staying inside the package. The "data" filter of
+    tarfile, applied while extracting, takes the leading slash off instead of refusing."""
+    refused = ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it"))
+    p = PurePosixPath(m.name)
+    if p.is_absolute() or ".." in p.parts or not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+        raise refused
+    if m.issym() or m.islnk():
+        link = PurePosixPath(m.linkname)
+        if link.is_absolute() or (m.islnk() and ".." in link.parts):
+            raise refused
+        # A symbolic link is read from its own folder, a hard link from the top of the archive
+        start = posixpath.dirname(m.name) if m.issym() else ""
+        if posixpath.normpath(posixpath.join(start, m.linkname)).split("/")[0] == "..":
+            raise refused
 
 
 def fixed_discarded() -> set[str]:

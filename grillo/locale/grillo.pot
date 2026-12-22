@@ -1727,7 +1727,16 @@ msgstr ""
 
 #: grillo/updater.py
 #, python-brace-format
+msgid "I am installing Grillo {version}: Grillo closes and opens again by itself."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
 msgid "I am opening the installer of Grillo {version}. It speaks by itself."
+msgstr ""
+
+#: grillo/updater.py
+msgid "I am preparing the installation."
 msgstr ""
 
 #: grillo/installa.py
@@ -1833,6 +1842,13 @@ msgstr ""
 
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"I could not install Grillo {version}. Press Grillo plus U to try again, or run the install "
+"command again."
 msgstr ""
 
 #: grillo/updater.py
@@ -4153,6 +4169,10 @@ msgstr ""
 #: grillo/download_voices.py
 #, python-brace-format
 msgid "There is not enough room on the disk to download the voice {voice}."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to install Grillo."
 msgstr ""
 
 #: grillo/installa.py

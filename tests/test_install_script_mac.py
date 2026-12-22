@@ -36,7 +36,8 @@ WAIT = 120
 KEY_BLOCK = re.compile(r"# BEGIN GRILLO KEY\n.*?# END GRILLO KEY\n", re.DOTALL)
 PATH_LINE = "PATH='/usr/bin:/bin:/usr/sbin:/sbin'"
 KILL_POINT = ': # after-rename "$item"'
-FIXED = ["python", "grillo", "grillo.vecchia", "avvio.py", "mac-app.json", "LICENSE", "THIRD_PARTY.md", "licenses",
+FAIL_AT_GRILLO = '[ "$item" != grillo ] || cannot_write'  # in its place: the swap fails halfway
+FIXED = ["python", "grillo", "grillo.vecchia", "grillo.guasta", "avvio.py", "mac-app.json", "LICENSE", "THIRD_PARTY.md", "licenses",
          "aggiornamenti", "app.lock"]
 
 # A fake Grillo: takes the lock as the launcher and instance.py do (flock), writes a PID in it and waits. "exit" ends
@@ -407,6 +408,34 @@ def test_from_a_verified_folder_it_installs_and_opens(mac):
     assert (folder / "python").is_dir()  # the folder stays with whoever made it
 
 
+@pytest.mark.parametrize("failure", ["before closing", "after closing"])
+def test_with_open_a_failure_after_grillo_was_closed_opens_it_again(mac, failure):
+    """Grillo plus U: the person cannot be left without Grillo. One that was never closed is not opened."""
+    mac.installed()
+    folder = mac.folder()
+    log = mac.grillo()
+    before = mac.snapshot()
+    if failure == "before closing":
+        (folder / "avvio.py").unlink()
+        script, code = None, 1
+    else:
+        script, code = mac.script((KILL_POINT, FAIL_AT_GRILLO)), 1
+    said(mac.run("--from", folder, "--open", script=script), code)
+    assert mac.snapshot() == before
+    if failure == "before closing":
+        assert not log.exists() and mac.called() == []
+    else:
+        assert log.read_text() == "term\n" and mac.called() == [f"open {mac.apps / 'Grillo.app'}"]
+
+
+def test_without_open_a_failure_opens_nothing(mac):
+    mac.installed()
+    mac.release()
+    mac.grillo()
+    said(mac.run(script=mac.script((KILL_POINT, FAIL_AT_GRILLO))), 1)
+    assert mac.called() == []
+
+
 # --- what is refused --------------------------------------------------------------------------------------------
 
 def nothing_installed(mac) -> None:
@@ -769,6 +798,7 @@ def test_a_full_disk_leaves_the_earlier_install(mac):
 def test_uninstall_removes_only_the_fixed_list(mac):
     mac.installed()
     write(mac.root / "grillo.vecchia" / "x")
+    write(mac.root / "grillo.guasta" / "x")
     write(mac.root / "models" / "voice")
     write(mac.root / "app.lock", "1\n")
     log = mac.grillo()

@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, instance, model_fetch,
                secure_settings, settings, unexpected, updater, channel)
@@ -156,7 +157,9 @@ class Supervisor:
         self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
-            open_installer=self._open_installer if sys.platform == "win32" else None, may_install=self._may_install,
+            open_installer=(self._open_installer if sys.platform == "win32"
+                            else self._open_mac_installer if app_install.is_app() else None),
+            may_install=self._may_install,
             wanted_voices=self._wanted_voices if sys.platform == "win32" or app_install.is_app() else None,
             give_up=self._close_for_good if app_install.is_app() else None)
 
@@ -227,6 +230,19 @@ class Supervisor:
         p = subprocess.Popen([str(path)], cwd=str(path.parent), close_fds=True, env=self.restart_environment())
         user32.AllowSetForegroundWindow(0xFFFFFFFF)  # anyone: Inno shows its window from a child process
         return p
+
+    def _open_mac_installer(self, folder: Path) -> subprocess.Popen:
+        """A Mac installed as an app: runs the install script of the package extracted in folder. The script closes this
+        Grillo and opens the new one, so it has a session of its own and outlives both Grillo and its launcher; what
+        it says goes to logs/install.log."""
+        root = aggiorna._root()
+        logs = root / "logs"
+        logs.mkdir(mode=0o700, exist_ok=True)
+        with open(logs / "install.log", "ab") as out:  # the script keeps its own copy of the handle
+            return subprocess.Popen(
+                ["/bin/bash", str(folder / "install-grillo.sh"), "--from", str(folder), "--open"], cwd=str(root),
+                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                env=self.restart_environment())
 
     @staticmethod
     def _to_start() -> list[str]:

@@ -116,6 +116,19 @@ standard di un'installazione per tutti gli utenti (l'installatore ne farebbe una
 non conoscono questa strada. A chi ha installato la 0.2.6 (l'unica con `BASE` 5) Grillo dice che è già aggiornato: deve
 installare a mano una versione successiva.
 
+**Su un Mac con Grillo installato come app** il codice si aggiorna allo stesso modo. Quando cambiano le librerie (il
+`base_mac` del manifesto è più alto di quello installato) serve il pacchetto intero per il processore del Mac, con le
+stesse frasi e gli stessi consensi dell'installatore di Windows: il primo Grillo+U dice la dimensione, il secondo
+scarica, il terzo installa. Il pacchetto ha il suo manifesto firmato, `grillo-X.Y.Z-mac-<arch>.json` con il suo `.sig`
+(`versione`, `arch`, `base_mac`, `pacchetto`, `dimensione`, `sha256`); un manifesto con `trial` si rifiuta. Dopo
+dimensione e SHA-256, ricontrollati subito prima, il pacchetto si estrae in `aggiornamenti/mac-package/extracted` (ci
+entra solo questo utente; percorsi assoluti, `..`, collegamenti che escono e file di dispositivo lo fanno rifiutare).
+Grillo dice «Installo Grillo X: Grillo si chiude e si riapre da solo.» ed esegue `install-grillo.sh --from <cartella>
+--open` del pacchetto, che chiude Grillo, scambia i file e lo riapre; quello che dice lo script va in
+`logs/install.log`. Se lo script fallisce, Grillo lo dice: subito se era ancora aperto, altrimenti al prossimo avvio
+(lo script riapre il Grillo che aveva chiuso). La cartella estratta si toglie quando lo script finisce o al prossimo
+avvio; il file scaricato resta per riprovare finché quella versione non è installata.
+
 **Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un
 aggiornamento non lo sostituisce mai. Prima di avviare Grillo carica `grillo\aggiorna.py` dal suo percorso
 (solo libreria standard) e rinomina

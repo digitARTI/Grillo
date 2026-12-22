@@ -12,8 +12,9 @@ key: what Grillo plus U checks before it downloads the package. All three go in 
 
 A package that cannot be released is refused: without install-grillo.sh, or whose Python and Grillo.app are not
 signed with our certificate (--certificate: its .cer.pem or its SHA-1; checked with codesign, on macOS). --trial signs
-it anyway, for trials, under names no release has: FILE.TRIAL-DO-NOT-RELEASE.sig and
-grillo-X.Y.Z-mac-ARCH-TRIAL-DO-NOT-RELEASE.json with its .sig."""
+it anyway, for trials, under names no release has: FILE.TRIAL-DO-NOT-RELEASE.sig and, in dist/trial/,
+grillo-X.Y.Z-mac-ARCH-TRIAL-DO-NOT-RELEASE.json with its .sig. That manifest says "trial": true, so Grillo refuses it
+also under a release's name."""
 
 import argparse
 import hashlib
@@ -126,8 +127,11 @@ def write_signed(version: str, arch: str, package: Path, mac_key: Path, key_hex:
     if r.returncode:
         signature.unlink(missing_ok=True)
         raise SystemExit(f"openssl could not sign with {mac_key}: {r.stderr.strip()}")
-    data = json.dumps({"versione": version, "arch": arch, "base_mac": base_mac, "pacchetto": package.name,
-                       "dimensione": size, "sha256": h.hexdigest()}).encode()
+    fields = {"versione": version, "arch": arch, "base_mac": base_mac, "pacchetto": package.name,
+              "dimensione": size, "sha256": h.hexdigest()}
+    if trial:
+        fields["trial"] = True  # signed with the rest: Grillo refuses it whatever the file is called
+    data = json.dumps(fields).encode()
     output.mkdir(parents=True, exist_ok=True)
     manifest = output / f"grillo-{version}-mac-{arch}{'-' + TRIAL if trial else ''}.json"
     manifest_signature = output / f"{manifest.name}.sig"
@@ -147,8 +151,8 @@ def main(argv: list[str] | None = None) -> int:
                     "with (needed without --trial)")
     ap.add_argument("--trial", action="store_true", help=f"sign a package that cannot be released, naming the files "
                     f"{TRIAL}")
-    ap.add_argument("--output", type=Path, default=ROOT / "dist" / "release", metavar="DIR",
-                    help="where the manifest goes (default dist/release)")
+    ap.add_argument("--output", type=Path, metavar="DIR",
+                    help="where the manifest goes (default dist/release; with --trial, dist/trial)")
     a = ap.parse_args(argv)
     if a.certificate is None and not a.trial:
         ap.error("--certificate is required (or --trial)")
@@ -157,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
         print("A secret key file is inside the repository: move it out.")
         return 1
     secret = signing_key.read_text().strip()
-    files = write_signed(a.version, a.arch, a.package, mac_key, secret, a.output, certificate=a.certificate,
+    output = a.output or ROOT / "dist" / ("trial" if a.trial else "release")
+    files = write_signed(a.version, a.arch, a.package, mac_key, secret, output, certificate=a.certificate,
                          trial=a.trial)
     if any(contains_key(f, secret) for f in files):
         print("A release file contains the secret key: do not publish it.")

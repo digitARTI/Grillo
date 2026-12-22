@@ -25,5 +25,20 @@ def info(root: Path | None = None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def installing(root: Path | None = None) -> bool:
+    """Whether install-grillo.sh is at work on this root: it holds the lock of install.lock while it runs. A lock file
+    left by a script that was killed is not locked."""
+    try:
+        import fcntl
+
+        with open((root or ROOT) / "install.lock") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)  # closing the file lets it go
+    except BlockingIOError:
+        return True
+    except (ImportError, OSError):
+        return False
+    return False
+
+
 def is_app(root: Path | None = None) -> bool:
     return info(root) is not None
