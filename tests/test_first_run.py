@@ -290,7 +290,7 @@ def test_the_supervisor_prepares_before_reading_the_settings(tmp_path, monkeypat
     order = []
 
     class FakeSupervisor:
-        def __init__(self, download_asked=False):
+        def __init__(self, download_asked=False, permissions_missing=None):
             order.append(("supervisor", download_asked))
 
         def run(self):
