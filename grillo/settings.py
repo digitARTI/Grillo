@@ -333,6 +333,9 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("In a web page, a text marked in another language is read by a voice of that language, if there is one. "
            "With Piper, Grillo offers to download the voice of the other language."), process="lettore",
         immediately=True)
+    add("reader.voice_by_language_download", "si_no", True, N_("Download the Piper voice of the other language"),
+        "voce_lettore", N_("With Piper, for the pages in Italian or English. Without it, a voice of the system is used, "
+                           "if there is one."), process="lettore", immediately=True, advanced=True, windows_only=True)
     add("reader.english_words", "si_no", True, N_("Pronounce common English words correctly"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "

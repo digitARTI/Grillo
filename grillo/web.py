@@ -123,9 +123,8 @@ _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
 def _in_language(v: "Entry", words: str) -> dict:
-    """What voice.say needs to say the words of an entry in their language; nothing if the page gives none. A single
-    character is said by name, which is Grillo's."""
-    return {"language": v.lang, "name": words} if v.lang and len(words) > 1 else {}
+    """What voice.say needs to say the words of an entry in their language; nothing if the page gives none."""
+    return {"language": v.lang, "name": words} if v.lang else {}
 
 
 class Unanswered(Exception):
@@ -792,12 +791,14 @@ class Page:
                 unexpected.note()
         return ", ".join(p for p in (v.name, self.roles.get(v.kind, "")) if p) or _("unnamed item")
 
-    def _arrive(self, pos: int, t: float, text: str | None = None) -> None:
+    def _arrive(self, pos: int, t: float, text: str | None = None, spelled: bool = False) -> None:
         v = self.index.voices[pos]
         self.cursor, self._unlisted = pos, ()  # the user has gone elsewhere: the focus no longer takes the cursor
         if text is None:
             self._at = 0  # (with a text, the arrows have set the position in it)
-        self.voice.say(text or self._announcement(v), since=t, **_in_language(v, text or v.name))
+        # A character is said by its name ("comma", "capital a"), which is in Grillo's language.
+        language = {} if spelled else _in_language(v, text or v.name)
+        self.voice.say(text or self._announcement(v), since=t, **language)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
         if not command_gate.input_allowed():
@@ -896,7 +897,8 @@ class Page:
         if 0 <= goal < len(starts):
             self._at = starts[goal]
             word = self._unit_said(text, starts, goal, unit)
-            self.voice.say(word, since=t, **_in_language(voices[self.cursor], word))
+            language = _in_language(voices[self.cursor], word) if unit == _WORD else {}
+            self.voice.say(word, since=t, **language)
             return
         pos = self._find(lambda i: _readable(voices, i) and bool(starts_of(voices[i].name)), back)
         if pos is None:
@@ -909,7 +911,7 @@ class Page:
         starts = starts_of(text)
         goal = len(starts) - 1 if back else 0
         self._at = starts[goal]
-        self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit))
+        self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit), spelled=unit == _CHARACTER)
 
     def text_at(self, unit: int) -> str | None:
         """The letter, word (without its spaces) or whole text of the element where we are, at the position the arrows

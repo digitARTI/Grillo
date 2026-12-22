@@ -24,6 +24,7 @@ request too (requested()), as data: a broken or foreign file is an empty request
 import json
 import logging
 import os
+import sys
 import threading
 from typing import Any, Callable
 
@@ -42,7 +43,8 @@ MAX_FILE = 4096
 RETRIES = (60.0, 300.0, 900.0, 3600.0)   # seconds between the tries without network; then the last one again
 # The settings that change which items are needed (wanted): a change of one made by the person brings a download.
 KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
-                  "reader.voice_piper", "reader.voice_by_language"})
+                  "reader.voice_piper", "reader.voice_by_language",
+                  "reader.voice_by_language_download"})
 
 
 def _voice(item: str) -> dict | None:
@@ -88,7 +90,8 @@ def for_reader(read: Callable[[str], Any], default_voice: str) -> list[str]:
     if read("reader.engine") != "piper":
         return []
     items = _piper(read("reader.voice_piper") or read("assistant.voice_piper") or default_voice)
-    if read("reader.voice_by_language"):  # and the catalog's voice of the other language, for the pages in it
+    # and the catalog's voice of the other language, for the pages in it (on the Mac nothing downloads voices)
+    if sys.platform == "win32" and read("reader.voice_by_language") and read("reader.voice_by_language_download"):
         items += [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items()
                   if language != current_language()]
     return items
@@ -108,7 +111,8 @@ def brought(keys: set[str], read: Callable[[str], Any], default_voice: str) -> l
         items += wanted(read, default_voice)
     if keys & {"assistant.voice_engine", "assistant.voice_piper"}:
         items += [i for i in for_assistant(read, default_voice) if i == "kokoro" or i.startswith(PIPER)]
-    if keys & {"reader.engine", "reader.voice_piper", "reader.voice_by_language"}:
+    if keys & {"reader.engine", "reader.voice_piper", "reader.voice_by_language",
+               "reader.voice_by_language_download"}:
         items += for_reader(read, default_voice)
     return _unique(items)
 

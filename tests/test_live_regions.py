@@ -124,3 +124,16 @@ def test_the_first_change_of_a_log_says_its_last_entry_not_the_old_ones(regions)
     # On Windows nothing says that a region was there before its first change: in a log, what is new is at the end.
     regions.change(region(*[text(f"message {i}") for i in range(60)], role="log"), 10)
     assert regions.said[0][0] == "message 59"
+
+
+def test_a_long_region_seen_for_the_first_time_says_its_end(regions):
+    regions.change(region(*[text(f"message {i}") for i in range(100)]), 10)
+    assert regions.said[0][0] == "message 99"
+
+
+def test_an_alert_and_its_live_region_are_one_reading(regions):
+    r, el = regions.object, region(text("Payment failed"), role="alert", live=2)
+    r.changed(el, 5, 10.0)   # the alert event
+    r.changed(el, 5, 10.01)  # the live region event of the same element
+    r.late(12.0)
+    assert regions.said == [("Payment failed", True)]

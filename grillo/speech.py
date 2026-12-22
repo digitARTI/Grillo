@@ -94,6 +94,9 @@ def _cut(text: str, words: list[tuple[int, int]], most: int) -> list[tuple[str, 
     return [(text[words[a][0]:words[b - 1][1]], b == len(words)) for a, b in zip(ends, ends[1:])]
 
 
+_OTHER_VOICES = 2  # Piper voices of other languages kept loaded
+
+
 def _piper_folder():
     from .config import CONFIG
 
@@ -305,10 +308,11 @@ class Speaker:
         self._spelling_offset = 0
         self._to_prepare: list[tuple[str, int]] = []
         self.last_text = ""  # the last sentence said to be remembered (say with remember, say_assistant)
-        # For reader.voice_by_language: the Windows voices installed, by language, and the last other Piper voice
-        # loaded, as (name, voice).
+        # For reader.voice_by_language: the Windows voices installed, by language, and the other Piper voices, by
+        # name: None while it loads, False if it does not load.
         self._tokens: dict[str, object] = {}
-        self._other: tuple[str, object] = ("", None)
+        self._others: dict[str, object] = {}
+        self._others_lock = threading.Lock()
         self._ready = threading.Event()
         threading.Thread(target=self._work_lock, name="voce-lettore", daemon=True).start()
         threading.Thread(target=self._announce_spoken, name="voce-detti", daemon=True).start()
@@ -387,7 +391,7 @@ class Speaker:
 
     def has_voice(self, language: str) -> bool:
         """A voice of that language is on the PC, for the engine in use."""
-        if self.engine == "piper" and voice_language.piper_voice(language, _piper_folder()):
+        if self.engine == "piper" and self._other_piper(language):
             return True
         if WINDOWS:
             return language in self._tokens
@@ -408,22 +412,44 @@ class Speaker:
                 yield from self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)
 
     def _synthesize_in(self, language: str, text: str, piper, hz: int, v: int, backup):
-        """With Piper, a Piper voice of the language if there is one; otherwise a system voice of the language. These
+        """With Piper, a Piper voice of the language if it is loaded; otherwise a system voice of the language. These
         pieces are not remembered: the memory is of Grillo's voice."""
-        name = voice_language.piper_voice(language, _piper_folder()) if piper else ""
-        if not name:
+        other = self._other_piper(language) if piper else None
+        if not other:
             yield from backup(text, v, language=language)
             return
-        if self._other[0] != name:
-            from piper import PiperVoice
-
-            # only one other voice in memory at a time: each is tens of megabytes
-            model = _piper_folder() / (name + ".onnx")
-            self._other = (name, self._piper_with_threads(PiperVoice, model, read("reader.piper_threads")))
         for chunk, breath in piper_pieces(text):
-            pcm = self._chunk(self._other[1], chunk, v, breath, hz, keep=False)
+            pcm = self._chunk(other, chunk, v, breath, hz, keep=False)
             if pcm is not None:
                 yield pcm
+
+    def _other_piper(self, language: str):
+        """The Piper voice of another language, if it is loaded. If it is on the PC and is not, it starts loading in
+        the background: it takes seconds, and no one waits."""
+        name = voice_language.piper_voice(language, _piper_folder())
+        if not name:
+            return None
+        with self._others_lock:
+            if name not in self._others:
+                loaded = [n for n, voice in self._others.items() if voice]
+                if len(loaded) >= _OTHER_VOICES:  # each one is tens of megabytes
+                    del self._others[loaded[0]]
+                self._others[name] = None
+                threading.Thread(target=self._load_other, args=(name,), name="tts-other-language", daemon=True).start()
+            return self._others.get(name) or None
+
+    def _load_other(self, name: str) -> None:
+        try:
+            from piper import PiperVoice
+
+            voice = self._piper_with_threads(PiperVoice, _piper_folder() / (name + ".onnx"),
+                                             read("reader.piper_threads"))
+            list(voice.synthesize("ok"))  # the first synthesis costs more: not at the first sentence
+        except Exception as e:
+            log.warning("The voice %s does not load (%s: %s)", name, type(e).__name__, e)
+            voice = False  # not tried again
+        with self._others_lock:
+            self._others[name] = voice
 
     def mark(self, work: float, signal: float | None = None) -> None:
         """The reader starts to deal with something (work) because a Windows event arrived
@@ -571,6 +597,11 @@ class Speaker:
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else backup_name(),
                  hz, self._output * 1000)
         self._ready.set()
+        if read("reader.voice_by_language"):  # the other language of Grillo's: listed or loaded before it is needed
+            try:
+                self.has_voice("en" if profile().code != "en" else "it")
+            except Exception:
+                log.warning("The voice of the other language is not ready", exc_info=True)
 
         done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
 

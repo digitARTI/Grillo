@@ -1067,6 +1067,10 @@ msgstr ""
 msgid "Download the &missing models…"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Download the Piper voice of the other language"
+msgstr ""
+
 #: grillo/assistant.py grillo/model_fetch.py grillo/ui/__init__.py
 msgid "Download the missing models"
 msgstr ""
@@ -3623,6 +3627,14 @@ msgid "The Kokoro voices of your language. Default: the first one."
 msgstr ""
 
 #: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"The Piper voice of the other language needs about {mb} megabytes, downloaded from the internet in"
+" the background. Shall I download it? With No Grillo uses a voice of the system in that language,"
+" if there is one."
+msgstr ""
+
+#: grillo/ui/settings_window.py
 msgid "The Windows default"
 msgstr ""
 
@@ -4668,6 +4680,12 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"With Piper, for the pages in Italian or English. Without it, a voice of the system is used, if "
+"there is one."
 msgstr ""
 
 #: grillo/ui/guide.py

@@ -131,25 +131,36 @@ def voice_name() -> str:
         return "Apple"
 
 
-_by_language: dict[str, str] = {}  # language -> the identifier of its best voice, "" if there is none
+_by_language: dict[str, str] | None = None  # language -> the identifier of its best voice; None: not listed yet
+_listing: threading.Thread | None = None
+_listing_lock = threading.Lock()
 
 
-def _voice_of(language: str) -> str:
-    if language not in _by_language:
-        try:
-            import AVFoundation
+def _list_languages() -> None:
+    """The best voice of every language, listed once: it takes seconds."""
+    global _by_language
+    try:
+        import AVFoundation
 
-            voice = _pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), language)
-            _by_language[language] = str(voice.identifier()) if voice is not None else ""
-        except Exception:  # asked while speaking: without the list, the voice just does not change
-            log.warning("Apple voices not listed", exc_info=True)
-            _by_language[language] = ""
-    return _by_language[language]
+        voices = list(AVFoundation.AVSpeechSynthesisVoice.speechVoices())
+        codes = {str(v.language()).replace("_", "-").split("-")[0].lower() for v in voices}
+        _by_language = {code: str(_pick(voices, code).identifier()) for code in codes}
+    except Exception:  # without the list the voice just does not change
+        log.warning("Apple voices not listed", exc_info=True)
+        _by_language = {}
 
 
 def speaks(language: str) -> bool:
-    """A voice of that language is on this Mac (for reader.voice_by_language)."""
-    return bool(_voice_of(language))
+    """A voice of that language is on this Mac (for reader.voice_by_language). It is asked while a key waits: the
+    first time it only starts the listing, and says no until that is done."""
+    global _listing
+    if _by_language is None:
+        with _listing_lock:
+            if _listing is None:
+                _listing = threading.Thread(target=_list_languages, name="voci-apple", daemon=True)
+                _listing.start()
+        return False
+    return language in _by_language
 
 
 def _with_ns(text: str, rate: int, language: str = "") -> tuple[np.ndarray, int]:
@@ -167,11 +178,11 @@ def _with_ns(text: str, rate: int, language: str = "") -> tuple[np.ndarray, int]
         fd, _ns_file = tempfile.mkstemp(prefix="grillo-voice-", suffix=".aiff")
         os.close(fd)
         atexit.register(_remove, _ns_file)
-    _ns.setRate_(_NORMAL_WPM * _factor(rate))
     url = Foundation.NSURL.fileURLWithPath_(_ns_file)
     try:
-        if language and not _ns.setVoice_(_voice_of(language)):
+        if language and not _ns.setVoice_((_by_language or {}).get(language)):
             raise RuntimeError("NSSpeechSynthesizer does not know the voice of the language")
+        _ns.setRate_(_NORMAL_WPM * _factor(rate))  # after the voice: choosing one brings back its own rate
         return _speak_and_read(text, url)
     finally:
         if language:

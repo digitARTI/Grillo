@@ -258,7 +258,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - With «Change voice according to the language of the page» in the settings (off by default), a text the page marks
     in another language (the `lang` attribute) is read by a voice of that language, with the arrows, the quick keys
     and «read from here»; its role stays in Grillo's language. With Piper it takes a Piper voice of that language
-    (Grillo offers to download the Italian or English one), otherwise a system voice of that language. Without one
+    (on Windows Grillo offers to download the Italian or English one), otherwise a system voice of that language. Without one
     the voice does not change. Not yet with Tab, in table cells, in fields and documents.
 - **Web pages on the Mac** (Safari, Chrome and Firefox; Edge has not been tried,
   [grillo/mac/web.py](../grillo/mac/web.py)): the same keys and the same two steps. In tables you press

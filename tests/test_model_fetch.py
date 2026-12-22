@@ -17,7 +17,7 @@ from grillo.model_download import DownloadError, NoRoom
 PAOLA, SERENA, UGO = "it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium"
 DEFAULTS = {"general.start_assistant": False, "listening.whisper": "small", "decider.engine": "local",
             "smart.classifier": True, "assistant.voice_engine": "reader", "assistant.voice_piper": "",
-            "reader.engine": "onecore", "reader.voice_piper": "", "reader.voice_by_language": False, "updates.mode": "ask", "general.start_reader": True}
+            "reader.engine": "onecore", "reader.voice_piper": "", "reader.voice_by_language": False, "reader.voice_by_language_download": True, "updates.mode": "ask", "general.start_reader": True}
 MENU = _("Download the missing models")
 
 

@@ -241,3 +241,18 @@ def test_the_menu_says_what_is_missing_and_asks(qapp, settings_tmp, nothing_on_t
     assert len(asked) == 1 and asked[0][2] is True and f" {mb} " in asked[0][1]
     assert sent == [("supervisore", {"t": "scarica_modelli"})]
     i18n.set_language("it")
+
+
+def test_a_refused_voice_of_the_other_language_keeps_the_setting(open_, settings_tmp, nothing_on_the_disk, answer,
+                                                                 monkeypatch):
+    from grillo import download_voices
+
+    # The window is in English: the reader's own voice is there, only the Italian one is missing.
+    monkeypatch.setattr(download_voices, "present", lambda voice, where: voice["nome"].startswith("en_"))
+    settings_tmp.set("reader.engine", "piper")
+    w = _window(open_, [])
+    w.controls["reader.voice_by_language"].setChecked(True)
+    w.applica()
+    assert len(answer.asked) == 1
+    assert settings_tmp.value("reader.voice_by_language") is True
+    assert settings_tmp.value("reader.voice_by_language_download") is False

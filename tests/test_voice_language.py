@@ -63,14 +63,21 @@ def test_nothing_changes_with_the_setting_off(spoken):
 
 
 def test_with_piper_the_voice_of_the_other_language_is_asked_for(monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
     values = {"reader.engine": "piper", "reader.voice_piper": "", "assistant.voice_piper": "",
-              "reader.voice_by_language": True}
+              "reader.voice_by_language": True, "reader.voice_by_language_download": True}
     items = model_fetch.for_reader(values.get, "it_IT-paola-medium")
     assert items[0] == "piper:it_IT-paola-medium"
     assert items[1] == model_fetch.PIPER + voice_language.PIPER_CATALOG["en"][0]["nome"]
     values["reader.voice_by_language"] = False
     assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items[:1]
-    values.update({"reader.voice_by_language": True, "reader.engine": "onecore"})
+    values.update({"reader.voice_by_language": True, "reader.voice_by_language_download": False})
+    assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items[:1]  # refused: not asked for again
+    values["reader.voice_by_language_download"] = True
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items[:1]  # nothing downloads on the Mac
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    values.update({"reader.engine": "onecore"})
     assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == []
 
 
@@ -82,7 +89,6 @@ def test_a_page_s_text_is_said_by_the_voice_of_its_language():
     assert web._in_language(entry, "Hello") == {}
     entry.lang = "en"
     assert web._in_language(entry, "Hello") == {"language": "en", "name": "Hello"}
-    assert web._in_language(entry, "h") == {}  # a single character is said by name, which is Grillo's
 
 
 def test_the_voice_thread_gives_each_piece_its_voice():
@@ -104,3 +110,66 @@ def test_a_voice_that_fails_leaves_its_piece_to_grillo_s():
         yield (text, language)
 
     assert list(s._in_parts([("Hello", "en")], None, 48000, 0, backup)) == [("Hello", "")]
+
+
+def test_the_characters_of_a_page_are_named_by_grillo(monkeypatch):
+    from types import SimpleNamespace
+
+    from grillo import web
+
+    calls = []
+    page = web.Page.__new__(web.Page)
+    page.voice = SimpleNamespace(say=lambda text, since=None, **language: calls.append((text, language)))
+    entry = web.Entry()
+    entry.lang, entry.name, entry.tab = "en", "a, b", False
+    page.index = SimpleNamespace(voices=[entry])
+    page.engine = SimpleNamespace(scroll_to=lambda el: None)
+    entry.el = None
+    page._arrive(0, 0.0, text="virgola", spelled=True)
+    page._arrive(0, 0.0, text="word")
+    assert calls == [("virgola", {}), ("word", {"language": "en", "name": "word"})]
+
+
+def test_the_other_piper_voice_loads_without_anyone_waiting(tmp_path, monkeypatch):
+    import threading
+
+    (tmp_path / "en_US-x-medium.onnx").write_bytes(b"x")
+    (tmp_path / "en_US-x-medium.onnx.json").write_text("{}")
+    monkeypatch.setattr(speech, "_piper_folder", lambda: tmp_path)
+    s = speech.Speaker.__new__(speech.Speaker)
+    s._others, s._others_lock = {}, threading.Lock()
+    release, loaded = threading.Event(), []
+
+    def load(name):
+        release.wait(5)
+        loaded.append(name)
+        with s._others_lock:
+            s._others[name] = "voice"
+
+    s._load_other = load
+    assert s._other_piper("en") is None and s._other_piper("en") is None  # still loading: no one waits
+    release.set()
+    for thread in threading.enumerate():
+        if thread.name == "tts-other-language":
+            thread.join(5)
+    assert s._other_piper("en") == "voice" and loaded == ["en_US-x-medium"]
+
+
+def test_the_apple_voices_are_listed_without_anyone_waiting(monkeypatch):
+    import threading
+
+    from grillo.mac import apple_voice
+
+    release = threading.Event()
+
+    def listing():
+        release.wait(5)
+        apple_voice._by_language = {"en": "an-english-voice"}
+
+    monkeypatch.setattr(apple_voice, "_by_language", None)
+    monkeypatch.setattr(apple_voice, "_listing", None)
+    monkeypatch.setattr(apple_voice, "_list_languages", listing)
+    assert not apple_voice.speaks("en")
+    release.set()
+    apple_voice._listing.join(5)
+    assert apple_voice.speaks("en") and not apple_voice.speaks("fr")

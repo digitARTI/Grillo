@@ -1505,8 +1505,12 @@ class LiveRegions:
         pieces = pieces[-_REGION_ELEMENTS:]
         atomic = aria.get("atomic") == "true"
         text = region.news(pieces, opening, atomic)
-        if region.pieces is None and pieces and not atomic and _words(el, 30101) == "log":
-            text = pieces[-1][:_REGION_CHARACTERS]  # the first change of a log: what is new is its last entry
+        # The first change of a region seen for the first time, in a log or in one too long to be said whole: nothing
+        # says what was there before, and what is new is at its end.
+        role = _words(el, 30101)
+        if region.pieces is None and pieces and not atomic and role != "alert" and \
+                (role == "log" or len(" ".join(inside)) > _REGION_CHARACTERS):
+            text = pieces[-1][:_REGION_CHARACTERS]
         region.pieces, region.opening = pieces, opening
         if not text or (text == region.text and now - region.said < REGION_REPEATED):
             return
@@ -1580,8 +1584,9 @@ class Announcements:
                                 return 0  # windows open all the time: only the notifications matter
                             announcements.read_later(sender, 0, t)
                         else:
+                            # A live region or an alert. A browser says both of one alert: one way, one reading.
                             announcements.read_later(sender, int(sender.CachedProcessId or 0), t,
-                                                     region=eventId == announcements._LIVE)
+                                                     region=True)
                     except Exception as e:  # the element can disappear while it is being read
                         log.debug("Announcement not read: %s", e)
                     return 0
@@ -1661,23 +1666,10 @@ class Announcements:
                     if region:
                         regions.changed(el, pid, t)
                     else:
-                        source = _source(el, u)
-                        if _assertive_now(el):
-                            source["assertive"] = True
-                        self.on_announcement(_text_of(el, everything, request), pid, t, source)
+                        self.on_announcement(_text_of(el, everything, request), pid, t, _source(el, u))
                 except Exception as e:  # the element can disappear while it is being read
                     log.debug("Announcement not read: %s", e)
             regions.late(time.perf_counter())
-
-
-def _assertive_now(el) -> bool:
-    """Whether an alert asks to interrupt: asked to the application, on the announcements' own thread."""
-    try:
-        live = el.GetCurrentPropertyValue(30135) == _ASSERTIVE
-        return live or "live=assertive" in str(el.GetCurrentPropertyValue(30102) or "")
-    except Exception as e:
-        log.debug("Live setting of an alert not read: %s", e)
-        return False
 
 
 def _source(el, u) -> dict:
