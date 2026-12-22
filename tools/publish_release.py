@@ -12,10 +12,11 @@ starts rilascio.yml, if it is turned on again). The release is published by hand
 builds and checks everything without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
 (with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not; the documents
-(*.md) and the sources of the programs in nativo/ do not count. And when requirements-mac.lock (the libraries of the
+(*.md) and the sources of the programs in nativo/ do not count. A changed library or avvio.py, which a code-only update
+does not bring to Windows, is only a note. It refuses too when requirements-mac.lock (the libraries of the
 Mac package) changed since that tag but MAC_BASE did not. Once the tag has the Mac app, also when mac/, avvio.py or
-APP_MAC changed without a higher MAC_BASE, and when mac/launcher.c, mac/Info.plist.in or mac/*.lproj changed without a
-higher APP_MAC.
+APP_MAC changed without a higher MAC_BASE, and when mac/launcher.c, mac/Info.plist.in, mac/Grillo.icns or mac/*.lproj changed
+without a higher APP_MAC.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
@@ -110,13 +111,17 @@ LIBRARIES = ("requirements.txt", "requirements-windows.lock")
 
 
 def libraries_note(changed: list[str], tag: str) -> str | None:
-    """A note if the libraries changed since the tag: a code-only update does not bring them. It does not stop the
-    release: BASE goes up only if the new code does not run with the old ones."""
-    files = [f for f in changed if f in LIBRARIES]
-    if not files:
-        return None
-    return (f"NOTE: {', '.join(files)} changed since {tag}. Whoever updates only the code keeps the old libraries: if one "
-            "fixes a vulnerability, or the code needs it, raise BASE or ask for the full installer in the notes.")
+    """Notes on what changed since the tag and a code-only update does not bring: the libraries, avvio.py. They do not
+    stop the release: BASE goes up only if the new code does not run with the old ones."""
+    notes = []
+    if files := [f for f in changed if f in LIBRARIES]:
+        notes.append(f"NOTE: {', '.join(files)} changed since {tag}. Whoever updates only the code keeps the old "
+                     "libraries: if one fixes a vulnerability, or the code needs it, raise BASE or ask for the full "
+                     "installer in the notes.")
+    if "avvio.py" in changed:
+        notes.append(f"NOTE: avvio.py changed since {tag}. Installed Windows copies keep the old avvio.py until a full "
+                     "installer, so the new grillo\\ code must keep working with the old one.")
+    return "\n".join(notes) or None
 
 
 MAC_LIBRARIES = "requirements-mac.lock"
@@ -154,7 +159,7 @@ def app_mac_of(text: str) -> int:
 # What of the Mac app is outside grillo/: it reaches an installed Mac only with the whole package.
 MAC_OUTSIDE = ("mac/", "avvio.py")
 # The files the app is built from. The install script replaces Grillo.app only for a higher APP_MAC.
-APP_SOURCES = re.compile(r"mac/(launcher\.c|Info\.plist\.in|[^/]+\.lproj/.+)")
+APP_SOURCES = re.compile(r"mac/(launcher\.c|Info\.plist\.in|Grillo\.icns|[^/]+\.lproj/.+)")
 MAC_APP = "mac/launcher.c"  # at the last tag: Macs may have Grillo installed as an app
 
 

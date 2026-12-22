@@ -20,7 +20,9 @@ command line tools, Rosetta, `uv` and Babel, which builds them all, and an Intel
    not work with the Python, the libraries, `nativo\` and `modelli.sha256` of the old package: then Grillo plus U
    offers the full installer instead of the code. Do not raise it for a file the code can do without. The next one is
    **6, never 5** (5 was only 0.2.6's). The script refuses to publish if `nativo/` or `modelli.sha256` changed since the
-   last release and `BASE` did not, and warns you if the libraries changed.
+   last release and `BASE` did not, and warns you if the libraries or `avvio.py` changed. `avvio.py` is outside `grillo\`:
+   installed Windows copies keep the old one until a full installer, so new `grillo\` code must keep working with the old
+   `avvio.py`.
 5. **Decide `MAC_BASE` and `APP_MAC`** in `grillo/version.py` (see [below](#when-mac_base-and-app_mac-go-up)).
 6. **Write the new version in the two READMEs** (the note at the top) and in [CHANGELOG.md](../CHANGELOG.md) («Not
    released yet» becomes the version and its date), commit and push to `main`.
@@ -205,10 +207,11 @@ own.
 `publish_release.py` refuses to publish, compared with the last release tag:
 
 - if `requirements-mac.lock`, `avvio.py`, any file of `mac/` or `APP_MAC` changed and `MAC_BASE` did not go up;
-- if `mac/launcher.c`, `mac/Info.plist.in` or a `mac/*.lproj` file changed and `APP_MAC` did not go up.
+- if `mac/launcher.c`, `mac/Info.plist.in`, `mac/Grillo.icns` or a `mac/*.lproj` file changed and `APP_MAC` did not go
+  up.
 
 While the last release has no Mac app (no `mac/launcher.c` in its tag), only the rule for `requirements-mac.lock` counts.
-It does not check the rest: Python, the icon against `APP_MAC`, `tools/create_mac_app.py` (which also shapes the app),
+It does not check the rest: Python, `tools/create_mac_app.py` (which also shapes the app),
 `install-grillo.sh` and the licenses are yours to decide.
 
 ## An urgent fix

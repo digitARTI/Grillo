@@ -78,6 +78,15 @@ def test_changed_libraries_are_pointed_out():
     assert P.libraries_note(["grillo/tts.py", "requirements-dev.txt"], "v1.0.0") is None
 
 
+def test_a_changed_avvio_is_pointed_out_for_windows():
+    """A code-only update on Windows never replaces avvio.py: a note, not a refusal."""
+    note = P.libraries_note(["avvio.py", "grillo/tts.py"], "v1.0.0")
+    assert "avvio.py" in note and "v1.0.0" in note and "full installer" in note and "old one" in note
+    both = P.libraries_note(["avvio.py", "requirements.txt"], "v1.0.0")
+    assert "avvio.py" in both and "requirements.txt" in both
+    assert not P.needs_base("avvio.py")
+
+
 def test_bench_llm_worker_keys_match_between_writer_and_readers():
     tree = ast.parse((ROOT / "tools" / "bench_llm.py").read_text(encoding="utf-8"))
     written, read = set(), set()
@@ -288,7 +297,7 @@ def _set_versions(repo, mac_base: int, app_mac: int):
     (repo / "grillo" / "version.py").write_text(_versions(mac_base, app_mac), encoding="utf-8")
 
 
-@pytest.mark.parametrize("name", ["avvio.py", "mac/Grillo.icns", "mac/new-file"])
+@pytest.mark.parametrize("name", ["avvio.py", "mac/new-file"])
 def test_outside_grillo_on_the_mac_needs_a_higher_mac_base(tmp_path, name):
     _app_repo(tmp_path)
     _commit(tmp_path, name, "new\n")
@@ -299,7 +308,8 @@ def test_outside_grillo_on_the_mac_needs_a_higher_mac_base(tmp_path, name):
     assert P.check_base(tmp_path) is None
 
 
-@pytest.mark.parametrize("name", ["mac/launcher.c", "mac/Info.plist.in", "mac/it.lproj/InfoPlist.strings"])
+@pytest.mark.parametrize("name", ["mac/launcher.c", "mac/Info.plist.in", "mac/Grillo.icns",
+                                  "mac/it.lproj/InfoPlist.strings"])
 def test_a_changed_app_needs_a_higher_app_mac_too(tmp_path, name):
     _app_repo(tmp_path)
     _commit(tmp_path, name, "new\n")
