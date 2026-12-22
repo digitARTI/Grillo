@@ -32,6 +32,8 @@ MANIFEST = f"grillo-{VERSION}-mac-arm64.json"
 SCRIPT = b"#!/bin/bash\nexit 0\n"
 FILLER = os.urandom(2 << 20)   # 2 MB that do not compress: the size is said, and downloaded in steps
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the Mac's install: not on Windows")
+pytestmark = pytest.mark.usefixtures("no_thread_left")
+REAL_SLEEP = time.sleep
 
 
 def add(t: tarfile.TarFile, name: str, data: bytes = b"", type_=tarfile.REGTYPE, link: str = "", mode: int = 0o644):
@@ -106,7 +108,8 @@ def site(tmp_path, monkeypatch):
     s.sign, s.publish = sign, publish
     s.check = lambda: aggiorna.check(s.source, s.keys, 4, NOW)
     s.package = lambda: s.check().mac_package
-    monkeypatch.setattr(aggiorna.time, "sleep", lambda seconds: None)
+    # Only aggiorna's waits between the tries: aggiorna.time.sleep would be time.sleep for the whole process.
+    monkeypatch.setattr(aggiorna, "time", SimpleNamespace(sleep=lambda seconds: None))
     monkeypatch.setattr(updater, "RESTART_WAIT", 0.0)
     yield s
     server.shutdown()
@@ -156,7 +159,7 @@ def wait_for(condition, timeout=10.0):
 
 
 def watched() -> None:
-    """The threads that follow a script have finished. (time.sleep waits for nothing here: the site fixture stubs it.)"""
+    """The threads that follow a script have finished."""
     for t in threading.enumerate():
         if t.name == "installazione":
             t.join(10)
@@ -169,6 +172,11 @@ FAILED = (f"I could not install Grillo {VERSION}. Press Grillo plus U to try aga
 
 def marker(site) -> Path:
     return site.root / "aggiornamenti" / "mac-install.json"
+
+
+def test_the_release_stubs_no_sleep_but_the_downloads(site):
+    """A time.sleep stubbed for the whole process turns every poll loop still alive into a busy one."""
+    assert time.sleep is REAL_SLEEP
 
 
 # --- what is believed ----------------------------------------------------------------------------------------------
@@ -512,10 +520,12 @@ def test_a_script_still_running_at_the_start_is_looked_at_again(site, tmp_path, 
     u, said, *_ = make(site, tmp_path, version=VERSION, stopped=stopped, mode=lambda: "off")
     loop = threading.Thread(target=u.loop, daemon=True)
     loop.start()
-    assert wait_for(lambda: not marker(site).exists())
-    assert not (folder / "extracted").exists() and said == []
-    stopped.set()
-    loop.join(10)
+    try:
+        assert wait_for(lambda: not marker(site).exists())
+        assert not (folder / "extracted").exists() and said == []
+    finally:
+        stopped.set()
+        loop.join(10)
 
 
 # --- the clean-up never meets an install under way ----------------------------------------------------------------

@@ -19,6 +19,8 @@ signing = pytest.importorskip("nacl.signing")
 from grillo import aggiorna, i18n, updater  # noqa: E402
 from grillo.mac import app_install  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("no_thread_left")
+
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "9.0.0"
 MISSING = object()

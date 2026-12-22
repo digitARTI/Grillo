@@ -9,6 +9,8 @@ import importlib
 import json
 import os
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -60,6 +62,42 @@ if sys.platform == "win32":
     # The tests use pytest.importorskip in many places: on Windows the rule above applies. Elsewhere the
     # Windows modules do not load at all, and the Windows tests already skip by themselves.
     pytest.importorskip = import_or_skip
+
+
+@pytest.fixture
+def no_thread_left():
+    """Fails a test that leaves a thread running: it would go on into the tests after it, where a stubbed sleep can
+    turn its loop into a busy one. Ask for it first (pytestmark), so that it looks after the other fixtures have closed.
+    """
+    before = set(threading.enumerate())
+    yield
+    end = time.monotonic() + 10
+    left = [t for t in threading.enumerate() if t not in before]
+    for t in left:
+        t.join(max(0.0, end - time.monotonic()))
+    assert not [t.name for t in left if t.is_alive()], "threads left running by the test"
+
+
+@pytest.fixture
+def stop_speakers(monkeypatch):
+    """Ends, after the test, the thread that takes the audio of a Speaker without a sound card (mute, or the card not
+    there yet). It runs as long as the Speaker has no stream, sleeping 10 ms at a time."""
+    from grillo import speech
+
+    made = []
+    real = speech.Speaker._injected
+
+    def injected(self, hz):
+        made.append(self)
+        return real(self, hz)
+
+    monkeypatch.setattr(speech.Speaker, "_injected", injected)
+    yield
+    for s in made:
+        s.stop_output_watch()
+        if s._stream is None:
+            s._stream = "closed"  # anything that is not None ends the loop
+        s._consumer.join(10)
 
 
 @pytest.fixture
