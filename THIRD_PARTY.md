@@ -135,9 +135,11 @@ Generated from `requirements-windows.lock` with `tools/generate_third_party.py`:
 ## Python libraries of the Mac package that differ from the list above
 
 The Mac packages (`requirements-mac.lock`, Apple and Intel chips the same) hold the libraries of the list above, except
-those of Windows, and these: other libraries, or the same at another version. Their license texts are in the
-`*.dist-info` folders of `python/lib/python3.12/site-packages`, or in the `licenses` folder. Generated as the list
-above: do not edit by hand.
+those of Windows, and these: other libraries, or the same at another version. The license text of each library of a
+Mac package is in its `*.dist-info` folder of `python/lib/python3.12/site-packages`, or, where that package carries
+none, in the `licenses` folder: `lgpl-3.0.txt` and `gpl-3.0.txt` for PySide6 and shiboken6, `pyobjc.txt` for PyObjC,
+and one named after the library for the others. `tools/create_mac_package.py` stops if one is missing. Generated as
+the list above: do not edit by hand.
 
 <!-- inizio-librerie-mac -->
 - av 15.1.0: BSD-3-Clause; contains FFmpeg built with GPL parts (x264, x265)

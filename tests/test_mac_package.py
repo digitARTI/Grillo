@@ -3,7 +3,8 @@
 """The Mac package (tools/create_mac_package.py), its signing (tools/sign_mac_package.py) and the lock of its libraries.
 
 The package is built from a fake tree: a fake «Python», a fake Grillo.app, an empty lock. Nothing is downloaded or
-installed. What needs macOS (codesign, openssl of the system, a shell script as Python) is skipped elsewhere. Keys and
+installed, and nothing needs git (the suite also runs on a copy of the code without it). What needs macOS (codesign,
+openssl of the system, a shell script as Python) is skipped elsewhere. Keys and
 certificates are temporary, in tmp_path; the keychain search list, which signing has to change, is compared before
 and after."""
 
@@ -11,6 +12,7 @@ import hashlib
 import json
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -65,6 +67,12 @@ def fake_python(folder: Path) -> Path:
     return folder
 
 
+def files_of_grillo(repo: Path) -> list[str]:
+    """Stands for publish_release.tracked(), which asks git: a copy of the code may have no repository."""
+    return sorted(p.relative_to(repo).as_posix() for p in (repo / "grillo").rglob("*")
+                  if p.is_file() and not p.name.startswith(".") and "__pycache__" not in p.parts)
+
+
 def fake_app(folder: Path, app_mac: int = APP_MAC, identifier: str = "it.digitarti.grillo") -> Path:
     app = folder / "Grillo.app"
     write(app / "Contents" / "MacOS" / "Grillo", "launcher")
@@ -79,6 +87,8 @@ def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(create_mac_package, "check_imports", lambda package: None)
     script = write(tmp_path / "in" / "install-grillo.sh", "#!/bin/bash\n# stub\n")
     monkeypatch.setattr(create_mac_package, "INSTALL_SCRIPT", script)
+    monkeypatch.setattr(create_mac_package, "uncommitted", lambda repo: [])  # whatever this checkout holds
+    monkeypatch.setattr(create_mac_package, "tracked", files_of_grillo)
 
     class Tree:
         python = fake_python(tmp_path / "in" / "python")
@@ -184,6 +194,107 @@ def test_the_install_name_of_libpython_does_not_say_where_uv_put_it(tree, tmp_pa
     assert shown[-1] == "/install/lib/libpython3.12.dylib"
     assert str(tree.python).encode() not in built.read_bytes()
     subprocess.run(["/usr/bin/codesign", "--verify", str(built)], check=True, capture_output=True, timeout=WAIT)
+
+
+@pytest.mark.parametrize("folder,given", [("in", "python"), ("in/python", ".")])
+def test_a_relative_python_is_read_as_its_full_path(tree, tmp_path, monkeypatch, folder, given):
+    """Replaced as bare text, «python» turned /x/lib/python3.12 into /x/lib//install3.12, and «.» every dot."""
+    # both line endings, which must stay as they are
+    text = f"prefix = '{tree.python}'\nstdlib = '{tree.python}/lib/python3.12'\r\nso = 'a.b'\n"
+    write(tree.python / "lib" / "python3.12" / "_sysconfigdata__darwin_darwin.py", text)
+    monkeypatch.chdir(tmp_path / folder)
+    package = tree.build(python=Path(given))
+    assert content(package, "python/lib/python3.12/_sysconfigdata__darwin_darwin.py").decode() == text.replace(
+        str(tree.python), "/install")
+
+
+def dist_info(site: Path, name: str, *files: str) -> None:
+    write(site / f"{name}.dist-info" / "METADATA")
+    for file in files:
+        write(site / f"{name}.dist-info" / file)
+
+
+def test_a_library_without_a_license_text_stops_the_build(tree, tmp_path, monkeypatch):
+    site = tree.python / "lib" / "python3.12" / "site-packages"
+    dist_info(site, "with_one-1.0", "licenses/LICENSE.txt")
+    dist_info(site, "old_style-1.0", "COPYING")
+    dist_info(site, "No.Text-2.0", "AUTHORS", "licenses/AUTHORS")
+    dist_info(site, "pyobjc_framework_Vision-13.1")
+    dist_info(site, "PySide6_Essentials-6.0")
+    dist_info(site, "shiboken6-6.0")
+    with pytest.raises(SystemExit, match="license") as stopped:
+        tree.build()
+    assert str(stopped.value).endswith(": no-text")
+    monkeypatch.setattr(create_mac_package, "LICENSES", tmp_path / "none")
+    assert create_mac_package.without_license(site) == ["no-text", "pyobjc-framework-vision", "pyside6-essentials",
+                                                        "shiboken6"]
+
+
+def test_the_license_texts_that_the_libraries_do_not_carry():
+    def text(name):
+        return (ROOT / "licenses" / name).read_text(encoding="utf-8")
+
+    assert "GNU LESSER GENERAL PUBLIC LICENSE" in text("lgpl-3.0.txt") and "Version 3" in text("lgpl-3.0.txt")
+    assert text("gpl-3.0.txt") == (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "Ronald Oussoren" in text("pyobjc.txt") and "Permission is hereby granted" in text("pyobjc.txt")
+    assert "Microsoft Corporation" in text("onnxruntime.txt")
+
+
+def test_the_check_imports_the_libraries_that_are_pinned_or_pruned():
+    imported = set(re.split(r"[\s,]+", create_mac_package.CHECK.removeprefix("import ")))
+    assert {"onnxruntime", "cv2", "av", "faster_whisper", "piper", "kokoro_onnx", "rapidocr", "nacl"} <= imported
+
+
+def test_uncommitted_code_is_refused_or_said(tree, monkeypatch):
+    monkeypatch.setattr(create_mac_package, "uncommitted", lambda repo: ["grillo/reader.py"])
+    with pytest.raises(SystemExit, match="grillo/reader.py"):
+        tree.build()
+    package = tree.build(allow_dirty=True)
+    assert f"{COMMIT}, plus uncommitted changes" in content(package, "SOURCE_CODE.txt").decode("utf-8")
+
+
+def test_a_clean_tree_says_only_the_commit(tree):
+    assert "uncommitted" not in content(tree.build(), "SOURCE_CODE.txt").decode("utf-8")
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_what_counts_as_uncommitted(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, timeout=WAIT)
+
+    write(tmp_path / "grillo" / "a.py")
+    write(tmp_path / "avvio.py")
+    write(tmp_path / "other.py")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    write(tmp_path / "other.py", "changed")
+    write(tmp_path / "grillo" / "untracked.py")  # not packed: only what git knows is
+    assert create_mac_package.uncommitted(tmp_path) == []
+    write(tmp_path / "grillo" / "a.py", "changed")
+    write(tmp_path / "avvio.py", "changed")
+    assert create_mac_package.uncommitted(tmp_path) == ["avvio.py", "grillo/a.py"]
+
+
+def test_the_shadow_files_of_macos_are_not_packed(tree):
+    write(tree.python / "lib" / "python3.12" / "json" / "._decoder.py")
+    write(tree.app / "Contents" / "._Info.plist")
+    write(tree.app / "._Contents" / "x")
+    assert [n for n in names(tree.build()) if "/._" in n] == []
+
+
+def test_the_install_does_not_take_the_settings_of_uv_from_the_environment(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(create_mac_package, "run_tool", lambda *c, env=None: calls.append(env))
+    monkeypatch.setenv("UV_INDEX_URL", "https://example.invalid/simple")
+    monkeypatch.setenv("UV_EXTRA_INDEX_URL", "https://example.invalid/more")
+    monkeypatch.setenv("GRILLO_PROBE", "kept")
+    create_mac_package.install_libraries(tmp_path / "python", write(tmp_path / "lock", "six==1.17.0\n"), "arm64", "uv")
+    assert len(calls) == 2
+    for env in calls:
+        assert not [name for name in env if name.startswith("UV_")]
+        assert env["GRILLO_PROBE"] == "kept"
 
 
 def test_libraries_lose_their_tests_and_their_documentation(tmp_path):
@@ -293,37 +404,53 @@ def test_the_import_check_runs_the_python_of_the_extracted_package(tmp_path):
         create_mac_package.check_imports(package)
 
 
-@MAC
-def test_the_python_is_signed_with_our_certificate(tree, tmp_path):
-    """A real Mach-O stands for Python (the launcher compiles to one); the certificate is a temporary one."""
-    def search_list():
-        return subprocess.run(["/usr/bin/security", "list-keychains", "-d", "user"], capture_output=True, text=True,
-                              check=True, timeout=WAIT).stdout
+def search_list() -> str:
+    return subprocess.run(["/usr/bin/security", "list-keychains", "-d", "user"], capture_output=True, text=True,
+                          check=True, timeout=WAIT).stdout
 
+
+@pytest.fixture(scope="module")
+def certificate(tmp_path_factory):
+    """A temporary certificate. Its keychain is deleted at the end, and the search list must be as before."""
     before = search_list()
-    folder = tmp_path / "certificate"
+    folder = tmp_path_factory.mktemp("certificate") / "mac"
     try:
         sha1 = generate_mac_certificate.generate(folder)
-        keychain = folder / "grillo-mac.keychain-db"
-        app = create_mac_app.build(tmp_path / "app", sha1, keychain)
-        create_mac_app.compile_launcher(tree.python / "bin" / "python3.12")
-        package = tree.build(app=app, identity=sha1, keychain=keychain)
-        with tarfile.open(package) as t:
-            t.extractall(tmp_path / "extracted", filter="data")
-        python = tmp_path / "extracted" / "python" / "bin" / "python3.12"
-        assert create_mac_app.requirement(python) == (
-            f'identifier "it.digitarti.grillo.python" and certificate leaf = H"{sha1.lower()}"')
-        for item in (python, tmp_path / "extracted" / "Grillo.app"):
-            subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(item)], check=True, capture_output=True,
-                           timeout=WAIT)
-        unsigned = create_mac_app.build(tmp_path / "adhoc")
-        with pytest.raises(SystemExit, match="certificate"):
-            tree.build(app=unsigned, identity=sha1, keychain=keychain)
+        yield folder, sha1
     finally:
         keychain = folder / "grillo-mac.keychain-db"
         if keychain.exists():
             subprocess.run(["/usr/bin/security", "delete-keychain", str(keychain)], capture_output=True, timeout=WAIT)
         assert search_list() == before
+
+
+@pytest.fixture
+def signed(tree, certificate, tmp_path):
+    """The fake tree with a real Mach-O for Python (the launcher compiles to one) and our app, signed."""
+    folder, sha1 = certificate
+    keychain = folder / "grillo-mac.keychain-db"
+    create_mac_app.compile_launcher(tree.python / "bin" / "python3.12")
+    tree.app = create_mac_app.build(tmp_path / "app", sha1, keychain)
+    tree.sha1, tree.keychain = sha1, keychain
+    tree.certificate = folder / "grillo-mac.cer.pem"
+    tree.release = lambda: tree.build(identity=sha1, keychain=keychain)
+    return tree
+
+
+@MAC
+def test_the_python_is_signed_with_our_certificate(signed, tmp_path):
+    package = signed.release()
+    with tarfile.open(package) as t:
+        t.extractall(tmp_path / "extracted", filter="data")
+    python = tmp_path / "extracted" / "python" / "bin" / "python3.12"
+    assert create_mac_app.requirement(python) == (
+        f'identifier "it.digitarti.grillo.python" and certificate leaf = H"{signed.sha1.lower()}"')
+    for item in (python, tmp_path / "extracted" / "Grillo.app"):
+        subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(item)], check=True, capture_output=True,
+                       timeout=WAIT)
+    unsigned = create_mac_app.build(tmp_path / "adhoc")
+    with pytest.raises(SystemExit, match="certificate"):
+        signed.build(app=unsigned, identity=signed.sha1, keychain=signed.keychain)
 
 
 # --- the signature of the package ---------------------------------------------------------------------------
@@ -354,12 +481,13 @@ def verifies(public: Path, package: Path, signature: Path) -> bool:
 
 
 @MAC
-def test_the_two_signatures(tree, tmp_path, mac_key, update_key):
+def test_the_two_signatures(signed, tmp_path, mac_key, update_key):
     key, public = mac_key
     secret, verify_key = update_key
-    package = tree.build()
+    package = signed.release()
     out = tmp_path / "release"
-    files = sign_mac_package.write_signed(VERSION, "arm64", package, key, secret, out, keys=(verify_key,))
+    files = sign_mac_package.write_signed(VERSION, "arm64", package, key, secret, out, keys=(verify_key,),
+                                          certificate=str(signed.certificate))
     signature = Path(f"{package}.sig")
     manifest = out / f"grillo-{VERSION}-mac-arm64.json"
     assert files == [signature, manifest, out / f"{manifest.name}.sig"]
@@ -374,34 +502,85 @@ def test_the_two_signatures(tree, tmp_path, mac_key, update_key):
     assert not verifies(public, changed, signature)
 
 
-@MAC
-def test_what_is_not_signed(tree, tmp_path, mac_key, update_key):
-    key, _public = mac_key
+def signer(tmp_path, mac_key, update_key):
     secret, verify_key = update_key
+
+    def sign(package, **more):
+        args = {"version": VERSION, "arch": "arm64", "package": package, "mac_key": mac_key[0], "key_hex": secret,
+                "output": tmp_path / "release", "keys": (verify_key,), **more}
+        return sign_mac_package.write_signed(**args)
+
+    return sign
+
+
+@MAC
+def test_a_package_without_the_install_script_is_not_signed(signed, tmp_path, monkeypatch, mac_key, update_key):
+    monkeypatch.setattr(create_mac_package, "INSTALL_SCRIPT", tmp_path / "missing.sh")
+    with pytest.raises(SystemExit, match="install-grillo.sh"):
+        signer(tmp_path, mac_key, update_key)(signed.release(), certificate=signed.sha1)
+    assert not list(tmp_path.glob("**/*.sig"))
+
+
+@MAC
+def test_a_package_not_signed_with_our_certificate_is_not_signed(signed, tmp_path, mac_key, update_key):
+    sign = signer(tmp_path, mac_key, update_key)
+    release = signed.release()
+    with pytest.raises(SystemExit, match="python3.12"):
+        sign(release, certificate="0" * 40)  # another certificate
+    with pytest.raises(SystemExit, match="certificate"):
+        sign(release, certificate=None)
+    with pytest.raises(SystemExit, match="python3.12"):
+        sign(signed.build(), certificate=signed.sha1)  # Python as it came
+    create_mac_package.sign_python(signed.python / "bin" / "python3.12", signed.sha1, signed.keychain)
+    adhoc = create_mac_app.build(tmp_path / "adhoc")
+    with pytest.raises(SystemExit, match="Grillo.app"):
+        sign(signed.build(app=adhoc), certificate=signed.sha1)  # Python ours, the app not
+    assert not list(tmp_path.glob("**/*.sig"))
+
+
+@MAC
+def test_a_trial_is_signed_under_names_no_release_has(tree, tmp_path, monkeypatch, mac_key, update_key):
+    monkeypatch.setattr(create_mac_package, "INSTALL_SCRIPT", tmp_path / "missing.sh")
     package = tree.build()
+    files = signer(tmp_path, mac_key, update_key)(package, certificate=None, trial=True)
+    manifest = f"grillo-{VERSION}-mac-arm64-TRIAL-DO-NOT-RELEASE.json"
+    assert [f.name for f in files] == [f"{package.name}.TRIAL-DO-NOT-RELEASE.sig", manifest, f"{manifest}.sig"]
+    assert not Path(f"{package}.sig").exists()
+    assert not (tmp_path / "release" / f"grillo-{VERSION}-mac-arm64.json").exists()
 
-    def sign(version=VERSION, arch="arm64", file=package, keys=(verify_key,)):
-        return sign_mac_package.write_signed(version, arch, file, key, secret, tmp_path / "release", keys=keys)
 
+def test_a_release_needs_the_certificate_on_the_command_line(tmp_path, capsys):
+    argv = [VERSION, "--arch", "arm64", "--package", str(tmp_path / "p.tar.gz"),
+            "--mac-key", str(tmp_path / "grillo-mac.pem"), "--key", str(tmp_path / "uso.key")]
+    with pytest.raises(SystemExit):
+        sign_mac_package.main(argv)
+    assert "--certificate" in capsys.readouterr().err
+
+
+def test_what_is_not_signed(tree, tmp_path, update_key):
+    # refused before openssl: any file with lines stands for the key of the certificate
+    key = write(tmp_path / "no-key.pem", "-----BEGIN-----\nfirst\nsecond line of no key\n-----END-----\n")
+    sign = signer(tmp_path, (key, None), update_key)
+    package = tree.build()
     with pytest.raises(SystemExit, match="KEYS"):
-        sign(keys=())
+        sign(package, keys=(), trial=True)
     with pytest.raises(SystemExit, match="x86_64"):
-        sign(arch="x86_64")  # not its name
+        sign(package, arch="x86_64", trial=True)  # not its name
     with pytest.raises(SystemExit, match="9.9.9"):
-        sign(version="9.9.9")
+        sign(package, version="9.9.9", trial=True)
     renamed = package.with_name(f"Grillo-mac-x86_64-{VERSION}.tar.gz")
     renamed.write_bytes(package.read_bytes())
     with pytest.raises(SystemExit, match="mac-app.json"):
-        sign(arch="x86_64", file=renamed)  # its mac-app.json says arm64
-    write(tree.app / "Contents" / "notes.txt", secret)
+        sign(renamed, arch="x86_64", trial=True)  # its mac-app.json says arm64
+    write(tree.app / "Contents" / "notes.txt", update_key[0])
     with pytest.raises(SystemExit, match="secret key"):
-        sign(file=tree.build())
+        sign(tree.build(), trial=True)
     assert not list(tmp_path.glob("**/*.sig"))
 
 
 def test_a_key_inside_the_repository_is_refused(tmp_path, capsys):
     argv = [VERSION, "--arch", "arm64", "--package", str(tmp_path / "p.tar.gz"),
-            "--mac-key", str(ROOT / "grillo-mac.pem"), "--key", str(tmp_path / "uso.key")]
+            "--mac-key", str(ROOT / "grillo-mac.pem"), "--key", str(tmp_path / "uso.key"), "--trial"]
     assert sign_mac_package.main(argv) == 1
     assert "inside the repository" in capsys.readouterr().out
 

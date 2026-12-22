@@ -4,7 +4,7 @@
 On macOS, with uv and babel.
 
     python tools/create_mac_package.py X.Y.Z --arch arm64|x86_64 --python DIR --app Grillo.app --output DIR
-        [--sign-identity SHA1 --keychain PATH] [--commit SHA]
+        [--sign-identity SHA1 --keychain PATH] [--commit SHA] [--allow-dirty]
 
 --python is a python-build-standalone 3.12 of that architecture, as `uv python install 3.12` leaves it (`uv python
 find 3.12` says where): it is copied, never changed. --app is made by tools/create_mac_app.py. The libraries are those
@@ -13,6 +13,8 @@ of requirements-mac.lock, downloaded by uv for the architecture and for the olde
 In Grillo-mac-ARCH-X.Y.Z.tar.gz: Grillo.app, python/, grillo/ with the compiled translations, avvio.py, mac-app.json,
 install-grillo.sh, SOURCE_CODE.txt, THIRD_PARTY.md, LICENSE and licenses/. Before the file takes its name, its Python
 is run from an extracted copy and imports what Grillo cannot do without. tools/sign_mac_package.py then signs it.
+The build stops if a library has no license text, in its own folder or in licenses/, and if grillo/ or avvio.py hold
+changes that are not committed (--allow-dirty builds anyway, and SOURCE_CODE.txt says so).
 
 With our certificate (tools/generate_mac_certificate.py) the Python executable is signed with its own identifier, so
 that the keychain goes on answering it from one package to the next. A package without it is for trials only."""
@@ -45,7 +47,17 @@ PYTHON_IDENTIFIER = IDENTIFIER + ".python"
 PYTHON = Path("python") / "bin" / "python3.12"
 TARGETS = {"arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin"}  # as uv names them
 FROM_SOURCE = ("pyperclip",)  # it has no wheel: pure Python, the same on both architectures
-CHECK = "import grillo.version, PySide6, AppKit, Quartz, sounddevice"
+# Imported from the finished package: what Grillo cannot do without, and the libraries pinned to an older version or
+# pruned. Importing them opens no window and asks no permission.
+CHECK = ("import grillo.version, PySide6, AppKit, Quartz, sounddevice, onnxruntime, cv2, av, faster_whisper, piper, "
+         "kokoro_onnx, rapidocr, nacl")
+LICENSES = ROOT / "licenses"
+LGPL = ("lgpl-3.0.txt", "gpl-3.0.txt")  # LGPL-3.0 is written as additions to GPL-3.0
+# The texts in licenses/ of the libraries whose Mac package carries none; every pyobjc-* has pyobjc.txt.
+LICENSE_TEXTS = {"ctranslate2": ("ctranslate2.txt",), "espeakng-loader": ("espeakng-loader.txt",),
+                 "flatbuffers": ("flatbuffers.txt",), "onnxruntime": ("onnxruntime.txt",),
+                 "pyserial": ("pyserial.txt",), "pyside6-essentials": LGPL, "shiboken6": LGPL,
+                 "tokenizers": ("tokenizers.txt",)}
 # Of the standalone Python, what Grillo never uses: building extensions, Tk, pip and the other commands.
 STDLIB_SKIP = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "config-*", "EXTERNALLY-MANAGED",
                "lib-dynload/_tkinter*", "site-packages/pip", "site-packages/pip-*.dist-info")
@@ -111,7 +123,9 @@ def install_libraries(python: Path, lock: Path, arch: str, uv: str) -> None:
     lines = lock.read_text(encoding="utf-8").splitlines()
     if not any(ln.strip() and not ln.lstrip().startswith("#") for ln in lines):
         return
-    env = {**os.environ, "MACOSX_DEPLOYMENT_TARGET": MINIMUM_MACOS}
+    # No UV_* of whoever builds: --no-config leaves them, and one could name another index.
+    env = {name: value for name, value in os.environ.items() if not name.startswith("UV_")}
+    env["MACOSX_DEPLOYMENT_TARGET"] = MINIMUM_MACOS
     source = [part for name in FROM_SOURCE for part in ("--no-binary", name)]
     run_tool(uv, "pip", "install", "--no-config", "--python", python, "--python-platform", TARGETS[arch],
              "--only-binary", ":all:", *source, "--no-deps", "--link-mode", "copy", "--requirements", lock, env=env)
@@ -148,6 +162,27 @@ def prune(python: Path) -> None:
             shutil.rmtree(folder)
 
 
+def without_license(site: Path) -> list[str]:
+    """The libraries installed in this site-packages that have no license text: none in their dist-info folder, and
+    not all of theirs in licenses/."""
+    without = []
+    for folder in site.glob("*.dist-info"):
+        name = re.sub(r"[-_.]+", "-", folder.name.removesuffix(".dist-info").rsplit("-", 1)[0]).lower()
+        if any(p.is_file() and re.search(r"licen[cs]e|copying", p.name, re.IGNORECASE) for p in folder.rglob("*")):
+            continue
+        texts = LICENSE_TEXTS.get(name, ("pyobjc.txt",) if name.startswith("pyobjc-") else ())
+        if not texts or not all((LICENSES / text).is_file() for text in texts):
+            without.append(name)
+    return sorted(without)
+
+
+def uncommitted(repo: Path) -> list[str]:
+    """The files of grillo/ and avvio.py, as git knows them, that differ from the commit."""
+    out = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", "grillo",
+                          "avvio.py"], capture_output=True, text=True, check=True).stdout
+    return sorted(line[3:] for line in out.splitlines() if line)
+
+
 def forget_the_builder(copy: Path, original: Path) -> None:
     """uv writes the folder it installed Python in (under the builder's home) into sysconfig's data and into the
     install name of libpython: the placeholder of python-build-standalone takes its place."""
@@ -156,10 +191,11 @@ def forget_the_builder(copy: Path, original: Path) -> None:
         run("/usr/bin/install_name_tool", "-id", "/install/lib/libpython3.12.dylib", library)
         run("/usr/bin/codesign", "--force", "--sign", "-", library)  # the change broke the signature it had
     for data in (copy / "lib" / "python3.12").glob("_sysconfigdata*.py"):
-        text = data.read_text(encoding="utf-8")
-        for folder in sorted({str(original), str(original.resolve())}, key=len, reverse=True):
+        text = data.read_bytes().decode("utf-8")  # as bytes: its line endings stay as they are
+        # Full paths only: replaced as bare text, a relative one would change what merely looks like it.
+        for folder in sorted({str(original.absolute()), str(original.resolve())}, key=len, reverse=True):
             text = text.replace(folder, "/install")
-        data.write_text(text, encoding="utf-8")
+        data.write_bytes(text.encode("utf-8"))
 
 
 def copy_code(repo: Path, out: Path) -> None:
@@ -219,7 +255,8 @@ def check_app(app: Path, identity: str | None) -> None:
 
 def write_archive(folder: Path, archive: Path) -> None:
     def anonymous(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
-        if info.name.rsplit("/", 1)[-1] == ".DS_Store":
+        name = info.name.rsplit("/", 1)[-1]
+        if name == ".DS_Store" or name.startswith("._"):  # what macOS leaves beside files
             return None
         info.uid, info.gid, info.uname, info.gname = 0, 0, "", ""  # not the name of who built it
         return info
@@ -242,11 +279,17 @@ def check_imports(package: Path) -> None:
 
 
 def build(version: str, arch: str, python: Path, app: Path, output: Path, lock: Path = LOCK, commit: str = "",
-          identity: str | None = None, keychain: Path | None = None, uv: str = "uv") -> Path:
+          identity: str | None = None, keychain: Path | None = None, uv: str = "uv",
+          allow_dirty: bool = False) -> Path:
     """OUTPUT/Grillo-mac-ARCH-X.Y.Z.tar.gz. It takes that name only when it is complete and checked."""
     check_inputs(version, arch, python, app)
     commit = commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
                                       text=True).stdout.strip() or "unknown"
+    if changed := uncommitted(ROOT):
+        if not allow_dirty:
+            raise SystemExit(f"Not committed: {', '.join(changed)}. SOURCE_CODE.txt names a commit: commit first "
+                             "(or --allow-dirty, for a trial).")
+        commit += ", plus uncommitted changes"
     output.mkdir(parents=True, exist_ok=True)
     package = output / package_name(version, arch)
     with tempfile.TemporaryDirectory(prefix=".grillo-mac-", dir=output) as temporary:
@@ -258,6 +301,8 @@ def build(version: str, arch: str, python: Path, app: Path, output: Path, lock: 
         log(f"Libraries of {lock.name} for {arch}, macOS {MINIMUM_MACOS}")
         install_libraries(out / PYTHON, lock, arch, uv)
         prune(out / "python")
+        if missing := without_license(out / "python" / "lib" / "python3.12" / "site-packages"):
+            raise SystemExit("No license text, in their dist-info or in licenses/: " + ", ".join(missing))
         forget_the_builder(out / "python", python)
         log("Grillo.app and the code")
         shutil.copytree(app, out / "Grillo.app", symlinks=True)
@@ -303,6 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keychain", type=Path, metavar="PATH", help="the keychain that holds it")
     parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
                         "(for SOURCE_CODE.txt; by default the one of this folder)")
+    parser.add_argument("--allow-dirty", action="store_true", help="build with changes in grillo/ or avvio.py that "
+                        "are not committed, and say so in SOURCE_CODE.txt")
     args = parser.parse_args(argv)
     if sys.platform != "darwin":
         raise SystemExit("The Mac package is built on macOS only.")
@@ -314,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
     if uv is None:
         raise SystemExit("uv is needed to install the libraries: https://docs.astral.sh/uv/")
     build(args.version, args.arch, args.python, args.app, args.output.resolve(), commit=args.commit,
-          identity=args.sign_identity, keychain=args.keychain, uv=uv)
+          identity=args.sign_identity, keychain=args.keychain, uv=uv, allow_dirty=args.allow_dirty)
     return 0
 
 
