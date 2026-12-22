@@ -32,7 +32,9 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
   silences it, and Grillo+H repeats it.
 - **Spoken confirmations.** A risky action is announced at once: Y confirms, N or Esc cancels (in Italian, S
   and N). Keys pressed within 0.4 s of the question do not count. You can also answer from the overlay or from
-  the board (Grillo's USB display, see [development.md](development.md#display-firmware)).
+  the board (Grillo's USB display, see [development.md](development.md#display-firmware)). The time to answer starts
+  when the voice has finished the question. A yes counts only for what was asked: if meanwhile the field, the control or
+  the question of the dialog changed, nothing is done.
 - **Spoken commands.** «Read the title», «where am I», «what time is it», «summarize» and the like go
   straight to the reader, without the model ([grillo/route.py](../grillo/route.py)).
   - First a fixed grammar counts.
@@ -109,6 +111,10 @@ with the assistant's voice, and goes on listening. Grillo+V held down, as before
   does not cancel the work: a late answer is still said.
 - **A new request while Grillo works.** Grillo says to wait until it has finished. Spoken commands for the reader, like
   «what time is it», are still done at once.
+- **Long sentences.** Grillo waits for a pause to hand over what you say. After 30 seconds a short breath is enough, and
+  only after 90 seconds without a pause the sentence is cut.
+- **A microphone that does not work.** If it opens but gives no audio, Grillo says so and closes the conversation. If the
+  audio is only zeros (no permission, or a switched off headset), it says to check the microphone.
 - **Confirmations.** A risky action is still confirmed only with Y and N on the keyboard (in Italian, S and N). While a
   confirmation is waiting the microphone does not listen, and what you say does not count.
 - **Headphones.** Without headphones the microphone does not listen while Grillo speaks, so Grillo does not answer
@@ -238,7 +244,9 @@ a window that has no page Grillo says so, and the assistant reads it with `read_
 
 After every action (click, keys, text, opening apps and windows) Grillo reads the window again and receives the
 **Effect**, that is what appeared or disappeared, whether the active window changed and which field is active. If
-nothing changes, it is told so. It also keeps a log of the attempts of the request:
+nothing changes, it is told so. A check box that gets ticked, a radio button or a tab that gets selected are changes too.
+When it asks for several actions at once and one fails, or you say no to it, the next ones are not done: it reads the
+result and decides again. It also keeps a log of the attempts of the request:
 - if an action fails again, it is warned to change its way;
 - if a click undoes the previous one on the same control, it learns that the control is a switch;
 - the actions that did not work are recalled at every step.
@@ -261,7 +269,9 @@ All of them are clicked by number with the mouse. Before the click Grillo brings
 checks that the element is still there. On the annotated screens of GroundCUA (87 apps) OCR alone finds 47% of the
 elements; with the detector it reaches 95%. To know what the icons are, or to understand a screen, there is
 `look_at_screen`: it sends the model the image of the window with the numbers drawn on it and a precise question.
-The image leaves the PC for the service you chose. To wait for an app to load or answer there is `wait_for`,
+The image leaves the PC for the service you chose. The password fields are covered first, here and in the reader's
+descriptions; if the program does not say where they are, Grillo takes no image. In a window that is only pixels, like a
+remote one, they cannot be recognized. To wait for an app to load or answer there is `wait_for`,
 which returns at the first change. While it waits for the effect of an action in a remote app, Grillo looks only at
 a light fingerprint of the pixels and runs OCR again only once, when the image has settled.
 

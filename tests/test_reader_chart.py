@@ -5,6 +5,8 @@
 import sys
 from types import SimpleNamespace
 
+import time
+
 import pytest
 
 from grillo.chart import Chart, Series
@@ -412,3 +414,23 @@ def test_a_name_proposed_during_a_question_waits_for_the_answer(asked):
     c.press(VK_Y)
     assert c.l.sent[-1]["v"] is True
     assert c.press(VK_ESC) and c.l.keys.capture is None  # now the keys are for the name
+
+
+def test_the_core_says_when_the_question_has_been_read(asked, monkeypatch):
+    """The time to answer starts there (Grillo._confirm): and the answer says which question it is for."""
+    c = asked
+    reading = [True]
+    monkeypatch.setattr(c.l.voice, "speak", lambda: reading[0], raising=False)
+    monkeypatch.setattr(c.l.voice, "assistant_speaks", lambda: False, raising=False)
+    c.l._channel({"t": "conferma", "testo": "Spengo il PC", "n": 4})
+    time.sleep(0.6)
+    read = {"t": "conferma_letta", "a": "assistente", "n": 4}
+    assert read not in c.l.sent
+    reading[0] = False
+    deadline = time.monotonic() + 3
+    while read not in c.l.sent and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert read in c.l.sent
+    c.l._confirm_asked -= 1.0
+    c.press(VK_Y)
+    assert c.l.sent[-1] == {"t": "confirm", "a": "assistente", "v": True, "src": "nucleo", "n": 4}

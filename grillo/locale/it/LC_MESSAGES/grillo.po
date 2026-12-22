@@ -1988,6 +1988,14 @@ msgstr "Non sono riuscito ad aprire l'installatore."
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 
+#: grillo/reader.py
+msgid ""
+"I did not take the picture: the program does not say whether there are passwords on the screen. "
+"Try again."
+msgstr ""
+"Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. "
+"Riprova."
+
 #: grillo/understand.py
 msgid "I find no text to summarize here."
 msgstr "Qui non trovo testo da riassumere."
@@ -2010,6 +2018,10 @@ msgstr "Mi sono bloccato: ho provato in vari modi senza riuscirci. Mi dai un'ind
 #: grillo/__main__.py
 msgid "I have not answered anything yet."
 msgstr "Non ho ancora risposto a niente."
+
+#: grillo/conversation.py
+msgid "I hear nothing at all from the microphone: check that it is on and that Grillo may use it."
+msgstr "Dal microfono non arriva nessun suono: controlla che sia acceso e che Grillo possa usarlo."
 
 #: grillo/__main__.py
 msgid "I heard nothing"

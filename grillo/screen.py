@@ -24,12 +24,13 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import command_gate, decider, desktop, ocr, choice, tools, unexpected
+from . import command_gate, decider, desktop, ocr, choice, passwords, tools, unexpected
 from .i18n import _
 from .languages import profile
 from .private_log import said
@@ -67,6 +68,13 @@ _KINDS = {"pulsante": "button", "casella": "check box", "menu a tendina": "combo
 _TEXT = 50020  # plain text: it is not clicked, but it is what is written there (display, answers, messages)
 _NAME, _TYPE, _RECT, _OFFSCREEN, _ENABLED, _VALUE = 30005, 30003, 30001, 30022, 30010, 30045
 _INVOKE, _SELECT, _TOGGLE, _EXPAND, _SCROLL_ITEM = 10000, 10010, 10015, 10005, 10017
+_HAS_TOGGLE, _TOGGLE_STATE, _HAS_SELECTION, _SELECTED = 30041, 30086, 30036, 30079
+# The states of a control, as the model reads them: of what is ticked (off, on, in between) and of what is chosen.
+_TICKED = ("not checked", "checked", "partly checked")
+_CHOSEN = ("not selected", "selected")
+# Milliseconds the assistant waits for a program that does not answer: by itself Windows waits up to 20 seconds for
+# each question. Longer than the reader's (events.py): a whole big window is one question, and no key waits for it.
+CONNECTION_WAIT, QUESTION_WAIT = 2000, 10000
 _GONE = "gone"  # _click did nothing: the element of the page is no longer there
 _SELECTED_BY_CLICK = {"voce", "riga", "scheda"}  # kinds whose click selects (see _click)
 
@@ -126,6 +134,7 @@ class Control:
     name: str
     rect: tuple[int, int, int, int]
     element: object
+    state: str = ""  # one of _TICKED or _CHOSEN; '' if it has none, or it could not be read
 
     def label(self) -> str:
         """How the model sees it: "button "Send"" (without a name: icons from the pixels)."""
@@ -153,15 +162,21 @@ class Snapshot:
     def labels(self) -> Counter:
         return Counter(c.label() for c in self.controls)
 
+    def states(self) -> dict[int, tuple[str, str]]:
+        """The controls with a state, by number: (label, state)."""
+        return {c.id: (c.label(), c.state) for c in self.controls if c.state}
+
     def to_dict(self) -> dict:
         """Without the UI Automation objects: to save it (test bench) and reread it."""
         return {"title": self.title, "app": self.app, "rect": self.rect, "ocr": self.ocr, "focus": self.focus,
-                "controls": [{"kind": c.kind, "name": c.name, "rect": c.rect} for c in self.controls],
+                "controls": [{"kind": c.kind, "name": c.name, "rect": c.rect} | ({"state": c.state} if c.state else {})
+                             for c in self.controls],
                 "texts": self.texts}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Snapshot":
-        controls = [Control(i + 1, c["kind"], c["name"], tuple(c["rect"]), None) for i, c in enumerate(d["controls"])]
+        controls = [Control(i + 1, c["kind"], c["name"], tuple(c["rect"]), None, c.get("state", ""))
+                    for i, c in enumerate(d["controls"])]
         return cls(0, d["title"], tuple(d["rect"]), controls, d.get("focus", ""), d.get("texts", []),
                    d.get("ocr", False), d.get("app", ""))
 
@@ -257,9 +272,15 @@ def _uia():
             # same thread failed with "cannot change the apartment mode".
             pass
         comtypes.client.GetModule("UIAutomationCore.dll")
-        from comtypes.gen.UIAutomationClient import CUIAutomation, IUIAutomation
+        import comtypes.gen.UIAutomationClient as U
 
-        _local.uia = comtypes.client.CreateObject(CUIAutomation, interface=IUIAutomation)
+        try:  # the version with the time limits (Windows 8 and later)
+            uia = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2)
+            uia.ConnectionTimeout, uia.TransactionTimeout = CONNECTION_WAIT, QUESTION_WAIT
+        except Exception:
+            log.info("UI Automation time limits not set", exc_info=True)
+            uia = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+        _local.uia = uia
     return _local.uia
 
 
@@ -300,7 +321,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
     try:
         root = uia.ElementFromHandle(hwnd)
         cache = uia.CreateCacheRequest()
-        for pid in (_NAME, _TYPE, _RECT):
+        for pid in (_NAME, _TYPE, _RECT, _HAS_TOGGLE, _TOGGLE_STATE, _HAS_SELECTION, _SELECTED):
             cache.AddProperty(pid)
         types = None
         for ct in [*_TYPES, _TEXT]:
@@ -323,11 +344,36 @@ def capture(hwnd: int | None = None) -> Snapshot:
             if r.right - r.left < 2 or r.bottom - r.top < 2 or len(out) >= MAX_CONTROLS:
                 continue
             kind, name, rect = _TYPES[ctype], name[:80] or _NO_NAME, (r.left, r.top, r.right, r.bottom)
-            out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
+            out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el, _state(el, kind)))
     except Exception as e:  # window closing or not responding (UI Automation timeout)
         log.warning("UI Automation cannot read %s: %s", said(title), e)
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
     return _finish(Snapshot(hwnd, title, wrect, out, _focused(uia), texts))
+
+
+def _state(el, kind: str) -> str:
+    """The state of a control just read: of what can be ticked, and of radio buttons and tabs."""
+    try:
+        if el.GetCachedPropertyValue(_HAS_TOGGLE):
+            return _TICKED[int(el.GetCachedPropertyValue(_TOGGLE_STATE))]
+        if kind in ("opzione", "scheda") and el.GetCachedPropertyValue(_HAS_SELECTION):
+            return _CHOSEN[bool(el.GetCachedPropertyValue(_SELECTED))]
+    except Exception:
+        unexpected.note()
+    return ""
+
+
+def _state_mac(el, kind: str) -> str:
+    from .mac import ax
+
+    if kind not in ("casella", "opzione", "scheda"):
+        return ""
+    try:
+        value = ax.attrs(el, ["AXValue"])[0]
+        return (_TICKED if kind == "casella" else _CHOSEN)[int(value)] if value is not None else ""
+    except Exception:  # a tab whose value is not a number, or an app that stopped answering
+        unexpected.note()
+        return ""
 
 
 def _capture_mac(hwnd: int, title: str, wrect: tuple[int, int, int, int]) -> Snapshot:
@@ -342,7 +388,7 @@ def _capture_mac(hwnd: int, title: str, wrect: tuple[int, int, int, int]) -> Sna
         found, texts = [], []
     for kind, name, rect, el in found:
         name = name[:80] or _NO_NAME
-        out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
+        out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el, _state_mac(el, kind)))
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
     return Snapshot(hwnd, title, wrect, out, focused_label(), texts)
 
@@ -468,7 +514,8 @@ def _zone(c: Control, w: tuple[int, int, int, int]) -> str:
 
 def _lines(snap: Snapshot, items: list[Control], limit: int) -> list[str]:
     """One line per control; identical ones (e.g. twenty "Expand conversation") only once."""
-    counts = Counter(c.label() for c in items)
+    said_as = lambda c: c.label() + (f" ({c.state})" if c.state else "")  # noqa: E731
+    counts = Counter(said_as(c) for c in items)
     shown, lines = set(), []
     for c in items:
         if not c.name:  # icons without a name: each is a different element, they are not grouped
@@ -476,11 +523,12 @@ def _lines(snap: Snapshot, items: list[Control], limit: int) -> list[str]:
             if len(lines) >= limit:
                 break
             continue
-        if c.label() in shown:
+        label = said_as(c)
+        if label in shown:
             continue
-        shown.add(c.label())
-        many = f" ×{counts[c.label()]}" if counts[c.label()] > 1 else ""
-        lines.append(f"[{c.id}] {c.label()}{many} · {_zone(c, snap.rect)}")
+        shown.add(label)
+        many = f" ×{counts[label]}" if counts[label] > 1 else ""
+        lines.append(f"[{c.id}] {label}{many} · {_zone(c, snap.rect)}")
         if len(lines) >= limit:
             break
     return lines
@@ -490,7 +538,14 @@ def _lines(snap: Snapshot, items: list[Control], limit: int) -> list[str]:
 
 def _changed(a: Snapshot, b: Snapshot) -> bool:
     return (a.hwnd != b.hwnd or a.title != b.title or a.focus != b.focus or a.labels() != b.labels()
-            or a.texts != b.texts)
+            or a.texts != b.texts or bool(_new_states(a, b)))
+
+
+def _new_states(before: Snapshot, after: Snapshot) -> list[tuple[int, str, str, str]]:
+    """The controls whose state changed: (number, label, state before, state now). One not read is not a change."""
+    old = before.states()
+    return [(n, label, old[n][1], state) for n, (label, state) in after.states().items()
+            if n in old and old[n][1] != state]
 
 
 def _quote(texts, limit: int) -> str:
@@ -567,7 +622,9 @@ def delta(before: Snapshot, after: Snapshot) -> tuple[set[str], set[str]]:
         return {f"window «{after.title}»"}, {f"window «{before.title}»"}
     a = after.labels() + Counter(after.texts)
     b = before.labels() + Counter(before.texts)
-    return set(a - b), set(b - a)
+    states = _new_states(before, after)
+    return (set(a - b) | {f"{label} {now}" for __, label, ___, now in states},
+            set(b - a) | {f"{label} {was}" for __, label, was, ___ in states})
 
 
 def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
@@ -598,6 +655,8 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
         if removed:
             gone = "; ".join(list(removed)[:10])
             lines.append(f"{sum(removed.values())} controls disappeared, including: {gone}")
+        if states := _new_states(before, after):
+            lines.append("state changed: " + "; ".join(f"[{n}] {label}: now {now}" for n, label, __, now in states[:10]))
         icons = sum(1 for c in after.controls if not c.name) - sum(1 for c in before.controls if not c.name)
         if icons and (added or removed or after.title != before.title):
             lines.append(f"elements without text: {'+' if icons > 0 else ''}{icons}")
@@ -681,7 +740,15 @@ def _live_name_mac(el) -> str:
 
 
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
-RESOLVED_TTL = 45  # more than the confirmation wait (30 s): the click uses the confirmed control
+RESOLVED_TTL = 45  # a click repeated soon after uses the same control; for a confirmation see keep_choice
+
+
+def keep_choice(args: dict) -> None:
+    """The person has just confirmed a click on a control described in words: however long the answer took, the click
+    uses the control that the question named, and does not choose again."""
+    key = (args.get("goal", ""), desktop.foreground())
+    if hit := _resolved.get(key):
+        _resolved[key] = (time.monotonic(), *hit[1:])
 
 
 def _local_choice(target: str, title: str, items: list[Control]) -> Control | None:
@@ -765,10 +832,26 @@ def prepare(args: dict) -> None:
         time.sleep(0.4)
 
 
+# Letters of other alphabets drawn as Latin ones: with one of them "Delete" is another word for a program, not for
+# whoever reads it.
+_LOOKALIKES = str.maketrans("\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u04bb\u051b\u051d"
+                            "\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0423\u0406\u0408\u0405"
+                            "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf\u0131",
+                            "aeopcyxijsdhqw" "ABEKMHOPCTXYIJS" "ABEZHIKMNOPTYXoi")
+
+
+def _as_read(text: str) -> str:
+    """A name as a person reads it, for the checks on what it does: without invisible characters, with the letters
+    that look alike made equal, and "send_button" in two words. Only to compare: what is said stays as it is."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    return text.translate(_LOOKALIKES).replace("_", " ")
+
+
 def commits(name: str, kind: str = "pulsante") -> bool:
     """A control that does something irreversible, from its name (see _DANGER). Not a field, a tab or a row, which a
     click only chooses, nor a long name that only talks about it: a headline, the subject of a mail."""
-    name = name.replace("&", "").strip()
+    name = _as_read(name).replace("&", "").strip()
     words = len(name.split())
     if kind in ("campo di testo", "scheda", "riga") or kind not in ("pulsante", "link", "voce di menu") and words > 4:
         return False
@@ -790,8 +873,10 @@ def dialog_question(hwnd: int) -> str:
     except Exception:
         unexpected.note()
         return ""
-    snap = last if last and last.hwnd == hwnd else capture(hwnd)
-    question = next((t for t in snap.texts if _RISKY_QUESTION.search(t)), "")
+    # The same dialog can go on to another question: an old reading does not count.
+    fresh = last and last.hwnd == hwnd and time.monotonic() - last.at < 1.0
+    snap = last if fresh else capture(hwnd)
+    question = next((t for t in snap.texts if _RISKY_QUESTION.search(_as_read(t))), "")
     question = " ".join(question.split())
     return question if len(question) <= QUESTION_MAX else question[:QUESTION_MAX - 1] + "…"
 
@@ -802,7 +887,8 @@ def dialog_commits(hwnd: int) -> bool:
 
 def goes_ahead(name: str, kind: str = "pulsante") -> bool:
     """A button that only says yes to the question of a dialog: OK, Continue."""
-    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "", name.replace("&", "").strip().lower()) in _GO_AHEAD
+    return kind == "pulsante" and re.sub(r"[\s.…!]+$", "",
+                                             _as_read(name).replace("&", "").strip().lower()) in _GO_AHEAD
 
 
 def asks_to_press(kind: str, name: str, hwnd: int) -> bool:
@@ -850,6 +936,16 @@ def _spoken_label(c: Control) -> str:
 DESCRIBERS["click"] = _describe
 
 
+# Errors that can also come after the press: out of time (a button that opens a dialog answers when that closes), the
+# element no longer there (it went away with its window), the program that closed.
+_AFTER_THE_PRESS = {0x80131505, 0x80040201, 0x800706BA, 0x800706BE, 0x80010108}
+
+
+def _may_have_acted(error: Exception) -> bool:
+    code = getattr(error, "hresult", None)
+    return isinstance(code, int) and code & 0xFFFFFFFF in _AFTER_THE_PRESS
+
+
 def _click(c: Control) -> str:
     if MAC:
         return _click_mac(c)
@@ -875,12 +971,19 @@ def _click(c: Control) -> str:
             break
         try:
             pattern = el.GetCurrentPattern(pid)
-            if pattern:
-                getattr(pattern.QueryInterface(iface), action)()
-                return "uia"
+            act = getattr(pattern.QueryInterface(iface), action) if pattern else None
         except Exception:
             unexpected.note()
             continue
+        if act is None:
+            continue
+        try:
+            act()
+            return "uia"
+        except Exception as e:
+            unexpected.note()
+            if _may_have_acted(e):  # another way would press a second time: the Effect says if it did something
+                return "uia"
     # No accessibility command: a real mouse click at the center of the control.
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
     if on_page:
@@ -1333,11 +1436,25 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     return [placed[i] for i in range(len(marks))]
 
 
+LOOKS = 3  # pictures at most for one look: a window that never stands still is looked at all the same
+
+
+def _if_moved(snap: Snapshot) -> Snapshot | None:
+    """A new reading, if the controls are no longer those of snap or where they were; None if nothing moved."""
+    if snap.ocr and desktop.foreground() == snap.hwnd and _pixels(snap.rect) == snap.pixels:
+        return None  # reading the pixels again takes seconds
+    again = capture()
+    places = lambda s: [(c.id, c.rect) for c in s.controls]  # noqa: E731
+    same = again.hwnd == snap.hwnd and again.rect == snap.rect and places(again) == places(snap)
+    return None if same else again
+
+
 def vision_image(snap: Snapshot) -> tuple[Image.Image, Image.Image, list]:
     """The window image as the vision receives it: shrunk to VISION_WIDTH, with the
-    boxes and numbers of the controls. Returns (clean, with the numbers, where the numbers are)."""
+    boxes and numbers of the controls, and the password fields covered (passwords.CannotTell if they cannot be
+    asked). Returns (clean, with the numbers, where the numbers are)."""
     w = snap.rect
-    img = ocr.grab(w).convert("RGB")
+    img = passwords.grab(w, snap.hwnd)
     # First it is shrunk, then the numbers are drawn: so they stay legible even
     # when the window is much wider than the image sent.
     k = min(1.0, VISION_WIDTH / max(1, img.width))
@@ -1365,7 +1482,18 @@ def look_at_screen(question: str) -> str:
     from . import llm, provider
 
     snap = capture()
-    __, img, ___ = vision_image(snap)
+    try:
+        for __ in range(LOOKS):
+            ___, img, ____ = vision_image(snap)
+            # The picture is taken after the reading: if the window moved on meanwhile (a page that scrolls, a list
+            # that loads), the numbers would be drawn on other controls, and a click would go there.
+            again = _if_moved(snap)
+            if again is None:
+                break
+            snap = again
+    except passwords.CannotTell:
+        return ("Error: the program did not say whether there are passwords on the screen, so I did not take the "
+                "picture. Use read_screen, or try again shortly")
     buf = io.BytesIO()
     img.save(buf, "PNG")
     url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()

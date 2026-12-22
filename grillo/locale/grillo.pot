@@ -1863,6 +1863,12 @@ msgstr ""
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
 
+#: grillo/reader.py
+msgid ""
+"I did not take the picture: the program does not say whether there are passwords on the screen. "
+"Try again."
+msgstr ""
+
 #: grillo/understand.py
 msgid "I find no text to summarize here."
 msgstr ""
@@ -1882,6 +1888,10 @@ msgstr ""
 
 #: grillo/__main__.py
 msgid "I have not answered anything yet."
+msgstr ""
+
+#: grillo/conversation.py
+msgid "I hear nothing at all from the microphone: check that it is on and that Grillo may use it."
 msgstr ""
 
 #: grillo/__main__.py

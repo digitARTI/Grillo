@@ -32,10 +32,32 @@ def test_a_short_pause_does_not_end_it():
     assert not any(ev and ev[0] == "end" for ev in events)
 
 
-def test_a_very_long_utterance_is_cut_at_30_seconds():
+SECOND = 16000 / FRAME
+
+
+def test_a_long_sentence_is_not_cut_in_the_middle():
+    """At 30 seconds it was handed over as finished: the rest was another request, and got «Wait until I have
+    finished»."""
     e = Endpointer(fake)
-    n = int(30 * 16000 / FRAME) + 5
-    assert any(ev and ev[0] == "end" for ev in (e.feed(f) for f in frames(*([0.9] * n))))
+    talk = int(45 * SECOND)
+    assert [ev for ev in (e.feed(f) for f in frames(*([0.9] * talk))) if ev] == [("start", None)]
+    ends = [e.feed(f) for f in frames(*([0.1] * 11))]
+    assert ends[-1] and ends[-1][0] == "end" and len(ends[-1][1]) == (talk + 11) * FRAME
+
+
+def test_after_30_seconds_a_breath_is_enough_but_not_before():
+    e = Endpointer(fake)
+    breath = [0.1] * 11
+    assert all(e.feed(f) is None or f[0] > 0.5 for f in frames(*([0.9] * int(20 * SECOND) + breath)))
+    ends = [e.feed(f) for f in frames(*([0.9] * int(12 * SECOND) + breath))]
+    assert ends[-1] and ends[-1][0] == "end"
+
+
+def test_a_noise_that_never_ends_is_cut_at_90_seconds():
+    e = Endpointer(fake)
+    n = int(90 * SECOND) + 5
+    ends = [i for i, f in enumerate(frames(*([0.9] * n))) if (ev := e.feed(f)) and ev[0] == "end"]
+    assert len(ends) == 1 and ends[0] > 89 * SECOND
 
 
 def test_reset_forgets_a_started_utterance():

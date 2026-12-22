@@ -140,9 +140,9 @@ def _image(hwnd: int) -> str:
 
     from PIL import Image
 
-    from . import ocr
+    from . import passwords
 
-    img = ocr.grab(_rectangle(hwnd)).convert("RGB")
+    img = passwords.grab(_rectangle(hwnd), hwnd)
     if img.width > WIDTH:
         img = img.resize((WIDTH, round(img.height * WIDTH / img.width)), Image.LANCZOS)
     buf = io.BytesIO()
@@ -150,18 +150,18 @@ def _image(hwnd: int) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def region_image(rect: tuple, margin: int = 4) -> str:
-    """The crop of an element (rect as UI Automation gives it: left, top, width, height),
+def region_image(rect: tuple, hwnd: int, margin: int = 4) -> str:
+    """The crop of an element of the window hwnd (rect as UI Automation gives it: left, top, width, height),
     enlarged if it is small: the model does not recognize a 16-pixel icon."""
     import base64
     import io
 
     from PIL import Image
 
-    from . import ocr
+    from . import passwords
 
     x, y, w, h = rect
-    img = ocr.grab((x - margin, y - margin, x + w + margin, y + h + margin)).convert("RGB")
+    img = passwords.grab((x - margin, y - margin, x + w + margin, y + h + margin), hwnd)
     if img.width < 160:
         k = max(2, 160 // max(1, img.width))
         img = img.resize((img.width * k, img.height * k), Image.LANCZOS)

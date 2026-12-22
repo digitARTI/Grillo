@@ -719,7 +719,7 @@ class Overlay(GlassCard):
     def notice(self, msg: str) -> None:
         self._sig_notice.emit(msg)
 
-    def confirm(self, what: str, seconds: int = 30) -> None:
+    def confirm(self, what: str, seconds: int = 30, n: int = 0) -> None:
         self._sig_confirm.emit(what, seconds)
 
     def quit(self, code: int = 0) -> None:
