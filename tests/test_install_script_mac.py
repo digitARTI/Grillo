@@ -678,10 +678,26 @@ def test_a_script_cut_in_the_middle_runs_nothing(mac, fraction):
     assert not mac.support.exists() and mac.called() == [] and list(mac.tmp.iterdir()) == []
 
 
-def test_with_the_key_of_the_repository_the_first_line_says_it_is_a_development_copy(mac):
+def test_a_copy_with_the_development_key_says_so_on_its_first_line(mac):
+    """Before the real certificate the repository held a development key, whose private key was deleted: a copy
+    that still carries it says so, and installs nothing."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    development = re.search(r"^DEVELOPMENT_CERT='([0-9a-f]{40})'", text, re.M).group(1)
+    copy = re.sub(r"^GRILLO_CERT='[0-9a-f]{40}'", f"GRILLO_CERT='{development}'", text, count=1, flags=re.M)
+    mac.release()
+    out = said(mac.run(script=copy), 2)
+    assert "development copy" in out.splitlines()[0]
+    nothing_installed(mac)
+
+
+def test_the_script_of_the_repository_is_not_a_development_copy(mac):
+    """The released script carries our certificate, not the development one, and refuses a package signed by another."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert re.search(r"^GRILLO_CERT='([0-9a-f]{40})'", text, re.M).group(1) != re.search(
+        r"^DEVELOPMENT_CERT='([0-9a-f]{40})'", text, re.M).group(1)
     mac.release()
     out = said(mac.run(script=mac.script(key=False)), 2)
-    assert "development copy" in out.splitlines()[0]
+    assert "development copy" not in out
     nothing_installed(mac)
 
 
