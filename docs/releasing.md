@@ -6,8 +6,8 @@ to the [README](../README.md). How updates work is in [updates.md](updates.md), 
 
 The workflows on GitHub are turned off: everything here runs on your own computers. You need a computer with git, `gh`
 signed in to the repository and PyNaCl (`pip install pynacl`), and a Windows PC with Python 3.12 and Inno Setup 6.7.1.
-They can be the same PC. For the [Mac files](#the-mac-files) you also need a Mac with an Apple chip and an Intel Mac, each
-with Apple's command line tools, `uv`, and Babel. **Every release carries the Mac files**: the install command of
+They can be the same PC. For the [Mac files](#the-mac-files) you also need a Mac with an Apple chip, with Apple's
+command line tools, Rosetta, `uv` and Babel, which builds them all, and an Intel Mac to try the Intel package. **Every release carries the Mac files**: the install command of
 [macos.md](macos.md) downloads from the latest release, and fails on a release without them.
 
 ## Before starting
@@ -132,8 +132,8 @@ written in `main`, so after deleting a draft start again with the next number.
 ## The Mac files
 
 `tools/publish_release.py` puts `base_mac` in the manifest of the code and checks `MAC_BASE`, but it does not build or
-upload the Mac files: this is by hand, and `tools/check_release_assets.py` (step 9) says if one is missing. Use a clean checkout of the commit `SHA` of step 2, on each
-Mac, with a virtual environment that has `babel` and `pynacl` (`python3.12 -m venv .venv`, then
+upload the Mac files: this is by hand, and `tools/check_release_assets.py` (step 9) says if one is missing. Use a clean checkout of the commit `SHA` of step 2, on the
+Apple chip Mac, with a virtual environment that has `babel` and `pynacl` (`python3.12 -m venv .venv`, then
 `.venv/bin/pip install babel pynacl`). The tools refuse to build from uncommitted files.
 
 `CERT` below is the SHA-1 of our certificate, the one written in `install-grillo.sh` as `GRILLO_CERT`.
@@ -151,10 +151,16 @@ Mac, with a virtual environment that has `babel` and `pynacl` (`python3.12 -m ve
    .venv/bin/python tools/create_mac_package.py X.Y.Z --arch arm64 --python "$(dirname "$(dirname "$(uv python find --managed-python --system 3.12)")")" --app dist/mac-app/Grillo.app --output dist/mac --sign-identity CERT --keychain ~/.grillo-firma/mac/grillo-mac.keychain-db
    ```
 
-3. **Build the x86_64 package** on the Intel Mac, with the same command and `--arch x86_64`. Copy there the same
-   `Grillo.app` (with `ditto`, which keeps the signature) and, for the time of the build, `grillo-mac.keychain-db`: the
-   package's Python is signed with our certificate. The keychain holds the private key, with an empty password: delete it
-   from that Mac after the build. Copy the package back into `dist/mac/`.
+3. **Build the x86_64 package** on the same Mac, with `uv`'s x86_64 Python, which runs under Rosetta
+   (`softwareupdate --install-rosetta` if the Mac does not have it yet):
+
+   ```
+   uv python install cpython-3.12.13-macos-x86_64-none
+   .venv/bin/python tools/create_mac_package.py X.Y.Z --arch x86_64 --python ~/.local/share/uv/python/cpython-3.12.13-macos-x86_64-none --app dist/mac-app/Grillo.app --output dist/mac --sign-identity CERT --keychain ~/.grillo-firma/mac/grillo-mac.keychain-db
+   ```
+
+   So the private key never leaves the release machine. It takes about five minutes and gives a package of about 360 MB
+   (arm64: three minutes, 320 MB). The Intel Mac is only used to **try** the package (step 5).
 
 4. **Sign both packages**, on the computer with the two keys (a Mac: the tool checks the signatures with `codesign`).
    Once with `arm64` and once with `x86_64`:
