@@ -47,7 +47,8 @@ class Updater:
                  open_installer: Callable[[Path], object] | None = None, installer_folder: Path | None = None,
                  may_install: Callable[[], bool] = lambda: True,
                  wanted_voices: Callable[[], set[str]] | None = None,
-                 give_up: Callable[[], None] | None = None):
+                 give_up: Callable[[], None] | None = None,
+                 hold_assistant: Callable[[bool], None] = lambda on: None):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
         self.mode = mode or (lambda: read("updates.mode"))
@@ -56,6 +57,8 @@ class Updater:
         self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
         # A Mac installed as an app: closes Grillo without asking the app's launcher to start it again. None elsewhere.
         self.give_up = give_up
+        # True: the assistant starts nothing new (a Mac's install script is about to close Grillo). False: as before.
+        self.hold_assistant = hold_assistant
         # Whether the version on trial was marked as not working before this Grillo started: then the start that
         # should have put the old one back did not manage to. Read now, not in fail(): the mark fail() finds may be
         # the one written a moment ago by this same Grillo (another fail(), or a rollback asked from the menu).
@@ -367,6 +370,9 @@ class Updater:
         extracted = aggiorna.extract_mac_package(p, self.mac_folder)
         started = False
         try:
+            # From here the assistant starts nothing: the script closes Grillo only after it has copied and checked
+            # the package, and a task begun meanwhile would be cut off.
+            self.hold_assistant(True)
             if self.busy():
                 self.say(_("The assistant is working: try again in a moment."))
                 return
@@ -390,6 +396,7 @@ class Updater:
                              daemon=True).start()
         finally:
             if not started:  # hundreds of MB: extracted again next time
+                self.hold_assistant(False)
                 shutil.rmtree(extracted, ignore_errors=True)
 
     def _watch_install(self, process, version: str) -> None:
@@ -399,9 +406,13 @@ class Updater:
             if self.stopped.is_set():  # the script is closing this Grillo: the next start says how it went
                 return
             log.info("The install script ended with code %s", code)
-            shutil.rmtree(self.mac_folder / "extracted", ignore_errors=True)
-            if code:
-                self._say_install_failed(version)
+            with self._work_lock:  # not while a Grillo plus U is at work on these files
+                if self._opened is not process:  # another install has started meanwhile: they are its files
+                    return
+                self.hold_assistant(False)
+                shutil.rmtree(self.mac_folder / "extracted", ignore_errors=True)
+                if code:
+                    self._say_install_failed(version)
         except Exception:
             log.exception("The install script cannot be followed")
 
@@ -411,10 +422,16 @@ class Updater:
                    "command again.").format(version=version))
 
     def _check_mac_install(self) -> None:
+        # A Grillo plus U at work may be extracting or starting an install: its files are not to be removed, nor is
+        # it to be called failed. It says by itself how it goes.
+        if not self._work_lock.acquire(blocking=False):
+            return
         try:
             self._after_mac_install()
         except Exception:
             log.exception("The outcome of the install cannot be checked")
+        finally:
+            self._work_lock.release()
 
     def _after_mac_install(self) -> None:
         """At the start: how an install went that closed the Grillo before this one, and the files it leaves."""

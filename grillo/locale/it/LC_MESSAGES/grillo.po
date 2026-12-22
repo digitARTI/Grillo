@@ -1484,6 +1484,10 @@ msgstr "Grillo è tornato alla versione {version}"
 msgid "Grillo is installed"
 msgstr "Grillo è installato"
 
+#: grillo/__main__.py
+msgid "Grillo is installing an update: try again when it has opened again."
+msgstr "Grillo sta installando un aggiornamento: riprova quando si è riaperto."
+
 #: grillo/reader_start.py
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."

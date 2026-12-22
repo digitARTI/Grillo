@@ -135,8 +135,13 @@ class Grillo:
         as it will be in say(): otherwise the sentences prepared in advance are not the ones that get spoken."""
         self.speaker.prefetch(self.pronunciation(partial) if self.pronunciation and partial else partial)
 
+    installing = False   # with the whole of Grillo, on a Mac: an install script is about to close it (assistant.py)
+
     def handle(self, ev: dict) -> None:
         t = ev.get("t")
+        if self.installing and (t in ("typed", "nuova") or (t == "talk" and ev.get("s") == "down")):
+            self._notice(_("Grillo is installing an update: try again when it has opened again."))
+            return
         if t == "confirm":
             if self._awaiting_confirm:
                 # console and overlay show the whole text and the core says all of it; the display

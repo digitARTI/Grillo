@@ -126,7 +126,11 @@ entra solo questo utente; percorsi assoluti, `..`, collegamenti che escono e fil
 Grillo dice «Installo Grillo X: Grillo si chiude e si riapre da solo.» ed esegue `install-grillo.sh --from <cartella>
 --open` del pacchetto, che chiude Grillo, scambia i file e lo riapre; quello che dice lo script va in
 `logs/install.log`. Se lo script fallisce, Grillo lo dice: subito se era ancora aperto, altrimenti al prossimo avvio
-(lo script riapre il Grillo che aveva chiuso). La cartella estratta si toglie quando lo script finisce o al prossimo
+(lo script riapre il Grillo che aveva chiuso). Mentre lo script lavora l'assistente non comincia niente di nuovo, e lo
+dice. Con `--open` la persona non resta senza Grillo in silenzio: lo script riprova ad aprirlo e, se non ci riesce, o
+Grillo non si chiude, o i file di prima non si sono potuti rimettere (allora non apre niente), lo dice con il `say` del
+Mac. Un pacchetto con un `base_mac` più basso di quello che chiede il manifesto del codice non viene offerto. La cartella
+estratta si toglie quando lo script finisce o al prossimo
 avvio; il file scaricato resta per riprovare finché quella versione non è installata.
 
 **Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un

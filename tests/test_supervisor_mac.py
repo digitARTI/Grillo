@@ -833,11 +833,14 @@ def late_sigterm_harmless():
     """A second SIGTERM that a loaded Mac delivers after run() has put the previous handler back must not end pytest:
     that handler is one that does nothing."""
     before = signal.signal(signal.SIGTERM, lambda number, frame: None)
-    yield
+    senders: list[threading.Thread] = []
+    yield senders
+    for sender in senders:  # nothing left to send once the previous handler is back
+        sender.join(60)
     signal.signal(signal.SIGTERM, before)
 
 
-def terminate_when_ready(s, log_file, times=1):
+def terminate_when_ready(s, log_file, senders, times=1):
     """SIGTERM to this process once the children are up, only while the supervisor's handler is there: without it the
     signal would end pytest."""
     before = signal.getsignal(signal.SIGTERM)
@@ -853,18 +856,18 @@ def terminate_when_ready(s, log_file, times=1):
         else:
             s.exit.set()
 
-    threading.Thread(target=send, daemon=True).start()
+    senders.append(threading.Thread(target=send, daemon=True))
+    senders[-1].start()
     return sent
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
-@pytest.mark.usefixtures("late_sigterm_harmless")
-def test_sigterm_closes_grillo_like_the_exit_of_the_menu(make, log_file, tmp_path):
+def test_sigterm_closes_grillo_like_the_exit_of_the_menu(make, log_file, tmp_path, late_sigterm_harmless):
     """The app's launcher forwards SIGTERM, and install-grillo.sh closes Grillo with it."""
     before = signal.getsignal(signal.SIGTERM)
     s = make(["nucleo", "interfaccia"])
     s.exit_code = app_install.RESTART  # even with a restart pending it must not ask to be started again
-    sent = terminate_when_ready(s, log_file, times=2)
+    sent = terminate_when_ready(s, log_file, late_sigterm_harmless, times=2)
     assert s.run() == 0
     assert sent and time.monotonic() - sent[0] < 10
     assert all(f.process is None or f.process.poll() is not None for f in s.children.values())

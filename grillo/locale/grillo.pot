@@ -1418,6 +1418,10 @@ msgstr ""
 msgid "Grillo is installed"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "Grillo is installing an update: try again when it has opened again."
+msgstr ""
+
 #: grillo/reader_start.py
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr ""

@@ -39,6 +39,8 @@ IDENTIFIER='it.digitarti.grillo'
 RELEASES='https://github.com/digitARTI/Grillo/releases'
 MINIMUM_MACOS=13
 CLOSE_WAIT=30                                    # seconds Grillo has to close
+LATE_WAIT=30                                     # with --open, seconds more for one that did not, to open it again
+OPEN_TRIES=10                                    # one a second: macOS may refuse an app that has just quit
 SYSTEM_APPS='/Applications'
 # What an install swaps in the root
 ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
@@ -51,12 +53,19 @@ OLD_APP='.Grillo.app.grillo-old'                 # beside Grillo.app while it is
 NEW_APP='.Grillo.app.grillo-new'
 
 ITALIAN=0 WORK='' STAGE='' APPS='' CREATED_ROOT=0 INSTALL_HOLDER='' APP_HOLDER=''
-OPEN=0 CLOSED=0                                  # --open was asked; this run has closed Grillo
+OPEN=0 CLOSED=0 BROKEN=0                         # --open was asked; this run has closed Grillo; files not put back
 
 tell() {  # English, Italian: one line, plain sentences a speech synthesiser reads well
     local text=$1
     [ "$ITALIAN" = 1 ] && text=$2
     printf '%s\n' "$text" 2>/dev/null || :  # a closed pipe must not stop an install halfway
+}
+
+speak() {  # English, Italian: with --open nobody reads the output, so it is also said aloud
+    local text=$1
+    [ "$ITALIAN" = 1 ] && text=$2
+    tell "$1" "$2"
+    say "$text" >/dev/null 2>&1 || :
 }
 
 fail() {  # exit code, English, Italian
@@ -233,6 +242,47 @@ app_dirs() {  # where Grillo.app may be, one per line
     fi
 }
 
+# --- opening Grillo again (--open) ------------------------------------------------------------------------------------
+
+open_app() {  # 0 once macOS has opened Grillo.app
+    local try=1
+    while ! open "$APPS/Grillo.app" >/dev/null 2>&1; do
+        [ "$try" -ge "$OPEN_TRIES" ] && return 1
+        try=$((try + 1))
+        sleep 1
+    done
+}
+
+# shellcheck disable=SC2329  # the EXIT trap calls it, through cleanup
+grillo_on() {  # in a subshell: a lock that cannot be used does not end the script here
+    (held "$ROOT/app.lock" || held "$(own_lock)") >/dev/null 2>&1
+}
+
+# A failed run with --open (Grillo plus U) must not leave the person without Grillo and without a word.
+# shellcheck disable=SC2329  # the EXIT trap calls it, through cleanup
+after_failure() {  # the exit code
+    local end
+    if [ "$BROKEN" = 1 ]; then  # opening it could start half of one version and half of another
+        speak "I could not put Grillo back as it was. Open Terminal and run the Grillo install command again." \
+            "Non sono riuscito a rimettere Grillo com'era. Apri Terminale ed esegui di nuovo il comando di installazione di Grillo."
+        return
+    fi
+    [ "$CLOSED" = 1 ] || return 0  # this run did not close Grillo: it is still the one that was there
+    if [ "$1" = 3 ]; then  # it may still close: open asks nothing of one that is on, so wait for it
+        end=$((SECONDS + LATE_WAIT))
+        while grillo_on && [ "$SECONDS" -lt "$end" ]; do
+            sleep 0.5
+        done
+        if grillo_on || ! open_app; then
+            speak "Grillo did not close, so the new version was not installed. If you no longer hear it, open Grillo from the Applications folder." \
+                "Grillo non si è chiuso, quindi la versione nuova non è installata. Se non lo senti più, apri Grillo dalla cartella Applicazioni."
+        fi
+    else
+        open_app || speak "The new Grillo was not installed, and I could not open Grillo again. Open Grillo from the Applications folder." \
+            "Il Grillo nuovo non è installato, e non sono riuscito a riaprire Grillo. Apri Grillo dalla cartella Applicazioni."
+    fi
+}
+
 # --- an install interrupted between two renames ----------------------------------------------------------------------
 # STAGE/swapping is written before the first rename (it holds the folder of the app) and STAGE/done after the last:
 # with the first and not the second, what was there goes back: what was moved to STAGE/old returns, and what
@@ -274,8 +324,11 @@ settle() {
         [ -d "$left" ] && [ "$left" != "$STAGE" ] || continue
         if unfinished "$left"; then
             [ "$1" = closed ] || continue
-            put_back "$left" || fail 1 "An earlier install did not finish and I could not undo it." \
-                "Un'installazione precedente non è finita e non sono riuscito ad annullarla."
+            if ! put_back "$left"; then
+                BROKEN=1
+                fail 1 "An earlier install did not finish and I could not undo it." \
+                    "Un'installazione precedente non è finita e non sono riuscito ad annullarla."
+            fi
         fi
         rm -rf "$left"
     done
@@ -286,7 +339,7 @@ settle() {
         if [ -e "$dir/Grillo.app" ]; then
             rm -rf "${dir:?}/$OLD_APP"
         else
-            mv "$dir/$OLD_APP" "$dir/Grillo.app" || cannot_write
+            mv "$dir/$OLD_APP" "$dir/Grillo.app" || { BROKEN=1; cannot_write; }
         fi
     done <<EOF
 $(app_dirs)
@@ -301,6 +354,7 @@ cleanup() {
         if ! unfinished "$STAGE" || put_back "$STAGE"; then
             rm -rf "$STAGE"
         else
+            BROKEN=1
             tell "I could not put everything back. Run the command again." \
                 "Non sono riuscito a rimettere tutto com'era. Esegui di nuovo il comando."
         fi
@@ -315,10 +369,9 @@ cleanup() {
         fi
     fi
     [ -n "$WORK" ] && rm -rf "$WORK"
-    # With --open (Grillo plus U) a failure does not leave the person without Grillo: the one that was there, which
-    # this run closed, opens again and says that the install did not work.
-    if [ "$status" != 0 ] && [ "$OPEN" = 1 ] && [ "$CLOSED" = 1 ] && [ -e "$APPS/Grillo.app" ]; then
-        open "$APPS/Grillo.app" >/dev/null 2>&1 || :
+    # Last, with the locks let go: the Grillo that opens must not find this run still at work
+    if [ "$status" != 0 ] && [ "$OPEN" = 1 ]; then
+        after_failure "$status"
     fi
 }
 
@@ -563,8 +616,8 @@ install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open
 
     tell "Grillo $SHOWN is installed." "Grillo $SHOWN è installato."
     if [ "$2" = 1 ]; then
-        open "$APPS/Grillo.app" >/dev/null 2>&1 || tell "I could not open Grillo: open it yourself." \
-            "Non sono riuscito ad aprire Grillo: aprilo tu."
+        open_app || speak "Grillo $SHOWN is installed, but I could not open it. Open Grillo from the Applications folder." \
+            "Grillo $SHOWN è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella Applicazioni."
     elif [ "$APPS" = "$HOME/Applications" ]; then
         tell "Open Grillo from the Applications folder inside your home folder." \
             "Apri Grillo dalla cartella Applicazioni che sta nella tua cartella Inizio."

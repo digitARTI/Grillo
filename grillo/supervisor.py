@@ -161,7 +161,13 @@ class Supervisor:
                             else self._open_mac_installer if app_install.is_app() else None),
             may_install=self._may_install,
             wanted_voices=self._wanted_voices if sys.platform == "win32" or app_install.is_app() else None,
-            give_up=self._close_for_good if app_install.is_app() else None)
+            give_up=self._close_for_good if app_install.is_app() else None, hold_assistant=self._hold_assistant)
+
+    installing = False   # a Mac's install script is at work: the assistant starts nothing new
+
+    def _hold_assistant(self, on: bool) -> None:
+        self.installing = on
+        self.hub.send("assistente", {"t": "installazione", "v": on})
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -638,6 +644,8 @@ class Supervisor:
                 self.children[since].connected = True
             if since == "assistente":  # a new assistant starts idle (it sends "occupato" only on a change)
                 self.busy = False
+                if self.installing:  # an assistant restarted during an install
+                    self.hub.send(since, {"t": "installazione", "v": True})
             self.hub.send(since, {"t": "pid", "pid": self.pid()})
             if since == "interfaccia":
                 self._say_fallback()

@@ -51,16 +51,20 @@ f.truncate(0)
 f.write((sys.argv[4] if len(sys.argv) > 4 else str(os.getpid())) + "\n")
 f.flush()
 
+late = []   # "late": it closes some seconds after SIGTERM
+
 def term(number, frame):
     with open(log, "a") as out:
         out.write("term\n")
     if mode == "exit":
         sys.exit(0)
+    if mode == "late":
+        late.append(time.monotonic() + 5)
 
 signal.signal(signal.SIGTERM, term)
 open(log + ".ready", "w").close()
 end = time.monotonic() + 90
-while time.monotonic() < end:
+while time.monotonic() < end and not (late and time.monotonic() > late[0]):
     time.sleep(0.05)
 """
 
@@ -155,6 +159,7 @@ class Mac:
         self.url = self.releases.as_uri()
         self.processes: list[subprocess.Popen] = []
         self.packages = 0
+        self.may_speak = False   # only the tests of the sentences the script speaks (the stub of say) allow it
         for name in ("open", "say", "osascript", "tccutil"):
             self.stub(name, f'echo "{name} $*" >> "{self.calls}"')
         self.language("en-US")
@@ -309,7 +314,7 @@ def mac(tmp_path, signing):
     m = Mac(tmp_path, signing)
     yield m
     m.close()
-    assert not [c for c in m.called() if c.startswith(("say ", "osascript "))]
+    assert not [c for c in m.called() if c.startswith("osascript ") or (c.startswith("say ") and not m.may_speak)]
 
 
 def said(result: subprocess.CompletedProcess, code: int = 0) -> str:
@@ -434,6 +439,107 @@ def test_without_open_a_failure_opens_nothing(mac):
     mac.grillo()
     said(mac.run(script=mac.script((KILL_POINT, FAIL_AT_GRILLO))), 1)
     assert mac.called() == []
+
+
+# --- with --open the person ends with Grillo, or hears what to do ---------------------------------------------------
+
+INSTALL_AGAIN = "Open Terminal and run the Grillo install command again."
+PUT_BACK_FAILS = ("    local item apps\n", "    return 1\n    local item apps\n")
+
+
+def opened(mac) -> list[str]:
+    return [c for c in mac.called() if c.startswith("open ")]
+
+
+def spoken(mac) -> list[str]:
+    return [c.removeprefix("say ") for c in mac.called() if c.startswith("say ")]
+
+
+def failing_open(mac, times: int = 99) -> None:
+    """open refuses the first times, as Launch Services may just after the app has quit."""
+    mac.stub("open", f'echo "open $*" >> "{mac.calls}"\n'
+                     f'[ "$(grep -c "^open " "{mac.calls}")" -gt {times} ]')
+
+
+def test_an_open_that_is_refused_is_tried_again(mac):
+    mac.installed()
+    failing_open(mac, times=2)
+    out = said(mac.run("--from", mac.folder(), "--open", script=mac.script()))
+    assert len(opened(mac)) == 3 and spoken(mac) == [] and "could not" not in out
+
+
+@pytest.mark.parametrize(("language", "text"), [
+    ("en-US", f"Grillo {VERSION} is installed, but I could not open it. Open Grillo from the Applications folder."),
+    ("it-IT", f"Grillo {VERSION} è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella "
+              "Applicazioni."),
+])
+def test_an_open_that_never_works_after_the_install_is_spoken(mac, language, text):
+    mac.may_speak = True
+    mac.language(language)
+    mac.installed()
+    failing_open(mac)
+    out = said(mac.run("--from", mac.folder(), "--open", script=mac.script(("OPEN_TRIES=10 ", "OPEN_TRIES=3 "))))
+    assert len(opened(mac)) == 3 and spoken(mac) == [text] and text in out
+
+
+def test_an_open_that_never_works_after_a_failure_is_spoken(mac):
+    mac.may_speak = True
+    mac.installed()
+    mac.grillo()
+    failing_open(mac)
+    script = mac.script(("OPEN_TRIES=10 ", "OPEN_TRIES=2 "), (KILL_POINT, FAIL_AT_GRILLO))
+    said(mac.run("--from", mac.folder(), "--open", script=script), 1)
+    assert len(opened(mac)) == 2
+    assert spoken(mac) == ["The new Grillo was not installed, and I could not open Grillo again. Open Grillo from the "
+                           "Applications folder."]
+
+
+def test_files_that_could_not_be_put_back_open_nothing_and_it_is_spoken(mac):
+    mac.may_speak = True
+    mac.installed()
+    mac.grillo()
+    script = mac.script(PUT_BACK_FAILS, (KILL_POINT, FAIL_AT_GRILLO))
+    out = said(mac.run("--from", mac.folder(), "--open", script=script), 1)
+    assert "could not put everything back" in out
+    assert opened(mac) == [] and len(spoken(mac)) == 1 and INSTALL_AGAIN in spoken(mac)[0]
+
+
+def test_an_earlier_install_that_cannot_be_undone_opens_nothing_and_it_is_spoken(mac):
+    mac.may_speak = True
+    mac.installed()
+    write(mac.support / ".grillo-install.left" / "swapping", str(mac.apps))
+    mac.grillo()
+    said(mac.run("--from", mac.folder(), "--open", script=mac.script(PUT_BACK_FAILS)), 1)
+    assert opened(mac) == [] and len(spoken(mac)) == 1 and INSTALL_AGAIN in spoken(mac)[0]
+
+
+def test_without_open_nothing_is_spoken(mac):
+    mac.installed()
+    mac.grillo()
+    said(mac.run("--from", mac.folder(), script=mac.script(PUT_BACK_FAILS, (KILL_POINT, FAIL_AT_GRILLO))), 1)
+    assert mac.called() == []
+
+
+QUICK = (("CLOSE_WAIT=30 ", "CLOSE_WAIT=1 "), ("LATE_WAIT=30 ", "LATE_WAIT=20 "))
+
+
+def test_a_grillo_that_closes_too_late_is_opened_again(mac):
+    mac.installed()
+    mac.grillo(mode="late")
+    before = mac.snapshot()
+    said(mac.run("--from", mac.folder(), "--open", script=mac.script(*QUICK)), 3)
+    assert mac.snapshot() == before and len(opened(mac)) == 1 and spoken(mac) == []
+
+
+def test_a_grillo_that_never_closes_is_spoken(mac):
+    mac.may_speak = True
+    mac.installed()
+    mac.grillo(mode="stay")
+    script = mac.script(QUICK[0], ("LATE_WAIT=30 ", "LATE_WAIT=1 "))
+    said(mac.run("--from", mac.folder(), "--open", script=script), 3)
+    assert opened(mac) == []
+    assert spoken(mac) == ["Grillo did not close, so the new version was not installed. If you no longer hear it, open "
+                           "Grillo from the Applications folder."]
 
 
 # --- what is refused --------------------------------------------------------------------------------------------

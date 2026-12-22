@@ -128,7 +128,10 @@ enter it; absolute paths, `..`, links leading outside and device files refuse it
 X: Grillo closes and opens again by itself.» and runs the package's `install-grillo.sh --from <folder> --open`, which
 closes Grillo, swaps the files and opens it again; what the script says goes to `logs/install.log`. If the script
 fails, Grillo says so: at once if it was still open, otherwise at its next start (the script opens again the Grillo it
-had closed). The extracted folder is removed when the script ends or at the next start; the downloaded file stays for
+had closed). While the script is at work the assistant starts nothing new, and says so. With `--open` the person
+does not end without Grillo in silence: the script tries again to open it and, if it cannot, or Grillo does not close,
+or the old files could not be put back (then it opens nothing), it says so with the Mac's `say`. A package whose
+`base_mac` is lower than the code's manifest asks is not offered. The extracted folder is removed when the script ends or at the next start; the downloaded file stays for
 another try until that version is installed.
 
 **Applying.** A launcher, `avvio.py`, sits in the install folder, outside `grillo\`: an update never replaces it.

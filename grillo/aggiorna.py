@@ -17,6 +17,7 @@ addresses and the keys are fixed: no environment variable changes them. Whoever 
 changes them here. The exception texts are already fit to be said to the user.
 """
 
+import errno
 import hashlib
 import json
 import logging
@@ -291,7 +292,8 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
             if mac is None:
                 text.installer = _installer(v, url, source, public_keys)
             else:
-                text.mac_package = _mac_package(v, url, source, public_keys, mac.get("arch"))
+                text.mac_package = _mac_package(v, url, source, public_keys, mac.get("arch"),
+                                                _mac_base(man.get("base_mac")))
             return text
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
                            str(man["sha256"]), int(man["dimensione"]), manifest, signature)
@@ -325,10 +327,11 @@ def _installer(version: str, url: dict, source: Source, public_keys: tuple[str, 
         return None
 
 
-def _mac_package(version: str, url: dict, source: Source, public_keys: tuple[str, ...], arch) -> MacPackage | None:
+def _mac_package(version: str, url: dict, source: Source, public_keys: tuple[str, ...], arch,
+                 base_mac: int) -> MacPackage | None:
     """The package of this version for this Mac's chip, if the release has it with its signed manifest. Only the exact
-    release names count, and a manifest signed for trials is refused. Any error: None, and the user is sent to the
-    releases page."""
+    release names count, a manifest signed for trials is refused, and so is a package whose libraries are older than
+    the code asks for (base_mac). Any error: None, and the user is sent to the releases page."""
     if arch not in MAC_ARCHITECTURES:
         log.warning("No package to download: mac-app.json names no known chip")
         return None
@@ -347,6 +350,8 @@ def _mac_package(version: str, url: dict, source: Source, public_keys: tuple[str
             raise ErroreAggiornamento(_("The manifest does not match the release"))
         if not 0 < size <= MAX_INSTALLER:
             raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
+        if _mac_base(man.get("base_mac")) < base_mac:
+            raise ErroreAggiornamento("The package's libraries are older than the code asks for")
         return MacPackage(version, url[file], sha256, size, arch)
     except Exception as e:
         log.warning("The Mac package of %s cannot be downloaded from here: %s", version, e)
@@ -494,8 +499,10 @@ def extract_mac_package(p: MacPackage, folder: Path) -> Path:
         if isinstance(e, ErroreAggiornamento):
             raise
         raise ErroreAggiornamento(_("The update file is damaged: I am discarding it")) from e
-    except OSError:  # the disk, not the package
+    except OSError as e:  # the disk, not the package: the file stays
         shutil.rmtree(out, ignore_errors=True)
+        if e.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise _NoRoom(_("There is not enough room on the disk to install Grillo.")) from e
         raise
 
 

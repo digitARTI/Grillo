@@ -4,6 +4,7 @@
 after a yes, checked, extracted and handed to its own install script. A fake release on a local server, signed with a
 key made here; the app's root is a folder of the test and no real install script ever runs."""
 
+import errno
 import hashlib
 import io
 import json
@@ -152,6 +153,14 @@ def wait_for(condition, timeout=10.0):
             return True
         time.sleep(0.01)
     return False
+
+
+def watched() -> None:
+    """The threads that follow a script have finished. (time.sleep waits for nothing here: the site fixture stubs it.)"""
+    for t in threading.enumerate():
+        if t.name == "installazione":
+            t.join(10)
+            assert not t.is_alive()
 
 
 FINAL = f"I am installing Grillo {VERSION}: Grillo closes and opens again by itself."
@@ -347,7 +356,7 @@ def test_a_grillo_the_script_is_closing_leaves_the_outcome_to_the_next_start(sit
         u.request()
     stopped.set()
     process.end(1)
-    time.sleep(0.3)
+    watched()
     assert said[-1] == FINAL and marker(site).exists()
     u2, said2, *_ = make(site, tmp_path)   # the Grillo that starts afterwards, still the old version
     u2._after_mac_install()
@@ -507,3 +516,185 @@ def test_a_script_still_running_at_the_start_is_looked_at_again(site, tmp_path, 
     assert not (folder / "extracted").exists() and said == []
     stopped.set()
     loop.join(10)
+
+
+# --- the clean-up never meets an install under way ----------------------------------------------------------------
+
+@posix
+@pytest.mark.parametrize("moment", ["during the sentence", "between the marker and the script"])
+def test_the_later_look_at_an_install_leaves_the_one_under_way(site, tmp_path, moment):
+    """loop() looks again after two minutes: a Grillo plus U pressed at the start may be installing just then."""
+    site.publish()
+    u, said, opened, process = make(site, tmp_path)
+    u.request()
+    u.request()
+    seen = []
+
+    def look():
+        u._check_mac_install()
+        seen.append(((tmp_path / "inst" / "extracted" / "install-grillo.sh").is_file(), FAILED in said))
+
+    if moment == "during the sentence":
+        say = u.say
+        u.say = lambda text: (say(text), look() if text == FINAL else None)
+    else:
+        start = u.open_installer
+        u.open_installer = lambda path: (look(), start(path))[1]
+    u.request()
+    assert seen == [(True, False)]
+    [(folder, _)] = opened
+    assert (folder / "install-grillo.sh").is_file() and marker(site).exists()
+    process.end(0)
+
+
+@posix
+def test_the_end_of_an_old_script_does_not_remove_the_files_of_the_next(site, tmp_path):
+    site.publish()
+    u, said, opened, first = make(site, tmp_path)
+    for _ in range(3):
+        u.request()
+    second = Process()
+    u._opened = second   # another install started meanwhile
+    (tmp_path / "inst" / "extracted" / "of-the-second").write_text("x")
+    first.end(1)
+    watched()
+    assert (tmp_path / "inst" / "extracted" / "of-the-second").exists() and said[-1] == FINAL
+    second.end(0)
+
+
+# --- the assistant starts nothing new while the script is at work ---------------------------------------------------
+
+@posix
+def test_the_assistant_is_held_from_the_sentence_until_the_script_ends(site, tmp_path):
+    site.publish()
+    held, seen = [], []
+    u, said, opened, process = make(site, tmp_path, hold_assistant=held.append)
+    say = u.say
+    u.say = lambda text: (seen.append(list(held)) if text == FINAL else None, say(text))
+    for _ in range(3):
+        u.request()
+    assert seen == [[True]] and held == [True]
+    process.end(1)
+    assert wait_for(lambda: held == [True, False])
+
+
+@posix
+def test_the_assistant_is_let_go_when_the_script_does_not_start(site, tmp_path):
+    site.publish()
+
+    def cannot(path):
+        raise OSError("no bash")
+
+    held = []
+    u, said, *_ = make(site, tmp_path, open_installer=cannot, hold_assistant=held.append)
+    for _ in range(3):
+        u.request()
+    assert held == [True, False]
+
+
+def test_the_supervisor_tells_the_assistant_also_a_new_one(monkeypatch):
+    sent = []
+    s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+    s.hub = SimpleNamespace(send=lambda who, msg: sent.append((who, msg)))
+    s.children, s.busy, s.pid = {}, False, lambda: {}
+    s._message("assistente", {"t": "collegato"}, b"")
+    assert [m["t"] for _, m in sent] == ["pid"]   # nothing to hold
+    s._hold_assistant(True)
+    assert sent[-1] == ("assistente", {"t": "installazione", "v": True})
+    sent.clear()
+    s._message("assistente", {"t": "collegato"}, b"")
+    assert ("assistente", {"t": "installazione", "v": True}) in sent
+    s._hold_assistant(False)
+    assert sent[-1] == ("assistente", {"t": "installazione", "v": False})
+
+
+def test_while_installing_the_assistant_refuses_new_work():
+    from grillo.__main__ import Grillo
+
+    i18n.set_language("en")
+    try:
+        done, noticed = [], []
+        g = Grillo.__new__(Grillo)
+        g.installing = True
+        g._notice = noticed.append
+        g._press_for_conversation = lambda: done.append("conversation") or False
+        g._start_listening = lambda: done.append("listen")
+        g._stop_listening = lambda: done.append("stop")
+        g.speaker = SimpleNamespace(stop=lambda: done.append("silence"))
+        g._phase, g._awaiting_confirm = "idle", False
+        for ev in ({"t": "talk", "s": "down"}, {"t": "typed", "msg": "x"}, {"t": "nuova"}):
+            g.handle(ev)
+        assert done == []
+        assert noticed == ["Grillo is installing an update: try again when it has opened again."] * 3
+        g.handle({"t": "cancel"})   # what stops things still works
+        g.handle({"t": "talk", "s": "up"})
+        assert done == ["silence", "stop"]
+        g.installing = False
+        g.handle({"t": "talk", "s": "down"})
+        assert done[-2:] == ["conversation", "listen"]
+    finally:
+        i18n.set_language("it")
+
+
+# --- the package's libraries and the disk -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("base_mac", [1, "x", None])
+def test_a_package_with_older_libraries_than_the_code_asks_is_refused(site, base_mac):
+    site.publish(base_mac=base_mac)   # the code's manifest asks 2
+    assert site.package() is None
+
+
+def test_a_package_with_newer_libraries_is_taken(site):
+    site.publish(base_mac=3)
+    assert site.package() is not None
+
+
+def test_a_disk_that_fills_while_extracting_is_said_as_such(site, tmp_path, monkeypatch):
+    p, folder = downloaded(site, tmp_path, package())
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(aggiorna.tarfile.TarFile, "extractall", full)
+    with pytest.raises(aggiorna.ErroreAggiornamento, match="room on the disk to install"):
+        aggiorna.extract_mac_package(p, folder)
+    assert (folder / NAME).exists() and not (folder / "extracted").exists()
+
+
+@pytest.mark.parametrize("before_it_is_ready", [False, True])
+def test_the_assistant_takes_the_hold_from_the_channel(monkeypatch, before_it_is_ready):
+    from grillo import assistant, route, stt
+
+    links, seen = [], []
+    grillo = SimpleNamespace(brain=SimpleNamespace(cancel=lambda: None), speaker=SimpleNamespace(stop=lambda: None),
+                             close_conversation=lambda: False)
+
+    class Link:
+        def __init__(self, name, callback, on_closed=None):
+            self.callback = callback
+            links.append(self)
+            if before_it_is_ready:
+                callback({"t": "installazione", "v": True}, b"")
+
+        def send(self, *a, **k):
+            pass
+
+        ask = reply = send
+
+    def ready():   # the last thing the start does: the assistant is there
+        link = links[0]
+        seen.append(grillo.installing)
+        link.callback({"t": "installazione", "v": False}, b"")
+        seen.append(grillo.installing)
+        link.callback({"t": "installazione", "v": True}, b"")
+        seen.append(grillo.installing)
+        link.callback({"t": "esci"}, b"")
+
+    monkeypatch.setattr(assistant.platform, "MAC", False)
+    monkeypatch.setattr(assistant, "Link", Link)
+    monkeypatch.setattr(stt, "whisper_missing", lambda: False)
+    monkeypatch.setattr(route, "prepare", ready)
+    monkeypatch.setattr(assistant.settings, "read", lambda key: False if key != "decider.engine" else "cloud")
+    monkeypatch.setattr(assistant, "Pronunciation", lambda: SimpleNamespace(load=lambda: None))
+    assistant.main(lambda **kw: grillo)
+    assert seen == [before_it_is_ready, False, True]

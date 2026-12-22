@@ -285,6 +285,10 @@ def _run(Grillo) -> None:
                 pronunciation.load()
             if g is not None and "assistant.conversation" in (msg.get("chiavi") or []):
                 g.conversation_setting_changed()
+        elif t == "installazione":
+            state["installing"] = bool(msg.get("v"))
+            if g is not None:
+                g.installing = state["installing"]
         elif t == "voce_nucleo":
             core_voice_message(g, msg)
         elif t == "capire":
@@ -331,6 +335,7 @@ def _run(Grillo) -> None:
         g.route = route_to_core
         g.core_voice = listen_to_core_voice
         state["grillo"] = g
+        g.installing = state.get("installing", False)
         log.info("Assistant ready")
         route.prepare()  # the classifier of spoken commands, in the background (about 2 s)
         if settings.read("decider.engine") == "local":
