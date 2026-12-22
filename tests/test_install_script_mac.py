@@ -683,7 +683,8 @@ def test_a_copy_with_the_development_key_says_so_on_its_first_line(mac):
     that still carries it says so, and installs nothing."""
     text = SCRIPT.read_text(encoding="utf-8")
     development = re.search(r"^DEVELOPMENT_CERT='([0-9a-f]{40})'", text, re.M).group(1)
-    copy = re.sub(r"^GRILLO_CERT='[0-9a-f]{40}'", f"GRILLO_CERT='{development}'", text, count=1, flags=re.M)
+    ours = re.search(r"^GRILLO_CERT='([0-9a-f]{40})'", text, re.M).group(1)
+    copy = mac.script((f"GRILLO_CERT='{ours}'", f"GRILLO_CERT='{development}'"), key=False)   # with the stubs' PATH
     mac.release()
     out = said(mac.run(script=copy), 2)
     assert "development copy" in out.splitlines()[0]
