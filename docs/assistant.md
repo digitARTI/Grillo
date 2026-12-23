@@ -270,8 +270,9 @@ checks that the element is still there. On the annotated screens of GroundCUA (8
 elements; with the detector it reaches 95%. To know what the icons are, or to understand a screen, there is
 `look_at_screen`: it sends the model the image of the window with the numbers drawn on it and a precise question.
 The image leaves the PC for the service you chose. The password fields are covered first, here and in the reader's
-descriptions; if the program does not say where they are, Grillo takes no image. In a window that is only pixels, like a
-remote one, they cannot be recognized. To wait for an app to load or answer there is `wait_for`,
+descriptions, also those of the windows in front (a window in front that does not say what is in it is covered whole).
+If the program does not say where they are, or its page is not ready yet, Grillo takes no image and says so: try again
+after a moment. In a window that is only pixels, like a remote one, they cannot be recognized. To wait for an app to load or answer there is `wait_for`,
 which returns at the first change. While it waits for the effect of an action in a remote app, Grillo looks only at
 a light fingerprint of the pixels and runs OCR again only once, when the image has settled.
 

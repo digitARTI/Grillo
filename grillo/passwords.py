@@ -5,58 +5,56 @@
 A field that hides what is typed still shows how long the password is, and some show the last character for a moment.
 Which fields hold a password is asked to the program (UI Automation, the accessibility of macOS). A window that is
 only pixels, like a remote one, has no fields to ask about: there nothing can be covered. If the program does not
-answer, the picture is not taken (CannotTell).
+answer, or the search did not see everything (page_wait.py), the picture is not taken (CannotTell).
 
 Not on the reader's thread: the questions can take seconds."""
 
 import logging
 import sys
+import time
 
 from PIL import Image, ImageDraw
 
-from . import ocr
+from . import ocr, page_wait, unexpected
 
 log = logging.getLogger("grillo.passwords")
 
 Box = tuple[int, int, int, int]
 MARGIN = 2  # pixels around the field
 _COLOR = (90, 90, 90)
-_PASSWORD, _OFFSCREEN, _RECT = 30019, 30022, 30001
 
 
 class CannotTell(RuntimeError):
     """Where the passwords are could not be asked: no picture."""
 
 
+def _system():
+    if sys.platform == "darwin":
+        from .mac import ax
+
+        return ax
+    from . import passwords_windows
+
+    return passwords_windows
+
+
 def fields(hwnd: int) -> list[Box]:
-    """The visible password fields of a window, in screen coordinates."""
+    """What must be covered in the picture of a window, in screen coordinates: its password fields and those of the
+    windows in front of it, because the picture is of the screen. CannotTell if they may not be all."""
     try:
-        return _fields_mac(hwnd) if sys.platform == "darwin" else _fields_windows(hwnd)
+        return [*_system().secure_fields(hwnd), *_system().secure_over(hwnd)]
     except Exception as e:
         log.warning("Cannot ask window %s for its password fields: %s", hwnd, type(e).__name__)
         raise CannotTell("the program did not say where its password fields are") from e
 
 
-def _fields_windows(hwnd: int) -> list[Box]:
-    from . import events
-
-    uia = events.uia()
-    cache = uia.CreateCacheRequest()
-    cache.AddProperty(_RECT)
-    wanted = uia.CreateAndCondition(uia.CreatePropertyCondition(_PASSWORD, True),
-                                    uia.CreatePropertyCondition(_OFFSCREEN, False))
-    found = uia.ElementFromHandle(hwnd).FindAllBuildCache(4, wanted, cache)  # 4 = descendants
-    boxes = []
-    for i in range(found.Length):
-        r = found.GetElement(i).CachedBoundingRectangle
-        boxes.append((r.left, r.top, r.right, r.bottom))
-    return boxes
-
-
-def _fields_mac(hwnd: int) -> list[Box]:
-    from .mac import ax
-
-    return ax.secure_fields(hwnd)
+def late(hwnd: int) -> float:
+    """For how many seconds after the picture the fields are asked again: the programs say late where one has moved."""
+    try:
+        return page_wait.LATE_BROWSER if _system().browser_shown(hwnd) else page_wait.LATE
+    except Exception:
+        unexpected.note()
+        return page_wait.LATE_BROWSER
 
 
 def cover(img: Image.Image, at: tuple[int, int], boxes: list[Box]) -> Image.Image:
@@ -70,8 +68,14 @@ def cover(img: Image.Image, at: tuple[int, int], boxes: list[Box]) -> Image.Imag
 
 
 def grab(rect: Box, hwnd: int) -> Image.Image:
-    """The picture of an area of the window hwnd, with its password fields covered. They are asked before and after:
-    a page that scrolls meanwhile has them in two places, and both are covered."""
-    before = fields(hwnd)
+    """The picture of an area of the window hwnd, with its password fields covered. They are asked before and after,
+    for as long as the program can be late: a page that scrolls meanwhile has them in several places, and all are covered."""
+    boxes = set(fields(hwnd))
     img = ocr.grab(rect).convert("RGB")
-    return cover(img, (rect[0], rect[1]), list({*before, *fields(hwnd)}))
+    end = time.monotonic() + late(hwnd)
+    while True:
+        now = time.monotonic()
+        boxes.update(fields(hwnd))
+        if now >= end:
+            return cover(img, (rect[0], rect[1]), list(boxes))
+        time.sleep(0.02)

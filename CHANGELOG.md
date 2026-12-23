@@ -18,6 +18,11 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
   together are read once. Of a long text you hear the opening, how many items were skipped and the last one;
   a long paragraph that does not fit is said in part, then «Text cut short».
+- The pictures of the screen for the model: password fields could stay uncovered, and no longer do, in a window in front
+  of the one described, in a browser just opened or going to another page, in a page that scrolls and, on the Mac, in
+  long pages. When it cannot be known whether they are all covered, the picture is not taken, and Grillo says why (it
+  said that the model did not know the name). On the Mac long pages are also much faster. A picture takes about a
+  second.
 
 ## 0.2.18 (2026-12-21)
 
