@@ -57,6 +57,10 @@ _CTRL_KINDS = {ord("A"): "select", ord("K"): "select", ord("R"): "select", VK_HO
 _MENU_KINDS = {1031: "cut", 1033: "paste", 1022: "undo", 1024: "select", 1034: "select", 1023: "select"}
 # seconds after the key: before, playback that is seen stopped may have ended by itself, with the key still to be seen
 _STOPPING = 0.1
+# A cut shortens the file by the selection, give or take a frame (26 ms at 44 kHz) and the hundredths of the fields. By
+# another length, what was read before the key was old (a selection made with the mouse, another file opened slowly):
+# the real change is waited for up to _OLD seconds after the key, and only where the cursor is gets said.
+_FRAME, _OLD = 0.05, 0.3
 
 
 def _seconds(match: re.Match) -> float:
@@ -157,9 +161,17 @@ def _parts(snap: Snapshot) -> int | None:
     return int(match[1]) if match else None
 
 
-def _shorter(before: Snapshot, after: Snapshot) -> bool:
+def _shortened(before: Snapshot, after: Snapshot) -> float | None:
+    """The seconds the file lost (negative: it got longer), None if they are not known."""
     long, now = total(before), total(after)
-    return long is not None and now is not None and now < long - _SAME_PLACE
+    return None if long is None or now is None else long - now
+
+
+def _was_cut(before: Snapshot, after: Snapshot) -> bool:
+    """True if what is missing from the file is the selection of before."""
+    selected, lost = _range(before), _shortened(before, after)
+    return bool(selected and selected[2]) and lost is not None and lost > _SAME_PLACE and \
+        abs(lost - selected[2]) <= _FRAME
 
 
 def _to_edge(after: Snapshot, before: Snapshot, which: int) -> str:
@@ -215,6 +227,8 @@ class Mp3DirectCutModule(Module):
                     self._left = here
                 if still_open or closes:
                     return chosen   # the arrows and the other keys only move in the menu
+        elif gui is not None and gui[0]:
+            return None   # a menu just opened, and its item not said yet
         if alt or (here.get("tipo") == _EDIT if gui is None else gui[1] == "Edit"):
             return None
         if ctrl:
@@ -265,8 +279,12 @@ class Mp3DirectCutModule(Module):
 
     def settled(self, kind: str, before: Snapshot, after: Snapshot, elapsed: float) -> bool:
         if kind == "cut" and total(after) is not None and "selection" in after:
+            if _was_cut(before, after):
+                return True
+            if abs(_shortened(before, after) or 0) > _SAME_PLACE:
+                return elapsed >= _OLD
             if (_range(before) or (0, 0, 0))[2]:
-                return _shorter(before, after)
+                return False
             return _parts(after) is not None and _parts(after) != _parts(before)   # a cue: one part more
         if _is(before, PLAYING) and _is(after, STOPPED) and \
                 not [k for k in after if k not in ("position", PLAYING) and after[k] != before.get(k)]:
@@ -297,10 +315,11 @@ class Mp3DirectCutModule(Module):
             return _say_range(r)
         time = _time(after)
         if kind == "cut":
-            cut = _range(before)
-            if cut and cut[2] and time:
+            if time and _was_cut(before, after):
                 return _("Cut from {start} to {end}, length {duration}. Cursor at {time}").format(
-                    time=time, **_said_range(cut))
+                    time=time, **_said_range(_range(before)))
+            if time and abs(_shortened(before, after) or 0) > _SAME_PLACE:
+                return _("Cursor at {time}").format(time=time)
             value = after.get("selection")
             return value.raw if value else None   # a cue: the field shows the new part
         if time is None:

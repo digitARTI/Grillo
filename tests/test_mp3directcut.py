@@ -317,6 +317,13 @@ def test_when_the_menu_has_closed_the_keys_are_commands_again(menus, monkeypatch
     assert bar.command_kind(VK["DOWN"], *NONE) == "to_end"
 
 
+def test_a_menu_open_but_not_said_yet_takes_the_keys(monkeypatch):
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (True, "mp3DCWndClass"))   # Alt+E and at once a letter
+    graph = _with_focus({"tipo": 50032})
+    for key in ("B", "N", "DOWN", "DELETE"):
+        assert graph.command_kind(VK[key], *NONE) is None
+
+
 def test_the_focus_of_windows_tells_the_two_fields(monkeypatch):
     graph = _with_focus({"tipo": 50032})
     monkeypatch.setattr(mp3directcut, "_gui", lambda: (False, "Edit"))   # Control+P, and its focus not said yet
@@ -484,6 +491,40 @@ def test_a_cut_after_the_prelistening_ended_by_itself(engine, late):
 def test_nothing_cut_after_the_prelistening_is_not_said(engine):
     assert engine.run([(0, VK["DELETE"])], [(0, ENDED)], stable=PRELISTENED) == []
     assert engine.l._stable == ENDED
+
+
+OTHER = " Totale: 0'09.00   Attuale: 0'04.00   (44%)"   # a shorter file, opened slowly: the reader has not read it
+
+
+@pytest.mark.parametrize("late", [.0, .05, .2])
+def test_a_cue_in_a_file_the_reader_has_not_read_is_not_a_cut(engine, late):
+    opened = snap(OTHER, " Selezione: 0'04.00 - 0'04.00 (0'00.00)")
+    cue = snap(OTHER, " Sezione (2 / 2): 0'04.00 - 0'09.00 (0'05.00)")
+    said = engine.run([(0, VK["C"])], [(0, opened), (late, cue)], stable=SELECTED)
+    assert [text for __, text, __i in said] == ["Cursore a 0:04,0"]
+
+
+@pytest.mark.parametrize("late", [.0, .05, .2])
+@pytest.mark.parametrize("old", [SEL_IT, PART_IT, " Selezione: 0'02.24 - 0'02.24 (0'00.00)"])
+def test_a_cut_of_a_selection_changed_with_the_mouse_does_not_say_the_old_one(engine, late, old):
+    """What the reader knows is old: the only thing said is where the cursor is, which is true."""
+    now = snap(AT("0'05.00"), " Selezione: 0'05.00 - 0'08.00 (0'03.00)")
+    cut = snap(" Totale: 0'20.01   Attuale: 0'05.00   (25%)", " Sezione (2 / 2): 0'05.00 - 0'20.01 (0'15.01)")
+    said = engine.run([(0, VK["DELETE"])], [(0, now), (late, cut)], stable=snap(selection=old))
+    assert [text for __, text, __i in said] == ["Cursore a 0:05,0"]
+
+
+@pytest.mark.parametrize("start, end, length, left", [
+    ("0'02.04", "0'12.05", "0'10.02", "0'12.99"),   # as read on Windows: the difference is not always the same
+    ("0'00.00", "0'00.03", "0'00.03", "0'22.98"),   # one frame, at the beginning
+    ("0'00.99", "0'01.04", "0'00.05", "0'22.96"),
+    ("0'22.98", "0'23.01", "0'00.03", "0'22.98"),   # one frame, at the end
+    ("0'12.05", "0'23.01", "0'10.96", "0'12.05")])
+def test_true_cuts_are_still_said(engine, start, end, length, left):
+    before = snap(AT(start), f" Selezione: {start} - {end} ({length})")
+    after = snap(f" Totale: {left}   Attuale: {start}   (9%)", f" Sezione (1 / 1): 0'00.00 - {left} ({left})")
+    said = engine.run([(0, VK["DELETE"])], [(0, before), (.05, after)])
+    assert len(said) == 1 and said[0][1].startswith("Tagliato da ")
 
 
 def test_space_after_the_prelistening_ended_starts_and_is_silent(engine):

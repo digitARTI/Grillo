@@ -819,9 +819,11 @@ tasti da 1 a 4 dicono l'estremo che impostano: «Fine selezione 0:14,5, durata 1
 Control + Inizio e Control + Fine, Control + A, Control + K e Control + R dicono la selezione: «Inizio 0:02,2, fine
 0:14,5, durata 12,3 secondi», oppure «Nessuna selezione». Canc, C e Control + X dicono che cosa è stato tagliato:
 «Tagliato da 0:02,2 a 0:14,5, durata 12,3 secondi. Cursore a 0:02,2». Con il solo inizio della selezione impostato,
-Canc e C creano un punto di taglio, e Grillo dice la nuova sezione. Control + Z dice «Annullato. Cursore a …». Taglia,
-Incolla, Annulla e i comandi della selezione dicono lo stesso quando li scegli nel menu Modifica, e dopo senti la
-finestra in cui sei tornato. Spazio o S, quando fermano l'audio, dicono dove
+Canc e C creano un punto di taglio, e Grillo dice la nuova sezione. Se avevi cambiato la selezione con il mouse, Grillo
+può non sapere che cosa è stato tagliato: allora dice solo dove è il cursore. Control + Z dice «Annullato. Cursore a …»,
+ma dopo un taglio mp3DirectCut può aprire invece il suo avviso (vedi sotto), e senti quello. Taglia, Incolla, Annulla e
+i comandi della selezione dicono lo stesso quando li scegli nel menu Modifica; senti anche la finestra in cui sei
+tornato, di solito dopo. Spazio o S, quando fermano l'audio, dicono dove
 è arrivato: «Fermo a 0:06,8»; quando parte Grillo tace per non coprirlo, e durante la riproduzione Grillo + P dice a
 che punto è. Grillo + P dice posizione e selezione, premuto due volte in fretta anche la durata
 del file; «leggi selezione» legge la selezione; il comando della barra di stato legge la riga sul file (formato,

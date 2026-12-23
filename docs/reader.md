@@ -784,8 +784,11 @@ keys 1 to 4 say the edge they set: «Selection end 0:14.5, length 12.3 seconds»
 Control + End, Control + A, Control + K and Control + R say the selection: «Start 0:02.2, end 0:14.5, length
 12.3 seconds», or «No selection». Delete, C and Control + X say what was cut: «Cut from 0:02.2 to 0:14.5, length
 12.3 seconds. Cursor at 0:02.2». With only the start of the selection set, Delete and C make a cue, and Grillo says the
-new part. Control + Z says «Undone. Cursor at …». Cut, Paste, Undo and the commands of the selection say the same
-when you choose them in the Edit menu, and after it you hear the window you are back in. Space or S, when they stop the audio, say where it got: «Stopped at 0:06.8»;
+new part. If you had changed the selection with the mouse, Grillo may not know what was cut: then it says only where
+the cursor is. Control + Z says «Undone. Cursor at …», but after a cut mp3DirectCut may open its notice instead (see
+below), and you hear that. Cut, Paste, Undo and the commands of the selection say the same when you choose them in the
+Edit menu; you also hear the window you are back in, usually after it. Space or S, when they stop the audio, say where
+it got: «Stopped at 0:06.8»;
 when it starts Grillo is silent, not to cover it, and during playback Grillo + P says where it is. Grillo + P
 says the position and the selection, twice quickly also the length of the file; «read selection» reads the
 selection; the status bar command reads the line about the file (format, ID3 tags, decoder), then position and
