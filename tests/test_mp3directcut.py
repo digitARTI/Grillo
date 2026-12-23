@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from grillo import i18n
-from grillo.app_modules import Module, Registry
+from grillo.app_modules import Module, Registry, mp3directcut
 from grillo.app_modules.mp3directcut import (PLAY_BUTTONS, Mp3DirectCutModule, PlayButton, position_value,
                                              selection_value, times)
 from grillo.consequences import snapshot
@@ -37,7 +37,8 @@ class FakeSource:
 
 
 @pytest.fixture(autouse=True)
-def language_it():
+def language_it(monkeypatch):
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: None)   # Windows is not asked: the last element said counts
     i18n.set_language("it")
     yield
     i18n.set_language("it")
@@ -259,13 +260,70 @@ def _with_focus(d):
     return Mp3DirectCutModule(SimpleNamespace(_last_element=d))
 
 
-def test_in_an_open_menu_the_keys_are_not_commands():
-    menu = _with_focus({"menu": True, "nome": "Taglia"})
-    assert menu.command_kind(VK["DOWN"], *NONE) is None and menu.command_kind(VK["SPACE"], *NONE) is None
-    assert menu.command_kind(0x0D, *NONE) == menu.command_kind(ord("T"), *NONE) == "menu"
+# The Edit menu of mp3DirectCut 2.40, as GetMenuString gives it: text, command id, unavailable
+EDIT_MENU = [("Tag &ID3 and file info...\tCtrl+I", 1027, False), ("", 0, False), ("&Undo\tCtrl+Z", 1022, False),
+             ("Cu&t (clipboard)\tCtrl+X", 1031, False), ("&Copy\tCtrl+C", 1032, False),
+             ("&Paste\tCtrl+V", 1033, True), ("Select &all\tCtrl+A", 1024, False),
+             ("&Remove selection\tCtrl+R", 1023, False), ("&Level...", 1021, False), ("&Last", 1019, False)]
+FILE_MENU = [("&Open...\tCtrl+O", 1010, False), ("&Close\tCtrl+F4", 1011, False)]
+ENTER, ESC = 0x0D, 0x1B
+CUT_ITEM = {"menu": True, "classe_menu": "#32768", "nome": "Cut (clipboard)", "tipo": 50011, "di_menu": ["Ctrl+X"],
+            "abilitato": True, "posizione": 3, "quanti": 9, "rect": (), "hwnd": 9, "pid": 1}
+
+
+@pytest.fixture
+def menus(monkeypatch):
+    monkeypatch.setattr(mp3directcut, "_menus", lambda window: [FILE_MENU, EDIT_MENU])
+
+
+def _item(name, **more):
+    return _with_focus({**CUT_ITEM, "nome": name, **more})
+
+
+def test_the_command_chosen_in_a_menu_is_known_by_its_id(menus):
+    assert _item("Cut (clipboard)").command_kind(ENTER, *NONE) == "cut"
+    assert _item("Undo").command_kind(ENTER, *NONE) == "undo"
+    assert _item("Select all").command_kind(ENTER, *NONE) == "select"
+    assert _item("Paste").command_kind(ENTER, *NONE) is None   # unavailable
+    assert _item("Open...").command_kind(ENTER, *NONE) is None   # another file: not a cut
+    assert _item("gone").command_kind(ENTER, *NONE) is None
+    letters = _item("Undo")   # the letters are those of the menu the item is in
+    assert letters.command_kind(ord("T"), *NONE) == "cut"
+    assert letters.command_kind(ord("L"), *NONE) is None   # two items with this letter: it only moves
+
+
+def test_in_an_open_menu_the_keys_are_not_commands(menus):
+    menu = _with_focus(CUT_ITEM)
+    for key in ("DOWN", "SPACE", "DELETE", "1", "B"):
+        assert menu.command_kind(VK[key], *NONE) is None
     assert _with_focus({"tipo": 50011}).command_kind(VK["DOWN"], *NONE) is None   # the menu bar
-    assert not menu.confirms("menu")   # a letter that only moves in the menu changes nothing: silent
-    assert _with_focus({"tipo": 50032}).command_kind(0x0D, *NONE) is None
+    assert _with_focus({"tipo": 50032}).command_kind(ENTER, *NONE) is None
+
+
+def test_when_the_menu_has_closed_the_keys_are_commands_again(menus, monkeypatch):
+    """The last element said is still the item for a while: what counts is what Windows says."""
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (False, "mp3DCWndClass"))
+    menu = _with_focus(CUT_ITEM)
+    assert menu.command_kind(ENTER, *NONE) == "cut"   # the key that closed it
+    assert menu.command_kind(ENTER, *NONE) is None
+    for key, expected in (("LEFT", "move"), ("SPACE", "play"), ("DELETE", "cut"), ("1", "begin"), ("B", "begin"),
+                          ("C", "cut"), ("UP", "to_begin")):
+        assert menu.command_kind(VK[key], *NONE) == expected
+    menu = _with_focus(CUT_ITEM)
+    assert menu.command_kind(ord("T"), *NONE) == "cut"   # read after the letter has already closed the menu
+    menu = _with_focus(CUT_ITEM)
+    assert menu.command_kind(ESC, *NONE) is None and menu.command_kind(VK["C"], *NONE) == "cut"
+    bar = _with_focus({"tipo": 50011, "nome": "Edit"})
+    assert bar.command_kind(VK["DOWN"], *NONE) == "to_end"
+
+
+def test_the_focus_of_windows_tells_the_two_fields(monkeypatch):
+    graph = _with_focus({"tipo": 50032})
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (False, "Edit"))   # Control+P, and its focus not said yet
+    assert graph.command_kind(VK["1"], *NONE) is None
+    field = _with_focus({"tipo": 50004})
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (False, "mp3DCWndClass"))   # Esc: back to the graph
+    assert field.command_kind(VK["LEFT"], *NONE) == "move"
 
 
 def test_in_the_position_and_selection_fields_the_digits_are_not_commands():
@@ -273,12 +331,174 @@ def test_in_the_position_and_selection_fields_the_digits_are_not_commands():
     assert field.command_kind(VK["1"], *NONE) is None and field.command_kind(VK["UP"], *NONE) is None
 
 
-def test_a_command_chosen_in_a_menu_is_told_from_what_changed():
-    selected, cut = snap(selection=SEL_IT), snap(" Totale: 0'10.69   Attuale: 0'02.24   (20%)", PART_IT)
-    assert m.consequence("menu", selected, cut) == "Tagliato da 0:02,2 a 0:14,5, durata 12,3 secondi. Cursore a 0:02,2"
-    assert m.consequence("menu", selected, snap()) == "Nessuna selezione"
-    assert m.consequence("menu", snap(), selected) == "Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi"
-    assert m.consequence("menu", snap(), snap("Totale: 0'23.01   Attuale: 0'05.00   (20%)")) == ""
+def test_a_very_short_selection_has_two_different_ends():
+    short = snap(selection=" Selezione: 0'02.24 - 0'02.27 (0'00.03)")
+    assert m.consequence("select", snap(), short) == "Inizio 0:02,24, fine 0:02,27, durata 0,03 secondi"
+    after = snap(" Totale: 0'22.98   Attuale: 0'02.24   (9%)")
+    assert m.consequence("cut", short, after) == \
+        "Tagliato da 0:02,24 a 0:02,27, durata 0,03 secondi. Cursore a 0:02,2"
+
+
+def test_a_cut_is_settled_only_when_something_was_cut():
+    selected, playing = snap(selection=SEL_IT), snap(selection=SEL_IT, playing="playing")
+    cut = snap(" Totale: 0'10.69   Attuale: 0'02.24   (20%)", PART_IT)
+    assert m.settled("cut", selected, cut, 0.05)
+    assert not m.settled("cut", playing, selected, 0.05)   # the prelistening had ended by itself: nothing cut yet
+    assert not m.settled("cut", playing, selected, 0.5)
+    cue = snap(selection=" Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)")
+    assert m.settled("cut", snap(), cue, 0.05)
+    assert m.settled("cut", snap(selection=" Selezione: 0'02.24 - 0'02.24 (0'00.00)"), cue, 0.05)
+    other = snap(selection=" Sezione (1 / 2): 0'00.00 - 0'02.24 (0'02.24)")
+    assert not m.settled("cut", cue, other, 0.05)   # playback had only gone into another part
+
+
+# --- through the reader's engine -----------------------------------------------------------------------------------
+
+MAIN = {"nome": "prova.mp3 - mp3DirectCut", "tipo": 50032, "classe": "mp3DCWndClass", "rid": (1,), "pid": 1, "hwnd": 1,
+        "abilitato": True}
+AT = " Totale: 0'23.01   Attuale: {}   (9%)".format
+
+
+class Engine:
+    """The real Reader on a clock of its own: keys at their times, and the program that changes at its times."""
+
+    def __init__(self, reader, monkeypatch, l):
+        from grillo import platform
+
+        self.l, self.reader, self.now, self.said = l, reader, 100.0, []
+        clock = SimpleNamespace(perf_counter=lambda: self.now, monotonic=lambda: self.now, time=lambda: self.now)
+        monkeypatch.setattr(reader, "time", clock)
+        monkeypatch.setattr(platform, "MAC", False)
+        monkeypatch.setattr(reader, "_foreground", lambda: 1)
+        monkeypatch.setattr(reader, "key_guard", SimpleNamespace(protection=lambda w: None))
+        monkeypatch.setattr(reader, "snapshot", lambda fields: self.snap_now())
+        l.voice.say = lambda text, interrupt=True, **k: self.said.append((round(self.now - 100, 2), text, interrupt))
+        l.braille = SimpleNamespace(message=lambda *a, **k: None, with_cursor=lambda: True, version=0)
+        l._element_to_braille = lambda *a, **k: None
+        l._line_to_braille = lambda *a, **k: True
+        self.module = l.module = Mp3DirectCutModule(l)
+        self.module.menu_open = lambda last: False   # the menu has closed at the key
+        self.module.line_and_position = lambda d: None
+        l.app_modules = SimpleNamespace(for_device=lambda d, w: l.module, app_modules=[], default=l.module)
+        l._focus_now = lambda: dict(MAIN)
+        l._window = l._fields_window = 1
+        l._fields = [1]
+
+    def snap_now(self):
+        return [s for since, s in self.timeline if self.now - 100 >= since - 1e-9][-1]
+
+    def run(self, keys, timeline, last=MAIN, stable=None, until=1.2):
+        self.timeline, l = timeline, self.l
+        l._stable, l._last_element, l._last_at = stable or timeline[0][1], dict(last), 90.0
+        keys = list(keys)
+        while self.now < 100 + until:
+            while keys and self.now - 100 >= keys[0][0] - 1e-9:
+                l._key(keys.pop(0)[1], "", self.now)
+            while not l._q.empty():
+                job = l._q.get_nowait()
+                getattr(l, self.reader._JOBS[job[0]])(*job[1:])
+            if l._verify and self.now >= l._verify - 1e-9:
+                l._verify = 0.0
+                l._look_again()
+            if l._settle_next and self.now >= l._settle_next[0] - 1e-9:
+                l._consequence(*l._settle_next[1:])
+            self.now = round(self.now + 0.01, 4)
+        return self.said
+
+
+@pytest.fixture
+def engine(fake_reader, monkeypatch, menus):
+    from grillo import reader
+
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (False, "mp3DCWndClass"))   # no menu open, the focus on the graph
+    return Engine(reader, monkeypatch, fake_reader)
+
+
+SELECTED = snap(selection=SEL_IT)
+CUT = snap(" Totale: 0'10.69   Attuale: 0'02.24   (20%)", PART_IT)
+CUT_SAID = "Tagliato da 0:02,2 a 0:14,5, durata 12,3 secondi. Cursore a 0:02,2"
+
+
+def test_the_focus_back_from_the_menu_does_not_cover_what_was_cut(engine):
+    said = engine.run([(0, ENTER)], [(0, SELECTED), (.05, CUT)], CUT_ITEM)
+    assert [(text, interrupt) for __, text, interrupt in said] == [
+        (CUT_SAID, False), ("prova.mp3 - mp3DirectCut, finestra", False)]
+
+
+def test_the_focus_back_from_the_menu_still_interrupts_when_nothing_was_said(engine, monkeypatch):
+    monkeypatch.setattr(mp3directcut, "_gui", lambda: (True, "mp3DCWndClass"))
+    said = engine.run([(0, ESC)], [(0, SELECTED)], CUT_ITEM)
+    assert [(text, interrupt) for __, text, interrupt in said] == [("prova.mp3 - mp3DirectCut, finestra", True)]
+
+
+def test_an_arrow_right_after_the_menu_is_said(engine):
+    moved = snap(" Totale: 0'10.69   Attuale: 0'03.24   (30%)", PART_IT)
+    said = engine.run([(0, ENTER), (.2, VK["RIGHT"])], [(0, SELECTED), (.05, CUT), (.22, moved)], CUT_ITEM)
+    assert "0:03,2" in [text for __, text, __i in said]
+
+
+def test_another_file_opened_from_the_menu_is_not_a_cut(engine):
+    other = snap(" Totale: 0'05.00   Attuale: 0'00.00   (0%)", " Sezione (1 / 1): 0'00.00 - 0'05.00 (0'05.00)")
+    said = engine.run([(0, ENTER)], [(0, SELECTED), (.05, other)], {**CUT_ITEM, "nome": "altro.mp3"})
+    assert [text for __, text, __i in said] == ["prova.mp3 - mp3DirectCut, finestra"]
+
+
+def test_undo_from_the_menu_is_said(engine):
+    said = engine.run([(0, ENTER)], [(0, CUT), (.05, SELECTED)], {**CUT_ITEM, "nome": "Undo"})
+    assert said[0][1] == "Annullato. Cursore a 0:02,2"
+
+
+def test_cut_from_the_menu_without_a_selection_says_nothing_of_its_own(engine):
+    """mp3DirectCut answers «Not possible» with a dialog of its own: no cue is made from the menu."""
+    said = engine.run([(0, ENTER)], [(0, snap())], CUT_ITEM)
+    assert [text for __, text, __i in said] == ["prova.mp3 - mp3DirectCut, finestra"]
+
+
+def test_a_cue_is_said(engine):
+    point = snap(selection=" Selezione: 0'02.24 - 0'02.24 (0'00.00)")
+    cue = snap(selection=" Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)")
+    said = engine.run([(0, VK["DELETE"])], [(0, point), (.05, cue)])
+    assert [text for __, text, __i in said] == ["Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)"]
+
+
+@pytest.mark.parametrize("late", [.05, .1, .2, .4])
+def test_up_is_said_also_when_the_program_is_slow(engine, late):
+    said = engine.run([(0, VK["UP"])], [(0, snap(AT("0'10.00"), SEL_IT)), (late, snap(AT("0'02.24"), SEL_IT))])
+    assert [text for __, text, __i in said] == ["Inizio selezione 0:02,2"]
+
+
+def test_up_where_the_edge_already_is_is_said_once(engine):
+    assert [text for __, text, __i in engine.run([(0, VK["UP"])], [(0, SELECTED)])] == ["Inizio selezione 0:02,2"]
+
+
+PRELISTENED = snap(AT("0'14.00"), SEL_IT, "playing")   # the last reading, before the prelistening ended by itself
+ENDED = snap(AT("0'14.00"), SEL_IT)
+
+
+@pytest.mark.parametrize("late", [.03, .08, .3])
+def test_a_cut_after_the_prelistening_ended_by_itself(engine, late):
+    said = engine.run([(0, VK["DELETE"])], [(0, ENDED), (late, CUT)], stable=PRELISTENED)
+    assert [text for __, text, __i in said] == [CUT_SAID]
+
+
+def test_nothing_cut_after_the_prelistening_is_not_said(engine):
+    assert engine.run([(0, VK["DELETE"])], [(0, ENDED)], stable=PRELISTENED) == []
+    assert engine.l._stable == ENDED
+
+
+def test_space_after_the_prelistening_ended_starts_and_is_silent(engine):
+    started = snap(AT("0'14.10"), SEL_IT, "playing")
+    assert engine.run([(0, VK["SPACE"])], [(0, ENDED), (.08, started)], stable=PRELISTENED) == []
+
+
+def test_space_that_stops_says_where(engine):
+    said = engine.run([(0, VK["SPACE"])], [(0, PRELISTENED), (.03, ENDED)])
+    assert [text for __, text, __i in said] == ["Fermo a 0:14,0"]
+
+
+def test_an_arrow_after_the_prelistening_ended_says_the_new_position(engine):
+    said = engine.run([(0, VK["LEFT"])], [(0, ENDED), (.08, snap(AT("0'13.00"), SEL_IT))], stable=PRELISTENED)
+    assert [text for __, text, __i in said] == ["0:13,0"]
 
 
 def test_undo_and_paste():

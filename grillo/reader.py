@@ -30,7 +30,7 @@ from .dictionary import Pronunciation
 from . import labels
 from .labels import LABELS
 from .app_modules import Registry
-from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
+from .consequences import SETTLE_MAX, SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
 from .gestures import Gestures
 from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling
 from .i18n import _, current_language
@@ -529,6 +529,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._settler: Settler | None = None
         self._settle_read: Snapshot | None = None   # the last reading while settling
         self._settle_next: tuple[float, int, str, float] | None = None  # (when, generation, kind, key time)
+        self._consequence_said = False      # a consequence of the last key has been said (see _focus)
         self._confirmed = False             # the command of the pending wait has already been confirmed (see confirms)
         self._consequence_gen = 0           # one per key: a consequence of an older key is not said
         self._spoken: deque[str] = deque(maxlen=8)  # what the reader said since the last key (for the consequences)
@@ -982,9 +983,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         tab, self._tab = self._tab, None
         if (tab and t - tab[1] < AFTER_CHANGE and d.get("tipo") != _TAB and tab[0] != d.get("nome")):
             text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: which page we ended up in
+        # Back from a menu whose command has just been said (what was cut): the window comes after it, not over it.
+        after_command = self._consequence_said and bool((self._last_element or {}).get("menu"))
         self._last_element, self._last_at = d, t
         log.info("Focus: %s", said(text))
-        self.voice.say(text, since=since)
+        self.voice.say(text, since=since, interrupt=not after_command)
         # After speaking: the line where the cursor is, to say what Backspace deletes.
         self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
         # On the bar: in a field the line with the cursor, otherwise the element.
@@ -1027,6 +1030,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
         self._read = None
+        self._consequence_said = False
         self._progress_waiting = ""   # said late it would come on top of what the key does
         selecting = shift and vk in _MOVES and vk != 0x2E
         if not selecting and vk not in CTRL | SHIFT | ALT | WIN and not (ctrl and vk in _KEEP_SELECTION):
@@ -1155,9 +1159,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if quiet and not self._confirmed and self.module.confirms(kind):
             # A command that changes nothing watched (a split): it is confirmed with the fields as they are. The
             # reading goes on in silence: a slow undo that lands later must still become the new "before".
-            self._confirmed = True
-            self._say_consequence(kind, self._stable, after, t)
+            # Not confirmed if the module has nothing to say yet: the program is slow, and the change is still to come.
+            self._confirmed = self._say_consequence(kind, self._stable, after, t)
         result = self._settler.step(after, now, moving)
+        if result and kind and not self._confirmed and not self.module.settled(kind, self._stable, after, now - t):
+            result = None if now - t <= SETTLE_MAX else False
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return
@@ -1172,16 +1178,19 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return
         self._say_consequence(kind, before, shown, t)
 
-    def _say_consequence(self, kind: str, before: Snapshot, shown: Snapshot, t: float) -> None:
-        """Says (voice and braille) what the module makes of the command, or the generic sentence."""
+    def _say_consequence(self, kind: str, before: Snapshot, shown: Snapshot, t: float) -> bool:
+        """Says (voice and braille) what the module makes of the command, or the generic sentence. True if there was
+        something to say."""
         phrase = self.module.consequence(kind, before, shown)
         if phrase is None:
             phrase = generic_phrase(self._fields, before, shown)
         if not phrase:
-            return
+            return False
         log.info("Consequence (%s): %s", kind, said(phrase))
         self.voice.say(phrase, interrupt=False, since=t)
         self.braille.message(phrase, time.perf_counter())
+        self._consequence_said = True
+        return True
 
     def _focus_now(self) -> dict | None:
         """The element that has the focus: what UI Automation says, refined by its program's module

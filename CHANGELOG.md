@@ -7,8 +7,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 - mp3DirectCut: B, N and the keys 1 to 6 say the selection also while a cut is prelistened (F4 to F9), when Grillo said
   nothing; a cut says from where to where; Up and Down say the edge of the selection even when the cursor is already
-  there; Delete with only the start set says the new part, not «Cut 0.0 seconds». A cut or a selection
-  chosen in the Edit menu is said too; in the menus and in the two time fields the keys are no longer taken for commands.
+  there; Delete with only the start set says the new part, not «Cut 0.0 seconds». A cut, a paste, an undo or a
+  selection chosen in the Edit menu is said too, before the window you are back in; in the menus and in the two time
+  fields the keys are no longer taken for commands. After a prelistening that ended by itself, Space no longer says
+  «Stopped at» and Delete says a cut only when something was cut.
 
 ## 0.2.18 (2026-12-21)
 
