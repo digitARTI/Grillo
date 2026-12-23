@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, instance, model_fetch,
-               secure_settings, settings, unexpected, updater, channel)
+               secure_settings, settings, unexpected, updater, channel, versions)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -99,7 +99,8 @@ def say_without_core(text: str) -> None:
     """The Mac, no reader to speak: the system's `say`, with the Apple voice of Grillo's language if there is one
     (otherwise the system's own voice), and the Terminal shows it. It never waits for the voice."""
     print(text, flush=True)  # the supervisor ends with os._exit: unflushed, a redirected output loses it
-    command = ["say", text]
+    spoken = versions.normalize(text)  # no dictionary here: a voice can take the 0.2 of 0.2.19 for a date
+    command = ["say", spoken]
     try:
         from . import languages
         from .mac import apple_voice
@@ -108,7 +109,7 @@ def say_without_core(text: str) -> None:
 
         voice = apple_voice._pick(list(AVFoundation.AVSpeechSynthesisVoice.speechVoices()), languages.profile().code)
         if voice is not None:
-            command = ["say", "-v", str(voice.name()), text]
+            command = ["say", "-v", str(voice.name()), spoken]
     except Exception:
         unexpected.note()
         log.warning("No Apple voice found for the message without a reader: using the system's voice")

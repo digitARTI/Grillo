@@ -213,7 +213,7 @@ def _mac_app() -> dict | None:
 
 
 def _mac_base(value) -> int:
-    """base_mac of a manifest or of mac-app.json: 1 when it is missing (the releases up to 0.2.18) or not a number."""
+    """base_mac of a manifest or of mac-app.json: 1 when it is missing (the releases up to 0.2.19) or not a number."""
     try:
         return int(value)
     except (TypeError, ValueError):

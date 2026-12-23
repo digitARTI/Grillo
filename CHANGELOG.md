@@ -11,6 +11,13 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS from the source code: the app and a copy of the source cannot run together, because they share the settings.
 - On Windows too: if two parts of Grillo fail after an update, Grillo now restarts once, not twice.
 - On Windows too: the packages carry more license texts, among them the LGPL of PySide6 (the Qt libraries).
+- Version numbers: with some Windows voices the «0.2» of «Grillo 0.2.19» was heard as a date («zero febbraio»), at the
+  notices of the updates. The dots of a version now reach every voice in words, «zero point 2 point 19», wherever it is
+  written (Firefox 145.0.2, 10.0.19045, a network address, a file name), also in the installer. On the screen and in
+  braille nothing changes; dates, times, amounts and decimal numbers are said as before.
+
+## 0.2.19 (2026-12-23)
+
 - mp3DirectCut: B, N and the keys 1 to 6 say the selection also while a cut is prelistened (F4 to F9), when Grillo said
   nothing; a cut says from where to where; Up and Down say the edge of the selection even when the cursor is already
   there; Delete with only the start set says the new part, not «Cut 0.0 seconds». A cut, a paste, an undo or a
@@ -24,6 +31,25 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
   together are read once. Of a long text you hear the opening, how many items were skipped and the last one;
   a long paragraph that does not fit is said in part, then «Text cut short».
+- Assistant, confirmations: the time to answer starts when the voice has finished the question, and a key pressed as the
+  question starts does not count. A yes counts only for what was asked: if meanwhile the button, the active field, the
+  question of the dialog or the recipient changed, or a dialog opened in front of the window, nothing is done and Grillo
+  says so. Before a message is sent the question says the recipient too, but only when it is certain: whole addresses,
+  and one message in the window. Names that hide a button that sends, deletes or buys (letters of other alphabets,
+  invisible characters) ask as well.
+- Assistant: the text goes only in the field that was clicked, or in the one that the click opened: if that field is
+  gone or the cursor is elsewhere nothing is written or deleted, and Grillo says so; if the assistant then writes
+  elsewhere, you hear in which field. What was stopped is said to be not done only if nothing after it may have done the
+  same; otherwise you hear that a step was stopped and to check the result. After an action that failed or that you
+  refused, the others of the same step are not done. The assistant now knows whether a check box, a radio button or a
+  tab is on. A button behind a dialog is no longer pressed, nor said to be. On the Mac the active field is asked to the
+  program in front: on some Macs the system never answers, and nobody noticed that it had changed.
+- The pictures of the screen for the model: password fields could stay uncovered, and no longer do, in a window in front
+  of the one described, in a browser just opened or going to another page, in a page that scrolls and, on the Mac, in
+  long pages. When it cannot be known whether they are all covered, the picture is not taken, and Grillo says why (it
+  said that the model did not know the name). On the Mac long pages are also much faster. A picture takes about a
+  second.
+- Assistant: the text of a PowerShell command that breaks or does not finish in time no longer ends up in the log.
 
 ## 0.2.18 (2026-12-21)
 

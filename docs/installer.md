@@ -62,7 +62,7 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 **The installer's voice** (`installatore/voce.iss`, included in `grillo.iss`). Whoever installs Grillo for the first
 time often does not have a screen reader yet. The installer and the uninstaller say by themselves, with a Windows voice
 in the installer's language (SAPI, no extra files), which page you are on and what to press:
-- at the opening the version and «Enter to go on, Esc to cancel»; then every page (folder, options, «ready»), the
+- at the opening the version, its dots in words («zero point 2 point 19»: a voice can take 0.2 for a date), and «Enter to go on, Esc to cancel»; then every page (folder, options, «ready»), the
   progress in quarters during the copy, the preparation of Python and the end. The options page says how many check
   boxes it has and each one with its state; then the arrows say every box they reach, and Space says the new state;
 - when uninstalling, the confirmation, the question about the data («the answer already chosen is No») and that Grillo

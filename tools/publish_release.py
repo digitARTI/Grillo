@@ -128,7 +128,7 @@ MAC_LIBRARIES = "requirements-mac.lock"
 
 
 def mac_base_of(text: str) -> int:
-    """MAC_BASE in the text of grillo/version.py; 1 where it is not there yet (up to 0.2.18), as a manifest without
+    """MAC_BASE in the text of grillo/version.py; 1 where it is not there yet (up to 0.2.19), as a manifest without
     base_mac counts."""
     m = re.search(r"(?m)^MAC_BASE = (\d+)", text)
     return int(m.group(1)) if m else 1

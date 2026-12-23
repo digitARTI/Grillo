@@ -11,7 +11,7 @@ new user yet.
 
 ## Install Grillo as an app
 
-The command works with the releases after 0.2.18, the first ones that carry the Mac files.
+The command works with the releases after 0.2.19, the first ones that carry the Mac files.
 
 You need a Mac with an Apple chip or an Intel processor and an Internet connection. You do not need git, Python or an
 administrator password.

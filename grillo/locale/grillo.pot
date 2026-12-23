@@ -226,6 +226,10 @@ msgstr ""
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ""
 
+#: grillo/llm.py
+msgid "A dialog has opened in front of the window."
+msgstr ""
+
 #: grillo/model_download.py
 msgid "A downloaded model fails the check: I am discarding it."
 msgstr ""
@@ -244,6 +248,15 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
+msgstr ""
+
+#: grillo/llm.py
+msgid "A step had been stopped: check the result."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "A step that you had confirmed had not worked: {question}. Check the result."
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -1876,10 +1889,41 @@ msgstr ""
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
 
+#: grillo/llm.py
+msgid "I did not press the keys: the program does not say which field is active."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not press {keys}: the cursor was not where I had clicked, {field}."
+msgstr ""
+
 #: grillo/reader.py
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not write: meanwhile the cursor had moved."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not write: the click before it had not worked."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not write: the cursor was not where I had clicked, {field}."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not write: the step before it had not worked."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I do not know whether this was done: {question}. Check the result."
 msgstr ""
 
 #: grillo/understand.py
@@ -1938,6 +1982,21 @@ msgstr ""
 
 #: grillo/model_fetch.py
 msgid "I will try again when Grillo starts again."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}, not in {clicked}."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote, but I do not know whether the text is in {field}."
 msgstr ""
 
 #: grillo/settings.py
@@ -2314,6 +2373,10 @@ msgstr ""
 msgid "May"
 msgstr ""
 
+#: grillo/llm.py
+msgid "Meanwhile something changed in the window."
+msgstr ""
+
 #: grillo/settings.py
 msgid "Measure the system charts always"
 msgstr ""
@@ -2488,6 +2551,11 @@ msgstr ""
 
 #: grillo/command_gate.py
 msgid "Not available on Windows prompts."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "Not done, although you confirmed it: {question}."
 msgstr ""
 
 #: grillo/reader.py
@@ -6487,6 +6555,13 @@ msgstr ""
 #, python-brace-format
 msgid "{names} and {last}"
 msgstr ""
+
+#: grillo/screen.py
+#, python-brace-format
+msgid "{names} and {n} more"
+msgid_plural "{names} and {n} more"
+msgstr[0] ""
+msgstr[1] ""
 
 #: grillo/reader_start.py
 #, python-brace-format

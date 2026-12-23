@@ -13,7 +13,7 @@ persona nuova.
 
 ## Installare Grillo come app
 
-Il comando funziona con le release successive alla 0.2.18, le prime che portano i file per il Mac.
+Il comando funziona con le release successive alla 0.2.19, le prime che portano i file per il Mac.
 
 Serve un Mac con chip Apple o con processore Intel e una connessione a Internet. Non servono git, Python né la password di
 amministratore.

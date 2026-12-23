@@ -310,6 +310,14 @@ def _turns(closed: threading.Event):
             yield
 
 
+def _no_picture(e: Exception) -> str:
+    """What to say if e is a picture not taken because of the passwords; empty for any other error."""
+    from .passwords import CannotTell
+
+    return _("I did not take the picture: the program does not say whether there are passwords on the screen. "
+             "Try again.") if isinstance(e, CannotTell) else ""
+
+
 class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     """The reader: the queue of what happens, and what it says. Four parts of it are in files of their own
     (reader_braille.py, reader_chart.py, reader_progress.py, reader_review.py); its start and its end are in reader_start.py."""
@@ -1957,12 +1965,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             try:
                 answer = work(window)
             except Exception as e:
-                from .passwords import CannotTell
-
-                if isinstance(e, CannotTell):
-                    answer = _("I did not take the picture: the program does not say whether there are passwords on "
-                               "the screen. Try again.")
-                else:
+                answer = _no_picture(e)
+                if not answer:
                     log.exception("Error in a background job")
                     answer = _("Something went wrong.")
             self._q.put((event, n, answer, t))
@@ -2437,7 +2441,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                     name = (r or {}).get("testo", "")
                 else:
                     name = understand.name_from(role, image)
-            except Exception:
+            except Exception as e:
+                reason = _no_picture(e)
+                if reason:  # the model was not asked: it is not that it does not know
+                    self._q.put(("risposta", n, reason, time.perf_counter()))
+                    return
                 log.exception("Name from vision failed")
                 name = ""
             self._q.put(("proposta_nome", n, d, name))

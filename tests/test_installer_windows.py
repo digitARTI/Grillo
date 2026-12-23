@@ -936,7 +936,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  VoicePage(CurPageID, '1');
+  VoicePage(CurPageID, '0.2.10');
 end;
 
 // With this function, as in grillo.iss, Inno shows the Preparing page.
@@ -966,6 +966,8 @@ def test_each_page_is_said_once(tmp_path):
     m = _messages("en")
     for name in ("VoicePreparing", "VoiceInstalling"):
         assert said.count(m[name]) == 1, (name, said)
+    start = m["VoiceStart"].replace("%1", "zero point 2 point 10")
+    assert [line for line in said if line.startswith(start)], said
 
 
 def _probe(exe: Path, *parameters: str) -> None:

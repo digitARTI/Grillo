@@ -28,6 +28,7 @@ from .i18n import _
 from .languages import profile
 from .dates import normalize as _dates
 from .file_names import normalize as _file_names
+from .versions import normalize as _versions
 
 log = logging.getLogger("grillo.dictionary")
 
@@ -127,10 +128,11 @@ class Pronunciation:
         """integrate=False: only the user's dictionary. Used for the text of a field or a
         document, where a rewritten English word would hide what is really written.
         With integrate, file names are also split into words (file_names), before the dictionary.
-        Dates and times are said in words (dates), also in a document: 12/03/24 is a date there too. dates=False: they
-        stay as written, for a text that a voice of another language says (the words would be in Grillo's)."""
+        Dates and times are said in words (dates), and so are the dots of a version number (versions), also in a
+        document: 12/03/24 is a date there too. dates=False: they stay as written, for a text that a voice of another
+        language says (the words would be in Grillo's)."""
         if integrate:
             text = _file_names(text)
         if dates:
-            text = _dates(text)
+            text = _versions(_dates(text))
         return _apply(self._all if integrate else self._own, text)

@@ -44,7 +44,7 @@ from typing import Callable
 import numpy as np
 
 from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
-from . import secure_mode, secure_settings, voice_language, voices
+from . import secure_mode, secure_settings, versions, voice_language, voices
 from .private_log import said
 from .settings import read
 from .languages import is_voice_language, profile
@@ -381,7 +381,8 @@ class Speaker:
                      written: bool) -> tuple[str, list[tuple[str, str]] | None]:
         """The sentence with its pronunciation, and its (piece, language) if a piece of it has another voice; None if
         it is all Grillo's. A voice of its own language reads a word as it is: no built-in respelling there, and no dates
-        in Grillo's words (nor in its own: 03/04 is another day in London and in New York)."""
+        in Grillo's words (nor in its own: 03/04 is another day in London and in New York). A version number (0.2.19) is
+        the same everywhere: it is said in the words of that language."""
         parts = None
         if read("reader.voice_by_language") and language != profile().code and self.has_voice(language):
             parts = voice_language.split(text, name, language)
@@ -392,6 +393,7 @@ class Speaker:
                 return self.pronunciation(text, integrate=not written), None
             parts = [(self.pronunciation(p, integrate=not written and not lang, dates=not lang), lang)
                      for p, lang in parts]
+            parts = [(versions.normalize(p, lang) if lang else p, lang) for p, lang in parts]
         return (" ".join(p for p, _ in parts), parts) if parts else (text, None)
 
     def has_voice(self, language: str) -> bool:

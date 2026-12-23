@@ -625,8 +625,9 @@ install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open
 
     tell "Grillo $SHOWN is installed." "Grillo $SHOWN è installato."
     if [ "$2" = 1 ]; then
-        open_app || speak "Grillo $SHOWN is installed, but I could not open it. Open Grillo from the Applications folder." \
-            "Grillo $SHOWN è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella Applicazioni."
+        # Without the version: a voice can take the 0.2 of 0.2.19 for a date (grillo/versions.py)
+        open_app || speak "Grillo is installed, but I could not open it. Open Grillo from the Applications folder." \
+            "Grillo è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella Applicazioni."
     elif [ "$APPS" = "$HOME/Applications" ]; then
         tell "Open Grillo from the Applications folder inside your home folder." \
             "Apri Grillo dalla cartella Applicazioni che sta nella tua cartella Inizio."

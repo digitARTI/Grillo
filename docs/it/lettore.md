@@ -376,6 +376,13 @@ touchpad](#il-rotore-sul-touchpad))
     ([grillo/languages](../../grillo/languages/__init__.py)).
   - Vale per tutte le voci, prima del dizionario, ma come le parole inglesi non per il testo di un
     campo o di un documento.
+- **Numeri di versione** ([grillo/versions.py](../../grillo/versions.py)): «0.2.19» si dice «zero punto 2 punto 19»,
+  perché alcune voci di Windows prendono «0.2» per una data. A video e in braille resta com'è scritto.
+  - Tre o più numeri uniti da punti sono una versione; un indirizzo di rete (192.168.1.1) ha la stessa forma e si dice
+    allo stesso modo. Due numeri lo sono solo dopo «versione» o una «v»: altrove 0.2 è un numero decimale.
+  - Le date, le ore dopo «alle» e i numeri con le migliaia (1.234.567) non si toccano.
+  - Vale per tutte le voci e anche per il testo di un documento. Un testo letto da una voce di un'altra lingua ha le
+    parole di quella lingua, se è l'italiano o l'inglese.
 - **Etichette imparate** ([grillo/labels.py](../../grillo/labels.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.

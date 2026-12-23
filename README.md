@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.18) and is tested by its author and, in real use,
+> Grillo is in development (version 0.2.19) and is tested by its author and, in real use,
 > by the editorial team of Radio Risorse. The installer is not signed yet.
 > More tests by people who use a screen reader every day are the most useful contribution.
 
@@ -125,7 +125,7 @@ Open Terminal, paste this line and press Return:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
 ```
 
-It works with the releases after 0.2.18. The app is not signed by Apple. Read [Grillo on macOS](docs/macos.md) first: the
+It works with the releases after 0.2.19. The app is not signed by Apple. Read [Grillo on macOS](docs/macos.md) first: the
 permissions are turned on by hand, and not everything of Windows is there.
 
 ### From the source code

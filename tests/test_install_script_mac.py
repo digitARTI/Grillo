@@ -505,8 +505,8 @@ def test_an_open_that_is_refused_is_tried_again(mac):
 
 
 @pytest.mark.parametrize(("language", "text"), [
-    ("en-US", f"Grillo {VERSION} is installed, but I could not open it. Open Grillo from the Applications folder."),
-    ("it-IT", f"Grillo {VERSION} è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella "
+    ("en-US", "Grillo is installed, but I could not open it. Open Grillo from the Applications folder."),
+    ("it-IT", "Grillo è installato, ma non sono riuscito ad aprirlo. Apri Grillo dalla cartella "
               "Applicazioni."),
 ])
 def test_an_open_that_never_works_after_the_install_is_spoken(mac, language, text):
@@ -538,7 +538,7 @@ def test_an_open_that_never_brings_a_launcher_up_is_spoken(mac, stale):
     mac.opens(silent=99)
     said(mac.run("--from", mac.folder(), "--open", script=mac.script(*QUICK_OPEN)))
     assert len(opened(mac)) == 2
-    assert spoken(mac) == [f"Grillo {VERSION} is installed, but I could not open it. Open Grillo from the "
+    assert spoken(mac) == ["Grillo is installed, but I could not open it. Open Grillo from the "
                            "Applications folder."]
 
 

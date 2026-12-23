@@ -244,6 +244,17 @@ begin
   Say(Text);
 end;
 
+// «0.2.19» as «zero point 2 point 19»: a voice looked for a date in it and said «zero febbraio» for the 0.2. The same
+// words as grillo/versions.py.
+function SpokenVersion(Version: String): String;
+begin
+  Result := '.' + Version + '.';
+  while Pos('.0.', Result) > 0 do
+    StringChangeEx(Result, '.0.', '.zero.', True);
+  Result := Copy(Result, 2, Length(Result) - 2);
+  StringChangeEx(Result, '.', ' ' + CustomMessage('VoicePoint') + ' ', True);
+end;
+
 procedure VoiceStart();
 begin
   LastQuarter := 0;
@@ -264,7 +275,7 @@ begin
   if not StartSaid then  // on the first page that appears, whichever it is
   begin
     StartSaid := True;
-    Start := FmtMessage(CustomMessage('VoiceStart'), [Version]) + ' ';
+    Start := FmtMessage(CustomMessage('VoiceStart'), [SpokenVersion(Version)]) + ' ';
     if VoiceNote <> '' then
       Start := Start + VoiceNote + ' ';
   end;
