@@ -369,6 +369,13 @@ touchpad](#the-rotor-on-the-touchpad))
     ([grillo/languages](../grillo/languages/__init__.py)).
   - It applies to every voice, before the dictionary, but like the English words not to the text of a field or
     a document.
+- **Version numbers** ([grillo/versions.py](../grillo/versions.py)): «0.2.19» is said «zero point 2 point 19», because
+  some Windows voices take «0.2» for a date. On the screen and in braille it stays as written.
+  - Three or more numbers joined by dots are a version; a network address (192.168.1.1) has the same form and is said
+    the same way. Two numbers are one only after «version» or a «v»: elsewhere 0.2 is a decimal number.
+  - Dates, times after «at» and numbers with thousands (1.234.567) are not touched.
+  - It applies to every voice and also to the text of a document. A text read by a voice of another language gets the
+    words of that language, if it is Italian or English.
 - **Learned labels** ([grillo/labels.py](../grillo/labels.py)): for controls that have no name, like icons.
   - Grillo+E gives the element a name: type it and press Enter.
   - Grillo+Shift+E asks the vision model for the name, on the cut-out of the element: Enter saves it.

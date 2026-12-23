@@ -13,9 +13,9 @@ spaces ("Screenshot 2024-03-12 alle 10.15.22.png"). The rest of the sentence sta
   between letters and digits ("foto3");
 - dates (20240312, 2024-03-12, 12-03-2024, 12_03_24), with the time if it follows, are said as dates; with dots and
   a year of two digits not after a word such as "alle" or a date, where 21.01.16 is a time;
-- "v2" and "v1.0.3" become "version";
-- long numbers or ones with leading zeros are said digit by digit, "02" in words: some Windows voices take "0 2" for
-  a date ("zero febbraio");
+- "v2" and "v1.0.3" become "version"; without the "v" three or more numbers with dots (Setup-0.2.19) keep "dot";
+- long numbers or ones with leading zeros are said digit by digit, "0" and "02" in words: some Windows voices take
+  "0 2" for a date ("zero febbraio");
 - acronyms (IMG, CV, HTML) and words without vowels (bkp) are said letter by letter;
 - the extension, even a double one (".tar.gz"), is said after "dot".
 """
@@ -24,6 +24,7 @@ import datetime
 import re
 
 from .languages import FileNameWords, profile
+from .versions import words as version_words
 
 # The words that depend on the language (extensions, letter names, months, "dot", "version", the time)
 # are in the language profile (grillo/languages): only the way of splitting a name stays here.
@@ -40,6 +41,7 @@ _PIECES = re.compile(r"""
   | (?<!\d)(?P<g>\d{1,2})[-_.](?P<m>\d{1,2})[-_.](?P<a>\d{4})(?!\d)
   | (?<!\d)(?<!\d[-_.])(?P<g2>\d{2})(?P<sep>[-_.])(?P<m2>\d{2})(?P=sep)(?P<a2>\d{2})(?!\d|[-_.]\d)
   | (?<![^\W_])[vV](?P<versione>\d+(?:\.\d+)*)(?!\d)
+  | (?<!\d)(?<!\d\.)(?P<puntata>[0-9]+(?:\.[0-9]+){2,})(?!\d)
   | (?P<lettere>[^\W\d_]+)
   | (?P<cifre>\d+)
 """, re.X)
@@ -83,7 +85,7 @@ def _shouted(name: str) -> bool:
 
 
 def _spoken_number(digits: str, w: FileNameWords) -> str:
-    if len(digits) == 2 and digits[0] == "0":
+    if digits == "0" or (len(digits) == 2 and digits[0] == "0"):
         return " ".join(w.digits[int(d)] for d in digits)
     if len(digits) > 4 or (len(digits) > 1 and digits[0] == "0"):
         return " ".join(digits)
@@ -142,6 +144,8 @@ def _name(name: str, w: FileNameWords, after_time_word: bool = False) -> str:
             spoken += [data] if data else _simple(m.group(), w)
         elif m["versione"]:
             spoken.append(w.version.format(number=f" {w.dot} ".join(m["versione"].split("."))))
+        elif m["puntata"]:
+            spoken.append(version_words(m["puntata"], w.dot, w.digits[0]))
         elif m["lettere"]:
             spoken += [_word(p, w, shouted) for p in _split_capitals(m["lettere"])]
         else:

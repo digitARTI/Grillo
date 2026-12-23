@@ -343,6 +343,9 @@ def test_say_without_core_uses_the_voice_of_the_language(monkeypatch, capsys):
         voices[:] = [Voice("Samantha", "en-US")]
         s._say_without_core("Hello")
         assert started[1][0] == ["say", "Hello"]
+        s._say_without_core("Grillo 0.2.19 è disponibile.")  # a voice can take 0.2 for a date
+        assert started[2][0] == ["say", "Grillo zero punto 2 punto 19 è disponibile."]
+        assert "Grillo 0.2.19 è disponibile." in capsys.readouterr().out
     finally:
         s.hub.close()
 

@@ -97,6 +97,8 @@ class LanguageProfile:
     control_generic: frozenset[str]
     file_names: FileNameWords       # how file names are said (file_names.py)
     dates: DateWords                # how dates and times are said (dates.py)
+    version_point: str              # the "." of a version number, in words (versions.py)
+    version_words: tuple[str, ...]  # the words that say a version follows: after them 0.2 is one too, not a decimal
 
 
 _loaded: dict[str, LanguageProfile] = {}
