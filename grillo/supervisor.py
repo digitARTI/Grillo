@@ -137,6 +137,7 @@ class Supervisor:
         self.exit = threading.Event()
         self._open_pending = threading.Event()   # the settings were asked for and the interface was not linked yet
         self.core_ready = threading.Event()
+        self._guide_opened = False         # the first-run guide was asked of the interface (the Mac app)
         self.greeted = threading.Event()   # the core running now has finished its greeting ("salutato")
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
@@ -344,6 +345,19 @@ class Supervisor:
         if f.handed_over:
             extra["GRILLO_HANDED_OVER"] = "1"
         return extra
+
+    def _look_at_voiceover_again(self) -> None:
+        """The Mac, before the first reader that has its permissions: whoever turned VoiceOver on after Grillo, to give
+        them, must hear that it is turned off, and find it on again at the end. Found off, it changes nothing: if it was
+        on at the start, a reader restarted by hand meanwhile may have turned it off."""
+        try:
+            from .mac import safety
+
+            if safety.voiceover_running():
+                self._voiceover_looked = self.voiceover_at_start = True
+        except Exception:
+            unexpected.note()
+            log.exception("Whether VoiceOver is on was not found out again")
 
     def _wait_for_guardian(self, f: Child, voiceover: bool) -> None:
         """The Mac, before a core starts after another: the guardian of the one before (killed, or fallen) puts Caps
@@ -605,7 +619,10 @@ class Supervisor:
                 self._wait_for_guardian(f, voiceover=True)
                 if self.exit.is_set():
                     continue
-            self.start(who, restarting=True)
+            # The Mac: a reader that fell before the end of its greeting, which says how to have VoiceOver back, was not
+            # heard. The next one greets as it would have.
+            unheard = who == "nucleo" and sys.platform == "darwin" and not self.greeted.is_set()
+            self.start(who, restarting=f.restarting if unheard else True)
             if who != "nucleo":  # the core, when it restarts, says by itself that it restarted
                 self._say(_("{who} restarted.").format(who=self._who_says(who)))
 
@@ -620,6 +637,7 @@ class Supervisor:
                 return
             if who == "nucleo" and first:
                 self.core_ready.clear()  # until it is ready, what there is to say goes to the system's voice
+                self._look_at_voiceover_again()
             self._restart(who, first)
         self._tell_windows_soon(who)
 
@@ -670,6 +688,8 @@ class Supervisor:
             if since == "interfaccia":
                 self._say_fallback()
                 self._open_settings_now()
+                if self._guide_opened and not self._guide_done():   # it fell with the guide open
+                    self.hub.send("interfaccia", {"t": "apri", "cosa": "guida"})
         elif t == "scollegato":
             if since in self.children:
                 self.children[since].connected = False
@@ -997,7 +1017,7 @@ class Supervisor:
         """The Mac app: opens the first-run guide, if it was never done, when the reader has finished its greeting. A
         window that opens cuts what is being said, and the greeting tells whoever used VoiceOver how to have it back.
         The interface does not open it by itself (ui, _supervisor_opens_guide)."""
-        if read("general.first_start_done"):
+        if self._guide_done():
             return
         end = time.monotonic() + GREETING_WAIT
         reader = self.children["nucleo"]
@@ -1005,8 +1025,16 @@ class Supervisor:
             if time.monotonic() >= end:
                 log.warning("The reader has not finished its greeting in %.0f s: opening the guide", GREETING_WAIT)
                 break
+        if self._guide_done():   # opened from the menu meanwhile
+            return
         while not self.exit.is_set() and not self.hub.send("interfaccia", {"t": "apri", "cosa": "guida"}):
             self.exit.wait(0.5)   # the interface is not linked yet
+        self._guide_opened = True
+
+    @staticmethod
+    def _guide_done() -> bool:
+        settings.SETTINGS.reload()   # written by the interface, another process
+        return bool(read("general.first_start_done"))
 
     def _wait_for_core(self, deadline: float) -> bool:
         """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once

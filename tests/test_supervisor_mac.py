@@ -1054,6 +1054,38 @@ def test_who_gave_up_without_the_permissions_starts_again_with_them(make, log_fi
     t.join(10)
 
 
+@pytest.mark.parametrize("at_start, now", [(False, True), (True, True), (True, False)])
+def test_voiceover_turned_on_to_give_the_permissions_is_looked_at_again(make, log_file, monkeypatch, at_start, now):
+    """Turned on after Grillo, to reach System Settings: the reader says it turns it off, and puts it back at the end.
+    One that was on at the start still comes back at the end, even if a reader has turned it off meanwhile."""
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia"])
+    s.voiceover_on[0] = at_start
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file))
+    follow_now(s, monkeypatch, meanwhile=lambda: s.voiceover_on.__setitem__(0, now))
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2)
+    assert wait_for(lambda: len([x for x in lines(log_file) if x.startswith("nucleo env")]) == 2)
+    assert [x for x in lines(log_file) if x.startswith("nucleo env")] == [f"nucleo env {int(at_start)} -",
+                                                                         "nucleo env 1 -"]
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_reader_that_falls_before_the_end_of_its_greeting_greets_again_as_the_first(make, log_file):
+    """Its words about VoiceOver were not heard: the next one says them. After the greeting it says it restarted."""
+    s = make(["nucleo"], {"nucleo": "fall:1:0.1:0"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file) and s.greeted.is_set())
+    kinds = lambda: [x for x in lines(log_file) if x in ("nucleo first", "nucleo restarted")]
+    assert kinds() == ["nucleo first", "nucleo first"]
+    s.children["nucleo"].process.kill()
+    assert wait_for(lambda: len(kinds()) == 3)
+    assert kinds()[-1] == "nucleo restarted"
+    s.exit.set()
+    t.join(10)
+
+
 @pytest.mark.parametrize("given, reader_waits", [(("accessibility", "input"), False), (("screen",), True)])
 def test_the_permissions_do_not_cut_an_answer(make, log_file, monkeypatch, given, reader_waits):
     """The assistant starts again when it has finished. The reader, whose voice says the answer, waits too if it already
@@ -1090,6 +1122,39 @@ def test_in_the_app_the_guide_of_the_first_start_waits_for_the_greeting(make, as
     seen = lines(log_file)
     assert seen.index("nucleo greeted") < seen.index("interfaccia apri guida")
     assert seen.count("nucleo start") == 1
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_guide_done_by_hand_meanwhile_does_not_open_again(make, as_app, log_file, monkeypatch):
+    """The settings are written by the interface, another process: they are read again before opening it."""
+    done = [False]
+    monkeypatch.setattr(supervisor, "read", lambda key: done[0] if key == "general.first_start_done" else None)
+    monkeypatch.setattr(supervisor.settings.SETTINGS, "reload",
+                        lambda: done.__setitem__(0, "nucleo greeted" in lines(log_file)))
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.greeted.is_set())
+    time.sleep(1.5)
+    assert "interfaccia apri guida" not in lines(log_file)
+    s.exit.set()
+    t.join(10)
+
+
+def test_the_guide_comes_back_with_an_interface_that_fell(make, as_app, log_file, monkeypatch):
+    done = [False]
+    monkeypatch.setattr(supervisor, "read", lambda key: done[0] if key == "general.first_start_done" else None)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    opened = lambda: lines(log_file).count("interfaccia apri guida")
+    assert wait_for(lambda: opened() == 1)
+    s.children["interfaccia"].process.kill()
+    assert wait_for(lambda: opened() == 2)
+    done[0] = True   # finished: an interface that falls later does not open it
+    s.children["interfaccia"].process.kill()
+    assert wait_for(lambda: lines(log_file).count("interfaccia start") == 3 and s.children["interfaccia"].connected)
+    time.sleep(0.5)
+    assert opened() == 2
     s.exit.set()
     t.join(10)
 

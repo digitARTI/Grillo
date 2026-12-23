@@ -391,14 +391,14 @@ from grillo.__main__ import Grillo
 g = Grillo.__new__(Grillo)
 g._text = g._state = lambda *a: None
 g._lock = threading.Lock()
-g.brain = SimpleNamespace(ask=lambda text: "the private answer")
-assert g._ask_brain("the private question") == "the private answer"
-g._fail("the private failure")
+g.brain = SimpleNamespace(ask=lambda text: "zucchini answer")
+assert g._ask_brain("zucchini question") == "zucchini answer"
+g._fail("zucchini failure")
 sys.stderr.write("done")
 """, encoding="utf-8")
     assert launch(launcher, root).returncode == 0, log_of(root)
     assert log_of(root).endswith("done")
-    assert "private" not in log_of(root)
+    assert "zucchini" not in log_of(root)
 
 
 def test_the_log_stays_small_while_grillo_is_on(tmp_path, root, running_with):

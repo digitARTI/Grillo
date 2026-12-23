@@ -3,6 +3,7 @@
 """What the logs say of the user's texts: what was said, typed, read on the screen or answered. Normally only how long
 they are: the logs are files that get attached to a report. security.log_texts writes them whole, to look for a fault."""
 
+import logging
 import sys
 import time
 import traceback
@@ -26,7 +27,8 @@ def said(text: Any, most: int = 200) -> str:
 
 def trace(error: BaseException | None) -> str:
     """The traceback of an error without its texts: where it happened and which error it is. An error's text may hold what
-    was on the screen, said or typed. That of a file that does not load is written: it names the file."""
+    was on the screen, said or typed. That of a file that does not load is written: it names the file; of an error of the
+    system, its number."""
     parts: list[str] = []
     seen: set[int] = set()
     while error is not None and id(error) not in seen:
@@ -35,17 +37,28 @@ def trace(error: BaseException | None) -> str:
             text = str(error) if isinstance(error, (ImportError, SyntaxError)) else said(error)
         except Exception:   # the settings may be what does not work
             text = "<not known>"
+        if isinstance(error, OSError) and isinstance(error.errno, int):
+            text = f"[Errno {error.errno}] {text}"
         parts.append("".join(traceback.format_tb(error.__traceback__)) + f"{type(error).__name__}: {text}\n")
         error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
     return "caused:\n".join(reversed(parts))
 
 
+class Formatter(logging.Formatter):
+    """A log whose errors are written with trace()."""
+
+    def formatException(self, ei) -> str:
+        return trace(ei[1]).rstrip("\n")
+
+
 def bare_errors() -> None:
     """From now on Python writes the errors nobody caught, and those it can only print (in a callback, or while an object
-    is thrown away), with trace(). For the processes whose stderr is a file."""
+    is thrown away), with trace(). A log line that cannot be written (the disk is full) is lost, not printed with its error.
+    For the processes whose stderr is a file."""
     def write(error: BaseException | None) -> None:
         sys.stderr.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} Unhandled error\n{trace(error)}")
         sys.stderr.flush()
 
+    logging.raiseExceptions = False
     sys.excepthook = lambda kind, error, tb: write(error)
     sys.unraisablehook = lambda a: write(a.exc_value)

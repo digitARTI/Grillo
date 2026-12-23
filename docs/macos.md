@@ -208,8 +208,9 @@ closes: open Grillo again.
 **The logs** are in the Grillo folder, under `logs`. In Finder press Command plus Shift plus G and type
 `~/Library/Application Support/Grillo/logs`. `avvio.log` holds what stopped Grillo from starting, `install.log` what the
 install said during a Grillo plus U update; `supervisor.log`, `reader.log` and `assistant.log` are Grillo's own logs. What
-you say to the assistant and what it answers are not written there, unless you turn on the full texts in the settings. A
-trial version of the app from before 23 December 2026 wrote them in `avvio.log`: if you used one, do not send that file.
+you say to the assistant and what it answers are not written there, unless you turn on «Write the texts in the logs» in the
+settings; still, the message of another program or of the assistant's service may quote a few words. A trial version of
+the app from before 23 December 2026 wrote them in `avvio.log`: if you used one, do not send that file.
 
 ## What the assistant does
 

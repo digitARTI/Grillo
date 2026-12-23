@@ -215,7 +215,8 @@ chiude soltanto: aprilo di nuovo.
 `~/Library/Application Support/Grillo/logs`. In `avvio.log` c'è quello che ha impedito a Grillo di partire, in
 `install.log` quello che ha detto l'installazione durante un aggiornamento con Grillo più U; `supervisor.log`, `reader.log`
 e `assistant.log` sono i diari di Grillo. Quello che dici all'assistente e quello che risponde non ci finiscono, a meno che
-tu non attivi i testi interi nelle impostazioni. Una versione di prova dell'app precedente al 23 dicembre 2026 li
+tu non attivi «Scrivi i testi nei diari» nelle impostazioni; però il messaggio di un altro programma o del servizio
+dell'assistente può citare qualche parola. Una versione di prova dell'app precedente al 23 dicembre 2026 li
 scriveva in `avvio.log`: se ne hai usata una, non mandare quel file.
 
 ## Che cosa fa l'assistente

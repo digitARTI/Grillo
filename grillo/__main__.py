@@ -935,12 +935,16 @@ def main() -> None:
     # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
     log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
                 "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
+    in_app = False   # the Mac app, started by its launcher
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     elif app_install.is_app() and not sys.stderr.isatty():
-        # The Mac app: stderr is logs/avvio.log (mac/launcher.c), for the errors nobody caught.
+        # stderr is logs/avvio.log (mac/launcher.c), for the errors nobody caught. What is printed, the conversation too,
+        # goes nowhere: the first launcher (APP_MAC 1), which an update of the code leaves there, kept it in that file.
+        in_app = True
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
         private_log.bare_errors()
         logging.getLogger().setLevel(logging.INFO)
     else:
@@ -952,7 +956,8 @@ def main() -> None:
     except PermissionError:  # another process with the same role keeps it open
         file_log = RotatingFileHandler(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
-    file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    file_log.setFormatter((private_log.Formatter if in_app else logging.Formatter)(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
     if start_problem:
         log.error("Start file %s not used: %s", args.start_file, start_problem)
