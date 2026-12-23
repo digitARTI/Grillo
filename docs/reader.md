@@ -789,11 +789,17 @@ their own support»); in any other it says «No position in this program».
 **mp3DirectCut.** mp3DirectCut draws its graph by itself and does not tell Windows where you are, so Grillo
 reads its position and selection fields after each key. The arrows, Page Up and Page Down, Home, End, Up and
 Down (to the start and end of the selection) and Control plus the left and right arrows (to the next part) say
-the new position: «0:14.5», and at an edge of the selection which one: «Selection start 0:02.2». B and N, also while it
-plays, and the keys 1 to 4 say the edge they set: «Selection end 0:14.5, length 12.3 seconds». The keys 5 and 6,
-Control + Home and Control + End, Control + A, Control + K and Control + R say the selection: «Start 0:02.2, end 0:14.5, length 12.3 seconds», or «No selection». Delete,
-C and Control + X say what was cut, or, without a selection, the new part the cue made; Control + Z says
-«Undone. Cursor at …». Space or S, when they stop the audio, say where it got: «Stopped at 0:06.8»;
+the new position: «0:14.5», and at an edge of the selection which one: «Selection start 0:02.2»; Up and Down say
+it even when you are already there. B and N, also while it plays or while you prelisten a cut (F4 to F9), and the
+keys 1 to 4 say the edge they set: «Selection end 0:14.5, length 12.3 seconds». The keys 5 and 6, Control + Home and
+Control + End, Control + A, Control + K and Control + R say the selection: «Start 0:02.2, end 0:14.5, length
+12.3 seconds», or «No selection». Delete, C and Control + X say what was cut: «Cut from 0:02.2 to 0:14.5, length
+12.3 seconds. Cursor at 0:02.2». With only the start of the selection set, Delete and C make a cue, and Grillo says the
+new part. If you had changed the selection with the mouse, Grillo may not know what was cut: then it says only where
+the cursor is. Control + Z says «Undone. Cursor at …», but after a cut mp3DirectCut may open its notice instead (see
+below), and you hear that. Cut, Paste, Undo and the commands of the selection say the same when you choose them in the
+Edit menu; you also hear the window you are back in, usually after it. Space or S, when they stop the audio, say where
+it got: «Stopped at 0:06.8»;
 when it starts Grillo is silent, not to cover it, and during playback Grillo + P says where it is. Grillo + P
 says the position and the selection, twice quickly also the length of the file; «read selection» reads the
 selection; the status bar command reads the line about the file (format, ID3 tags, decoder), then position and

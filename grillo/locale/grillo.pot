@@ -943,7 +943,12 @@ msgstr ""
 msgid "Custom SAPI5 voice"
 msgstr ""
 
-#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Cut from {start} to {end}, length {duration}. Cursor at {time}"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Cut {duration}. Cursor at {time}"
 msgstr ""
