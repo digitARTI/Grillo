@@ -5,6 +5,7 @@
 import ctypes
 import logging
 import os
+import time
 from ctypes import wintypes
 
 from . import events, page_wait
@@ -15,6 +16,8 @@ log = logging.getLogger("grillo.passwords")
 Box = tuple[int, int, int, int]
 _PASSWORD, _OFFSCREEN, _RECT, _TYPE, _DOCUMENT = 30019, 30022, 30001, 30003, 50030
 _DESCENDANTS = 4
+SEARCHES = 3  # tries, when the window changes under the search
+_GONE = -2147220991  # UIA_E_ELEMENTNOTAVAILABLE
 # The windows that show pages: Edge, Chrome, the Electron apps and WebView2 inside other programs; Firefox.
 _BROWSERS = ("Chrome_WidgetWin_", "Chrome_RenderWidgetHostHWND", "MozillaWindowClass")
 _SYSTEM = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd"}  # the taskbar: it asks for no password
@@ -38,6 +41,19 @@ def _search(hwnd: int) -> Seen:
         elif uia.RawViewWalker.GetFirstChildElement(el):  # one still empty is not a page yet
             seen.pages.add(tuple(el.GetRuntimeId()))
     return seen
+
+
+def _search_again(hwnd: int) -> Seen:
+    """_search, tried again if an element goes away meanwhile (a page that changes). Any other error is not a matter of
+    trying: a program that does not answer has already taken seconds."""
+    for n in range(SEARCHES):
+        try:
+            return _search(hwnd)
+        except Exception as e:
+            if getattr(e, "hresult", None) != _GONE or n == SEARCHES - 1:
+                raise
+        time.sleep(0.05)
+    raise Incomplete("the window keeps changing")
 
 
 def _shows_pages(hwnd: int) -> bool:
@@ -64,7 +80,7 @@ def secure_fields(hwnd: int) -> list[Box]:
     """The places of the visible password fields of a window. An exception if they may not be all."""
     import win32gui
 
-    return page_wait.fields(hwnd, lambda: _search(hwnd), lambda: win32gui.GetWindowText(hwnd), _shows_pages(hwnd))
+    return page_wait.fields(hwnd, lambda: _search_again(hwnd), lambda: win32gui.GetWindowText(hwnd), _shows_pages(hwnd))
 
 
 def _place(hwnd: int) -> Box:
@@ -131,7 +147,7 @@ def secure_over(hwnd: int) -> list[Box]:
                 boxes.extend(secure_fields(h))
                 described = events.uia().RawViewWalker.GetFirstChildElement(events.uia().ElementFromHandle(h))
             else:  # the menus and the suggestions of a browser: they never have a page to wait for
-                seen = _search(h)
+                seen = _search_again(h)
                 boxes.extend(seen.fields)
                 described = seen.pages
             # One that the mouse goes through is a drawing over the screen (often invisible), not a place to type.

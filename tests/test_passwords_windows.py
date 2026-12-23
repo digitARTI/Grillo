@@ -90,6 +90,29 @@ def test_a_window_in_front_that_does_not_answer_is_covered_whole(others, monkeyp
         assert passwords.fields(under) == [others._place(over)]
 
 
+@pytest.mark.parametrize("times, taken", [(1, True), (2, True), (9, False)])
+def test_an_element_that_goes_away_starts_the_search_again(others, monkeypatch, times, taken):
+    from comtypes import COMError
+
+    from grillo import passwords
+
+    ask, left = others._search, [None] * times
+
+    def search(hwnd):
+        if left:
+            left.pop()
+            raise COMError(-2147220991, "gone", None)
+        return ask(hwnd)
+
+    monkeypatch.setattr(others, "_search", search)
+    with _window() as (top, *__):
+        if taken:
+            assert len(passwords.fields(top)) == 1
+        else:
+            with pytest.raises(passwords.CannotTell):
+                passwords.fields(top)
+
+
 def test_a_browser_without_its_page_gives_no_picture(others, monkeypatch):
     """Edge just opened answers at once, with no fields and no page."""
     from grillo import page_wait, passwords
