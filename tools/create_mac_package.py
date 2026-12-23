@@ -52,7 +52,7 @@ FROM_SOURCE = ("pyperclip",)  # it has no wheel: pure Python, the same on both a
 # Imported from the finished package: what Grillo cannot do without, and the libraries pinned to an older version or
 # pruned. Importing them opens no window and asks no permission.
 CHECK = ("import grillo.version, PySide6, AppKit, Quartz, sounddevice, onnxruntime, cv2, av, faster_whisper, piper, "
-         "kokoro_onnx, rapidocr, nacl")
+         "kokoro_onnx, rapidocr, nacl, AVFoundation, Vision")
 LICENSES = ROOT / "licenses"
 LGPL = ("lgpl-3.0.txt", "gpl-3.0.txt")  # LGPL-3.0 is written as additions to GPL-3.0
 # The texts in licenses/ of the libraries whose Mac package carries none; every pyobjc-* has pyobjc.txt.

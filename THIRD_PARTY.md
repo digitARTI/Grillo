@@ -160,17 +160,17 @@ the list above: do not edit by hand.
 - opencv-python-headless 4.11.0.86: Apache-2.0; contains FFmpeg (LGPL-2.1)
 - piper-tts 1.9.2: GPL-3.0-or-later (with g2pW, Apache-2.0)
 - protobuf 7.37.1: BSD-3-Clause
-- pyobjc-core 13.1: MIT
-- pyobjc-framework-applicationservices 13.1: MIT
-- pyobjc-framework-avfoundation 13.1: MIT
-- pyobjc-framework-cocoa 13.1: MIT
-- pyobjc-framework-coreaudio 13.1: MIT
-- pyobjc-framework-coremedia 13.1: MIT
-- pyobjc-framework-coreml 13.1: MIT
-- pyobjc-framework-coretext 13.1: MIT
-- pyobjc-framework-quartz 13.1: MIT
-- pyobjc-framework-security 13.1: MIT
-- pyobjc-framework-vision 13.1: MIT
+- pyobjc-core 12.2.1: MIT
+- pyobjc-framework-applicationservices 12.2.1: MIT
+- pyobjc-framework-avfoundation 12.2.1: MIT
+- pyobjc-framework-cocoa 12.2.1: MIT
+- pyobjc-framework-coreaudio 12.2.1: MIT
+- pyobjc-framework-coremedia 12.2.1: MIT
+- pyobjc-framework-coreml 12.2.1: MIT
+- pyobjc-framework-coretext 12.2.1: MIT
+- pyobjc-framework-quartz 12.2.1: MIT
+- pyobjc-framework-security 12.2.1: MIT
+- pyobjc-framework-vision 12.2.1: MIT
 - pyside6-essentials 6.11.3: LGPL-3.0 (chosen among LGPL-3.0, GPL-2.0 and GPL-3.0)
 - pyyaml 6.0.5: MIT
 - rapidocr 3.10.1: Apache-2.0

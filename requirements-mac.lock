@@ -8,6 +8,7 @@
 # where constraints.txt holds what the two resolve differently, the newest both have for macOS 13:
 #   av==15.1.0                        (19.1.0 has no wheel for Apple chips before macOS 14)
 #   opencv-python-headless==4.11.0.86 (5.0 has none for Intel chips before a later macOS)
+# PyObjC stays below 13 (requirements-mac.txt): with 13.1 AVFoundation, the Apple voice, does not load on macOS 15.
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
@@ -56,17 +57,17 @@ pycparser==3.12
 pydantic==2.14.4
 pydantic-core==2.50.5
 pynacl==1.6.2
-pyobjc-core==13.1
-pyobjc-framework-applicationservices==13.1
-pyobjc-framework-avfoundation==13.1
-pyobjc-framework-cocoa==13.1
-pyobjc-framework-coreaudio==13.1
-pyobjc-framework-coremedia==13.1
-pyobjc-framework-coreml==13.1
-pyobjc-framework-coretext==13.1
-pyobjc-framework-quartz==13.1
-pyobjc-framework-security==13.1
-pyobjc-framework-vision==13.1
+pyobjc-core==12.2.1
+pyobjc-framework-applicationservices==12.2.1
+pyobjc-framework-avfoundation==12.2.1
+pyobjc-framework-cocoa==12.2.1
+pyobjc-framework-coreaudio==12.2.1
+pyobjc-framework-coremedia==12.2.1
+pyobjc-framework-coreml==12.2.1
+pyobjc-framework-coretext==12.2.1
+pyobjc-framework-quartz==12.2.1
+pyobjc-framework-security==12.2.1
+pyobjc-framework-vision==12.2.1
 pyperclip==1.11.0
 pyserial==3.5
 pyside6-essentials==6.11.3

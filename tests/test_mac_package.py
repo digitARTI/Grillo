@@ -245,7 +245,8 @@ def test_the_license_texts_that_the_libraries_do_not_carry():
 
 def test_the_check_imports_the_libraries_that_are_pinned_or_pruned():
     imported = set(re.split(r"[\s,]+", create_mac_package.CHECK.removeprefix("import ")))
-    assert {"onnxruntime", "cv2", "av", "faster_whisper", "piper", "kokoro_onnx", "rapidocr", "nacl"} <= imported
+    assert {"onnxruntime", "cv2", "av", "faster_whisper", "piper", "kokoro_onnx", "rapidocr", "nacl",
+            "AVFoundation", "Vision"} <= imported
 
 
 def test_uncommitted_code_is_refused_or_said(tree, monkeypatch):
@@ -653,11 +654,20 @@ def test_the_mac_lock_pins_every_library_once_for_both_architectures():
     assert all(re.fullmatch(r"[A-Za-z0-9._-]+==[A-Za-z0-9._+!-]+", ln) for ln in lines), lines  # no markers
     pinned = [canonical(ln.split("==")[0]) for ln in lines]
     assert len(pinned) == len(set(pinned))
-    wanted = {canonical(ln.split("#")[0].strip())
+    wanted = {canonical(re.split("[<>=#]", ln)[0].strip())
               for ln in (ROOT / "requirements-mac.txt").read_text(encoding="utf-8").splitlines()
               if ln.split("#")[0].strip()}
     assert wanted <= set(pinned)
     assert not {"pywin32", "comtypes", "pycaw", "winrt-runtime", "colorama"} & set(pinned)
+
+
+def test_pyobjc_is_one_that_loads_before_macos_26():
+    """CoreMedia of PyObjC 13 asks for symbols that macOS 15 does not have: AVFoundation did not load, and the reader had
+    no Apple voice (oldshark, 2026-12-23). The people who run Grillo from the source must not get it either."""
+    lock = (ROOT / "requirements-mac.lock").read_text(encoding="utf-8")
+    versions = set(re.findall(r"(?m)^pyobjc-[a-z-]+==(\S+)", lock))
+    assert len(versions) == 1 and int(versions.pop().split(".")[0]) < 13
+    assert re.search(r"(?m)^pyobjc-core<13\b", (ROOT / "requirements-mac.txt").read_text(encoding="utf-8"))
 
 
 def test_third_party_lists_the_libraries_of_the_mac_package(monkeypatch, capsys):
