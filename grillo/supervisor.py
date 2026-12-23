@@ -54,6 +54,9 @@ BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to
 # anyway: better two voices for a moment than none), and between two looks.
 GUARDIAN_WAIT = 5.0
 GUARDIAN_POLL = 0.1
+# The Mac app: the most seconds the first-run guide waits for the reader to have finished its greeting.
+GREETING_WAIT = 60.0  # with the start of a new reader before it
+READER_PERMISSIONS = {"accessibility", "input"}  # without them the reader does not work; Screen recording is extra
 
 
 def reset_touchpad() -> None:
@@ -72,6 +75,7 @@ def reset_touchpad() -> None:
 class Child:
     guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
     handed_over = False
+    stopped = False    # turned off by the person (stop()), not fallen: only the person turns it on again
 
     def __init__(self, who: str):
         self.who = who
@@ -133,6 +137,7 @@ class Supervisor:
         self.exit = threading.Event()
         self._open_pending = threading.Event()   # the settings were asked for and the interface was not linked yet
         self.core_ready = threading.Event()
+        self.greeted = threading.Event()   # the core running now has finished its greeting ("salutato")
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
         self.secure_notified = False   # Windows was told (ease_of_access.notify) that this Grillo reads the secure desktop
@@ -286,6 +291,9 @@ class Supervisor:
         if who == "nucleo" and sys.platform == "darwin":
             extra.update(self._voiceover_environment(f))
         f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
+        f.stopped = False
+        if who == "nucleo":
+            self.greeted.clear()
         f.guardian_pid = 0
         f.restarting, f.restart_pending = restarting, False
         launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
@@ -601,15 +609,21 @@ class Supervisor:
             if who != "nucleo":  # the core, when it restarts, says by itself that it restarted
                 self._say(_("{who} restarted.").format(who=self._who_says(who)))
 
-    def restart(self, who: str) -> None:
-        """After a settings change that takes effect on restart, or from diagnostics."""
+    def restart(self, who: str, first: bool = False, unless_stopped: bool = False) -> None:
+        """After a settings change that takes effect on restart, or from diagnostics. first: for the person it is the
+        first start, and it greets as such. unless_stopped: not if the person has turned it off."""
         if self.exit.is_set():
             return
         with self._lock:  # the check round must not see it fall and restart it as well
-            self._restart(who)
+            f = self.children.get(who)
+            if unless_stopped and (f is None or f.stopped):
+                return
+            if who == "nucleo" and first:
+                self.core_ready.clear()  # until it is ready, what there is to say goes to the system's voice
+            self._restart(who, first)
         self._tell_windows_soon(who)
 
-    def _restart(self, who: str) -> None:
+    def _restart(self, who: str, first: bool = False) -> None:
         f = self.children.get(who)
         if f is None:
             if who in channel.PROCESSES:  # turned off in the settings and now on
@@ -623,13 +637,16 @@ class Supervisor:
                 self._stop(f, restart=True)
             else:  # as before: the Windows tests replace _stop with a function that takes only f and wait
                 self._stop(f)
-        self._start_when_gone(f, True)
+        self._start_when_gone(f, not first)
 
     def stop(self, who: str) -> None:
         """Turned off in the settings: it closes and does not restart."""
         with self._lock:
             f = self.children.get(who)
-            if f is None or f.process is None:
+            if f is None:
+                return
+            f.stopped = True
+            if f.process is None:
                 return
             f.give_up, f.restart_pending = True, False
             self._stop(f)
@@ -675,6 +692,8 @@ class Supervisor:
                 return
             self.core_ready.set()
             self._say_fallback()
+        elif t == "salutato" and since == "nucleo":
+            self.greeted.set()
         elif t == "consegnato" and since == "nucleo":
             f = self.children.get("nucleo")
             if f is not None:
@@ -846,13 +865,12 @@ class Supervisor:
             threading.Thread(target=self._restart_when_idle, args=("assistente",), name="assistente-modelli",
                              daemon=True).start()
 
-    def _restart_when_idle(self, who: str) -> None:
+    def _restart_when_idle(self, who: str, unless_stopped: bool = False) -> None:
         """Never in the middle of an answer or a confirmation: it waits until the assistant is done."""
         while self.busy:
             if self.exit.wait(BUSY_POLL):
                 return
-        if not self.exit.is_set():
-            self.restart(who)
+        self.restart(who, unless_stopped=unless_stopped)
 
     def _settings_from_start_menu(self) -> None:
         """The "Grillo Settings" shortcut sets an event: the interface opens the window."""
@@ -935,6 +953,9 @@ class Supervisor:
             self._start_models()
             if self.permissions_missing:
                 threading.Thread(target=self._follow_permissions, name="permessi", daemon=True).start()
+            if (app_install.is_app() and "nucleo" in self.children
+                    and not READER_PERMISSIONS & set(self.permissions_missing)):
+                threading.Thread(target=self._open_guide, name="guida", daemon=True).start()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
             if self._notice:
                 self._say(self._notice)
@@ -948,9 +969,10 @@ class Supervisor:
 
     def _follow_permissions(self) -> None:
         """The Mac: asks for the missing permissions one after the other and, when they have been given, starts again
-        who started without them: a process does not see a permission given after its start. A reader that started
-        without its own neither hears the keys nor reads the windows, so the first-run guide waits for the new one
-        (the interface does not open it by itself: ui, _waits_for_permissions)."""
+        who started without them: a process does not see a permission given after its start. Whoever the person has
+        turned off meanwhile stays off. A reader that started without its own permissions neither heard the keys nor
+        read the windows, and left VoiceOver on: the new one is the first for the person, so it says that it turns
+        VoiceOver off and how to have it back, and the first-run guide waits for it."""
         from .mac import permission_wait, permissions
 
         first = self.permissions_missing
@@ -960,15 +982,31 @@ class Supervisor:
         if not given or self.exit.is_set():
             return
         log.info("macOS permissions given: %s", ", ".join(sorted(given)))
-        if with_reader:
-            self.core_ready.clear()  # until the new reader is ready, what there is to say goes to the system's voice
-            self.restart("nucleo")
-        if "assistente" in self.children:
-            self.restart("assistente")
-        if with_reader and given & {"accessibility", "input"} and not read("general.first_start_done"):
-            self.core_ready.wait(CORE_WAIT)
-            if not self.exit.is_set():
-                self.hub.send("interfaccia", {"t": "apri", "cosa": "guida"})
+        first_reader = with_reader and bool(given & READER_PERMISSIONS)
+        if first_reader:
+            self.restart("nucleo", first=True, unless_stopped=True)
+        elif with_reader:   # it already works, and its voice may be saying an answer
+            self._restart_when_idle("nucleo", unless_stopped=True)
+        # On its own thread: a long answer must not keep the guide closed
+        threading.Thread(target=self._restart_when_idle, args=("assistente", True), name="assistente-permessi",
+                         daemon=True).start()
+        if first_reader:
+            self._open_guide()
+
+    def _open_guide(self) -> None:
+        """The Mac app: opens the first-run guide, if it was never done, when the reader has finished its greeting. A
+        window that opens cuts what is being said, and the greeting tells whoever used VoiceOver how to have it back.
+        The interface does not open it by itself (ui, _supervisor_opens_guide)."""
+        if read("general.first_start_done"):
+            return
+        end = time.monotonic() + GREETING_WAIT
+        reader = self.children["nucleo"]
+        while not self.exit.is_set() and not self.greeted.wait(0.2) and not reader.give_up:
+            if time.monotonic() >= end:
+                log.warning("The reader has not finished its greeting in %.0f s: opening the guide", GREETING_WAIT)
+                break
+        while not self.exit.is_set() and not self.hub.send("interfaccia", {"t": "apri", "cosa": "guida"}):
+            self.exit.wait(0.5)   # the interface is not linked yet
 
     def _wait_for_core(self, deadline: float) -> bool:
         """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once

@@ -64,6 +64,7 @@ def on_message(msg, data):
 link = channel.Link(who, on_message)
 if who == "nucleo":
     note("env " + os.environ.get("GRILLO_VOICEOVER_AT_START", "-") + " " + os.environ.get("GRILLO_HANDED_OVER", "-"))
+    note("restarted" if os.environ.get("GRILLO_RESTARTED") else "first")
     time.sleep(0.5)
     note("ready")
     # "fall:<falls>:<guardian's seconds>:<handed over>": the first <falls> starts fall after "pronto", each leaving
@@ -98,6 +99,10 @@ if who == "nucleo":
             os._exit(3)
     if mode != "silent":  # "silent": a reader that is never ready
         link.send({"t": "pronto", "a": "supervisore"})
+        if mode != "no_greeting":
+            time.sleep(1.0)  # the greeting being said
+            note("greeted")
+            link.send({"t": "salutato", "a": "supervisore"})
 if done.wait(30):
     note("end")  # it was asked to close, not killed
 link.close()
@@ -980,6 +985,11 @@ def test_permissions_given_start_the_reader_again_and_then_open_the_guide(make, 
     assert seen.count("nucleo start") == 2 and seen.count("interfaccia start") == 1
     # The guide waits for the reader that has the permissions
     assert seen.index("interfaccia apri guida") > [i for i, x in enumerate(seen) if x == "nucleo ready"][1]
+    # and until it has finished its greeting, which says how to go back to VoiceOver: a new window would cut it
+    second = [i for i, x in enumerate(seen) if x == "nucleo start"][1]
+    assert "nucleo greeted" in seen[second:seen.index("interfaccia apri guida")]
+    # For the person it is the first start: the greeting and the words about VoiceOver are those of a first start
+    assert [x for x in seen if x in ("nucleo first", "nucleo restarted")] == ["nucleo first"] * 2
     assert permissions_given.opened == ["input"]
     s.exit.set()
     t.join(10)
@@ -994,6 +1004,112 @@ def test_a_permission_given_after_the_first_start_opens_no_guide(make, log_file,
     assert wait_for(lambda: lines(log_file).count("nucleo ready") == 2
                     and lines(log_file).count("assistente start") == 2)
     time.sleep(0.5)
+    assert "interfaccia apri guida" not in lines(log_file)
+    # Screen recording alone: the reader had already said its greeting, and says it has restarted
+    assert [x for x in lines(log_file) if x in ("nucleo first", "nucleo restarted")] == ["nucleo first",
+                                                                                        "nucleo restarted"]
+    s.exit.set()
+    t.join(10)
+
+
+def follow_now(s, monkeypatch, given=("accessibility", "input"), meanwhile=lambda: None):
+    """_follow_permissions() on a supervisor whose children are running, with the permissions given after meanwhile()."""
+    from grillo.mac import permission_wait
+
+    def follow(*a, **k):
+        meanwhile()
+        return set(given)
+
+    monkeypatch.setattr(permission_wait, "follow", follow)
+    s.permissions_missing = list(given)
+    s._follow_permissions()
+
+
+@pytest.mark.parametrize("who, other", [("assistente", "nucleo"), ("nucleo", "assistente")])
+def test_who_was_turned_off_does_not_start_again_with_the_permissions(make, log_file, monkeypatch, who, other):
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia", "assistente"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].connected and "nucleo greeted" in lines(log_file))
+    follow_now(s, monkeypatch, meanwhile=lambda: s.stop(who))
+    assert wait_for(lambda: lines(log_file).count(f"{other} start") == 2)
+    time.sleep(1)
+    assert lines(log_file).count(f"{who} start") == 1
+    assert s.children[who].process is None
+    s.restart(who)   # turned on again by the person: it starts
+    assert wait_for(lambda: lines(log_file).count(f"{who} start") == 2)
+    s.exit.set()
+    t.join(10)
+
+
+def test_who_gave_up_without_the_permissions_starts_again_with_them(make, log_file, monkeypatch):
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia", "assistente"], {"assistente": "crash"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].give_up)
+    before = lines(log_file).count("assistente start")
+    follow_now(s, monkeypatch)
+    assert wait_for(lambda: lines(log_file).count("assistente start") > before)
+    s.exit.set()
+    t.join(10)
+
+
+@pytest.mark.parametrize("given, reader_waits", [(("accessibility", "input"), False), (("screen",), True)])
+def test_the_permissions_do_not_cut_an_answer(make, log_file, monkeypatch, given, reader_waits):
+    """The assistant starts again when it has finished. The reader, whose voice says the answer, waits too if it already
+    works (only Screen recording was missing); without its own permissions it is of no use until it starts again."""
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    monkeypatch.setattr(supervisor, "BUSY_POLL", 0.05)
+    s = make(["nucleo", "interfaccia", "assistente"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].connected and "nucleo greeted" in lines(log_file))
+    s.busy = True
+    f = threading.Thread(target=follow_now, args=(s, monkeypatch, given), daemon=True)
+    f.start()
+    if not reader_waits:
+        assert wait_for(lambda: lines(log_file).count("nucleo start") == 2)
+    time.sleep(1)
+    assert lines(log_file).count("nucleo start") == (1 if reader_waits else 2)
+    assert lines(log_file).count("assistente start") == 1
+    s.busy = False
+    assert wait_for(lambda: lines(log_file).count("assistente start") == 2 and lines(log_file).count("nucleo start") == 2)
+    s.exit.set()
+    t.join(10)
+    f.join(10)
+
+
+def first_start(monkeypatch, done=False):
+    monkeypatch.setattr(supervisor, "read", lambda key: done if key == "general.first_start_done" else None)
+
+
+def test_in_the_app_the_guide_of_the_first_start_waits_for_the_greeting(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    seen = lines(log_file)
+    assert seen.index("nucleo greeted") < seen.index("interfaccia apri guida")
+    assert seen.count("nucleo start") == 1
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_greeting_that_never_ends_does_not_keep_the_guide_closed(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch)
+    monkeypatch.setattr(supervisor, "GREETING_WAIT", 1.0)
+    s = make(["nucleo", "interfaccia"], {"nucleo": "no_greeting"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    s.exit.set()
+    t.join(10)
+
+
+def test_in_the_app_the_guide_already_done_does_not_open(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch, done=True)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file))
+    time.sleep(1)
     assert "interfaccia apri guida" not in lines(log_file)
     s.exit.set()
     t.join(10)

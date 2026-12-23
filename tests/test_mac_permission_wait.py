@@ -101,20 +101,16 @@ def test_a_look_that_does_not_start_is_not_known(monkeypatch):
     assert permission_wait.probe() is None
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the first-run guide waits only on the Mac")
-@pytest.mark.parametrize("app, reader, missing, waits", [
-    (True, True, ["accessibility", "input", "screen"], True),
-    (True, True, ["input"], True),
-    (True, True, ["screen"], False),      # the reader reads without it
-    (True, True, [], False),
-    (True, False, ["accessibility"], False),   # no reader: nothing would start again
-    (False, True, ["accessibility"], False),   # from the sources nobody follows the permissions
+@pytest.mark.skipif(sys.platform != "darwin", reason="the supervisor opens the first-run guide only on the Mac")
+@pytest.mark.parametrize("app, reader, waits", [
+    (True, True, True),     # after the greeting of the reader, and its permissions (Supervisor._open_guide)
+    (True, False, False),   # no reader: nothing to wait for
+    (False, True, False),   # from the sources nobody follows the permissions
 ])
-def test_the_guide_waits_for_the_permissions_of_the_reader(monkeypatch, app, reader, missing, waits):
+def test_in_the_app_the_supervisor_opens_the_guide(monkeypatch, app, reader, waits):
     ui = pytest.importorskip("grillo.ui")
     from grillo.mac import app_install
 
     monkeypatch.setattr(app_install, "is_app", lambda: app)
-    monkeypatch.setattr(permissions, "missing", lambda ask=False, keys=True: missing)
     monkeypatch.setattr(ui, "read", lambda key: reader if key == "general.start_reader" else None)
-    assert ui.Interface._waits_for_permissions() is waits
+    assert ui.Interface._supervisor_opens_guide() is waits

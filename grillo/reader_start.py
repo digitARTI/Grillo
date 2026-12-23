@@ -195,8 +195,11 @@ def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool
     reader.voice.say(" ".join([greeting] + notes))
     print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=reader.keys.grillo_name))
     try:
-        known, last = set(others), time.monotonic()
+        known, last, greeting_on = set(others), time.monotonic(), core is not None
         while not _wait_closed(reader.closed, 0.5):
+            if greeting_on and not reader.voice.speak():
+                greeting_on = False
+                core.greeted()
             if time.monotonic() - last > 30 and read("general.warn_other_readers") and not reader.with_voiceover:
                 last = time.monotonic()
                 try:  # another reader opened after Grillo: it is said once, not at every round

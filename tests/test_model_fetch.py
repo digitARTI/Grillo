@@ -511,7 +511,7 @@ def supervisor_(monkeypatch, disk):
                                 limit=lambda items: s.fetcher.kept.append(items), told=[],
                                 tell_what_is_missing=lambda: s.fetcher.told.append(True),
                                 wanted=lambda: model_fetch.wanted(values.__getitem__, PAOLA))
-    s.restart = s.restarted.append
+    s.restart = lambda who, **k: s.restarted.append(who)
     s.values = values
     return s
 
