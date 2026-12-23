@@ -11,6 +11,7 @@ import ctypes
 import datetime as dt
 import inspect
 import json
+import logging
 import os
 import re
 import subprocess
@@ -27,7 +28,10 @@ import psutil
 
 from . import desktop
 from .i18n import _, ngettext
+from .private_log import said
 from .settings import read
+
+log = logging.getLogger("grillo.tools")
 
 MAC = sys.platform == "darwin"  # the tools that act on the system go through grillo/mac there
 
@@ -1119,8 +1123,14 @@ def shutdown_pc(action: str) -> str:
       risky=True, command="PowerShell command")
 def run_powershell(command: str) -> str:
     # Without a window: with the overlay Grillo runs without a console and one would open for every command.
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
-                       capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
+                           capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+    except Exception as e:  # its text can hold the whole command, and whoever catches it writes it in the log
+        late = isinstance(e, subprocess.TimeoutExpired)
+        what = "the command had not finished after 60 seconds" if late else f"PowerShell: {type(e).__name__}"
+        log.error("PowerShell: %s, %s", "not finished in time" if late else type(e).__name__, said(e))
+        raise RuntimeError(what) from None
     out = (r.stdout + r.stderr).strip()
     # What the command writes comes after: "Error log cleared" is not an error of Grillo's (llm._FAILED).
     return f"Done (code {r.returncode})" + (f"\n{out[-3000:]}" if out else "")

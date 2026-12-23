@@ -582,6 +582,20 @@ def test_a_command_not_finished_in_time_is_not_known(show, shell):
     assert "may have been done" in results[0]
 
 
+@pytest.mark.parametrize("error", [
+    tools.subprocess.TimeoutExpired(["powershell", "-Command", "Clear-Log Segreta"], 60, output="Segreta"),
+    OSError(206, "The filename is too long", "powershell -Command Clear-Log Segreta"),
+    ValueError("bad argument: Clear-Log Segreta")])
+def test_a_command_that_breaks_never_reaches_the_log(show, shell, caplog, error):
+    w = show(*notes())
+    shell(error)
+    with caplog.at_level("DEBUG"):
+        said, results = w.ask([("run_powershell", {"command": "Clear-Log Segreta"})])
+    assert "Segreta" not in caplog.text and "PowerShell" in caplog.text
+    assert results[0].startswith("Error") and "may have been done" in results[0] and said.startswith("Non so se")
+    assert ("60 seconds" in results[0]) == isinstance(error, tools.subprocess.TimeoutExpired)
+
+
 def test_what_breaks_halfway_may_have_replaced_what_was_stopped(show, shell):
     private, comment, button = notes()
     w = show(private, comment, button)
