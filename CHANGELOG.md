@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.19 (2026-12-23)
 
 - mp3DirectCut: B, N and the keys 1 to 6 say the selection also while a cut is prelistened (F4 to F9), when Grillo said
   nothing; a cut says from where to where; Up and Down say the edge of the selection even when the cursor is already
@@ -36,6 +36,7 @@ What changed in each version, in short. The whole notes, in English and Italian,
   long pages. When it cannot be known whether they are all covered, the picture is not taken, and Grillo says why (it
   said that the model did not know the name). On the Mac long pages are also much faster. A picture takes about a
   second.
+- Assistant: the text of a PowerShell command that breaks or does not finish in time no longer ends up in the log.
 
 ## 0.2.18 (2026-12-21)
 
