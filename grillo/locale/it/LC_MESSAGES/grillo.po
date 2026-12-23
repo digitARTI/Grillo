@@ -258,6 +258,15 @@ msgstr "Un breve bip prima di una lettera maiuscola, oltre alla parola che dice 
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
 msgstr "Un suono breve quando l'assistente ascolta, pensa o non riesce, al posto delle parole."
 
+#: grillo/llm.py
+msgid "A step had been stopped: check the result."
+msgstr "Un passaggio era stato fermato: controlla il risultato."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "A step that you had confirmed had not worked: {question}. Check the result."
+msgstr "Un passaggio che avevi confermato non era riuscito: {question}. Controlla il risultato."
+
 #: grillo/ui/guide.py
 msgid "A&ddress:"
 msgstr "In&dirizzo:"
@@ -1986,6 +1995,15 @@ msgstr "Non ho scritto: il clic di prima non aveva funzionato."
 #, python-brace-format
 msgid "I did not write: the cursor was not where I had clicked, {field}."
 msgstr "Non ho scritto: il cursore non era dove avevo cliccato, {field}."
+
+#: grillo/llm.py
+msgid "I did not write: the step before it had not worked."
+msgstr "Non ho scritto: il passaggio di prima non aveva funzionato."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I do not know whether this was done: {question}. Check the result."
+msgstr "Non so se è stato fatto: {question}. Controlla il risultato."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."

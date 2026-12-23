@@ -26,11 +26,11 @@ What changed in each version, in short. The whole notes, in English and Italian,
   invisible characters) ask as well.
 - Assistant: the text goes only in the field that was clicked, or in the one that the click opened: if that field is
   gone or the cursor is elsewhere nothing is written or deleted, and Grillo says so; if the assistant then writes
-  elsewhere, you hear in which field. What was not done is said for each action, until that very action is done. After
-  an action that failed or that you refused, the others of the same step are not done. The assistant now knows whether a
-  check box, a radio button or a tab is on. A button behind a dialog is no longer pressed, nor said to be. On the Mac
-  the active field is asked to the program in front: on some Macs the system never answers, and nobody noticed that it
-  had changed.
+  elsewhere, you hear in which field. What was stopped is said to be not done only if nothing after it may have done the
+  same; otherwise you hear that a step was stopped and to check the result. After an action that failed or that you
+  refused, the others of the same step are not done. The assistant now knows whether a check box, a radio button or a
+  tab is on. A button behind a dialog is no longer pressed, nor said to be. On the Mac the active field is asked to the
+  program in front: on some Macs the system never answers, and nobody noticed that it had changed.
 - The pictures of the screen for the model: password fields could stay uncovered, and no longer do, in a window in front
   of the one described, in a browser just opened or going to another page, in a page that scrolls and, on the Mac, in
   long pages. When it cannot be known whether they are all covered, the picture is not taken, and Grillo says why (it

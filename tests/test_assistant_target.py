@@ -442,6 +442,26 @@ def test_a_name_inside_another_word_is_another_name(show, kind):
     assert w.typed == []
 
 
+@pytest.mark.parametrize("moves", [False, True])
+def test_a_label_whose_field_has_a_longer_name(show, moves):
+    """If the cursor was in it already the click did not put it there: the label can be of something else."""
+    field, other, label = Thing(FIELD, "Nome utente", 100), Thing(FIELD, "Oggetto", 200), Thing(LABEL, "Nome", 300)
+    w = show(field, other, label)
+    w.focus = other if moves else field
+    w.on_click = lambda thing: (setattr(w, "focus", field), w.things.append(Thing(LABEL, "Ore 10:32", 400)))
+    w.ask([click(w, label), WRITE])
+    assert w.typed == ([("Nome utente", "Bella giornata")] if moves else [])
+
+
+def test_a_label_gives_the_cursor_to_one_of_two_fields_with_its_name(show):
+    one, two, label = Thing(FIELD, "Nota", 100), Thing(FIELD, "Nota", 200), Thing(LABEL, "Nota", 180)
+    w = show(one, two, label)
+    w.focus = one
+    w.on_click = lambda thing: setattr(w, "focus", two)
+    w.ask([click(w, label), WRITE])
+    assert w.typed == [("Nota", "Bella giornata")]
+
+
 def test_the_label_of_a_field_whose_twin_has_the_cursor(show):
     one, two, label = Thing(FIELD, "Nota", 100), Thing(FIELD, "Nota", 200), Thing(LABEL, "Nota", 180)
     w = show(one, two, label)
@@ -500,6 +520,7 @@ def test_another_click_that_works_does_not_hide_a_send_that_was_stopped(show):
     finally:
         screen.desktop.blocked = real
     assert w.pressed == ["Annulla"] and "Invia" in said and "confermato" in said
+    assert "Non fatto" not in said and "Controlla il risultato" in said  # another way may have been found
 
 
 def test_a_confirmed_action_that_failed_is_said(show):
@@ -520,7 +541,228 @@ def test_another_text_does_not_hide_the_one_that_was_refused(show):
     w.on_click = lambda thing: setattr(w, "focus", next(clicks))
     said, __ = w.ask([click(w, comment), WRITE], [click(w, private), ("write_text", {"text": "altro"})])
     assert w.typed == [("Appunti privati", "altro")]
-    assert "Non ho scritto" in said and "Commento" in said
+    assert said == STOPPED + " Fatto."
+
+
+STOPPED = "Un passaggio era stato fermato: controlla il risultato."
+
+
+@pytest.fixture
+def shell(monkeypatch):
+    """shell(outcome): the confirmed command gives that text, or raises that error."""
+    def give(outcome):
+        def run(*a, **k):
+            if isinstance(outcome, Exception):
+                raise outcome
+            return SimpleNamespace(stdout=outcome, stderr="", returncode=0)
+
+        monkeypatch.setattr(tools.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
+        monkeypatch.setattr(tools.subprocess, "run", run)
+        monkeypatch.setattr(tools, "off", lambda name: False)
+    return give
+
+
+RUN = ("run_powershell", {"command": "Clear-Log"})
+
+
+@pytest.mark.parametrize("output", ["Error log cleared: 3 files removed", "No window was open", "Control [x] reset", ""])
+def test_a_command_that_was_run_is_never_said_to_be_undone(show, shell, output):
+    w = show(*notes())
+    shell(output)
+    said, results = w.ask([RUN, ("write_text", {"text": "ok"})])
+    assert w.asked and said == "Fatto." and output in results[0]
+    assert w.typed == [(None, "ok")]  # nor does it stop what follows
+
+
+def test_a_command_not_finished_in_time_is_not_known(show, shell):
+    w = show(*notes())
+    shell(tools.subprocess.TimeoutExpired("powershell", 60))
+    said, results = w.ask([RUN])
+    assert "Non fatto" not in said and said.startswith("Non so se") and "Clear-Log" in said
+    assert "may have been done" in results[0]
+
+
+def test_what_breaks_halfway_may_have_replaced_what_was_stopped(show, shell):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    shell(OSError("no more memory"))
+    said, __ = w.ask([click(w, comment), WRITE], [RUN])
+    assert "Non ho scritto" not in said and STOPPED in said and "Non so se" in said
+
+
+def stopped_then(show, *then):
+    """A text refused because the cursor was elsewhere, then the calls of the model in the right field."""
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    w.ask_ = w.ask([click(w, comment), ("write_text", {"text": "Ciao, a domani"})], *then)
+    return w, w.ask_[0]
+
+
+def test_a_text_stopped_and_nothing_else_is_said_to_be_unwritten(show):
+    w, said = stopped_then(show)
+    assert w.typed == [] and said.startswith("Non ho scritto") and STOPPED not in said
+
+
+@pytest.mark.parametrize("name", ["read_screen", "wait_for", "system_info"])
+def test_what_only_reads_leaves_no_doubt(show, monkeypatch, name):
+    monkeypatch.setitem(tools.TOOLS, "system_info", {**tools.TOOLS["system_info"], "fn": lambda: "CPU"})
+    w, said = stopped_then(show, [(name, {})])
+    assert said.startswith("Non ho scritto")
+
+
+@pytest.mark.parametrize("text", ["Ciao a domani!", "ciao,  a domani", "Oggetto: ciao, a domani."])
+def test_the_text_written_after_all_even_with_other_punctuation(show, text):
+    w, said = stopped_then(show, [("write_text", {"text": text})])
+    assert len(w.typed) == 1 and "Non ho scritto" not in said and STOPPED not in said
+
+
+@pytest.mark.parametrize("then", [
+    [[("write_text", {"text": "Ciao, "})], [("write_text", {"text": "a domani"})]],
+    [[("write_text", {"text": "Ciao, a doman"})]],
+    [[("press_keys", {"keys": "ctrl+v"})]]])
+def test_a_text_that_may_have_been_written_another_way(show, monkeypatch, then):
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False})
+    w, said = stopped_then(show, *then)
+    assert w.typed and "Non ho scritto" not in said and said.count(STOPPED) == 1
+
+
+def test_only_copying_the_text_does_not_write_it(show, monkeypatch):
+    monkeypatch.setitem(tools.TOOLS, "write_clipboard", {**tools.TOOLS["write_clipboard"], "fn": lambda text: "Copied"})
+    w, said = stopped_then(show, [("write_clipboard", {"text": "Ciao, a domani"})])
+    assert said.startswith("Non ho scritto")
+
+
+def test_a_send_refused_and_then_published_with_a_button_of_another_name(show, monkeypatch):
+    to, body, __ = mail()
+    publish = Thing(BUTTON, "Pubblica", 300)
+    w = show(to, body, publish)
+    risky_enter(monkeypatch)
+    said, __ = w.ask([ENTER], [click(w, publish)], answer="Pubblicato.")
+    assert w.pressed == ["Pubblica"] and len(w.asked) == 1
+    assert said == STOPPED + " Pubblicato."
+
+
+def test_a_send_that_nobody_confirmed_does_not_count_as_the_one_stopped(show, monkeypatch):
+    to, body, send = mail()
+    w = show(to, body, send)
+    risky_enter(monkeypatch)
+    monkeypatch.setitem(tools.TOOLS, "click", {**tools.TOOLS["click"], "rischioso": False})
+    said, __ = w.ask([ENTER], [click(w, send)])
+    assert w.pressed == ["Invia"] and said == STOPPED + " Fatto."
+
+
+def test_the_same_send_done_before_and_stopped_the_second_time(show):
+    """Heard "Not done", a person sends again what has already left."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    yes = iter([lambda: None, lambda: setattr(w, "dialog", True)])
+    w.meanwhile = lambda: next(yes)()
+    said, __ = w.ask([click(w, send)], [click(w, send)])
+    assert w.pressed == ["Invia"] and "Non fatto" not in said and "Controlla il risultato" in said
+
+
+def test_only_a_click_on_a_field_leaves_no_doubt(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    first = click(w, comment), ("write_text", {"text": "Ciao, a domani"})
+    w.focus = None
+    said, __ = w.ask([*first], [click(w, private)])
+    assert said.startswith("Non ho scritto") and STOPPED not in said
+    w.focus = None
+    said, __ = w.ask([*first], [click(w, button)])
+    assert "Non ho scritto" not in said
+
+
+def test_a_doubt_stays_if_it_is_stopped_again(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: (setattr(w, "focus", private), w.things.append(Thing(LABEL, f"Ore {len(w.things)}", 400)))
+    first = [click(w, comment), ("write_text", {"text": "Ciao, a domani"})]
+    said, results = w.ask(first, [("write_text", {"text": "Ciao a tutti"})], first)
+    assert results[1].startswith("Error") and results[4].startswith("Error") and len(w.typed) == 1
+    assert "Non ho scritto" not in said and STOPPED in said
+
+
+def test_the_same_text_broken_halfway_is_in_doubt(show, monkeypatch):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+
+    def breaks(text):
+        raise OSError("half written")
+
+    monkeypatch.setitem(tools.TOOLS, "write_text", {**tools.TOOLS["write_text"], "fn": breaks})
+    said, __ = w.ask([click(w, comment), WRITE], [WRITE])
+    assert "Non ho scritto" not in said and STOPPED in said
+
+
+def test_a_confirmed_action_stopped_and_nothing_else_is_said_undone(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.meanwhile = lambda: setattr(w, "dialog", True)
+    said, __ = w.ask([click(w, send)])
+    assert w.pressed == [] and said.startswith("Non fatto, anche se lo avevi confermato") and "dialogo" in said
+
+
+@pytest.mark.parametrize("change", ["window", "cursor"])
+def test_a_confirmed_action_stopped_by_a_change_is_said_undone(show, monkeypatch, change):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.focus = body
+    if change == "window":
+        monkeypatch.setattr(tools, "bring_to_front", lambda h: False)
+        w.meanwhile = lambda: setattr(w, "front", 9)
+    else:
+        risky_enter(monkeypatch)
+        w.meanwhile = lambda: setattr(w, "focus", to)
+    said, __ = w.ask([("read_screen", {})], [click(w, send) if change == "window" else ENTER])
+    assert w.pressed == w.typed == [] and said.startswith("Non fatto, anche se lo avevi confermato")
+
+
+def test_the_blame_is_of_the_step_that_failed(show, monkeypatch):
+    w = show(*notes())
+    monkeypatch.setattr(tools, "_windows", lambda: [])
+    said, __ = w.ask([("show_window", {"title": "Posta"}), WRITE])
+    assert w.typed == [] and said == "Non ho scritto: il passaggio di prima non aveva funzionato. Fatto."
+
+
+def test_a_form_filled_in_with_tab_after_a_refusal_is_said_once(show, monkeypatch):
+    private, comment, button = notes()
+    others = [Thing(FIELD, n, 400 + 30 * i) for i, n in enumerate(("Nome", "Cognome", "Città"))]
+    w = show(private, comment, button, *others)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    order = iter(others)
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False,
+                                                    "fn": lambda keys: setattr(w, "focus", next(order)) or "Pressed"})
+    text, tab = lambda t: ("write_text", {"text": t}), ("press_keys", {"keys": "tab"})
+    said, __ = w.ask([click(w, comment)], [text("a")], [text("a")], [tab], [text("b")], [tab], [text("c")], [tab],
+                     [text("d")])
+    assert [f for f, __ in w.typed] == ["Appunti privati", "Nome", "Cognome", "Città"]
+    assert said.count("Ho scritto") == 1 and "Appunti privati" in said and "non in" in said
+
+
+@pytest.mark.parametrize("way", ["tab", "click"])
+def test_not_in_a_field_is_not_said_if_a_text_went_there_later(show, monkeypatch, way):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    clicks = iter([private, comment])
+    w.on_click = lambda thing: setattr(w, "focus", next(clicks))
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False,
+                                                    "fn": lambda keys: setattr(w, "focus", comment) or "Pressed"})
+    move = ("press_keys", {"keys": "tab"}) if way == "tab" else click(w, comment)
+    said, __ = w.ask([click(w, comment)], [WRITE], [WRITE], [move], [WRITE])
+    assert [f for f, __ in w.typed] == ["Appunti privati", "Commento"]
+    assert "Ho scritto in" in said and "Appunti privati" in said and "non in" not in said
+
+
+@pytest.mark.skipif(tools.MAC, reason="the keys of Windows")
+def test_an_unknown_key_leaves_the_others_unpressed(monkeypatch):
+    sent = []
+    monkeypatch.setattr(tools, "_send_key", lambda *a, **k: sent.append(a))
+    assert tools.press_keys("x nonesiste").startswith("Unknown key") and sent == []
 
 
 def test_after_a_no_the_same_action_is_not_repeated_to_the_person(show, monkeypatch):

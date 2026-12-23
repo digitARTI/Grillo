@@ -931,11 +931,14 @@ def press_keys(keys: str) -> str:
         return refused
     if MAC:
         return _press_keys_mac(keys)
+    presses = []
     for combo in str(keys).split():
         combo_keys = [_key_name(k) for k in combo.split("+") if k.strip()]
         codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in combo_keys]
         if None in codes:
             return f"Unknown key in '{combo}'"
+        presses.append((combo_keys, codes))
+    for combo_keys, codes in presses:  # all checked first, as on the Mac
         w = desktop.foreground()
         for c in codes:
             _send_key(c)
@@ -1119,7 +1122,8 @@ def run_powershell(command: str) -> str:
     r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
                        capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
     out = (r.stdout + r.stderr).strip()
-    return out[-3000:] or f"Done (code {r.returncode})"
+    # What the command writes comes after: "Error log cleared" is not an error of Grillo's (llm._FAILED).
+    return f"Done (code {r.returncode})" + (f"\n{out[-3000:]}" if out else "")
 
 
 # --- Clipboard, web, time ---------------------------------------------------------
@@ -1128,7 +1132,8 @@ def run_powershell(command: str) -> str:
 def read_clipboard() -> str:
     import pyperclip
 
-    return pyperclip.paste()[:4000] or "The clipboard is empty"
+    text = pyperclip.paste()[:4000]
+    return f"In the clipboard:\n{text}" if text else "The clipboard is empty"
 
 
 @tool("Copies a text to the clipboard; if paste is true it also pastes it in the active window.",

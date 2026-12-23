@@ -41,8 +41,10 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 - **The text goes where it was meant.** After a click, the assistant writes only if the cursor is in what was clicked,
   in something inside it or in the field that the click opened. Otherwise it writes and deletes nothing: the model is
   told where the cursor is, and Grillo tells you. If the model then writes there all the same, Grillo says in which
-  field. In the windows read from the pixels (remote desktops) the cursor cannot be known: the model has to look at the
-  effect of the click before writing.
+  field. «Not done» is said only when nothing else was done that may have replaced the action that was stopped:
+  otherwise Grillo says that a step was stopped, and to check the result. Of a command that did not finish in time it
+  says that it does not know. In the windows read from the pixels (remote desktops) the cursor cannot be known: the
+  model has to look at the effect of the click before writing.
 - **Spoken commands.** «Read the title», «where am I», «what time is it», «summarize» and the like go
   straight to the reader, without the model ([grillo/route.py](../grillo/route.py)).
   - First a fixed grammar counts.

@@ -10,6 +10,7 @@ import queue
 import re
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 from openai import OpenAI
@@ -114,6 +115,9 @@ _FAILED = ("No program called", "Unknown control", "Control [", "I am not sure w
 _NO_CHANGE = "Effect: no visible change"
 # What only reads: it is still done after an action of the same reply that failed (see Brain._skipped).
 _ONLY_READS = {"read_screen", "read_page", "read_text", "list_windows", "look_at_screen", "read_clipboard"}
+# What cannot have done in another way an action that was stopped (see Brain._did). Any other tool can, a new one too.
+_NO_WAY = _ONLY_READS | {"reader_context", "find_file", "system_info", "ask_page", "browse_goal", "wait_for", "timer",
+                         "volume", "media", "show_window"}
 
 # Hints of a request made of several actions.
 
@@ -214,6 +218,33 @@ class _Call:
             yield what
 
 
+@dataclass
+class _Owed:
+    """An action asked and not done, for the person. "Not done" is said only if nothing that could have done the same
+    came before or after it: the model may have found another way, and to tell which words or buttons are the same
+    thing would take a list that is never complete. In doubt it is said that a step was stopped, which is true anyway."""
+    call: tuple  # the tool and its arguments
+    text: str
+    in_doubt: str
+    doubt: bool = False
+
+
+@dataclass
+class _Strayed:
+    """A text that did not go where the last click was."""
+    aim: tuple
+    clicked: str
+    field: str  # where it went, "" if not known
+    also_there: bool = False  # later something has been written in the field clicked too
+
+    def text(self) -> str:
+        if not self.field:
+            return _("I wrote, but I do not know whether the text is in {field}.").format(field=self.clicked)
+        if self.also_there or self.aim[0].kind not in screen._FIELDS:
+            return _("I wrote in {field}.").format(field=self.field)
+        return _("I wrote in {field}, not in {clicked}.").format(field=self.field, clicked=self.clicked)
+
+
 class Brain:
     def __init__(self, api: OpenAI, confirm: Callable[[str], bool], on_tool: Callable[[str], None],
                  on_text: Callable[[str | None], None] | None = None):
@@ -246,10 +277,9 @@ class Brain:
         # _off_target). A field counts also for the next replies, anything else only for the reply of the click.
         self._aim: tuple | None = None
         self._astray: tuple | None = None  # the same, of a click whose text would go elsewhere (see _strayed)
-        # What the person has to know, by action (see _deed): (the call, what to say). Taken away when that very
-        # action is done, not when another one is.
-        self._undone: dict[tuple, tuple[tuple, str]] = {}
-        self._elsewhere: dict[str, None] = {}  # where a text went, when it is not where the click was
+        self._undone: dict[tuple, _Owed] = {}  # what the person has to know, by action (see _deed)
+        self._done: set[tuple] = set()  # the actions done in this request
+        self._elsewhere: list[_Strayed] = []
 
     def cancel(self) -> None:
         """Stops the request in progress (the display's Cancel key, Grillo+Esc): at once if the model is answering,
@@ -274,7 +304,8 @@ class Brain:
         try:
             answer = self._ask(text)
             # What was not done is said by Grillo itself: whether the model says it too cannot be known.
-            return " ".join([*dict.fromkeys(text for __, text in self._undone.values()), *self._elsewhere, answer])
+            notices = [o.in_doubt if o.doubt else o.text for o in self._undone.values()]
+            return " ".join([*dict.fromkeys(notices + [s.text() for s in self._elsewhere]), answer])
         finally:
             if self._pending():
                 self._plan_at = time.monotonic()  # the plan's expiry starts from when it stopped
@@ -290,7 +321,7 @@ class Brain:
             self._journal = []  # new request: the earlier attempts no longer count
         gen, self._since = self._gen, time.time()
         self._seen = None  # between two requests the user may have moved: where they are now is where they work
-        self._aim, self._astray, self._undone, self._elsewhere = None, None, {}, {}
+        self._aim, self._astray, self._undone, self._done, self._elsewhere = None, None, {}, set(), []
         self._history.append({"role": "user", "content": text})
         tools.note_said(text)
         now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
@@ -614,15 +645,25 @@ class Brain:
         goes into the old one)."""
         if name in _ONLY_READS:
             return ""
-        failed = next((n for n, result in before if result.startswith(_FAILED)), "")
-        if not failed and name in _TYPES_IN | {"write_clipboard"}:
-            # A click that changed nothing did not move the focus either: what is typed would go where it was.
-            failed = next((n for n, result in before if n == "click" and _NO_CHANGE in result), "")
+        failed, __ = Brain._stopper(name, before)
         if not failed:
             return ""
         log.info("Tool %s not done: %s before it did not work", name, failed)
         return (f"Not done: {failed}, before this in the same reply, did not do what it had to. Read its result "
                 "and decide again")
+
+    @staticmethod
+    def _stopper(name: str, before: list[tuple[str, str]]) -> tuple[str, str]:
+        """The action before this one, in the same reply, that stops it, with its result; ("", "") if none does."""
+        for n, result in before:
+            if result.startswith(_FAILED):
+                return n, result
+        if name in _TYPES_IN | {"write_clipboard"}:
+            # A click that changed nothing did not move the focus either: what is typed would go where it was.
+            for n, result in before:
+                if n == "click" and _NO_CHANGE in result:
+                    return n, result
+        return "", ""
 
     def _run(self, name: str, raw_args: str) -> str:
         """Runs a tool and always returns a text, even if something goes wrong:
@@ -662,7 +703,7 @@ class Brain:
         if moved := self._moved(name, args) or self._off_target(name, args):
             return self._note(name, args, moved)
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
-        deed = _deed(name, args)
+        deed, question = _deed(name, args), ""
         if risky:
             target, asked = desktop.foreground(), _acts_on(name, args)
             if asked == _UNKNOWN:
@@ -675,9 +716,9 @@ class Brain:
                 self._undone.pop(deed, None)  # who said no knows it
                 return self._note(name, args, "The user cancelled the action")
             missed = _("Not done, although you confirmed it: {question}.").format(question=question.rstrip("."))
-            self._undone[deed] = (name, args), missed + " " + _("Meanwhile something changed in the window.")
+            changed = missed + " " + _("Meanwhile something changed in the window.")
             if (name == "click" or _types(name, args)) and desktop.dialog_over(target):  # the yes was given to what is now behind it
-                self._undone[deed] = (name, args), missed + " " + _("A dialog has opened in front of the window.")
+                self._owe(name, args, missed + " " + _("A dialog has opened in front of the window."), question, deed)
                 return self._note(name, args, "Error: a dialog opened in front of the window during the confirmation, "
                                               "I did not do the action: read the screen again")
             # To confirm, the user may have clicked the console or another window: the confirmed
@@ -686,15 +727,16 @@ class Brain:
                 tools.bring_to_front(target)
                 time.sleep(0.4)
             if desktop.foreground() != target:
+                self._owe(name, args, changed, question, deed)
                 return self._note(name, args, "Error: the window changed during the confirmation, I did not do "
                                               "the action")
             if name == "click":
                 screen.keep_choice(args)
             screen.last = None  # what was read for the question does not count for the check
             if _acts_on(name, args) != asked:  # the same window, but the yes was for something else
+                self._owe(name, args, changed, question, deed)
                 return self._note(name, args, "Error: what this acts on changed during the confirmation, I did not "
                                               "do the action: read the screen again")
-            self._undone[deed] = (name, args), missed  # until it has worked
         self._on_tool(name)
         started = time.monotonic()
         wait = _WATCH.get(name)
@@ -705,8 +747,10 @@ class Brain:
             before = last if fresh else self._look()
         # Again, right before typing: the confirmation and the reading take time.
         if moved := self._moved(name, args) or self._off_target(name, args):
+            if question:
+                self._owe(name, args, changed, question, deed)
             return self._note(name, args, moved)
-        strayed = self._strayed(name, args)
+        strayed, broken = self._strayed(name, args), False
         if name == "wait_for":
             # Waits until the first change (or until the deadline), not blindly.
             seconds = max(1.0, min(30.0, float(args.get("seconds") or 5)))
@@ -722,7 +766,8 @@ class Brain:
                 result = str(t["fn"](**args))[:tools.RESULT_MAX]
             except Exception as e:
                 log.exception("Error in %s", name)
-                result = f"Error: {e}"
+                broken = True
+                result = f"Error: {e}\nIt had already started: it may have been done, all or in part. Check before retrying"
             change, after = None, None
             if before and not result.startswith(_FAILED):
                 try:
@@ -740,10 +785,13 @@ class Brain:
             page.changed()
         self._saw(started)
         result += self._took_aim(name, args, before)
-        if not result.startswith(_FAILED):
-            self._settle(name, args, deed, risky)
-            if strayed:
-                self._elsewhere[strayed] = None
+        if broken or not result.startswith(_FAILED):
+            self._did(name, args, deed, risky, broken)
+            self._wrote_in(name, args, strayed)
+        if question and (broken or result.startswith(_FAILED)):  # what refuses says so before doing anything
+            unknown = _("I do not know whether this was done: {question}. Check the result.").format(
+                question=question.rstrip("."))
+            self._owe(name, args, unknown if broken else missed, question, deed, unknown if broken else "")
         if wait:
             result = self._note(name, args, result, change)
         if before and after and read("security.app_memory"):
@@ -834,32 +882,48 @@ class Brain:
                 self._aim = None  # the model sees where the cursor is now, and _moved keeps to that
         return ""
 
-    def _strayed(self, name: str, args: dict) -> str:
+    def _strayed(self, name: str, args: dict) -> _Strayed | None:
         """Where the text that is about to be typed goes, for the person, if it is not where the last click was: the
-        model has been told and does it all the same, but the person thinks of the field that was clicked."""
-        if self._astray is None or not _writes_text(name, args):
-            return ""
+        model has been told and does it all the same, but the person thinks of the field that was clicked. Once for a
+        click: from there the model fills in the other fields with Tab."""
+        if self._astray is None or not _writes_text(name, args) or any(s.aim is self._astray for s in self._elsewhere):
+            return None
         clicked, before, window, was = self._astray
         if clicked.element is None:
-            return ""  # read from the pixels: the model has just looked at the effect of the click
+            return None  # read from the pixels: the model has just looked at the effect of the click
         try:
             if desktop.foreground() == window and screen.takes_the_text(clicked, before, was):
                 self._astray = None
-                return ""
+                return None
             now = screen.focused_control()
         except Exception:
             unexpected.note()
             now = None
-        aimed = screen._spoken_label(clicked)
-        if now is None:
-            return _("I wrote, but I do not know whether the text is in {field}.").format(field=aimed)
-        if clicked.kind in screen._FIELDS:
-            return _("I wrote in {field}, not in {clicked}.").format(field=screen._spoken_label(now), clicked=aimed)
-        return _("I wrote in {field}.").format(field=screen._spoken_label(now))
+        return _Strayed(self._astray, screen._spoken_label(clicked), screen._spoken_label(now) if now else "")
 
-    def _owe(self, name: str, args: dict, text: str) -> None:
-        """An action that was not done: the person hears it at the end, unless it is done in the meantime."""
-        self._undone[_deed(name, args)] = (name, args), text
+    def _wrote_in(self, name: str, args: dict, strayed: _Strayed | None) -> None:
+        """After a text: "not in" the field that was clicked is no longer said if this one went there."""
+        if strayed:
+            self._elsewhere.append(strayed)
+        elif self._elsewhere and _writes_text(name, args):
+            try:
+                now = screen.focused_control()
+            except Exception:
+                unexpected.note()
+                now = None
+            for s in self._elsewhere:
+                s.also_there = s.also_there or now is None or screen._spoken_label(now) == s.clicked
+
+    def _owe(self, name: str, args: dict, text: str, question: str = "", deed: tuple = (), in_doubt: str = "") -> None:
+        """An action that was not done: the person hears it at the end, unless it is done in the meantime. question:
+        what they had confirmed."""
+        deed = deed or _deed(name, args)
+        known = self._undone.pop(deed, None)
+        in_doubt = in_doubt or (
+            _("A step that you had confirmed had not worked: {question}. Check the result.").format(
+                question=question.rstrip(".")) if question else _("A step had been stopped: check the result."))
+        self._undone[deed] = _Owed((name, args), text, in_doubt,
+                                   bool(known and known.doubt) or any(_same_deed(deed, d) for d in self._done))
 
     def _note_skipped(self, name: str, raw_args: str, before: list[tuple[str, str]]) -> None:
         """A text left out because of what came before it in the same reply. After a no the person knows."""
@@ -867,19 +931,27 @@ class Brain:
             args = json.loads(raw_args or "{}")
         except ValueError:
             return
-        first = next((result for __, result in before if result.startswith(_FAILED) or _NO_CHANGE in result), "")
-        if isinstance(args, dict) and _writes_text(name, args) and not first.startswith("The user cancelled"):
-            deed = _deed(name, args)
-            if deed not in self._undone:  # what was said of the same text is more precise
-                self._owe(name, args, _("I did not write: the click before it had not worked."))
+        failed, result = self._stopper(name, before)
+        if isinstance(args, dict) and _writes_text(name, args) and not result.startswith("The user cancelled"):
+            if _deed(name, args) not in self._undone:  # what was said of the same text is more precise
+                self._owe(name, args, _("I did not write: the click before it had not worked.") if failed == "click" else
+                          _("I did not write: the step before it had not worked."))
 
-    def _settle(self, name: str, args: dict, deed: tuple, risky: bool) -> None:
-        """Takes away what an action that worked makes no longer true: that it was not done. A message counts as sent
-        whatever the way, the button or the keys, but only if the person said yes to it."""
-        for owed, (call, __) in list(self._undone.items()):
-            same_text = deed[0] == owed[0] == "text" and owed[1] in deed[1]
-            if call == (name, args) or same_text or owed == deed and (risky or deed[0] != "send"):
+    def _did(self, name: str, args: dict, deed: tuple, risky: bool, broken: bool) -> None:
+        """After an action that was done, or may have been (broken). If it is the one that had been stopped there is
+        nothing more to say; a message counts as sent whatever the way, the button or the keys, but only if the person
+        said yes to it. If it is another one, it may have done the same (see _Owed)."""
+        if name in _NO_WAY or name == "write_clipboard" and not args.get("paste"):
+            return
+        if name == "click" and not broken and screen.clicked and screen.clicked.kind in screen._FIELDS:
+            return  # it only takes the cursor there: it writes and sends nothing
+        sure = not broken and (risky or deed[0] != "send")
+        for owed, o in list(self._undone.items()):
+            if sure and (o.call == (name, args) or _same_deed(owed, deed)):
                 del self._undone[owed]
+            else:
+                o.doubt = True
+        self._done.add(deed)
 
     def _saw(self, since: float) -> None:
         """The model receives the reading made during the tool (the Effect, read_screen): what it saw."""
@@ -1003,11 +1075,17 @@ def _deed(name: str, args: dict) -> tuple:
         window = screen._window_of(c)
         return ("send", window) if screen.sends(c) else (name, c.kind, c.name, window)
     if name == "write_text" or name == "write_clipboard" and args.get("paste"):
-        return "text", " ".join(str(args.get("text", "")).split()).lower()
+        text = str(args.get("text", "")).lower()
+        return "text", " ".join(re.findall(r"\w+", text) or text.split())  # the punctuation may change
     window = desktop.foreground()
     if name == "press_keys" and tools._has(args, tools._SEND_KEYS) and not screen.dialog_question(window):
         return "send", window
     return name, json.dumps(args, sort_keys=True), window
+
+
+def _same_deed(owed: tuple, done: tuple) -> bool:
+    """What was done is what had been asked: the same, or a text with more around it."""
+    return owed == done or owed[0] == done[0] == "text" and f" {owed[1]} " in f" {done[1]} "
 
 
 _UNKNOWN = ("unknown",)

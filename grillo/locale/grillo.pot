@@ -250,6 +250,15 @@ msgstr ""
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
 msgstr ""
 
+#: grillo/llm.py
+msgid "A step had been stopped: check the result."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "A step that you had confirmed had not worked: {question}. Check the result."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid "A&ddress:"
 msgstr ""
@@ -1868,6 +1877,15 @@ msgstr ""
 #: grillo/llm.py
 #, python-brace-format
 msgid "I did not write: the cursor was not where I had clicked, {field}."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not write: the step before it had not worked."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I do not know whether this was done: {question}. Check the result."
 msgstr ""
 
 #: grillo/understand.py

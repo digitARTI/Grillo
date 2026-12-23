@@ -40,8 +40,10 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 - **Il testo va dove doveva andare.** Dopo un clic l'assistente scrive solo se il cursore è in quello che ha cliccato,
   in qualcosa al suo interno o nel campo che il clic ha aperto. Altrimenti non scrive e non cancella niente: al modello
   viene detto dov'è il cursore, e Grillo lo dice a te. Se poi il modello scrive lì lo stesso, Grillo dice in quale
-  campo. Nelle finestre lette dai pixel (desktop remoti) il cursore non si può sapere: il modello deve guardare
-  l'effetto del clic prima di scrivere.
+  campo. «Non fatto» si sente solo se dopo il blocco non è stato fatto altro che possa aver sostituito l'azione:
+  altrimenti Grillo dice che un passaggio era stato fermato, e di controllare il risultato. Di un comando che non ha
+  finito in tempo dice che non lo sa. Nelle finestre lette dai pixel (desktop remoti) il cursore non si può sapere: il
+  modello deve guardare l'effetto del clic prima di scrivere.
 - **Comandi detti.** «Leggi il titolo», «dove sono», «che ore sono», «riassumi» e simili vanno
   dritti al lettore, senza modello ([grillo/route.py](../../grillo/route.py)).
   - Prima conta una grammatica fissa.
