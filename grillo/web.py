@@ -38,7 +38,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import command_gate, events, text_units, unexpected
+from . import command_gate, events, text_units, unexpected, voice_language
 from .i18n import _, ngettext
 from .private_log import said
 from .reader_text import character
@@ -68,7 +68,7 @@ WAIT = 30.0
 
 _NO_HEADING = 80050  # HeadingLevel: 80050 none, 80051 level 1, ...
 _PROPERTIES = {"rid": 30000, "nome": 30005, "tipo": 30003, "titolo": 30173, "rif": 30157, "aria": 30101,
-              "tab": 30009, "aria_valori": 30102, "valore": 30045}
+              "tab": 30009, "aria_valori": 30102, "valore": 30045, "lingua": 30015}
 _DOCUMENT, _TEXT, _LINE, _TABLE, _FIELD, _COMBO_BOX = 50030, 50020, 50029, 50036, 50004, 50003
 _LIST_ITEM = 50007
 NO_LEVEL = 10  # the level of a heading whose level the browser does not give (Gecko): above those of HTML
@@ -122,13 +122,21 @@ _CHARACTER, _WORD = events.CHARACTER, events.WORD  # read at import: the test fi
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
+def _in_language(v: "Entry", words: str) -> dict:
+    """What voice.say needs to say the words of an entry in their language; nothing if the page gives none."""
+    return {"language": v.lang, "name": words} if v.lang else {}
+
+
 class Unanswered(Exception):
     """Raised by the engine's build and build_start (on macOS): the browser hangs, trying again at once is no use."""
 
 
 class Entry:
     """An index entry: an element of the page with the little that is needed to look it up and say it."""
-    __slots__ = ("el", "rid", "name", "kind", "level", "ref", "aria", "tab")
+    __slots__ = ("el", "rid", "name", "kind", "level", "ref", "aria", "tab", "lang")
+
+    def __init__(self):
+        self.lang = ""  # the language of its text, if the page says one (voice_language.code)
 
 
 class Index:
@@ -212,6 +220,7 @@ def _add(index: Index, el) -> None:
         v.el, v.rid, v.name = el, rid, name
         v.kind, v.aria, v.tab = kind, str(value["aria"] or ""), bool(value["tab"])
         v.level = level
+        v.lang = voice_language.code(value["lingua"])
         v.ref = value["rif"] if isinstance(value["rif"], int) else 0
         index.voices.append(v)
 
@@ -645,7 +654,8 @@ class Page:
             after = index.by_rid.get(resume[0])
             if after is not None:
                 for i in [i for i in range(after + 1, len(index.voices)) if _readable(index.voices, i)][:resume[1]]:
-                    self.voice.say(self._spoken(index.voices[i]), interrupt=False)
+                    v = index.voices[i]
+                    self.voice.say(self._spoken(v), interrupt=False, **_in_language(v, v.name))
 
     def outside(self) -> None:
         self.inside, self._a_mano, self._focus_rid, self._unlisted = False, False, (), ()
@@ -782,12 +792,14 @@ class Page:
                 unexpected.note()
         return ", ".join(p for p in (v.name, self.roles.get(v.kind, "")) if p) or _("unnamed item")
 
-    def _arrive(self, pos: int, t: float, text: str | None = None) -> None:
+    def _arrive(self, pos: int, t: float, text: str | None = None, spelled: bool = False) -> None:
         v = self.index.voices[pos]
         self.cursor, self._unlisted = pos, ()  # the user has gone elsewhere: the focus no longer takes the cursor
         if text is None:
             self._at = 0  # (with a text, the arrows have set the position in it)
-        self.voice.say(text or self._announcement(v), since=t)
+        # A character is said by its name ("comma", "capital a"), which is in Grillo's language.
+        language = {} if spelled else _in_language(v, text or v.name)
+        self.voice.say(text or self._announcement(v), since=t, **language)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
         if not command_gate.input_allowed():
@@ -885,7 +897,9 @@ class Page:
             goal = now  # from inside a word, back is its start: as Control+left arrow in a field, and in NVDA
         if 0 <= goal < len(starts):
             self._at = starts[goal]
-            self.voice.say(self._unit_said(text, starts, goal, unit), since=t)
+            word = self._unit_said(text, starts, goal, unit)
+            language = _in_language(voices[self.cursor], word) if unit == _WORD else {}
+            self.voice.say(word, since=t, **language)
             return
         pos = self._find(lambda i: _readable(voices, i) and bool(starts_of(voices[i].name)), back)
         if pos is None:
@@ -898,7 +912,7 @@ class Page:
         starts = starts_of(text)
         goal = len(starts) - 1 if back else 0
         self._at = starts[goal]
-        self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit))
+        self._arrive(pos, t, text=self._unit_said(text, starts, goal, unit), spelled=unit == _CHARACTER)
 
     def text_at(self, unit: int) -> str | None:
         """The letter, word (without its spaces) or whole text of the element where we are, at the position the arrows
@@ -1035,7 +1049,7 @@ class Page:
                 self._wait_for(index, time.perf_counter(), self.read_from_here)
             return True
         for n, i in enumerate(to_say):
-            self.voice.say(self._spoken(voices[i]), interrupt=n == 0)
+            self.voice.say(self._spoken(voices[i]), interrupt=n == 0, **_in_language(voices[i], voices[i].name))
         if not index.complete and len(to_say) < amount:
             # With only the start of the page, the rest is queued when it arrives, if the
             # reading was not interrupted meanwhile (see ready_flag).

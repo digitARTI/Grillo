@@ -131,7 +131,39 @@ def voice_name() -> str:
         return "Apple"
 
 
-def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
+_by_language: dict[str, str] | None = None  # language -> the identifier of its best voice; None: not listed yet
+_listing: threading.Thread | None = None
+_listing_lock = threading.Lock()
+
+
+def _list_languages() -> None:
+    """The best voice of every language, listed once: it takes seconds."""
+    global _by_language
+    try:
+        import AVFoundation
+
+        voices = list(AVFoundation.AVSpeechSynthesisVoice.speechVoices())
+        codes = {str(v.language()).replace("_", "-").split("-")[0].lower() for v in voices}
+        _by_language = {code: str(_pick(voices, code).identifier()) for code in codes}
+    except Exception:  # without the list the voice just does not change
+        log.warning("Apple voices not listed", exc_info=True)
+        _by_language = {}
+
+
+def speaks(language: str) -> bool:
+    """A voice of that language is on this Mac (for reader.voice_by_language). It is asked while a key waits: the
+    first time it only starts the listing, and says no until that is done."""
+    global _listing
+    if _by_language is None:
+        with _listing_lock:
+            if _listing is None:
+                _listing = threading.Thread(target=_list_languages, name="voci-apple", daemon=True)
+                _listing.start()
+        return False
+    return language in _by_language
+
+
+def _with_ns(text: str, rate: int, language: str = "") -> tuple[np.ndarray, int]:
     """NSSpeechSynthesizer to a temporary file, read back with AVAudioFile as 16-bit samples."""
     import AppKit
     import Foundation
@@ -146,11 +178,15 @@ def _with_ns(text: str, rate: int) -> tuple[np.ndarray, int]:
         fd, _ns_file = tempfile.mkstemp(prefix="grillo-voice-", suffix=".aiff")
         os.close(fd)
         atexit.register(_remove, _ns_file)
-    _ns.setRate_(_NORMAL_WPM * _factor(rate))
     url = Foundation.NSURL.fileURLWithPath_(_ns_file)
     try:
+        if language and not _ns.setVoice_((_by_language or {}).get(language)):
+            raise RuntimeError("NSSpeechSynthesizer does not know the voice of the language")
+        _ns.setRate_(_NORMAL_WPM * _factor(rate))  # after the voice: choosing one brings back its own rate
         return _speak_and_read(text, url)
     finally:
+        if language:
+            _ns.setVoice_(_voice_id or None)
         # Removed at once: the reader ends with os._exit, which skips the atexit, and each start left a file.
         _remove(_ns_file)
 
@@ -189,12 +225,12 @@ def _remove(path: str) -> None:
         pass
 
 
-def synthesize(text: str, rate: int, hz: int) -> np.ndarray:
+def synthesize(text: str, rate: int, hz: int, language: str = "") -> np.ndarray:
     """The sentence spoken by the Apple voice: 16-bit mono samples at hz. rate: the reader's speed (-10..10)."""
     import objc
 
     from ..speech import _resample
 
     with _ns_lock, objc.autorelease_pool():  # the voice's thread never ends: nothing else would free its objects
-        pcm, since = _with_ns(text, rate)
+        pcm, since = _with_ns(text, rate, language)
     return _resample(pcm, since, hz)

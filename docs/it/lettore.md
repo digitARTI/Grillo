@@ -259,13 +259,24 @@ touchpad](#il-rotore-sul-touchpad))
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
   - Misure senza tasti: `tools\measure_page.py`.
+  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano, come sul Mac (sotto):
+    solo quello che si è aggiunto in fondo, e quelle urgenti interrompono la voce. Di un testo troppo lungo per
+    essere detto intero (circa 600 caratteri) si sentono l'inizio, quanti elementi sono stati saltati («3 elementi
+    saltati») e l'ultimo; un paragrafo lungo che non ci sta è detto in parte, poi «Testo interrotto». La prima volta che
+    cambia un registro (`role="log"`) si sente solo l'ultima voce: niente dice che cosa c'era già.
+  - Con «Cambia voce secondo la lingua della pagina» nelle impostazioni (spenta di partenza), un testo che la pagina
+    marca in un'altra lingua (l'attributo `lang`) è letto da una voce di quella lingua, con le frecce, i tasti rapidi
+    e «leggi da qui»; il ruolo resta nella lingua di Grillo. Le date e le ore di quel testo restano
+    come sono scritte. Con Piper prende una voce Piper di quella lingua (Grillo su Windows propone di scaricare quella
+    italiana o inglese), altrimenti una voce di sistema di quella lingua. Se non c'è, la voce non cambia. Non ancora con Tab, nelle celle delle tabelle, nei campi e nei documenti.
 - **Pagine web sul Mac** (Safari, Chrome e Firefox; Edge non è stato provato,
   [grillo/mac/web.py](../../grillo/mac/web.py)): gli stessi tasti e gli stessi due tempi. Nelle tabelle si
   preme Ctrl + Opzione + frecce al posto di Ctrl + Alt.
   - I primi tasti funzionano dopo circa 0,1 secondi su una pagina di GitHub, mezzo secondo su una pagina di
     Wikipedia da 27.000 elementi.
   - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
-    qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
+    qualcosa in fondo, come in una chat, si sente solo quello; se è troppo lungo, anche quanti elementi sono stati
+    saltati. Quelle urgenti interrompono la voce.
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,

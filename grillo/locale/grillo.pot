@@ -609,6 +609,10 @@ msgstr ""
 msgid "Change &key…"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Change voice according to the language of the page"
+msgstr ""
+
 #: grillo/rotor.py grillo/settings.py
 msgid "Character echo"
 msgstr ""
@@ -1061,6 +1065,10 @@ msgstr ""
 
 #: grillo/ui/__init__.py
 msgid "Download the &missing models…"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Download the Piper voice of the other language"
 msgstr ""
 
 #: grillo/assistant.py grillo/model_fetch.py grillo/ui/__init__.py
@@ -1956,6 +1964,18 @@ msgstr ""
 msgid ""
 "In a program that draws its own controls, after a key Grillo says what changed in the texts next "
 "to them (a position, a total, a status), when the focus says nothing by itself."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 
 #: grillo/reader.py grillo/review.py
@@ -3557,6 +3577,10 @@ msgstr ""
 msgid "Testing the connection"
 msgstr ""
 
+#: grillo/events.py
+msgid "Text cut short"
+msgstr ""
+
 #: grillo/page.py
 msgid "That window is not a web page: use read_screen to read it."
 msgstr ""
@@ -3610,6 +3634,14 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "The Kokoro voices of your language. Default: the first one."
+msgstr ""
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"The Piper voice of the other language needs about {mb} megabytes, downloaded from the internet in"
+" the background. Shall I download it? With No Grillo uses a voice of the system in that language,"
+" if there is one."
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -4658,6 +4690,12 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"With Piper, for the pages in Italian or English. Without it, a voice of the system is used, if "
+"there is one."
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -6468,6 +6506,13 @@ msgstr[1] ""
 #, python-brace-format
 msgid "{n} item"
 msgid_plural "{n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/events.py
+#, python-brace-format
+msgid "{n} item skipped"
+msgid_plural "{n} items skipped"
 msgstr[0] ""
 msgstr[1] ""
 
