@@ -141,7 +141,9 @@ def describe_call(name: str, args: dict) -> str:
     if name == "press_keys" and sends_with_keys(args):
         from . import screen
 
-        return screen.with_recipients(_describe_keys(args), screen.recipients(desktop.foreground()))
+        window = desktop.foreground()
+        who = screen.certain_recipients(window) if screen.recipients(window) else ()
+        return screen.with_recipients(_describe_keys(args), who)
     if name == "press_keys":
         return _describe_keys(args)
     if name == "shutdown_pc":
@@ -837,6 +839,17 @@ def keeps_field(args: dict) -> bool:
 def writes_keys(args: dict) -> bool:
     """The keys write something."""
     return any(_letter(c) or _pastes(c) for c in _combos(args))
+
+
+def erases_keys(args: dict) -> bool:
+    """The keys delete or cut something."""
+    return any(c & {"canc", "backspace"} or c in ({"ctrl", "x"}, {"cmd", "x"}) for c in _combos(args))
+
+
+def acts_in_field(args: dict) -> bool:
+    """The keys do something in the field that has the cursor: they write, delete or send."""
+    return writes_keys(args) or erases_keys(args) or _has(args, _SEND_KEYS | {"spazio"}) or any(
+        c in ({"ctrl", "a"}, {"cmd", "a"}) for c in _combos(args))
 
 
 def sends_with_keys(args: dict) -> bool:

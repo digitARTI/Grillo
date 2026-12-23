@@ -30,17 +30,19 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 - **One voice.** The assistant's answers play from the core, on a channel of their own. If the reader has to
   say something (a focus, a notification), the answer stops and then goes on. A key pressed by the user
   silences it, and Grillo+H repeats it.
-- **Spoken confirmations.** A risky action is announced at once: Y confirms, N or Esc cancels (in Italian, S
-  and N). Keys pressed within 0.4 s of the question do not count. You can also answer from the overlay or from
-  the board (Grillo's USB display, see [development.md](development.md#display-firmware)). The time to answer starts
-  when the voice has finished the question. A yes counts only for what was asked: if meanwhile the field, the control, the
+- **Spoken confirmations.** A risky action is announced at once: Y confirms, N or Esc cancels (in Italian, S and N).
+  Keys pressed within 0.4 s of the question do not count. You can also answer from the overlay or from the board
+  (Grillo's USB display, see [development.md](development.md#display-firmware)). The time to answer starts when the
+  voice has finished the question. A yes counts only for what was asked: if meanwhile the field, the control, the
   question of the dialog or the recipient changed, or a dialog opened in front of the window, nothing is done and Grillo
   says so. The same if the program does not say which field is active. When a message is about to be sent, the question
-  says the recipient too, if the window has a field with that name («To», «Cc»…) and something written in it.
+  says the recipient too, if it is certain: the window has one message to send, a field with that name («To», «Cc»…) and
+  whole addresses in it. With two drafts open, a name typed by half or a very big window it asks without the name.
 - **The text goes where it was meant.** After a click, the assistant writes only if the cursor is in what was clicked,
-  in something inside it or in the field that the click opened. Otherwise it writes nothing: the model is told where the
-  cursor is, and Grillo tells you. In the windows read from the pixels (remote desktops) the cursor cannot be known: the
-  model has to look at the effect of the click before writing.
+  in something inside it or in the field that the click opened. Otherwise it writes and deletes nothing: the model is
+  told where the cursor is, and Grillo tells you. If the model then writes there all the same, Grillo says in which
+  field. In the windows read from the pixels (remote desktops) the cursor cannot be known: the model has to look at the
+  effect of the click before writing.
 - **Spoken commands.** «Read the title», «where am I», «what time is it», «summarize» and the like go
   straight to the reader, without the model ([grillo/route.py](../grillo/route.py)).
   - First a fixed grammar counts.

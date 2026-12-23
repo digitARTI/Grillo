@@ -226,6 +226,10 @@ msgstr ""
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ""
 
+#: grillo/llm.py
+msgid "A dialog has opened in front of the window."
+msgstr ""
+
 #: grillo/model_download.py
 msgid "A downloaded model fails the check: I am discarding it."
 msgstr ""
@@ -1839,21 +1843,22 @@ msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
 
 #: grillo/llm.py
-msgid "I did not do what you confirmed: a dialog has opened in front of the window."
-msgstr ""
-
-#: grillo/llm.py
-msgid "I did not do what you confirmed: meanwhile something changed in the window."
-msgstr ""
-
-#: grillo/llm.py
 msgid "I did not press the keys: the program does not say which field is active."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not press {keys}: the cursor was not where I had clicked, {field}."
 msgstr ""
 
 #: grillo/reader.py
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not write: meanwhile the cursor had moved."
 msgstr ""
 
 #: grillo/llm.py
@@ -1921,6 +1926,21 @@ msgstr ""
 
 #: grillo/model_fetch.py
 msgid "I will try again when Grillo starts again."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}, not in {clicked}."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote, but I do not know whether the text is in {field}."
 msgstr ""
 
 #: grillo/settings.py
@@ -2297,6 +2317,10 @@ msgstr ""
 msgid "May"
 msgstr ""
 
+#: grillo/llm.py
+msgid "Meanwhile something changed in the window."
+msgstr ""
+
 #: grillo/settings.py
 msgid "Measure the system charts always"
 msgstr ""
@@ -2471,6 +2495,11 @@ msgstr ""
 
 #: grillo/command_gate.py
 msgid "Not available on Windows prompts."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "Not done, although you confirmed it: {question}."
 msgstr ""
 
 #: grillo/reader.py

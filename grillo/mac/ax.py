@@ -696,6 +696,29 @@ def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     return controls, texts
 
 
+@_pooled
+def everything(w: int, most: int) -> tuple[list, bool]:
+    """All the elements of a window, seen or not: (kind, name or text, rect, element), and whether they are all."""
+    window, out = element(w), []
+    if window is None:
+        return out, False
+    stack, end = [window], time.monotonic() + 3
+    while stack:
+        if len(out) >= most or time.monotonic() > end:
+            return out, False
+        el = stack.pop()
+        try:
+            role, subrole, title_, description, value, placeholder, position, extent, __, children = attrs(
+                el, _FIELDS, strict=True)
+        except Hung:
+            return out, False
+        name = text(value) if role in TEXT_ROLES else name_of(role, title_, description, value, placeholder)
+        out.append((kind(role, subrole) or "elemento", name.strip().replace("\n", " "),
+                    frame(position, extent) or (0, 0, 0, 0), el))
+        stack.extend(reversed(list(children or [])))
+    return out, True
+
+
 def focused_element():
     """The element with the keyboard focus, or None if the app in front does not say it. Asked to that app: the same
     question to the whole system is never answered on some Macs (seen on macOS 15), and then nobody noticed that the

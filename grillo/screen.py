@@ -158,6 +158,8 @@ class Snapshot:
     app: str = ""  # the window's program (see app_of)
     at: float = 0.0  # when it was read (time.monotonic)
     pixels: bytes = b""  # fingerprint of the image, for readings from the pixels (see _signature)
+    fields: list[str] = field(default_factory=list)  # names of all the text fields, also of those not in controls
+    took: float = 0.0  # seconds that the reading took
 
     def labels(self) -> Counter:
         return Counter(c.label() for c in self.controls)
@@ -316,7 +318,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
     if MAC:
         return _finish(_capture_mac(hwnd, title, wrect))
     uia = _uia()
-    out, texts = [], []
+    out, texts, fields = [], [], []
     t0 = time.monotonic()
     try:
         root = uia.ElementFromHandle(hwnd)
@@ -324,7 +326,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
         for pid in (_NAME, _TYPE, _RECT, _HAS_TOGGLE, _TOGGLE_STATE, _HAS_SELECTION, _SELECTED):
             cache.AddProperty(pid)
         types = None
-        for ct in [*_TYPES, _TEXT]:
+        for ct in [*_TYPES, _TEXT, _DOCUMENT]:
             c = uia.CreatePropertyCondition(_TYPE, ct)
             types = c if types is None else uia.CreateOrCondition(types, c)
         visible = uia.CreateAndCondition(uia.CreatePropertyCondition(_OFFSCREEN, False),
@@ -338,6 +340,10 @@ def capture(hwnd: int | None = None) -> Snapshot:
                 if name and len(texts) < MAX_TEXTS:
                     texts.append(name[:400])
                 continue
+            if ctype == _DOCUMENT or _TYPES[ctype] in _FIELDS:
+                fields.append(name[:80] or _NO_NAME)
+            if ctype == _DOCUMENT:
+                continue  # known to be there (see takes_the_text), not shown to the model
             if not name and ctype != 50004:  # text fields without a name are needed anyway
                 continue
             r = el.CachedBoundingRectangle
@@ -348,7 +354,8 @@ def capture(hwnd: int | None = None) -> Snapshot:
     except Exception as e:  # window closing or not responding (UI Automation timeout)
         log.warning("UI Automation cannot read %s: %s", said(title), e)
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
-    return _finish(Snapshot(hwnd, title, wrect, out, _focused(uia), texts))
+    return _finish(Snapshot(hwnd, title, wrect, out, _focused(uia), texts, fields=fields,
+                            took=time.monotonic() - t0))
 
 
 def _state(el, kind: str) -> str:
@@ -382,15 +389,16 @@ def _capture_mac(hwnd: int, title: str, wrect: tuple[int, int, int, int]) -> Sna
     t0 = time.monotonic()
     out = []
     try:
-        found, texts = ax.read(hwnd, MAX_CONTROLS, MAX_TEXTS)
+        found, texts = ax.read(hwnd, MAX_EVERYTHING, MAX_TEXTS)
     except Exception as e:  # app closing or not responding
         log.warning("Accessibility cannot read %s: %s", said(title), e)
         found, texts = [], []
-    for kind, name, rect, el in found:
+    fields = [name[:80] or _NO_NAME for kind, name, __, ___ in found if kind in _FIELDS]
+    for kind, name, rect, el in found[:MAX_CONTROLS]:
         name = name[:80] or _NO_NAME
         out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el, _state_mac(el, kind)))
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
-    return Snapshot(hwnd, title, wrect, out, focused_label(), texts)
+    return Snapshot(hwnd, title, wrect, out, focused_label(), texts, fields=fields, took=time.monotonic() - t0)
 
 
 def _finish(snap: Snapshot) -> Snapshot:
@@ -565,10 +573,43 @@ def _holds(outer, inner) -> bool:
     return False
 
 
-def takes_the_text(clicked: Control, before: Snapshot | None) -> bool:
+def _same(a, b) -> bool:
+    """The two elements are one."""
+    if a is None or b is None:
+        return False
+    try:
+        if MAC:
+            from .mac import ax
+
+            return ax.same(a, b)
+        return bool(_uia().CompareElements(a, b))
+    except Exception:  # one of the two is gone
+        unexpected.note()
+        return False
+
+
+def _unseen(c: Control, before: Snapshot | None) -> bool:
+    """The control is out of the screen: scrolled away, or in a part of the window that is not shown."""
+    if MAC:
+        if not before or c.rect[2] <= c.rect[0]:
+            return False
+        left, top, right, bottom = before.rect
+        return c.rect[2] <= left or c.rect[0] >= right or c.rect[3] <= top or c.rect[1] >= bottom
+    try:
+        return bool(c.element.CurrentIsOffscreen)
+    except Exception:
+        unexpected.note()
+        return False
+
+
+def _name_words(name: str) -> str:
+    return f" {' '.join(re.findall(r'[^\W_]+', name.lower()))} "
+
+
+def takes_the_text(clicked: Control, before: Snapshot | None, was: Control | None = None) -> bool:
     """What is typed now goes where the click on this control was meant to put it: in it, in something inside it, in
-    the field that it opened or is the label of. before: the reading before the click. When it cannot be known, no: the
-    model is told where the cursor is, and decides."""
+    the field that it opened or is the label of. before: the reading before the click; was: what had the cursor then.
+    When it cannot be known, no: the model is told where the cursor is, and decides."""
     now = focused_control()
     if now is None:
         return False
@@ -581,22 +622,29 @@ def takes_the_text(clicked: Control, before: Snapshot | None) -> bool:
             return True
     if now.kind not in _FIELDS:
         return False
-    if _holds(now.element, clicked.element):
+    if clicked.kind != "pulsante" and _holds(now.element, clicked.element):
         return True  # a link or a paragraph inside the editor
     x, y = (clicked.rect[0] + clicked.rect[2]) // 2, (clicked.rect[1] + clicked.rect[3]) // 2
     over = now.rect[0] <= x < now.rect[2] and now.rect[1] <= y < now.rect[3]
     if clicked.element is None:
         return over  # read from the pixels: only its place is known
-    named = _NO_NAME not in (now.name, clicked.name)
-    was, is_now = clicked.name.lower().strip(" :*"), now.name.lower().strip(" :*")
-    known = [c.name for c in before.controls if c.kind in _FIELDS] if before else [now.name]
+    # A field that has the cursor since before the click was not opened by it, whatever the reading knew of it.
+    stayed = _same(was.element, now.element) if was else bool(before) and (
+        focused_label().partition(" containing «")[0] == before.focus.partition(" containing «")[0])
+    known = (before.fields or [c.name for c in before.controls if c.kind in _FIELDS]) if before else [now.name]
+    opened = not stayed and now.name not in known and not _unseen(now, before)
+    wanted, found = _name_words(clicked.name), _name_words(now.name)  # "Nome" is not "Cognome"
+    named = _NO_NAME not in (now.name, clicked.name) and bool(wanted.strip() and found.strip())
+    exact = named and wanted == found
     if clicked.kind in _FIELDS:
         # The search box of a page that opens another in its place, or is made again: not another field that was there.
-        alike = named and bool(was and is_now) and (was in is_now or is_now in was)
+        alike = named and (wanted in found or found in wanted)
         placed = clicked.rect[2] > clicked.rect[0]  # an element of a page has no place of its own (page._numbered)
-        return alike and (now.name not in known or known.count(now.name) == 1 and (
-            over if placed else now.name == clicked.name))
-    return named and bool(was) and was in is_now or now.name not in known
+        return alike and (opened or known.count(now.name) == 1 and (over if placed else exact))
+    if exact:  # its label: with two fields of the same name, the one that the click chose
+        return not stayed or known.count(now.name) <= 1
+    label = named and wanted in found and not any(_name_words(name) == wanted for name in known)
+    return label and not stayed or opened
 
 
 def _zone(c: Control, w: tuple[int, int, int, int]) -> str:
@@ -792,7 +840,10 @@ def _similarity(target: str, c: Control) -> float:
 # The fields of who receives a message, as programs and sites name them.
 _RECIPIENT = re.compile(r"(?:a|to|an|à|para|cc|ccn|bcc|cci|cco|destinatari[oa]?|recipients?|empfänger|destinataires?|"
                         r"(?:to|cc|bcc) recipients?|destinatari[oa]? (?:in )?(?:a|cc|ccn))", re.I)
-_SENDS = re.compile(r"\b(?:invia|inviare|inoltra|spedisci|send|forward|senden|absenden|envoyer|enviar)\b", re.I)
+_SENDS = re.compile(r"\b(?:invia|inviare|spedisci|send|senden|absenden|envoyer|enviar)\b", re.I)
+_WHOLE_ADDRESS = re.compile(r"(?:[^<>@;,]*<)?[^\s<>@;,]+@[^\s<>@;,]+\.[^\W\d_]{2,}>?")
+MAX_EVERYTHING = 4000  # elements of the window at most, to be certain of the recipient
+SLOW_WINDOW = 1.0  # seconds: a window that takes longer to be read is not read once more before the question
 RECIPIENTS_SAID = 3  # of each field, in the confirmation: the others are counted
 
 
@@ -828,12 +879,109 @@ def recipients(hwnd: int) -> tuple[tuple[str, str], ...]:
     return tuple(found)
 
 
+def sends(c: Control | None) -> bool:
+    """The control sends a message, from its name."""
+    return c is not None and c.kind in _PRESSED and bool(_SENDS.search(_as_read(c.name).replace("&", "")))
+
+
+def _window_of(c: Control) -> int:
+    key = _where.get(c.id)
+    return key[0] if key else desktop.foreground()
+
+
 def _click_recipients(c: Control | None) -> tuple[tuple[str, str], ...]:
     """The recipients of the message, if the control is one that sends it."""
-    if c is None or c.kind not in _PRESSED or not _SENDS.search(_as_read(c.name).replace("&", "")):
+    return recipients(_window_of(c)) if sends(c) else ()
+
+
+def _read_only(c: Control) -> bool:
+    try:
+        if MAC:
+            from .mac import ax
+
+            return not ax.settable(c.element, "AXValue")
+        return bool(c.element.GetCurrentPropertyValue(_READ_ONLY))
+    except Exception:
+        unexpected.note()
+        return True
+
+
+def _everything(hwnd: int) -> tuple[list[Control], bool]:
+    """All the elements of the window, also those out of the screen, and whether they really are all."""
+    try:
+        if MAC:
+            from .mac import ax
+
+            found, whole = ax.everything(hwnd, MAX_EVERYTHING)
+            return [Control(0, *one) for one in found], whole
+        uia = _uia()
+        cache = uia.CreateCacheRequest()
+        for pid in (_NAME, _TYPE, _RECT):
+            cache.AddProperty(pid)
+        found = uia.ElementFromHandle(hwnd).FindAllBuildCache(4, uia.CreateTrueCondition(), cache)
+        if found.Length > MAX_EVERYTHING:
+            return [], False
+        out = []
+        for i in range(found.Length):
+            el = found.GetElement(i)
+            r = el.CachedBoundingRectangle
+            out.append(Control(0, _TYPES.get(el.CachedControlType, "elemento"), (el.CachedName or "").strip(),
+                               (r.left, r.top, r.right, r.bottom), el))
+        return out, True
+    except Exception:
+        unexpected.note()
+        return [], False
+
+
+def _fits(inner: tuple, outer: tuple) -> bool:
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and inner[2] <= outer[2] and inner[3] <= outer[3]
+
+
+def _center_in(inner: tuple, outer: tuple) -> bool:
+    x, y = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
+    return outer[0] <= x < outer[2] and outer[1] <= y < outer[3]
+
+
+def certain_recipients(hwnd: int) -> tuple[tuple[str, str], ...]:
+    """The recipients that can be said in the question of a confirmation: a wrong one is worse than none. Only if the
+    window has one message to send (one Send button, each recipient field once, none of a message that is only read),
+    and only whole addresses in fields with nothing beside them: the people already added are often elements of their
+    own, and the field holds only what is being typed."""
+    if last and last.hwnd == hwnd and last.took > SLOW_WINDOW:
         return ()
-    key = _where.get(c.id)
-    return recipients(key[0] if key else desktop.foreground())
+    items, whole = _everything(hwnd)
+    if not whole or sum(sends(c) for c in items) != 1:
+        return ()
+    fields = [c for c in items if c.kind in _FIELDS]
+    names = {id(c): _as_read(c.name).strip(" :*.").lower() for c in items}
+    to = [c for c in fields if _RECIPIENT.fullmatch(names[id(c)])]
+    # The box of a combo has the field of the same name inside.
+    to = [c for c in to if not any(o is not c and names[id(o)] == names[id(c)] and _fits(c.rect, o.rect) and
+                                   (o.rect != c.rect or items.index(o) < items.index(c)) for o in to)]
+    if len({names[id(c)] for c in to}) != len(to) or any(_read_only(c) for c in to):
+        return ()
+    out = []
+    for c in to:
+        value = " ".join("".join(ch for ch in _value(c) if unicodedata.category(ch) != "Cf").split())
+        others = [o.rect for o in items if o is not c and (sends(o) or o.kind in _FIELDS and not _fits(o.rect, c.rect)
+                                                          and not _fits(c.rect, o.rect))]
+        # The largest box around the field that holds no other field: its row, with who has been added already.
+        rows = [o.rect for o in items if o is not c and _fits(c.rect, o.rect) and
+                not any(_center_in(r, o.rect) for r in others)]
+        row = max(rows, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), default=c.rect)
+        for o in items:
+            if o is c or not o.name or sends(o) or _fits(c.rect, o.rect) or o.name in value or \
+                    _RECIPIENT.fullmatch(names[id(o)]):
+                continue
+            beside = min(o.rect[3], c.rect[3]) - max(o.rect[1], c.rect[1]) > (o.rect[3] - o.rect[1]) / 2 > 0
+            if beside or _center_in(o.rect, row):
+                return ()
+        if not value:
+            continue
+        if not all(_WHOLE_ADDRESS.fullmatch(p.strip()) for p in re.split(r"[;,]", value) if p.strip()):
+            return ()
+        out.append((c.name.strip(" :*."), value))
+    return tuple(out)
 
 
 def with_recipients(question: str, who: tuple[tuple[str, str], ...]) -> str:
@@ -901,6 +1049,7 @@ def _live_name_mac(el) -> str:
 
 
 clicked: Control | None = None  # the control of the last click that was done (see Brain._run_tool)
+active_before: Control | None = None  # what had the cursor just before it
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
 RESOLVED_TTL = 45  # a click repeated soon after uses the same control; for a confirmation see keep_choice
 
@@ -1081,7 +1230,7 @@ def _describe(args: dict) -> str:
             return _('Click {control} in "{window}", which asks: "{question}"').format(
                 control=what, window=title[:50], question=question)
     question = _('Click {control} in "{window}"').format(control=what, window=title[:50])
-    return with_recipients(question, _click_recipients(c))
+    return with_recipients(question, certain_recipients(_window_of(c))) if _click_recipients(c) else question
 
 
 def _spoken_label(c: Control) -> str:
@@ -1717,12 +1866,13 @@ def click(number: int = 0, goal: str = "") -> str:
     _resolved.pop((goal, desktop.foreground()), None)
     if not command_gate.input_allowed():
         return "In apps started as administrator the click must be given from the keyboard: I did not click"
+    was = focused_control()
     how = _click(c)
     if how == _GONE:
         log.info("Not clicked [%d] %s: no longer there", c.id, said(c.label()))
         return (f"Control [{c.id}] {c.label()} is no longer there on the page «{title}», or it is hidden: I did not "
                 "click, read the page again with read_page, or the window with read_screen")
-    global clicked
-    clicked = c
+    global clicked, active_before
+    clicked, active_before = c, was
     log.info("Clicked [%d] %s (%s)", c.id, said(c.label()), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

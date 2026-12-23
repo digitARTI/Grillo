@@ -33,6 +33,8 @@ class Window:
         self.front = 7  # the window in front
         self.dialog = False  # a dialog of the window is in front of it
         self.typed, self.pressed = [], []
+        self.unseen = []  # there, but out of the screen or not among the controls that the model reads
+        self.whole = True  # all the window has been read
         self.on_click = lambda thing: None  # what the program does at a click
         self.reply, self.asked, self.meanwhile = True, [], lambda: None
 
@@ -90,7 +92,12 @@ def show(monkeypatch):
     monkeypatch.setattr(screen, "focused_label", w.label)
     monkeypatch.setattr(screen, "focused_control", lambda: w.control(w.focus) if w.focus else None, raising=False)
     monkeypatch.setattr(screen, "_holds", holds, raising=False)
+    monkeypatch.setattr(screen, "_same", lambda a, b: a is b, raising=False)
+    monkeypatch.setattr(screen, "_unseen", lambda c, before: c.element in w.unseen, raising=False)
     monkeypatch.setattr(screen, "_value", lambda c: c.element.value, raising=False)
+    monkeypatch.setattr(screen, "_read_only", lambda c: c.element.state == "read only", raising=False)
+    monkeypatch.setattr(screen, "_everything", lambda h: ([w.control(t) for t in w.things + w.unseen], w.whole),
+                        raising=False)
     monkeypatch.setattr(screen.command_gate, "input_allowed", lambda: True)
     monkeypatch.setattr(page, "resolve", lambda n: None)
     monkeypatch.setattr(tools, "_place", lambda h: ("mail", ""))
@@ -222,7 +229,7 @@ def test_once_told_the_model_can_choose_to_write_there(show):
     w.on_click = lambda thing: setattr(w, "focus", private)
     said, __ = w.ask([click(w, comment), WRITE], [WRITE], answer="Ho scritto negli appunti.")
     assert w.typed == [("Appunti privati", "Bella giornata")]
-    assert said == "Ho scritto negli appunti."  # done in the end: nothing to add
+    assert "Non ho scritto" not in said and said.endswith("Ho scritto negli appunti.")
 
 
 # What may be written: one step, no needless stop.
@@ -379,6 +386,204 @@ def test_two_fields_with_the_same_name_are_not_one(show):
     assert w.typed == []
 
 
+# The cursor that has not moved did not go to a field "opened by the click", whatever the reading knew of it.
+
+COMMENT = Thing(BUTTON, "Nuovo commento", 10)
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_a_document_that_had_the_cursor_already_is_not_the_field_that_was_opened(show, answers):
+    """Word: the reading does not list its editor among the controls."""
+    w = show(COMMENT, Thing(FIELD, "Cerca", 200))
+    w.focus = Thing(FIELD, "Relazione annuale", 60)
+    screen.capture()
+    if answers:
+        w.on_click = lambda thing: w.things.append(Thing(LABEL, "Ore 10:32", 400))
+    said, results = w.ask([click(w, COMMENT), WRITE])
+    assert w.typed == [] and results[1].startswith(("Error", "Not done")) and said != "Fatto."
+
+
+def test_a_field_out_of_the_screen_is_not_one_that_was_opened(show):
+    w = show(COMMENT)
+    old = Thing(FIELD, "Appunti privati", 5000)
+    w.unseen = [old]
+    w.on_click = lambda thing: setattr(w, "focus", old)
+    w.ask([click(w, COMMENT), WRITE])
+    assert w.typed == []
+
+
+def test_a_field_known_to_the_reading_but_not_shown_is_not_one_that_was_opened(show):
+    """A document, or a field beyond the controls that are kept."""
+    w = show(COMMENT)
+    old, capture = Thing(FIELD, "Relazione annuale", 60), screen.capture
+
+    def with_fields(hwnd=None):
+        snap = capture(hwnd)
+        snap.fields = ["Relazione annuale"]
+        return snap
+
+    screen.capture = with_fields  # the fixture puts it back
+    with_fields()
+    w.on_click = lambda thing: setattr(w, "focus", old)
+    w.ask([click(w, COMMENT), WRITE])
+    assert w.typed == []
+
+
+@pytest.mark.parametrize("kind", [LABEL, FIELD])
+def test_a_name_inside_another_word_is_another_name(show, kind):
+    name, surname = Thing(kind, "Nome", 100), Thing(FIELD, "Cognome", 100)
+    w = show(name)
+    w.on_click = lambda thing: (w.things.append(surname), setattr(w, "focus", surname))
+    if kind == LABEL:
+        w.things.append(surname)
+        w.on_click = lambda thing: setattr(w, "focus", surname)
+        screen.capture()
+    w.ask([click(w, name), WRITE])
+    assert w.typed == []
+
+
+def test_the_label_of_a_field_whose_twin_has_the_cursor(show):
+    one, two, label = Thing(FIELD, "Nota", 100), Thing(FIELD, "Nota", 200), Thing(LABEL, "Nota", 180)
+    w = show(one, two, label)
+    w.focus = one
+    w.on_click = lambda thing: w.things.append(Thing(LABEL, "Ore 10:32", 400))
+    w.ask([click(w, label), WRITE])
+    assert w.typed == []
+
+
+# --- what the person is told ------------------------------------------------------------------
+
+def risky_enter(monkeypatch):
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": True})
+
+
+def test_what_was_sent_another_way_is_not_said_to_be_undone(show, monkeypatch):
+    """Heard "I did not press the keys... Sent", a person sends it twice."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    risky_enter(monkeypatch)
+    said, __ = w.ask([ENTER], [click(w, send)], answer="Inviato.")
+    assert w.pressed == ["Invia"] and said == "Inviato."
+
+
+def test_a_text_pasted_in_the_end_is_not_said_to_be_unwritten(show, monkeypatch):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    monkeypatch.setitem(tools.TOOLS, "write_clipboard", {**tools.TOOLS["write_clipboard"], "rischioso": False,
+                                                         "fn": lambda text, paste=False: w.typed.append(text) or "Pasted"})
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    first = click(w, comment)
+
+    said, __ = w.ask([first, WRITE], [first, ("write_clipboard", {**WRITE[1], "paste": True})])
+    assert "Non ho scritto" in said and w.typed == []
+    clicks = iter([lambda: setattr(w, "focus", private), lambda: setattr(w, "focus", comment)])
+    w.on_click = lambda thing: next(clicks)()
+    said, __ = w.ask([first, WRITE], [first, ("write_clipboard", {**WRITE[1], "paste": True})])
+    assert w.typed == ["Bella giornata"] and said == "Fatto."
+
+
+def test_another_click_that_works_does_not_hide_a_send_that_was_stopped(show):
+    to, body, send = mail()
+    cancel = Thing(BUTTON, "Annulla", 340)
+    w = show(to, body, send, cancel)
+    w.meanwhile = lambda: setattr(w, "dialog", True)
+
+    def closes(thing):
+        w.dialog = False
+
+    w.on_click = closes
+    stop = click(w, cancel)
+    real = screen.desktop.blocked
+    screen.desktop.blocked = lambda h: False
+    try:
+        said, __ = w.ask([click(w, send)], [stop])
+    finally:
+        screen.desktop.blocked = real
+    assert w.pressed == ["Annulla"] and "Invia" in said and "confermato" in said
+
+
+def test_a_confirmed_action_that_failed_is_said(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    screen._click, kept = lambda c: screen._GONE, screen._click
+    try:
+        said, results = w.ask([click(w, send)])
+    finally:
+        screen._click = kept
+    assert results[0].startswith("Control [") and "Invia" in said and said != "Fatto."
+
+
+def test_another_text_does_not_hide_the_one_that_was_refused(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    clicks = iter([private, private])
+    w.on_click = lambda thing: setattr(w, "focus", next(clicks))
+    said, __ = w.ask([click(w, comment), WRITE], [click(w, private), ("write_text", {"text": "altro"})])
+    assert w.typed == [("Appunti privati", "altro")]
+    assert "Non ho scritto" in said and "Commento" in said
+
+
+def test_after_a_no_the_same_action_is_not_repeated_to_the_person(show, monkeypatch):
+    to, body, send = mail()
+    w = show(to, body, send)
+    risky_enter(monkeypatch)
+    w.reply = False
+    said, __ = w.ask([ENTER], [click(w, send)], answer="Non ho inviato.")
+    assert said == "Non ho inviato."
+
+
+def test_a_field_that_did_not_take_the_cursor_receives_nothing_in_the_next_reply_either(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    said, results = w.ask([click(w, comment)], [WRITE])
+    assert w.typed == [] and results[1].startswith("Error") and "Commento" in said
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_the_person_hears_where_the_text_went_in_the_end(show, read):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    said, __ = w.ask([click(w, comment)], [("read_screen", {})] if read else [WRITE], [WRITE])
+    assert w.typed == [("Appunti privati", "Bella giornata")]
+    assert "Ho scritto in" in said and "Appunti privati" in said and "Commento" in said and "segreto" not in said
+
+
+def test_escape_after_a_click_that_did_not_take_the_cursor_is_not_stopped(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.on_click = lambda thing: setattr(w, "focus", private)
+    w.ask([click(w, comment)], [("press_keys", {"keys": "esc"})])
+    assert len(w.typed) == 1
+
+
+ALL, DELETE = ("press_keys", {"keys": "ctrl+a"}), ("press_keys", {"keys": "delete"})
+
+
+@pytest.mark.parametrize("kind", [LABEL, BUTTON])
+@pytest.mark.parametrize("keys", [[ALL, DELETE], [("press_keys", {"keys": "ctrl+a delete"})], [DELETE],
+                                  [("press_keys", {"keys": "ctrl+x"})]])
+def test_deleting_after_a_click_does_not_empty_another_field(show, monkeypatch, kind, keys):
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False})
+    private, comment, __ = notes()
+    thing = Thing(kind, "Titolo", 300)
+    w = show(private, comment, thing)
+    w.focus = private
+    w.on_click = lambda t: w.things.append(Thing(LABEL, "Ore 10:32", 400))
+    w.ask([click(w, thing), *keys])
+    assert not any(k != "ctrl+a" for __, k in w.typed), w.typed
+
+
+def test_a_file_that_was_clicked_can_be_deleted(show, monkeypatch):
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False})
+    item = Thing("voce", "bozza.txt", 100)
+    w = show(Thing(FIELD, "Cerca", 10), item)
+    w.on_click = lambda t: setattr(w, "focus", t)
+    w.ask([click(w, item), DELETE])
+    assert len(w.typed) == 1
+
+
 # --- after the yes ----------------------------------------------------------------------------
 
 def mail():
@@ -415,6 +620,80 @@ def test_the_copies_are_said_too_and_many_recipients_are_counted(show):
     w.ask([click(w, send)])
     assert "Ccn: capo@esempio.invalid" in w.asked[0] and "persona0@" in w.asked[0] and "persona19@" not in w.asked[0]
     assert "17" in w.asked[0]
+
+
+ASKS = "Clicco pulsante «Invia» in «Posta»"
+
+
+def asked_plainly(w, send):
+    w.ask([click(w, send)])
+    assert w.pressed == ["Invia"] and w.asked == [ASKS]
+
+
+@pytest.mark.parametrize("second", ["seen", "out of the screen", "recipients folded"])
+def test_with_two_drafts_no_recipient_is_said(show, second):
+    """That of the other draft would be worse than none."""
+    to, body, send = mail()
+    other = [Thing(FIELD, "Destinatario", 500, "altri@esempio.invalid"), Thing(BUTTON, "Invia", 700)]
+    w = show(to, body, send)
+    if second == "seen":
+        w.things += other
+    else:
+        w.unseen = other[1:] if second == "recipients folded" else other
+    screen.capture()
+    asked_plainly(w, send)
+
+
+@pytest.mark.parametrize("value", ["mar", "anna@esempio.invalid; mar", "anna@esempio", "Anna Rossi"])
+def test_a_recipient_typed_by_half_is_not_said(show, value):
+    to, body, send = mail()
+    to.value = value
+    asked_plainly(show(to, body, send), send)
+
+
+@pytest.mark.parametrize("where", [dict(top=100, left=230), dict(top=80, left=10)])
+def test_recipients_already_put_beside_the_field_make_it_uncertain(show, where):
+    to, body, send = mail()
+    row = Thing("elemento", "", 70)
+    row.rect = (0, 70, 700, 130)
+    chip = Thing("voce", "Marco Bianchi", **where)
+    asked_plainly(show(row, to, chip, body, send), send)
+
+
+def test_the_recipient_of_a_message_that_is_only_read_is_not_said(show):
+    to, body, send = mail()
+    to.state = "read only"
+    asked_plainly(show(to, body, send), send)
+
+
+def test_a_window_not_read_to_the_end_says_no_recipient(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.whole = False
+    asked_plainly(w, send)
+
+
+def test_a_window_slow_to_read_is_not_read_twice_for_the_question(show, monkeypatch):
+    to, body, send = mail()
+    w, capture = show(to, body, send), screen.capture
+
+    def slow(hwnd=None):
+        snap = capture(hwnd)
+        snap.took = 8.0
+        return snap
+
+    monkeypatch.setattr(screen, "capture", slow)
+    monkeypatch.setattr(screen, "_everything", lambda h: pytest.fail("read again"))
+    slow()
+    asked_plainly(w, send)
+
+
+def test_the_label_and_the_send_button_beside_the_field_do_not_make_it_uncertain(show):
+    to, body, send = mail()
+    send.rect = (300, 100, 380, 120)
+    w = show(Thing(LABEL, "Destinatario:", 100, left=0), to, body, send)
+    w.ask([click(w, send)])
+    assert "anna@esempio.invalid" in w.asked[0]
 
 
 @pytest.mark.parametrize("empty", [True, False])
@@ -513,6 +792,36 @@ def test_the_recipient_never_reaches_the_log(show, caplog, monkeypatch):
     assert "anna@" not in caplog.text
 
 
+def test_what_was_read_for_the_question_does_not_count_after_the_yes(show, monkeypatch):
+    """The recipient read a moment before the yes is not the one that is there now, even if the field is another one."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    capture = screen.capture
+
+    def read_now(hwnd=None):
+        """As the real one: the controls of a reading do not change with the window."""
+        snap = capture(hwnd)
+        snap.controls = [screen.Control(c.id, c.kind, c.name, c.rect, SimpleNamespace(**vars(c.element)), c.state)
+                         for c in snap.controls]
+        return snap
+
+    monkeypatch.setattr(screen, "capture", read_now)
+    read_now()
+    w.meanwhile = lambda: setattr(to, "value", "altri@esempio.invalid")
+    w.focus = body
+    __, results = w.ask([("press_keys", {"keys": "ctrl+enter"})])
+    assert w.typed == [] and "during the confirmation" in results[0]
+
+
+def test_of_two_fields_with_one_name_the_place_decides(show):
+    """A page read with read_page makes the field again: the new one is not the other with the same name."""
+    old, new, twin = (Thing(FIELD, "Commento", top) for top in (100, 100, 300))
+    w = show(old)
+    w.on_click = lambda thing: (w.things.__setitem__(slice(None), [new, twin]), setattr(w, "focus", twin))
+    w.ask([click(w, old), WRITE])
+    assert w.typed == []
+
+
 # --- the pieces, on each system ---------------------------------------------------------------
 
 def test_the_mac_asks_the_app_in_front_for_the_focus(monkeypatch):
@@ -554,3 +863,46 @@ def test_a_dialog_over_a_mac_window(monkeypatch, front, over):
     assert ax.dialog_over(7) is over
     app.AXFocusedWindow = window
     assert not ax.dialog_over(7)
+
+
+def test_a_sheet_of_the_window_stops_it_even_if_the_app_says_the_window_is_active(monkeypatch):
+    ax = import_or_skip("grillo.mac.ax")
+    sheet = SimpleNamespace(AXRole="AXSheet")
+    window = SimpleNamespace(AXRole="AXWindow", AXChildren=[SimpleNamespace(AXRole="AXButton"), sheet])
+    monkeypatch.setattr(ax, "attr", lambda el, name: getattr(el, name, None))
+    monkeypatch.setattr(ax, "same", lambda a, b: a is b)
+    monkeypatch.setattr(ax, "app", lambda pid: SimpleNamespace(AXFocusedWindow=window))
+    monkeypatch.setitem(ax._windows, 7, (42, window))
+    assert ax.blocked(7) and ax.dialog_over(7)
+    window.AXChildren.remove(sheet)
+    assert not ax.blocked(7) and not ax.dialog_over(7)
+
+
+def test_a_password_is_never_the_value_of_a_field(monkeypatch):
+    if screen.MAC:
+        from grillo.mac import ax
+
+        monkeypatch.setattr(ax, "attrs", lambda el, names, strict=False: [getattr(el, n, None) for n in names])
+        field = SimpleNamespace(AXRole="AXTextField", AXSubrole=ax.SECURE, AXValue="segreto")
+        plain = SimpleNamespace(AXRole="AXTextField", AXSubrole=None, AXValue="ciao")
+    else:
+        field, plain = (SimpleNamespace(CurrentIsPassword=secret, GetCurrentPropertyValue=lambda p, v=value: v)
+                        for secret, value in ((True, "segreto"), (False, "ciao")))
+    assert screen._value(screen.Control(1, FIELD, "A", (0, 0, 9, 9), field)) == ""
+    assert screen._value(screen.Control(1, FIELD, "A", (0, 0, 9, 9), plain)) == "ciao"
+
+
+def test_all_the_elements_of_a_mac_window(monkeypatch):
+    ax = import_or_skip("grillo.mac.ax")
+
+    def el(role, title="", children=(), **more):
+        return SimpleNamespace(AXRole=role, AXTitle=title, AXChildren=list(children), **more)
+
+    window = el("AXWindow", "Posta", [el("AXTextField", "A", AXValue="anna"), el("AXGroup", "", [
+        el("AXStaticText", AXValue="Marco Bianchi")])])
+    monkeypatch.setattr(ax, "attrs", lambda e, names, strict=False: [getattr(e, n, None) for n in names])
+    monkeypatch.setitem(ax._windows, 7, (42, window))
+    found, whole = ax.everything(7, 100)
+    assert whole and [(kind, name) for kind, name, __, ___ in found] == [
+        ("elemento", "Posta"), (FIELD, "A"), ("elemento", ""), ("elemento", "Marco Bianchi")]
+    assert not ax.everything(7, 2)[1]
