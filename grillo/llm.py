@@ -354,7 +354,11 @@ class Brain:
             for call in reply.calls:
                 name = call["function"]["name"]
                 self._tool_names[call["id"]] = name
-                content = self._skipped(name, before) or self._run(name, call["function"]["arguments"])
+                skipped = self._skipped(name, before)
+                if skipped and name in ("write_text", "write_clipboard") and before[-1][0] == "click" and \
+                        not before[-1][1].startswith("The user cancelled"):
+                    self._undone["write_text"] = _("I did not write: the click before it had not worked.")
+                content = skipped or self._run(name, call["function"]["arguments"])
                 before.append((name, content))
                 results.append({"role": "tool", "tool_call_id": call["id"], "content": content})
                 if gen != self._gen:

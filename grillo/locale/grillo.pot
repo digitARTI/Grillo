@@ -1857,6 +1857,10 @@ msgid ""
 msgstr ""
 
 #: grillo/llm.py
+msgid "I did not write: the click before it had not worked."
+msgstr ""
+
+#: grillo/llm.py
 #, python-brace-format
 msgid "I did not write: the cursor was not where I had clicked, {field}."
 msgstr ""

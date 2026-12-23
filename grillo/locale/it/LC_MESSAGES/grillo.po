@@ -1974,6 +1974,10 @@ msgid ""
 msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
 
 #: grillo/llm.py
+msgid "I did not write: the click before it had not worked."
+msgstr "Non ho scritto: il clic di prima non aveva funzionato."
+
+#: grillo/llm.py
 #, python-brace-format
 msgid "I did not write: the cursor was not where I had clicked, {field}."
 msgstr "Non ho scritto: il cursore non era dove avevo cliccato, {field}."

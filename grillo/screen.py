@@ -1114,6 +1114,7 @@ def _is_gone(el) -> bool:
     try:
         el.CurrentBoundingRectangle
     except Exception as e:
+        unexpected.note()
         code = getattr(e, "hresult", None)
         return isinstance(code, int) and code & 0xFFFFFFFF == 0x80040201
     return False

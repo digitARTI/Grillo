@@ -153,6 +153,23 @@ def test_a_field_that_is_gone_receives_nothing_and_neither_does_another(show):
     assert "Commento" in said  # the person hears it, whatever the model says
 
 
+def test_a_text_left_out_after_a_click_that_failed_is_said_to_the_person(show):
+    private, comment, button = notes()
+    w = show(private, comment, button)
+    w.focus = private
+    said, results = w.ask([("click", {"number": 987654}), WRITE])
+    assert w.typed == [] and results[1].startswith("Not done")
+    assert said == "Non ho scritto: il clic di prima non aveva funzionato. Fatto."
+
+
+def test_after_a_no_the_person_knows_already(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.reply = False
+    said, __ = w.ask([click(w, send), WRITE])
+    assert w.typed == [] and said == "Fatto."
+
+
 def test_a_click_that_puts_the_cursor_elsewhere_writes_nothing(show):
     private, comment, button = notes()
     w = show(private, comment, button)
