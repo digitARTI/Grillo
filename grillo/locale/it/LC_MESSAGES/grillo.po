@@ -1955,11 +1955,28 @@ msgstr "Non sono riuscito ad aprire l'installatore."
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 
+#: grillo/llm.py
+msgid "I did not do what you confirmed: a dialog has opened in front of the window."
+msgstr "Non ho fatto quello che hai confermato: davanti alla finestra si è aperto un dialogo."
+
+#: grillo/llm.py
+msgid "I did not do what you confirmed: meanwhile something changed in the window."
+msgstr "Non ho fatto quello che hai confermato: intanto nella finestra è cambiato qualcosa."
+
+#: grillo/llm.py
+msgid "I did not press the keys: the program does not say which field is active."
+msgstr "Non ho premuto i tasti: il programma non dice qual è il campo attivo."
+
 #: grillo/reader.py
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
 msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not write: the cursor was not where I had clicked, {field}."
+msgstr "Non ho scritto: il cursore non era dove avevo cliccato, {field}."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."
@@ -6720,6 +6737,13 @@ msgstr "{model}, scritto in {setting}"
 #, python-brace-format
 msgid "{names} and {last}"
 msgstr "{names} e {last}"
+
+#: grillo/screen.py
+#, python-brace-format
+msgid "{names} and {n} more"
+msgid_plural "{names} and {n} more"
+msgstr[0] "{names} e {n} altro"
+msgstr[1] "{names} e altri {n}"
 
 #: grillo/reader_start.py
 #, python-brace-format

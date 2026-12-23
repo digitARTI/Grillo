@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from . import command_gate, decider, desktop, ocr, choice, passwords, tools, unexpected
-from .i18n import _
+from .i18n import _, ngettext
 from .languages import profile
 from .private_log import said
 from .tools import DESCRIBERS, bring_to_front, tool
@@ -504,6 +504,101 @@ def _focused(uia) -> str:
     return text
 
 
+# What a text is typed in.
+_FIELDS = ("campo di testo", "menu a tendina")
+_DOCUMENT = 50030  # Word, some editors; also a page that is only read
+_READ_ONLY, _HAS_VALUE = 30046, 30043
+_PARENTS = 40  # parents walked at most to know whether an element is inside another
+
+
+def focused_control() -> Control | None:
+    """The element with the keyboard focus as a control, to compare it with another; None if it cannot be known."""
+    try:
+        if MAC:
+            from .mac import ax
+
+            el = ax.focused_element()
+            if el is None:
+                return None
+            role, subrole, title, description, value, hint, position, extent = ax.attrs(el, [
+                "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXPosition", "AXSize"])
+            if role is None:
+                return None
+            kind = ax.kind(role, subrole) or "elemento"
+            name, rect = ax.name_of(role, title, description, value, hint), ax.frame(position, extent) or (0, 0, 0, 0)
+        else:
+            el = _uia().GetFocusedElement()
+            number, r = el.CurrentControlType, el.CurrentBoundingRectangle
+            kind, name = _TYPES.get(number, "elemento"), el.CurrentName or ""
+            if number == _DOCUMENT and el.GetCurrentPropertyValue(_HAS_VALUE) and not el.GetCurrentPropertyValue(_READ_ONLY):
+                kind = "campo di testo"
+            rect = (r.left, r.top, r.right, r.bottom)
+    except Exception:
+        unexpected.note()
+        return None
+    return Control(0, kind, name.strip().replace("\n", " ")[:80] or _NO_NAME, rect, el)
+
+
+def _holds(outer, inner) -> bool:
+    """The element inner is outer, or is inside it."""
+    if outer is None or inner is None:
+        return False
+    try:
+        if MAC:
+            from .mac import ax
+
+            for __ in range(_PARENTS):
+                if inner is None or ax.same(outer, inner):
+                    return inner is not None
+                inner = ax.attr(inner, "AXParent")
+            return False
+        uia = _uia()
+        walker = uia.RawViewWalker
+        for __ in range(_PARENTS):
+            if not inner:
+                return False
+            if uia.CompareElements(outer, inner):
+                return True
+            inner = walker.GetParentElement(inner)
+    except Exception:  # one of the two is gone
+        unexpected.note()
+    return False
+
+
+def takes_the_text(clicked: Control, before: Snapshot | None) -> bool:
+    """What is typed now goes where the click on this control was meant to put it: in it, in something inside it, in
+    the field that it opened or is the label of. before: the reading before the click. When it cannot be known, no: the
+    model is told where the cursor is, and decides."""
+    now = focused_control()
+    if now is None:
+        return False
+    pressed = clicked.kind in (*_PRESSED, "casella", "opzione")  # on these a text writes nothing, and a space presses
+    if _holds(clicked.element, now.element) and not (pressed and now.kind not in _FIELDS):
+        return True
+    if clicked.state and clicked.kind != "scheda" and before and before.focus:
+        # Bold, Copies to me: they are turned on and off, and the cursor stays where the model saw it.
+        if focused_label().partition(" containing «")[0] == before.focus.partition(" containing «")[0]:
+            return True
+    if now.kind not in _FIELDS:
+        return False
+    if _holds(now.element, clicked.element):
+        return True  # a link or a paragraph inside the editor
+    x, y = (clicked.rect[0] + clicked.rect[2]) // 2, (clicked.rect[1] + clicked.rect[3]) // 2
+    over = now.rect[0] <= x < now.rect[2] and now.rect[1] <= y < now.rect[3]
+    if clicked.element is None:
+        return over  # read from the pixels: only its place is known
+    named = _NO_NAME not in (now.name, clicked.name)
+    was, is_now = clicked.name.lower().strip(" :*"), now.name.lower().strip(" :*")
+    known = [c.name for c in before.controls if c.kind in _FIELDS] if before else [now.name]
+    if clicked.kind in _FIELDS:
+        # The search box of a page that opens another in its place, or is made again: not another field that was there.
+        alike = named and bool(was and is_now) and (was in is_now or is_now in was)
+        placed = clicked.rect[2] > clicked.rect[0]  # an element of a page has no place of its own (page._numbered)
+        return alike and (now.name not in known or known.count(now.name) == 1 and (
+            over if placed else now.name == clicked.name))
+    return named and bool(was) and was in is_now or now.name not in known
+
+
 def _zone(c: Control, w: tuple[int, int, int, int]) -> str:
     """Where the control is in the window, to get one's bearings (bar on the left, at the top...)."""
     x = ((c.rect[0] + c.rect[2]) / 2 - w[0]) / max(1, w[2] - w[0])
@@ -694,6 +789,72 @@ def _similarity(target: str, c: Control) -> float:
     return max(difflib.SequenceMatcher(None, t, n).ratio(), contained)
 
 
+# The fields of who receives a message, as programs and sites name them.
+_RECIPIENT = re.compile(r"(?:a|to|an|à|para|cc|ccn|bcc|cci|cco|destinatari[oa]?|recipients?|empfänger|destinataires?|"
+                        r"(?:to|cc|bcc) recipients?|destinatari[oa]? (?:in )?(?:a|cc|ccn))", re.I)
+_SENDS = re.compile(r"\b(?:invia|inviare|inoltra|spedisci|send|forward|senden|absenden|envoyer|enviar)\b", re.I)
+RECIPIENTS_SAID = 3  # of each field, in the confirmation: the others are counted
+
+
+def _value(c: Control) -> str:
+    """What a field contains now, asked to it; '' if it does not say, or if it is a password."""
+    try:
+        if MAC:
+            from .mac import ax
+
+            role, subrole, value = ax.attrs(c.element, ["AXRole", "AXSubrole", "AXValue"])
+            return "" if subrole == ax.SECURE else ax.text(value)
+        if c.element.CurrentIsPassword:
+            return ""
+        value = c.element.GetCurrentPropertyValue(_VALUE)
+        return value if isinstance(value, str) else ""
+    except Exception:
+        unexpected.note()
+        return ""
+
+
+def recipients(hwnd: int) -> tuple[tuple[str, str], ...]:
+    """Who receives the message of the window: (name of the field, what is written in it), only from the fields that
+    the program itself calls so, and only if they contain something: nothing is guessed."""
+    fresh = last and last.hwnd == hwnd and time.monotonic() - last.at < 1.0
+    snap = last if fresh else capture(hwnd)
+    found = []
+    for c in snap.controls:
+        name = _as_read(c.name).strip(" :*.")
+        if c.kind in _FIELDS and c.element is not None and _RECIPIENT.fullmatch(name):
+            value = "".join(ch for ch in _value(c) if unicodedata.category(ch) != "Cf")
+            if value := " ".join(value.split()):
+                found.append((c.name.strip(" :*."), value))
+    return tuple(found)
+
+
+def _click_recipients(c: Control | None) -> tuple[tuple[str, str], ...]:
+    """The recipients of the message, if the control is one that sends it."""
+    if c is None or c.kind not in _PRESSED or not _SENDS.search(_as_read(c.name).replace("&", "")):
+        return ()
+    key = _where.get(c.id)
+    return recipients(key[0] if key else desktop.foreground())
+
+
+def with_recipients(question: str, who: tuple[tuple[str, str], ...]) -> str:
+    """The question of a confirmation, with who receives the message if the window says it."""
+    out = []
+    for name, value in who:
+        people = [p.strip() for p in re.split(r"[;,]", value) if p.strip()] or [value]
+        text = ", ".join(p if len(p) <= 60 else p[:59] + "…" for p in people[:RECIPIENTS_SAID])
+        if more := len(people) - RECIPIENTS_SAID:
+            if more > 0:
+                text = ngettext("{names} and {n} more", "{names} and {n} more", more).format(names=text, n=more)
+        out.append(f"{name}: {text}")
+    return f"{question}. {'; '.join(out)}" if out else question
+
+
+def acts_on(args: dict) -> tuple:
+    """What a click acts on, to compare before the confirmation and after the yes (see Brain._acts_on)."""
+    __, c, ___ = _target(args)
+    return (c.kind, c.name) if c else (), dialog_question(desktop.foreground()), _click_recipients(c)
+
+
 def _by_number(n: int) -> tuple[str, Control | None, str]:
     key = _where.get(n)
     if not key:
@@ -739,6 +900,7 @@ def _live_name_mac(el) -> str:
     return ax.text(ax.attr(el, "AXTitle")) or ax.text(ax.attr(el, "AXDescription")) or ax.text(ax.attr(el, "AXValue"))
 
 
+clicked: Control | None = None  # the control of the last click that was done (see Brain._run_tool)
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
 RESOLVED_TTL = 45  # a click repeated soon after uses the same control; for a confirmation see keep_choice
 
@@ -918,7 +1080,8 @@ def _describe(args: dict) -> str:
         if question := dialog_question(key[0] if key else desktop.foreground()):
             return _('Click {control} in "{window}", which asks: "{question}"').format(
                 control=what, window=title[:50], question=question)
-    return _('Click {control} in "{window}"').format(control=what, window=title[:50])
+    question = _('Click {control} in "{window}"').format(control=what, window=title[:50])
+    return with_recipients(question, _click_recipients(c))
 
 
 def _spoken_label(c: Control) -> str:
@@ -944,6 +1107,16 @@ _AFTER_THE_PRESS = {0x80131505, 0x80040201, 0x800706BA, 0x800706BE, 0x80010108}
 def _may_have_acted(error: Exception) -> bool:
     code = getattr(error, "hresult", None)
     return isinstance(code, int) and code & 0xFFFFFFFF in _AFTER_THE_PRESS
+
+
+def _is_gone(el) -> bool:
+    """The program says that the element is no longer there (UIA_E_ELEMENTNOTAVAILABLE)."""
+    try:
+        el.CurrentBoundingRectangle
+    except Exception as e:
+        code = getattr(e, "hresult", None)
+        return isinstance(code, int) and code & 0xFFFFFFFF == 0x80040201
+    return False
 
 
 def _click(c: Control) -> str:
@@ -984,6 +1157,8 @@ def _click(c: Control) -> str:
             unexpected.note()
             if _may_have_acted(e):  # another way would press a second time: the Effect says if it did something
                 return "uia"
+    if el is not None and _is_gone(el):
+        return _GONE  # in its place there is something else now
     # No accessibility command: a real mouse click at the center of the control.
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
     if on_page:
@@ -1048,6 +1223,8 @@ def _click_mac(c: Control) -> str:
                 return "ax"
         except Exception:
             log.warning("No accessibility command for %s", said(c.label()), exc_info=True)
+        if ax.gone(el):
+            return _GONE  # in its place there is something else now
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
     if on_page:
         key = _where.get(c.id)
@@ -1521,6 +1698,9 @@ def click(number: int = 0, goal: str = "") -> str:
     if not c:
         return note
     key, moved = _where.get(c.id), ""
+    if key and desktop.blocked(key[0]):
+        return (f"Error: «{title}» is stopped by a dialog of its own, which has to be answered first: I did not click. "
+                "Read the screen again")
     if key and desktop.foreground() != key[0]:
         bring_to_front(key[0])  # the control is in another window: first it is shown
         time.sleep(0.4)
@@ -1538,8 +1718,10 @@ def click(number: int = 0, goal: str = "") -> str:
         return "In apps started as administrator the click must be given from the keyboard: I did not click"
     how = _click(c)
     if how == _GONE:
-        log.info("Not clicked [%d] %s: no longer on the page", c.id, said(c.label()))
+        log.info("Not clicked [%d] %s: no longer there", c.id, said(c.label()))
         return (f"Control [{c.id}] {c.label()} is no longer there on the page «{title}», or it is hidden: I did not "
-                "click, read the page again with read_page")
+                "click, read the page again with read_page, or the window with read_screen")
+    global clicked
+    clicked = c
     log.info("Clicked [%d] %s (%s)", c.id, said(c.label()), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

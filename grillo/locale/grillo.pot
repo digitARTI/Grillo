@@ -1838,10 +1838,27 @@ msgstr ""
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
 
+#: grillo/llm.py
+msgid "I did not do what you confirmed: a dialog has opened in front of the window."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not do what you confirmed: meanwhile something changed in the window."
+msgstr ""
+
+#: grillo/llm.py
+msgid "I did not press the keys: the program does not say which field is active."
+msgstr ""
+
 #: grillo/reader.py
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not write: the cursor was not where I had clicked, {field}."
 msgstr ""
 
 #: grillo/understand.py
@@ -6435,6 +6452,13 @@ msgstr ""
 #, python-brace-format
 msgid "{names} and {last}"
 msgstr ""
+
+#: grillo/screen.py
+#, python-brace-format
+msgid "{names} and {n} more"
+msgid_plural "{names} and {n} more"
+msgstr[0] ""
+msgstr[1] ""
 
 #: grillo/reader_start.py
 #, python-brace-format

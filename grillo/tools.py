@@ -138,23 +138,12 @@ def describe_call(name: str, args: dict) -> str:
             return ngettext("Close {names} ({n} process)", "Close {names} ({n} processes)", len(procs)).format(
                 names=", ".join(names), n=len(procs))
         return _("Close {name}").format(name=args.get("name", ""))
+    if name == "press_keys" and sends_with_keys(args):
+        from . import screen
+
+        return screen.with_recipients(_describe_keys(args), screen.recipients(desktop.foreground()))
     if name == "press_keys":
-        where, keys = _where_typed(), args.get("keys", "")
-        text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""
-        if _launches(args):
-            if text:
-                return _('Press {keys} in "{window}", where it can start a program. The text is: "{text}"').format(
-                    keys=keys, window=where, text=_shortened(text))
-            return _('Press {keys} in "{window}", where it can start a program').format(keys=keys, window=where)
-        if len(text.split()) >= 3:
-            return _('Send in "{window}" the message: "{text}"').format(window=where, text=_shortened(text))
-        if text:
-            return _('Press {keys} in "{window}" after the text: "{text}"').format(
-                keys=keys, window=where, text=_shortened(text))
-        if question := _focused_question():
-            return _('Press {keys} in "{window}", which asks: "{question}"').format(
-                keys=keys, window=where, question=question)
-        return _('Press {keys} in "{window}"').format(keys=keys, window=where)
+        return _describe_keys(args)
     if name == "shutdown_pc":
         action = args.get("action", "")
         if action == "riavvia":
@@ -163,6 +152,25 @@ def describe_call(name: str, args: dict) -> str:
             return _("Put the PC to sleep")
         return _("Shut down the PC")
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
+
+
+def _describe_keys(args: dict) -> str:
+    where, keys = _where_typed(), args.get("keys", "")
+    text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""
+    if _launches(args):
+        if text:
+            return _('Press {keys} in "{window}", where it can start a program. The text is: "{text}"').format(
+                keys=keys, window=where, text=_shortened(text))
+        return _('Press {keys} in "{window}", where it can start a program').format(keys=keys, window=where)
+    if len(text.split()) >= 3:
+        return _('Send in "{window}" the message: "{text}"').format(window=where, text=_shortened(text))
+    if text:
+        return _('Press {keys} in "{window}" after the text: "{text}"').format(
+            keys=keys, window=where, text=_shortened(text))
+    if question := _focused_question():
+        return _('Press {keys} in "{window}", which asks: "{question}"').format(
+            keys=keys, window=where, question=question)
+    return _('Press {keys} in "{window}"').format(keys=keys, window=where)
 
 
 def _where_typed() -> str:
@@ -813,6 +821,27 @@ def _types_an_address(pieces: list[tuple[str, str]]) -> bool:
     browser = program is None or program in _BROWSERS or klass == "#32770"
     words = {w for text in (_glued(pieces), *(t for __, t in pieces)) for w in text.split()}
     return any(_leads_out(w, browser) for w in words)
+
+
+def needs_field(args: dict) -> bool:
+    """The keys go to the field or the control that has the focus: not a shortcut of the window, such as Alt+F4."""
+    return any(not c & {"ctrl", "alt", "cmd"} or c & _SEND_KEYS or _pastes(c) for c in _combos(args))
+
+
+def keeps_field(args: dict) -> bool:
+    """The keys leave the cursor in the field where it is: Control+A, Delete, letters."""
+    return all(_letter(c) or c in ({"canc"}, {"backspace"}, {"ctrl", "a"}, {"cmd", "a"}) or _pastes(c)
+               for c in _combos(args))
+
+
+def writes_keys(args: dict) -> bool:
+    """The keys write something."""
+    return any(_letter(c) or _pastes(c) for c in _combos(args))
+
+
+def sends_with_keys(args: dict) -> bool:
+    """Control+Enter or Command+Enter, which send in the mail programs."""
+    return any(c & _SEND_KEYS and c & {"ctrl", "cmd"} for c in _combos(args))
 
 
 def _sends(args: dict) -> bool:

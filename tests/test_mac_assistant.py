@@ -561,7 +561,7 @@ def test_a_window_that_is_not_on_the_screen_gives_no_picture(mac):
 
 @pytest.mark.parametrize("subrole, value", [("AXSecureTextField", ""), (None, "segreta")])
 def test_what_is_in_a_password_field_is_not_read(monkeypatch, subrole, value):
-    monkeypatch.setattr(ax, "attr", lambda el, name: "field")
+    monkeypatch.setattr(ax, "focused_element", lambda: "field")
     monkeypatch.setattr(ax, "attrs", lambda el, names: ["AXTextField", subrole, "Accesso", "", "segreta", None])
     assert ax.focused() == ("campo di testo", "Accesso", value)
 
@@ -590,6 +590,7 @@ def test_capture_numbers_the_controls_as_on_windows(fake_tree, monkeypatch):
 def test_a_click_uses_the_accessibility_command_and_otherwise_the_mouse(monkeypatch):
     pressed, clicks = [], []
     monkeypatch.setattr(ax, "press", lambda el, kind: pressed.append(kind) or el == "si")
+    monkeypatch.setattr(ax, "gone", lambda el: False)
     monkeypatch.setattr(keyboard, "click", lambda x, y: clicks.append((x, y)))
     assert screen._click(screen.Control(1, "pulsante", "Invia", (0, 0, 10, 20), "si")) == "ax"
     assert screen._click(screen.Control(2, "pulsante", "Altro", (0, 0, 10, 20), "no")) == "mouse"

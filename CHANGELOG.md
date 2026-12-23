@@ -18,6 +18,16 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
   together are read once. Of a long text you hear the opening, how many items were skipped and the last one;
   a long paragraph that does not fit is said in part, then «Text cut short».
+- Assistant, confirmations: the time to answer starts when the voice has finished the question, and a key pressed as the
+  question starts does not count. A yes counts only for what was asked: if meanwhile the button, the active field, the
+  question of the dialog or the recipient changed, or a dialog opened in front of the window, nothing is done and Grillo
+  says so. Before a message is sent the question says the recipient too, when the window shows it. Names that hide a
+  button that sends, deletes or buys (letters of other alphabets, invisible characters) ask as well.
+- Assistant: the text goes only in the field that was clicked, or in the one that the click opened: if that field is gone
+  or the cursor is elsewhere nothing is written, and Grillo says so. After an action that failed or that you refused, the
+  others of the same step are not done. The assistant now knows whether a check box, a radio button or a tab is on. A
+  button behind a dialog is no longer pressed, nor said to be. On the Mac the active field is asked to the program in
+  front: on some Macs the system never answers, and nobody noticed that it had changed.
 - The pictures of the screen for the model: password fields could stay uncovered, and no longer do, in a window in front
   of the one described, in a browser just opened or going to another page, in a page that scrolls and, on the Mac, in
   long pages. When it cannot be known whether they are all covered, the picture is not taken, and Grillo says why (it

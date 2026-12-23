@@ -141,6 +141,7 @@ def mouse(monkeypatch):
     clicks = []
     monkeypatch.setattr(keyboard, "click", lambda x, y: clicks.append((x, y)))
     monkeypatch.setattr(desktop, "rect", lambda w: (0, 0, 1000, 800))
+    monkeypatch.setattr(ax, "gone", lambda el: False)  # these elements are not real ones: macOS would say so
     return clicks
 
 
@@ -243,6 +244,14 @@ def test_click_page_element_above_the_page_scrolled_into_it(monkeypatch, mouse, 
     monkeypatch.setattr(ax, "perform", lambda e, action: e.places.extend([(10, 140, 30, 160)] * 2) or True)
     assert screen._click(_page_control(monkeypatch, "link", el)) == "mouse"
     assert mouse == [(20, 150)]
+
+
+def test_a_control_that_is_gone_is_not_clicked_in_its_place(monkeypatch, mouse):
+    monkeypatch.setattr(ax, "set_value", lambda e, name, value: False)
+    monkeypatch.setattr(ax, "press", lambda e, kind: False)
+    monkeypatch.setattr(ax, "gone", lambda el: True)
+    assert screen._click(screen.Control(2, "campo di testo", "Commento", (0, 0, 10, 20), object())) == screen._GONE
+    assert mouse == []
 
 
 def test_a_window_control_still_clicks_its_own_rect(monkeypatch, mouse):

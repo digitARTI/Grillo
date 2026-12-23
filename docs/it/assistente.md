@@ -32,7 +32,14 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 - **Conferme a voce.** Un'azione rischiosa si annuncia subito: S conferma, N o Esc annulla (in inglese Y e N). I
   tasti premuti entro 0,4 s dalla domanda non valgono. Si può rispondere anche dall'overlay o
   dalla scheda. Il tempo per rispondere parte quando la voce ha finito la domanda. Un sì vale solo per quello che è
-  stato chiesto: se intanto il campo, il controllo o la domanda del dialogo sono cambiati, non viene fatto niente.
+  stato chiesto: se intanto il campo, il controllo, la domanda del dialogo o il destinatario sono cambiati, o davanti alla
+  finestra si è aperto un dialogo, non viene fatto niente e Grillo lo dice. Lo stesso se il programma non dice qual è il
+  campo attivo. Quando sta per partire un messaggio la domanda dice anche il destinatario, se la finestra ha un campo con
+  quel nome («A», «Cc»…) e dentro c'è scritto qualcosa.
+- **Il testo va dove doveva andare.** Dopo un clic l'assistente scrive solo se il cursore è in quello che ha cliccato, in
+  qualcosa al suo interno o nel campo che il clic ha aperto. Altrimenti non scrive niente: al modello viene detto dov'è
+  il cursore, e Grillo lo dice a te. Nelle finestre lette dai pixel (desktop remoti) il cursore non si può sapere: il
+  modello deve guardare l'effetto del clic prima di scrivere.
 - **Comandi detti.** «Leggi il titolo», «dove sono», «che ore sono», «riassumi» e simili vanno
   dritti al lettore, senza modello ([grillo/route.py](../../grillo/route.py)).
   - Prima conta una grammatica fissa.

@@ -85,6 +85,7 @@ class Hung(Exception):
 
 
 CANNOT_COMPLETE = -25204
+INVALID_ELEMENT = -25202
 
 
 def answer(el, name: str):
@@ -303,6 +304,34 @@ def is_dialog(w: int) -> bool:
     """The window is a sheet, a dialog or an alert: its buttons answer the question it asks."""
     el = element(w)
     return attr(el, "AXRole") == "AXSheet" or attr(el, "AXSubrole") in ("AXDialog", "AXSystemDialog")
+
+
+def _over(w: int, any_dialog: bool) -> bool:
+    """The app of the window w has the keyboard in a sheet of w or in a modal window; with any_dialog also in a dialog
+    that does not say it is modal: macOS does not tell which window a dialog belongs to."""
+    el = element(w)
+    if el is None:
+        return False
+    front = attr(app(pid(w)), "AXFocusedWindow")
+    if front is not None and not same(front, el):
+        if attr(front, "AXRole") == "AXSheet":
+            parent = attr(front, "AXParent")
+            return parent is None or same(parent, el)
+        if attr(front, "AXModal") or any_dialog and attr(front, "AXSubrole") in ("AXDialog", "AXSystemDialog"):
+            return True
+    return any(attr(c, "AXRole") == "AXSheet" for c in attr(el, "AXChildren") or [])
+
+
+@_pooled
+def blocked(w: int) -> bool:
+    """See desktop.blocked."""
+    return _over(w, False)
+
+
+@_pooled
+def dialog_over(w: int) -> bool:
+    """See desktop.dialog_over."""
+    return _over(w, True)
 
 
 def pid(w: int) -> int:
@@ -667,14 +696,43 @@ def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     return controls, texts
 
 
+def focused_element():
+    """The element with the keyboard focus, or None if the app in front does not say it. Asked to that app: the same
+    question to the whole system is never answered on some Macs (seen on macOS 15), and then nobody noticed that the
+    focus had moved. If the app does not know, its focused window can."""
+    p = focused_pid()
+    if not p:
+        return None
+    try:
+        a = app(p)
+        el = answer(a, "AXFocusedUIElement")
+        if el is None:
+            window = answer(a, "AXFocusedWindow")
+            el = answer(window, "AXFocusedUIElement") if window is not None else None
+        return el
+    except Hung:
+        return None
+
+
+def gone(el) -> bool:
+    """The app says that the element is no longer there."""
+    try:
+        return AS.AXUIElementCopyAttributeValue(el, "AXRole", None)[0] == INVALID_ELEMENT
+    except Exception:
+        unexpected.note()
+        return False
+
+
 @_pooled
 def focused() -> tuple[str, str, str] | None:
     """The element with the keyboard focus: (kind or role, name, value)."""
-    el = attr(AS.AXUIElementCreateSystemWide(), "AXFocusedUIElement")
+    el = focused_element()
     if el is None:
         return None
     role, subrole, title_, description, value, placeholder = attrs(
         el, ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue"])
+    if role is None:
+        return None  # it went away with its window: it is not the focus
     return (kind(role, subrole) or "elemento", name_of(role, title_, description, value, placeholder),
             text(value) if role in ("AXTextField", "AXTextArea", "AXComboBox") and subrole != SECURE else "")
 

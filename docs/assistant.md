@@ -33,8 +33,14 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 - **Spoken confirmations.** A risky action is announced at once: Y confirms, N or Esc cancels (in Italian, S
   and N). Keys pressed within 0.4 s of the question do not count. You can also answer from the overlay or from
   the board (Grillo's USB display, see [development.md](development.md#display-firmware)). The time to answer starts
-  when the voice has finished the question. A yes counts only for what was asked: if meanwhile the field, the control or
-  the question of the dialog changed, nothing is done.
+  when the voice has finished the question. A yes counts only for what was asked: if meanwhile the field, the control, the
+  question of the dialog or the recipient changed, or a dialog opened in front of the window, nothing is done and Grillo
+  says so. The same if the program does not say which field is active. When a message is about to be sent, the question
+  says the recipient too, if the window has a field with that name («To», «Cc»…) and something written in it.
+- **The text goes where it was meant.** After a click, the assistant writes only if the cursor is in what was clicked,
+  in something inside it or in the field that the click opened. Otherwise it writes nothing: the model is told where the
+  cursor is, and Grillo tells you. In the windows read from the pixels (remote desktops) the cursor cannot be known: the
+  model has to look at the effect of the click before writing.
 - **Spoken commands.** «Read the title», «where am I», «what time is it», «summarize» and the like go
   straight to the reader, without the model ([grillo/route.py](../grillo/route.py)).
   - First a fixed grammar counts.
