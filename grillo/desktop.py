@@ -83,6 +83,37 @@ def is_dialog(w: int) -> bool:
     return class_name(w) == "#32770"
 
 
+def blocked(w: int) -> bool:
+    """The window does not take clicks until its own dialog is answered: what is behind that dialog must not be
+    pressed, even where the program would do it when asked (Qt does)."""
+    if MAC:
+        from .mac import ax
+
+        return ax.blocked(w)
+    import win32gui
+
+    return bool(win32gui.IsWindow(w)) and not win32gui.IsWindowEnabled(w)
+
+
+def dialog_over(w: int) -> bool:
+    """A dialog of the window w is in front of it: one that blocks it, or a window that belongs to it."""
+    if MAC:
+        from .mac import ax
+
+        return ax.dialog_over(w)
+    if blocked(w):
+        return True
+    import win32con
+    import win32gui
+
+    owner = win32gui.GetForegroundWindow()
+    for __ in range(10):  # a dialog can have opened another
+        owner = win32gui.GetWindow(owner, win32con.GW_OWNER) if owner else 0
+        if owner == w and w:
+            return True
+    return False
+
+
 def pid(w: int) -> int:
     """The process of the window, or 0."""
     if MAC:

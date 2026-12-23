@@ -234,6 +234,10 @@ msgstr "; scartate: {keys}"
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ">>> Confermi? {what}  [s/n]"
 
+#: grillo/llm.py
+msgid "A dialog has opened in front of the window."
+msgstr "Davanti alla finestra si è aperto un dialogo."
+
 #: grillo/model_download.py
 msgid "A downloaded model fails the check: I am discarding it."
 msgstr "Un modello scaricato non supera il controllo: lo scarto."
@@ -253,6 +257,15 @@ msgstr "Un breve bip prima di una lettera maiuscola, oltre alla parola che dice 
 #: grillo/settings.py
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
 msgstr "Un suono breve quando l'assistente ascolta, pensa o non riesce, al posto delle parole."
+
+#: grillo/llm.py
+msgid "A step had been stopped: check the result."
+msgstr "Un passaggio era stato fermato: controlla il risultato."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "A step that you had confirmed had not worked: {question}. Check the result."
+msgstr "Un passaggio che avevi confermato non era riuscito: {question}. Controlla il risultato."
 
 #: grillo/ui/guide.py
 msgid "A&ddress:"
@@ -1955,11 +1968,42 @@ msgstr "Non sono riuscito ad aprire l'installatore."
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 
+#: grillo/llm.py
+msgid "I did not press the keys: the program does not say which field is active."
+msgstr "Non ho premuto i tasti: il programma non dice qual è il campo attivo."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not press {keys}: the cursor was not where I had clicked, {field}."
+msgstr "Non ho premuto {keys}: il cursore non era dove avevo cliccato, {field}."
+
 #: grillo/reader.py
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
 msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
+
+#: grillo/llm.py
+msgid "I did not write: meanwhile the cursor had moved."
+msgstr "Non ho scritto: intanto il cursore si era spostato."
+
+#: grillo/llm.py
+msgid "I did not write: the click before it had not worked."
+msgstr "Non ho scritto: il clic di prima non aveva funzionato."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I did not write: the cursor was not where I had clicked, {field}."
+msgstr "Non ho scritto: il cursore non era dove avevo cliccato, {field}."
+
+#: grillo/llm.py
+msgid "I did not write: the step before it had not worked."
+msgstr "Non ho scritto: il passaggio di prima non aveva funzionato."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I do not know whether this was done: {question}. Check the result."
+msgstr "Non so se è stato fatto: {question}. Controlla il risultato."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."
@@ -2020,6 +2064,21 @@ msgstr "Mi fermo al prossimo passaggio."
 #: grillo/model_fetch.py
 msgid "I will try again when Grillo starts again."
 msgstr "Riprovo al prossimo avvio di Grillo."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}, not in {clicked}."
+msgstr "Ho scritto in {field}, non in {clicked}."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote in {field}."
+msgstr "Ho scritto in {field}."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "I wrote, but I do not know whether the text is in {field}."
+msgstr "Ho scritto, ma non so se il testo è in {field}."
 
 #: grillo/settings.py
 msgid ""
@@ -2425,6 +2484,10 @@ msgstr "Attesa massima (secondi)"
 msgid "May"
 msgstr "maggio"
 
+#: grillo/llm.py
+msgid "Meanwhile something changed in the window."
+msgstr "Intanto nella finestra è cambiato qualcosa."
+
 #: grillo/settings.py
 msgid "Measure the system charts always"
 msgstr "Misura sempre i grafici di sistema"
@@ -2602,6 +2665,11 @@ msgstr "Touchpad normale"
 #: grillo/command_gate.py
 msgid "Not available on Windows prompts."
 msgstr "Non disponibile sulle richieste di Windows."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "Not done, although you confirmed it: {question}."
+msgstr "Non fatto, anche se lo avevi confermato: {question}."
 
 #: grillo/reader.py
 msgid "Nothing inside"
@@ -6720,6 +6788,13 @@ msgstr "{model}, scritto in {setting}"
 #, python-brace-format
 msgid "{names} and {last}"
 msgstr "{names} e {last}"
+
+#: grillo/screen.py
+#, python-brace-format
+msgid "{names} and {n} more"
+msgid_plural "{names} and {n} more"
+msgstr[0] "{names} e {n} altro"
+msgstr[1] "{names} e altri {n}"
 
 #: grillo/reader_start.py
 #, python-brace-format

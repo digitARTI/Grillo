@@ -29,10 +29,21 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 - **Una voce sola.** Le risposte dell'assistente suonano dal nucleo, su un canale a parte. Se il
   lettore deve dire qualcosa (un focus, una notifica), la risposta si ferma e poi riprende. Un
   tasto dell'utente la zittisce, e Grillo+H la ripete.
-- **Conferme a voce.** Un'azione rischiosa si annuncia subito: S conferma, N o Esc annulla (in inglese Y e N). I
-  tasti premuti entro 0,4 s dalla domanda non valgono. Si può rispondere anche dall'overlay o
-  dalla scheda. Il tempo per rispondere parte quando la voce ha finito la domanda. Un sì vale solo per quello che è
-  stato chiesto: se intanto il campo, il controllo o la domanda del dialogo sono cambiati, non viene fatto niente.
+- **Conferme a voce.** Un'azione rischiosa si annuncia subito: S conferma, N o Esc annulla (in inglese Y e N). I tasti
+  premuti entro 0,4 s dalla domanda non valgono. Si può rispondere anche dall'overlay o dalla scheda. Il tempo per
+  rispondere parte quando la voce ha finito la domanda. Un sì vale solo per quello che è stato chiesto: se intanto il
+  campo, il controllo, la domanda del dialogo o il destinatario sono cambiati, o davanti alla finestra si è aperto un
+  dialogo, non viene fatto niente e Grillo lo dice. Lo stesso se il programma non dice qual è il campo attivo. Quando
+  sta per partire un messaggio la domanda dice anche il destinatario, se è certo: la finestra ha un solo messaggio da
+  inviare, un campo con quel nome («A», «Cc»…) e dentro indirizzi interi. Con due bozze aperte, un nome scritto a metà o
+  una finestra molto grande chiede senza il nome.
+- **Il testo va dove doveva andare.** Dopo un clic l'assistente scrive solo se il cursore è in quello che ha cliccato,
+  in qualcosa al suo interno o nel campo che il clic ha aperto. Altrimenti non scrive e non cancella niente: al modello
+  viene detto dov'è il cursore, e Grillo lo dice a te. Se poi il modello scrive lì lo stesso, Grillo dice in quale
+  campo. «Non fatto» si sente solo se dopo il blocco non è stato fatto altro che possa aver sostituito l'azione:
+  altrimenti Grillo dice che un passaggio era stato fermato, e di controllare il risultato. Di un comando che non ha
+  finito in tempo dice che non lo sa. Nelle finestre lette dai pixel (desktop remoti) il cursore non si può sapere: il
+  modello deve guardare l'effetto del clic prima di scrivere.
 - **Comandi detti.** «Leggi il titolo», «dove sono», «che ore sono», «riassumi» e simili vanno
   dritti al lettore, senza modello ([grillo/route.py](../../grillo/route.py)).
   - Prima conta una grammatica fissa.

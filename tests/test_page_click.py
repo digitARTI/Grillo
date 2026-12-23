@@ -113,6 +113,19 @@ def test_a_field_of_the_page_gets_the_focus(mouse):
     assert field.focused and mouse == []
 
 
+def test_a_control_of_a_window_that_is_gone_is_not_clicked_in_its_place(mouse):
+    """A field that went away after the reading: in its place there could be another one."""
+    class Gone(Element):
+        @property
+        def CurrentBoundingRectangle(self):
+            error = OSError("not available")
+            error.hresult = -2147220991  # UIA_E_ELEMENTNOTAVAILABLE
+            raise error
+
+    assert screen._click(control(Gone(), "campo di testo", rect=(10, 10, 30, 30))) == screen._GONE
+    assert mouse == []
+
+
 def test_a_control_of_a_window_is_clicked_where_it_was_read(mouse):
     assert screen._click(control(Element(), rect=(10, 10, 30, 30))) == "mouse"
     assert mouse == [(20, 20)]

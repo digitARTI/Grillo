@@ -11,6 +11,7 @@ import ctypes
 import datetime as dt
 import inspect
 import json
+import logging
 import os
 import re
 import subprocess
@@ -27,7 +28,10 @@ import psutil
 
 from . import desktop
 from .i18n import _, ngettext
+from .private_log import said
 from .settings import read
+
+log = logging.getLogger("grillo.tools")
 
 MAC = sys.platform == "darwin"  # the tools that act on the system go through grillo/mac there
 
@@ -138,23 +142,14 @@ def describe_call(name: str, args: dict) -> str:
             return ngettext("Close {names} ({n} process)", "Close {names} ({n} processes)", len(procs)).format(
                 names=", ".join(names), n=len(procs))
         return _("Close {name}").format(name=args.get("name", ""))
+    if name == "press_keys" and sends_with_keys(args):
+        from . import screen
+
+        window = desktop.foreground()
+        who = screen.certain_recipients(window) if screen.recipients(window) else ()
+        return screen.with_recipients(_describe_keys(args), who)
     if name == "press_keys":
-        where, keys = _where_typed(), args.get("keys", "")
-        text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""
-        if _launches(args):
-            if text:
-                return _('Press {keys} in "{window}", where it can start a program. The text is: "{text}"').format(
-                    keys=keys, window=where, text=_shortened(text))
-            return _('Press {keys} in "{window}", where it can start a program').format(keys=keys, window=where)
-        if len(text.split()) >= 3:
-            return _('Send in "{window}" the message: "{text}"').format(window=where, text=_shortened(text))
-        if text:
-            return _('Press {keys} in "{window}" after the text: "{text}"').format(
-                keys=keys, window=where, text=_shortened(text))
-        if question := _focused_question():
-            return _('Press {keys} in "{window}", which asks: "{question}"').format(
-                keys=keys, window=where, question=question)
-        return _('Press {keys} in "{window}"').format(keys=keys, window=where)
+        return _describe_keys(args)
     if name == "shutdown_pc":
         action = args.get("action", "")
         if action == "riavvia":
@@ -163,6 +158,25 @@ def describe_call(name: str, args: dict) -> str:
             return _("Put the PC to sleep")
         return _("Shut down the PC")
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
+
+
+def _describe_keys(args: dict) -> str:
+    where, keys = _where_typed(), args.get("keys", "")
+    text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""
+    if _launches(args):
+        if text:
+            return _('Press {keys} in "{window}", where it can start a program. The text is: "{text}"').format(
+                keys=keys, window=where, text=_shortened(text))
+        return _('Press {keys} in "{window}", where it can start a program').format(keys=keys, window=where)
+    if len(text.split()) >= 3:
+        return _('Send in "{window}" the message: "{text}"').format(window=where, text=_shortened(text))
+    if text:
+        return _('Press {keys} in "{window}" after the text: "{text}"').format(
+            keys=keys, window=where, text=_shortened(text))
+    if question := _focused_question():
+        return _('Press {keys} in "{window}", which asks: "{question}"').format(
+            keys=keys, window=where, question=question)
+    return _('Press {keys} in "{window}"').format(keys=keys, window=where)
 
 
 def _where_typed() -> str:
@@ -815,6 +829,38 @@ def _types_an_address(pieces: list[tuple[str, str]]) -> bool:
     return any(_leads_out(w, browser) for w in words)
 
 
+def needs_field(args: dict) -> bool:
+    """The keys go to the field or the control that has the focus: not a shortcut of the window, such as Alt+F4."""
+    return any(not c & {"ctrl", "alt", "cmd"} or c & _SEND_KEYS or _pastes(c) for c in _combos(args))
+
+
+def keeps_field(args: dict) -> bool:
+    """The keys leave the cursor in the field where it is: Control+A, Delete, letters."""
+    return all(_letter(c) or c in ({"canc"}, {"backspace"}, {"ctrl", "a"}, {"cmd", "a"}) or _pastes(c)
+               for c in _combos(args))
+
+
+def writes_keys(args: dict) -> bool:
+    """The keys write something."""
+    return any(_letter(c) or _pastes(c) for c in _combos(args))
+
+
+def erases_keys(args: dict) -> bool:
+    """The keys delete or cut something."""
+    return any(c & {"canc", "backspace"} or c in ({"ctrl", "x"}, {"cmd", "x"}) for c in _combos(args))
+
+
+def acts_in_field(args: dict) -> bool:
+    """The keys do something in the field that has the cursor: they write, delete or send."""
+    return writes_keys(args) or erases_keys(args) or _has(args, _SEND_KEYS | {"spazio"}) or any(
+        c in ({"ctrl", "a"}, {"cmd", "a"}) for c in _combos(args))
+
+
+def sends_with_keys(args: dict) -> bool:
+    """Control+Enter or Command+Enter, which send in the mail programs."""
+    return any(c & _SEND_KEYS and c & {"ctrl", "cmd"} for c in _combos(args))
+
+
 def _sends(args: dict) -> bool:
     """Asks for confirmation for: Enter where it can start a program, after a text that looks like a message or an
     address that can carry something out; the shortcuts that send, delete or close; Enter or space when the active field
@@ -889,11 +935,14 @@ def press_keys(keys: str) -> str:
         return refused
     if MAC:
         return _press_keys_mac(keys)
+    presses = []
     for combo in str(keys).split():
         combo_keys = [_key_name(k) for k in combo.split("+") if k.strip()]
         codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in combo_keys]
         if None in codes:
             return f"Unknown key in '{combo}'"
+        presses.append((combo_keys, codes))
+    for combo_keys, codes in presses:  # all checked first, as on the Mac
         w = desktop.foreground()
         for c in codes:
             _send_key(c)
@@ -1074,10 +1123,17 @@ def shutdown_pc(action: str) -> str:
       risky=True, command="PowerShell command")
 def run_powershell(command: str) -> str:
     # Without a window: with the overlay Grillo runs without a console and one would open for every command.
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
-                       capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
+                           capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+    except Exception as e:  # its text can hold the whole command, and whoever catches it writes it in the log
+        late = isinstance(e, subprocess.TimeoutExpired)
+        what = "the command had not finished after 60 seconds" if late else f"PowerShell: {type(e).__name__}"
+        log.error("PowerShell: %s, %s", "not finished in time" if late else type(e).__name__, said(e))
+        raise RuntimeError(what) from None
     out = (r.stdout + r.stderr).strip()
-    return out[-3000:] or f"Done (code {r.returncode})"
+    # What the command writes comes after: "Error log cleared" is not an error of Grillo's (llm._FAILED).
+    return f"Done (code {r.returncode})" + (f"\n{out[-3000:]}" if out else "")
 
 
 # --- Clipboard, web, time ---------------------------------------------------------
@@ -1086,7 +1142,8 @@ def run_powershell(command: str) -> str:
 def read_clipboard() -> str:
     import pyperclip
 
-    return pyperclip.paste()[:4000] or "The clipboard is empty"
+    text = pyperclip.paste()[:4000]
+    return f"In the clipboard:\n{text}" if text else "The clipboard is empty"
 
 
 @tool("Copies a text to the clipboard; if paste is true it also pastes it in the active window.",
