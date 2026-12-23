@@ -48,7 +48,7 @@ Lo script parla la lingua del Mac, italiano o inglese. Scrive una frase per ogni
 - «Installo.»
 - «Grillo X è installato.»
 - «Apri Grillo dalla cartella Applicazioni.», oppure «dalla cartella Applicazioni che sta nella tua cartella Inizio».
-- Un promemoria sui permessi e sul fatto che poi Grillo va chiuso e riaperto.
+- Un promemoria sui permessi: Grillo li chiede uno alla volta e prosegue da solo.
 
 Prima di installare qualsiasi cosa lo script controlla la firma del pacchetto. Se il controllo non riesce, non installa
 niente e lo dice.
@@ -104,11 +104,16 @@ quando è attiva anche quella, o dopo un minuto senza, il lettore di schermo rip
 Registrazione schermo data più tardi conta dalla prossima volta che apri Grillo, o entro un minuto dal suo avvio.
 
 Se VoiceOver era acceso, Grillo lo spegne, lo dice, e lo riaccende quando si chiude. Grillo più F5 passa il Mac a
-VoiceOver, e viceversa. La prima volta la procedura guidata si apre quando il lettore di schermo funziona: la voce, la
-velocità, il servizio e la chiave dell'assistente, il microfono.
+VoiceOver, e viceversa. La prima volta la procedura guidata si apre quando il lettore di schermo funziona e ha finito
+il saluto: la voce, la velocità, il servizio e la chiave dell'assistente, il microfono.
 
 I permessi sono di Grillo e dovrebbero restare dopo un aggiornamento, perché ogni versione è firmata con lo stesso
 certificato.
+
+**Un limite noto.** Python e il codice di Grillo stanno in una cartella tua, dove può scrivere ogni programma che esegui.
+Un programma che li cambia, o che avvia Grillo.app con una cartella sua, può usare i permessi che hai dato a Grillo:
+leggere le finestre, premere tasti, vedere lo schermo. macOS non lo impedisce. Dai i permessi a Grillo solo su un Mac in
+cui ti fidi dei programmi che esegui.
 
 ## Chiudere Grillo
 
@@ -208,8 +213,10 @@ chiude soltanto: aprilo di nuovo.
 
 **I diari** stanno nella cartella di Grillo, sotto `logs`. Nel Finder premi Comando più Maiuscolo più G e scrivi
 `~/Library/Application Support/Grillo/logs`. In `avvio.log` c'è quello che ha impedito a Grillo di partire, in
-`install.log` quello che ha detto l'installazione durante un aggiornamento con Grillo più U, e `grillo.log` è il diario di
-Grillo.
+`install.log` quello che ha detto l'installazione durante un aggiornamento con Grillo più U; `supervisor.log`, `reader.log`
+e `assistant.log` sono i diari di Grillo. Quello che dici all'assistente e quello che risponde non ci finiscono, a meno che
+tu non attivi i testi interi nelle impostazioni. Una versione di prova dell'app precedente al 23 dicembre 2026 li
+scriveva in `avvio.log`: se ne hai usata una, non mandare quel file.
 
 ## Che cosa fa l'assistente
 

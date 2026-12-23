@@ -45,7 +45,7 @@ The script speaks the language of the Mac, English or Italian. It writes one sen
 - «Installing.»
 - «Grillo X is installed.»
 - «Open Grillo from the Applications folder.», or «from the Applications folder inside your home folder».
-- A reminder of the permissions and that Grillo must then be closed and opened again.
+- A reminder of the permissions: Grillo asks for them one at a time and goes on by itself.
 
 Before installing anything the script checks the signature of the package. If the check fails, it installs nothing and
 says so.
@@ -100,10 +100,15 @@ that is on too, or after one minute without it, the screen reader starts again b
 Screen Recording given later counts from the next time you open Grillo, or within a minute of its start.
 
 If VoiceOver was on, Grillo turns it off, says so, and turns it on again when it closes. Grillo plus F5 hands the Mac
-to VoiceOver, and back. The first time, the first-start guide opens once the screen reader works: the voice, the
-speed, the assistant's service and key, the microphone.
+to VoiceOver, and back. The first time, the first-start guide opens once the screen reader works and has finished its
+greeting: the voice, the speed, the assistant's service and key, the microphone.
 
 The permissions are Grillo's and should stay after an update, because every version is signed with the same certificate.
+
+**A known limit.** Python and Grillo's code are in a folder of yours, where every program you run can write. A program
+that changes them, or that starts Grillo.app with a folder of its own, can use the permissions you gave to Grillo: read
+the windows, press keys, see the screen. macOS does not prevent it. Give Grillo the permissions only on a Mac where you
+trust the programs you run.
 
 ## Closing Grillo
 
@@ -202,7 +207,9 @@ closes: open Grillo again.
 
 **The logs** are in the Grillo folder, under `logs`. In Finder press Command plus Shift plus G and type
 `~/Library/Application Support/Grillo/logs`. `avvio.log` holds what stopped Grillo from starting, `install.log` what the
-install said during a Grillo plus U update, and `grillo.log` is Grillo's own log.
+install said during a Grillo plus U update; `supervisor.log`, `reader.log` and `assistant.log` are Grillo's own logs. What
+you say to the assistant and what it answers are not written there, unless you turn on the full texts in the settings. A
+trial version of the app from before 23 December 2026 wrote them in `avvio.log`: if you used one, do not send that file.
 
 ## What the assistant does
 
