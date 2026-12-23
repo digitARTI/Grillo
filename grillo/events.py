@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
+from .i18n import ngettext
 from .private_log import said
 from .progress import Bar
 
@@ -1373,23 +1374,48 @@ class RegionText:
     text: str = ""             # the last one said
     said: float = float("-inf")
 
-    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool) -> str:
+    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool, everything: tuple[str, ...] = ()) -> str:
         """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
-        one too long to be said whole, never again the opening already there."""
+        one too long to be said whole, never again the opening already there. everything: all its pieces, if known
+        (pieces can be only those at its end): with them what is skipped is counted."""
+        start = _shortened(everything) if everything else opening
         if not pieces or not self.pieces:
-            return opening if pieces else ""
+            return start if pieces else ""
         whole = atomic or " ".join(pieces) == opening
         if whole and pieces == self.pieces and opening == self.opening:
             return self.text
         added = () if atomic else _added(self.pieces, pieces)
         if not added:
             if whole or opening != self.opening:
-                return opening
+                return start
             # The new ones after the first known: before it there can be old ones that were not read last time.
             known = set(self.pieces)
             start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
             added = [piece for piece in pieces[start:] if piece not in known]
-        return " ".join(added)[:_REGION_CHARACTERS].rstrip()
+        return _shortened(added)
+
+
+def _shortened(pieces) -> str:
+    """The pieces as one text. If they are too many, the first ones, how many are skipped and the last one: in a chat it
+    is the new message, so it has the room first; what comes before has at least a quarter of the limit (a title)."""
+    text = " ".join(pieces)
+    if len(text) <= _REGION_CHARACTERS:
+        return text
+    *before, last = pieces
+    last = last[:_REGION_CHARACTERS].rstrip()
+    room, start = max(_REGION_CHARACTERS - len(last), _REGION_CHARACTERS // 4), []
+    for piece in before:
+        room -= len(piece) + 1
+        if room < 0:
+            break
+        start.append(piece)
+    n = len(before) - len(start)
+    if n:
+        # Its own sentence, or it would be heard as a part of the text.
+        if start and start[-1][-1] not in ".!?…":
+            start[-1] += "."
+        start.append(ngettext("{n} item skipped", "{n} items skipped", n).format(n=n) + ".")
+    return " ".join([*start, last])
 
 
 def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
@@ -1500,23 +1526,15 @@ class LiveRegions:
         name, inside = _words(el), _region_pieces(el)
         # A region of a page says what is in it (its name is only a label: "Chat"); one of a program, its name.
         of_a_page = bool(aria or _words(el, 30101))
-        pieces = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
-        opening = " ".join(pieces[:_REGION_ELEMENTS])[:_REGION_CHARACTERS].rstrip()
-        before_the_last = len(" ".join(pieces[:-1]))
-        pieces = pieces[-_REGION_ELEMENTS:]
+        everything = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
+        opening = " ".join(everything[:_REGION_ELEMENTS])[:_REGION_CHARACTERS].rstrip()
+        pieces = everything[-_REGION_ELEMENTS:]
         atomic = aria.get("atomic") == "true"
-        text = region.news(pieces, opening, atomic)
+        text = region.news(pieces, opening, atomic, everything)
         # The first change of a region seen for the first time: nothing says what was there before. In a log what is
-        # new is at its end. One too long to be said whole can be a chat, with the new message at its end, or a list of
-        # errors that has just appeared: its opening and its last piece, within the same limit.
-        role = _words(el, 30101)
-        if region.pieces is None and pieces and not atomic and role != "alert":
-            last = pieces[-1][:_REGION_CHARACTERS // 2].rstrip()
-            room = _REGION_CHARACTERS - len(last) - 1
-            if role == "log":
-                text = pieces[-1][:_REGION_CHARACTERS]
-            elif before_the_last > room:  # otherwise the opening reaches the last piece by itself
-                text = f"{opening[:room].rstrip()} {last}"
+        # new is at its end; of another too long to be said whole _shortened says both ends.
+        if region.pieces is None and pieces and not atomic and _words(el, 30101) == "log":
+            text = pieces[-1][:_REGION_CHARACTERS]
         region.pieces, region.opening = pieces, opening
         if not text or (text == region.text and now - region.said < REGION_REPEATED):
             return

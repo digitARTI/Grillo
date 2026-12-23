@@ -6790,6 +6790,13 @@ msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
 
+#: grillo/events.py
+#, python-brace-format
+msgid "{n} item skipped"
+msgid_plural "{n} items skipped"
+msgstr[0] "{n} elemento saltato"
+msgstr[1] "{n} elementi saltati"
+
 #: grillo/chart.py
 #, python-brace-format
 msgid "{n} minute"

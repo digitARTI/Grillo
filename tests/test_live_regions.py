@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from grillo import events
+from grillo.i18n import ngettext
 
 TEXT, LINK, GROUP = 50020, 50005, 50026
 
@@ -65,7 +66,7 @@ def test_only_what_is_added_to_a_chat_is_said(regions):
 
 def test_the_first_time_the_opening_is_said_within_the_limit(regions):
     regions.change(region(*[text("word") for _ in range(300)]), 10)
-    assert len(regions.said[0][0]) <= 600
+    assert len(regions.said[0][0].replace(f". {skipped(180)}.", "")) <= 600
 
 
 def test_an_atomic_region_is_said_whole(regions):
@@ -126,26 +127,63 @@ def test_the_first_change_of_a_log_says_its_last_entry_not_the_old_ones(regions)
     assert regions.said[0][0] == "message 59"
 
 
-@pytest.mark.parametrize("values", ({}, {"aria": "live=assertive", "live": 2}))
-def test_a_form_that_fills_a_long_region_at_once_is_said_from_its_first_error(regions, values):
-    errors = [f"Field {i}: this value is not valid, write it again please" for i in range(12)]
-    regions.change(region(*map(text, errors), **values), 10)
-    words = regions.said[0][0]
-    assert words.startswith(" ".join(errors[:9])) and words.endswith(errors[-1])
-    assert len(words) <= 600
+ERRORS = [f"Field {i}: this value is not valid, write it again please" for i in range(12)]
 
 
-def test_a_long_region_seen_for_the_first_time_says_its_opening_and_its_end(regions):
+def skipped(n):
+    return ngettext("{n} item skipped", "{n} items skipped", n).format(n=n)
+
+
+@pytest.mark.parametrize("values", ({}, {"aria": "live=assertive", "live": 2}, {"role": "alert"},
+                                    {"aria": "live=polite;atomic=true"}))
+@pytest.mark.parametrize("emptied", (False, True))
+def test_a_form_with_many_errors_says_how_many_were_skipped(regions, language, values, emptied):
+    if emptied:  # the form that clears its errors before it checks again
+        regions.change(region(**values), 1)
+    regions.change(region(*map(text, ERRORS), **values), 10)
+    assert regions.said[0][0] == f"{' '.join(ERRORS[:9])}. {skipped(2)}. {ERRORS[11]}"
+    if language == "it":
+        assert "please. 2 elementi saltati. Field 11" in regions.said[0][0]
+
+
+def test_an_error_fixed_says_again_how_many_were_skipped(regions):
+    regions.change(region(*map(text, ERRORS)), 10)
+    regions.change(region(*map(text, ERRORS[1:])), 20)
+    assert regions.said[1][0] == f"{' '.join(ERRORS[1:10])}. {skipped(1)}. {ERRORS[11]}"
+    assert skipped(1) == "1 elemento saltato"
+
+
+def test_many_errors_added_under_a_title_say_how_many_were_skipped(regions):
+    regions.change(region(text("Errors")), 10)
+    regions.change(region(text("Errors"), *map(text, ERRORS)), 20)
+    assert regions.said[1][0] == f"{' '.join(ERRORS[:9])}. {skipped(2)}. {ERRORS[11]}"
+
+
+def test_what_is_skipped_is_counted_in_the_whole_region(regions):
     # It can be a chat that was already there (the new message is at the end) or one filled now: nothing tells.
-    regions.change(region(*[text(f"message {i}") for i in range(300)]), 10)
+    old = [f"message {i}" for i in range(300)]
+    regions.change(region(*map(text, old)), 10)
+    start, end = regions.said[0][0].split(f". {skipped(245)}. ")
+    assert start == " ".join(old[:54]) and end == "message 299"
+
+
+@pytest.mark.parametrize("length", (100, 116))
+def test_a_long_new_message_at_the_end_is_said_whole(regions, length):
+    message = "NEW " + "word " * length + "END"
+    old = [f"old message {i}" for i in range(100)]
+    regions.change(region(*map(text, [*old, message])), 10)
     words = regions.said[0][0]
-    assert words.startswith("message 0 message 1 ") and words.endswith(" message 299")
-    assert len(words) <= 600
+    assert words.startswith("old message 0 old message 1 ") and words.endswith(f". {message}")
 
 
-def test_a_long_text_after_its_title_is_said_from_the_title_on(regions):
+def test_a_long_text_after_its_title_is_said_with_the_title(regions):
     regions.change(region(text("Terms"), text("word " * 200)), 10)
-    assert regions.said[0][0] == ("Terms " + "word " * 200)[:600].rstrip()
+    assert regions.said[0][0] == "Terms " + ("word " * 200)[:600].rstrip()
+
+
+def test_what_fits_is_said_whole_without_a_count(regions):
+    regions.change(region(*map(text, ERRORS[:10])), 10)
+    assert regions.said[0][0] == " ".join(ERRORS[:10])
 
 
 def test_a_named_part_of_a_program_with_long_contents_says_its_name_once(regions):
