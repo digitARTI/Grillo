@@ -26,6 +26,7 @@ def page(monkeypatch):
                         lambda r: Image.new("RGB", (r[2] - r[0], r[3] - r[1]), WHITE))
     p = SimpleNamespace(fields=lambda hwnd: [(120, 80, 180, 100)])
     monkeypatch.setattr(passwords, "fields", lambda hwnd: p.fields(hwnd))
+    monkeypatch.setattr(passwords, "LATE", 0)
     return p
 
 
@@ -41,6 +42,28 @@ def test_a_field_that_moves_during_the_picture_is_covered_in_both_places(page):
     page.fields = lambda hwnd: next(places)
     img = passwords.grab((100, 50, 300, 250), 7)
     assert img.getpixel((50, 40)) != WHITE and img.getpixel((50, 140)) != WHITE
+
+
+def test_a_move_that_the_program_tells_late_is_covered(page, monkeypatch):
+    monkeypatch.setattr(passwords, "LATE", 0.2)
+    old, new, asked = (120, 80, 180, 100), (120, 180, 180, 200), []
+    # Chrome: just after the picture it still gives the old place.
+    page.fields = lambda hwnd: asked.append(1) or [old if len(asked) < 4 else new]
+    img = passwords.grab((100, 50, 300, 250), 7)
+    assert img.getpixel((50, 40)) != WHITE and img.getpixel((50, 140)) != WHITE
+
+
+def test_no_answer_after_the_picture_gives_no_picture(page):
+    answers = iter([[]])
+
+    def fields(hwnd):
+        for boxes in answers:
+            return boxes
+        raise passwords.CannotTell("no")
+
+    page.fields = fields
+    with pytest.raises(passwords.CannotTell):
+        passwords.grab((100, 50, 300, 250), 7)
 
 
 def test_a_program_that_does_not_answer_gives_no_picture(monkeypatch):

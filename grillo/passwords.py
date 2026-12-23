@@ -11,6 +11,7 @@ Not on the reader's thread: the questions can take seconds."""
 
 import logging
 import sys
+import time
 
 from PIL import Image, ImageDraw
 
@@ -20,6 +21,9 @@ log = logging.getLogger("grillo.passwords")
 
 Box = tuple[int, int, int, int]
 MARGIN = 2  # pixels around the field
+# Seconds after the picture in which the fields are asked again. On the Mac Chrome says where a field is up to 0.21 s
+# after it moved (WebKit 0.01, Firefox 0.03: measured). On Windows this was not measured: one question, as before.
+LATE = 0.35 if sys.platform == "darwin" else 0.0
 _COLOR = (90, 90, 90)
 _PASSWORD, _OFFSCREEN, _RECT = 30019, 30022, 30001
 
@@ -56,7 +60,8 @@ def _fields_windows(hwnd: int) -> list[Box]:
 def _fields_mac(hwnd: int) -> list[Box]:
     from .mac import ax
 
-    return ax.secure_fields(hwnd)
+    # Also those of the windows in front of it: the picture is of the screen, and they are in it.
+    return [box for w in (hwnd, *ax.windows_over(hwnd)) for box in ax.secure_fields(w)]
 
 
 def cover(img: Image.Image, at: tuple[int, int], boxes: list[Box]) -> Image.Image:
@@ -70,8 +75,14 @@ def cover(img: Image.Image, at: tuple[int, int], boxes: list[Box]) -> Image.Imag
 
 
 def grab(rect: Box, hwnd: int) -> Image.Image:
-    """The picture of an area of the window hwnd, with its password fields covered. They are asked before and after:
-    a page that scrolls meanwhile has them in two places, and both are covered."""
-    before = fields(hwnd)
+    """The picture of an area of the window hwnd, with its password fields covered. They are asked before and after,
+    until LATE: a page that scrolls meanwhile has them in several places, and all are covered."""
+    boxes = set(fields(hwnd))
     img = ocr.grab(rect).convert("RGB")
-    return cover(img, (rect[0], rect[1]), list({*before, *fields(hwnd)}))
+    end = time.monotonic() + LATE
+    while True:
+        now = time.monotonic()
+        boxes.update(fields(hwnd))
+        if now >= end:
+            return cover(img, (rect[0], rect[1]), list(boxes))
+        time.sleep(0.02)
