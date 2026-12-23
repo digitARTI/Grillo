@@ -19,9 +19,11 @@ import sys
 import threading
 import time
 from ctypes import wintypes
+from dataclasses import dataclass
 from typing import Callable
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
+from .i18n import _, ngettext
 from .private_log import said
 from .progress import Bar
 
@@ -1358,6 +1360,214 @@ class Signals:
             user32.DispatchMessageW(ctypes.byref(msg))
 
 
+REGION_SETTLE = 0.15  # seconds without other changes after which a live region is read
+REGION_EVERY = 1.0  # seconds between two texts of the same region; one that never settles is read after as many
+REGION_REPEATED = 2.0  # seconds within which a region does not say the same text again: as reader.REPEATED
+_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region, and read from each end of it, at most
+_REGIONS_MAX = 200  # regions remembered at most: the ones that have not changed for longest are forgotten
+
+
+class RegionText:
+    """What the last reading of a live region found in it: the same on Windows and on the Mac."""
+    pieces: tuple[str, ...] | None = None  # at the last reading, also a silent one; None: never read
+    opening: str = ""
+    text: str = ""             # the last one said
+    said: float = float("-inf")
+
+    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool, everything: tuple[str, ...] = ()) -> str:
+        """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
+        one too long to be said whole, never again the opening already there. everything: all its pieces, if known
+        (pieces can be only those at its end): with them what is skipped is counted."""
+        start = _shortened(everything) if everything else opening
+        if not pieces or not self.pieces:
+            return start if pieces else ""
+        whole = atomic or " ".join(pieces) == opening
+        if whole and pieces == self.pieces and opening == self.opening:
+            return self.text
+        added = () if atomic else _added(self.pieces, pieces)
+        if not added:
+            if whole or opening != self.opening:
+                return start
+            # The new ones after the first known: before it there can be old ones that were not read last time.
+            known = set(self.pieces)
+            start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
+            added = [piece for piece in pieces[start:] if piece not in known]
+        return _shortened(added)
+
+
+def _shortened(pieces) -> str:
+    """The pieces as one text. If they are too many, the first ones, how many are skipped and the last one: in a chat it
+    is the new message, so it has the room first; what comes before has at least a quarter of the limit (a title). The
+    first that does not fit, if it is long, is said as far as it fits: it can be the message, before a button."""
+    text = " ".join(pieces)
+    if len(text) <= _REGION_CHARACTERS:
+        return text
+    *before, last = pieces
+    last = last[:_REGION_CHARACTERS].rstrip()
+    room, start, notes = max(_REGION_CHARACTERS - len(last), _REGION_CHARACTERS // 4), [], []
+    for piece in before:
+        if len(piece) + 1 > room:
+            part = piece[:max(room - 1, 0)].rsplit(" ", 1)[0].rstrip(" ,;:")
+            if part and len(piece) > _REGION_CHARACTERS // 4:
+                start.append(part)
+                notes.append(_("Text cut short") + ".")
+            break
+        start.append(piece)
+        room -= len(piece) + 1
+    n = len(before) - len(start)
+    if n:
+        notes.append(ngettext("{n} item skipped", "{n} items skipped", n).format(n=n) + ".")
+    # The notes are sentences of their own, or they would be heard as a part of the text.
+    if notes and start and start[-1][-1] not in ".!?…":
+        start[-1] += "."
+    return " ".join([*start, *notes, last])
+
+
+def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
+    """The pieces added after those of before, all still there or without the first ones. () if it changed otherwise."""
+    for dropped in range(len(before)):
+        kept = before[dropped:]
+        if now[:len(kept)] == kept:
+            # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
+            if dropped and (_times(kept, before) > 1 or _times(kept, now) > 1):
+                return ()
+            return now[len(kept):]
+    return ()
+
+
+def _times(run: tuple[str, ...], pieces: tuple[str, ...]) -> int:
+    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
+
+
+# UI Automation: what a live region is read with. Its texts and the names of its links, buttons and images (and of its
+# headings) are its pieces, as on the Mac.
+_REGION_PROPERTIES = (30005, 30003, 30101, 30102, 30135)  # name, type, ARIA role, ARIA properties, LiveSetting
+_SAY_THEIR_NAME = {50020, 50005, 50000, 50006}  # text, link, button, image
+_ASSERTIVE = 2  # LiveSetting
+
+
+def _words(node, pid: int = 30005) -> str:
+    return " ".join(str(node.GetCachedPropertyValue(pid) or "").split())
+
+
+def _aria(node) -> dict[str, str]:
+    """The ARIA properties of the element, "live=polite;atomic=true" as browsers give them."""
+    return dict(part.split("=", 1) for part in _words(node, 30102).split(";") if "=" in part)
+
+
+def _assertive(node) -> bool:
+    live = _aria(node).get("live")
+    return node.GetCachedPropertyValue(30135) == _ASSERTIVE or live == "assertive" or \
+        (not live and _words(node, 30101) == "alert")
+
+
+def _region_pieces(node) -> tuple[list[str], list]:
+    """The pieces inside the element, in the order of the page, and their elements. What says its name is not opened."""
+    pieces, elements, todo = [], [], [node]
+    while todo:
+        el = todo.pop()
+        name = _words(el)
+        if el is not node and name and (el.GetCachedPropertyValue(30003) in _SAY_THEIR_NAME
+                                        or _words(el, 30101) == "heading"):
+            pieces.append(name)
+            elements.append(el)
+            continue
+        inside = el.GetCachedChildren()
+        if inside and inside.Length:
+            todo.extend(inside.GetElement(i) for i in reversed(range(inside.Length)))
+        elif el is not node and name:
+            pieces.append(name)
+            elements.append(el)
+    return pieces, elements
+
+
+@dataclass
+class _LiveRegion(RegionText):
+    """A live region that has changed, on Windows."""
+    element: object = None
+    ids: frozenset = frozenset()  # of the elements of its pieces, at the last reading
+    pid: int = 0
+    waiting: bool = False      # changed, and not read since
+    first: float = 0.0         # the first and the last change that wait
+    last: float = 0.0
+
+    def due(self) -> float:
+        return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
+
+
+class LiveRegions:
+    """The live regions that changed: read once they settle (REGION_SETTLE), they speak at most every REGION_EVERY
+    and say only what was added at their end. Used by one thread only."""
+
+    def __init__(self, request, say: Callable[[str, int, float, dict], None], source: Callable[[object], dict]):
+        self._request = request  # reads a whole region in one question (see _region_request)
+        self._say, self._source = say, source
+        self._regions: dict[tuple, _LiveRegion] = {}
+
+    def changed(self, element, pid: int, t: float) -> None:
+        key = tuple(element.GetRuntimeId() or ()) or (id(element),)
+        region = self._regions[key] = self._regions.pop(key, None) or _LiveRegion()  # the last changed is the last
+        if not region.waiting:
+            region.waiting, region.first = True, t
+        region.element, region.pid, region.last = element, pid, t
+        if len(self._regions) > _REGIONS_MAX:
+            for old in [k for k, r in self._regions.items() if not r.waiting][:len(self._regions) - _REGIONS_MAX]:
+                del self._regions[old]
+
+    def next_due(self) -> float | None:
+        return min((r.due() for r in self._regions.values() if r.waiting), default=None)
+
+    def late(self, now: float) -> None:
+        """Reads the regions whose time has come."""
+        for region in sorted((r for r in self._regions.values() if r.waiting and r.due() <= now), key=_LiveRegion.due):
+            region.waiting = False
+            try:
+                self._read(region, now)
+            except Exception as e:  # the element can disappear while it is being read
+                log.debug("Live region not read: %s", e)
+
+    def _read(self, region: _LiveRegion, now: float) -> None:
+        el = region.element.BuildUpdatedCache(self._request)
+        aria = _aria(el)
+        if aria.get("live") == "off" or aria.get("busy") == "true":
+            return
+        name, (inside, elements) = _words(el), _region_pieces(el)
+        # A region of a page says what is in it (its name is only a label: "Chat"); one of a program, its name.
+        of_a_page = bool(aria or _words(el, 30101))
+        everything = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
+        opening = " ".join(everything[:_REGION_ELEMENTS])[:_REGION_CHARACTERS].rstrip()
+        pieces = everything[-_REGION_ELEMENTS:]
+        atomic = aria.get("atomic") == "true"
+        text = region.news(pieces, opening, atomic, everything)
+        # The first change of a region seen for the first time: nothing says what was there before. In a log what is
+        # new is at its end; of another too long to be said whole _shortened says both ends.
+        if region.pieces is None and pieces and not atomic and _words(el, 30101) == "log":
+            text = pieces[-1][:_REGION_CHARACTERS]
+        # Edge says nothing when a region is emptied: a form that checks again and finds the same errors, or fewer, is
+        # known by its elements, which are new for the most part. In a chat only drawn again they stay.
+        ids = [tuple(e.GetRuntimeId() or ()) for e in elements[-_REGION_ELEMENTS:]]
+        if not text and sum(i not in region.ids for i in ids) * 2 > len(ids):
+            text = _shortened(everything)
+        region.pieces, region.opening, region.ids = pieces, opening, frozenset(ids)
+        if not text or (text == region.text and now - region.said < REGION_REPEATED):
+            return
+        region.text, region.said = text, now
+        source = self._source(el)
+        if _assertive(el):
+            source["assertive"] = True
+        self._say(text, region.pid, region.last, source)
+
+
+def _region_request(u):
+    """The cache request that reads a live region with all that is inside it."""
+    request = u.CreateCacheRequest()
+    for pid in _REGION_PROPERTIES:
+        request.AddProperty(pid)
+    request.TreeScope = 7  # the element and all its descendants
+    request.TreeFilter = u.ControlViewCondition
+    return request
+
+
 class Announcements:
     """Calls on_announcement(text, pid, instant) for what the applications say on their own.
 
@@ -1411,7 +1621,9 @@ class Announcements:
                                 return 0  # windows open all the time: only the notifications matter
                             announcements.read_later(sender, 0, t)
                         else:
-                            announcements.read_later(sender, int(sender.CachedProcessId or 0), t)
+                            # A live region or an alert. A browser says both of one alert: one way, one reading.
+                            announcements.read_later(sender, int(sender.CachedProcessId or 0), t,
+                                                     region=True)
                     except Exception as e:  # the element can disappear while it is being read
                         log.debug("Announcement not read: %s", e)
                     return 0
@@ -1468,22 +1680,33 @@ class Announcements:
         while True:
             time.sleep(3600)
 
-    def read_later(self, element, pid: int, t: float) -> None:
+    def read_later(self, element, pid: int, t: float, region: bool = False) -> None:
         """From the event handler: the element is read on another thread."""
         try:
-            self._to_read.put_nowait((element, pid, t))
+            self._to_read.put_nowait((element, pid, t, region))
         except queue.Full:
             log.debug("Announcement lost: its reader is stuck on an application")
 
     def _read(self) -> None:
         u, request = uia(), cache()
         everything = u.CreateTrueCondition()
+        regions = LiveRegions(_region_request(u), self.on_announcement, lambda el: _source(el, u))
         while True:
-            el, pid, t = self._to_read.get()
+            due = regions.next_due()
             try:
-                self.on_announcement(_text_of(el, everything, request), pid, t, _source(el, u))
-            except Exception as e:  # the element can disappear while it is being read
-                log.debug("Announcement not read: %s", e)
+                el, pid, t, region = self._to_read.get(
+                    timeout=None if due is None else max(0.0, due - time.perf_counter()))
+            except queue.Empty:
+                pass
+            else:
+                try:
+                    if region:
+                        regions.changed(el, pid, t)
+                    else:
+                        self.on_announcement(_text_of(el, everything, request), pid, t, _source(el, u))
+                except Exception as e:  # the element can disappear while it is being read
+                    log.debug("Announcement not read: %s", e)
+            regions.late(time.perf_counter())
 
 
 def _source(el, u) -> dict:

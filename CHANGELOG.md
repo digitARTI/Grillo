@@ -11,6 +11,13 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS from the source code: the app and a copy of the source cannot run together, because they share the settings.
 - On Windows too: if two parts of Grillo fail after an update, Grillo now restarts once, not twice.
 - On Windows too: the packages carry more license texts, among them the LGPL of PySide6 (the Qt libraries).
+- Web pages: a new setting, «Change voice according to the language of the page» (off by default): a text marked in
+  another language is read by a voice of that language, if there is one. With Piper, Grillo offers to download the
+  voice of the other language (Italian or English); you can refuse, and a voice of the system is used.
+- Windows, live regions (the parts of a page that change by themselves): as on the Mac, you hear only what was added at
+  the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
+  together are read once. Of a long text you hear the opening, how many items were skipped and the last one;
+  a long paragraph that does not fit is said in part, then «Text cut short».
 
 ## 0.2.18 (2026-12-21)
 

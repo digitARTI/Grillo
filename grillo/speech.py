@@ -44,10 +44,10 @@ from typing import Callable
 import numpy as np
 
 from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
-from . import secure_mode, secure_settings, voices
+from . import secure_mode, secure_settings, voice_language, voices
 from .private_log import said
 from .settings import read
-from .languages import is_voice_language
+from .languages import is_voice_language, profile
 
 log = logging.getLogger("grillo.speech")
 WINDOWS = sys.platform == "win32"  # elsewhere (macOS) no SAPI or OneCore: Piper, and the Apple voices as backup
@@ -92,6 +92,20 @@ def _cut(text: str, words: list[tuple[int, int]], most: int) -> list[tuple[str, 
     n = -(-len(words) // most)
     ends = [len(words) * i // n for i in range(n + 1)]
     return [(text[words[a][0]:words[b - 1][1]], b == len(words)) for a, b in zip(ends, ends[1:])]
+
+
+_OTHER_VOICES = 2  # Piper voices of other languages kept loaded
+
+
+def _without_objects(text: str) -> str:
+    """The text in one line, with a space for every OBJECT: the voices read it as a strange word."""
+    return " ".join(str(text).replace(OBJECT, " ").split())
+
+
+def _piper_folder():
+    from .config import CONFIG
+
+    return CONFIG.models_dir / "piper"
 
 
 def piper_pieces(text: str) -> list[tuple[str, bool]]:
@@ -299,6 +313,11 @@ class Speaker:
         self._spelling_offset = 0
         self._to_prepare: list[tuple[str, int]] = []
         self.last_text = ""  # the last sentence said to be remembered (say with remember, say_assistant)
+        # For reader.voice_by_language: the Windows voices installed, by language, and the other Piper voices, by
+        # name: None while it loads, False if it does not load.
+        self._tokens: dict[str, object] = {}
+        self._others: dict[str, object] = {}
+        self._others_lock = threading.Lock()
         self._ready = threading.Event()
         threading.Thread(target=self._work_lock, name="voce-lettore", daemon=True).start()
         threading.Thread(target=self._announce_spoken, name="voce-detti", daemon=True).start()
@@ -308,7 +327,7 @@ class Speaker:
     def say(self, text: str, interrupt: bool = True, since: float | None = None, force: bool = False,
            generation: int | None = None, raw: bool = False, written: bool = False,
            on_start: Callable[[], None] | None = None, speed_offset: int = 0, pause_ms: int = 0,
-           remember: bool = True, beep: str | None = None) -> None:
+           remember: bool = True, beep: str | None = None, language: str = "", name: str = "") -> None:
         """since: when the reason to speak arose (the key, the event), to measure the real delay.
         interrupt silences the earlier reading, not the assistant's answer: that one stops
         while the reader speaks and then resumes (only silence() silences it, that is a user key).
@@ -323,13 +342,16 @@ class Speaker:
         speed_offset: added to the voice's speed for this sentence (a slower spelling piece).
         pause_ms: silence after the sentence, if it was not interrupted.
         remember: it becomes last_text (not for the spelling pieces, which repeat the sentence).
-        beep: a sound of _SOUNDS just before the sentence, in its turn in the queue (sound() would play at once)."""
-        # U+FFFC stands for an image or an object in the text of Gecko and Office: it has no sound, the voices read it
-        # as a strange word.
-        text = " ".join(str(text).replace(OBJECT, " ").split())
+        beep: a sound of _SOUNDS just before the sentence, in its turn in the queue (sound() would play at once).
+        language, name: the language of a page's text inside the sentence (voice_language), which with
+        reader.voice_by_language is said by a voice of that language; the rest stays in Grillo's voice."""
+        text = _without_objects(text)
         if remember and text:
             self.last_text = text
-        if self.pronunciation and text and not raw:
+        parts = None
+        if language and text and not raw:
+            text, parts = self._in_language(text, language, _without_objects(name), written)
+        elif self.pronunciation and text and not raw:
             text = self.pronunciation(text, integrate=not written)
         if interrupt:
             self.silence_reading()
@@ -346,12 +368,93 @@ class Speaker:
                 stages["_pausa"] = pause_ms
             if beep:
                 stages["_bip"] = beep
+            if parts:
+                stages["_parti"] = parts
             work, signal = self._stages
             if since <= work <= now:  # the reader's work that led to this sentence, not an earlier one
                 stages["lavoro"] = work
                 if signal is not None and since <= signal <= work:
                     stages["segnale"] = signal
             self._queue.put((self._gen if generation is None else generation, text, since, None, stages))
+
+    def _in_language(self, text: str, language: str, name: str,
+                     written: bool) -> tuple[str, list[tuple[str, str]] | None]:
+        """The sentence with its pronunciation, and its (piece, language) if a piece of it has another voice; None if
+        it is all Grillo's. A voice of its own language reads a word as it is: no built-in respelling there, and no dates
+        in Grillo's words (nor in its own: 03/04 is another day in London and in New York)."""
+        parts = None
+        if read("reader.voice_by_language") and language != profile().code and self.has_voice(language):
+            parts = voice_language.split(text, name, language)
+            if not any(lang for _, lang in parts):
+                parts = None
+        if self.pronunciation:
+            if not parts:
+                return self.pronunciation(text, integrate=not written), None
+            parts = [(self.pronunciation(p, integrate=not written and not lang, dates=not lang), lang)
+                     for p, lang in parts]
+        return (" ".join(p for p, _ in parts), parts) if parts else (text, None)
+
+    def has_voice(self, language: str) -> bool:
+        """A voice of that language is on the PC, for the engine in use."""
+        if self.engine == "piper" and self._other_piper(language):
+            return True
+        if WINDOWS:
+            return language in self._tokens
+        from .mac import apple_voice
+
+        return apple_voice.speaks(language)
+
+    def _in_parts(self, parts: list[tuple[str, str]], piper, hz: int, v: int, backup):
+        """The audio of a sentence in more than one language. A voice that fails leaves its piece to Grillo's."""
+        for text, language in parts:
+            if not language:
+                yield from self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)
+                continue
+            try:
+                yield from self._synthesize_in(language, text, piper, hz, v, backup)
+            except Exception as e:
+                log.warning("No voice for the language %s (%s: %s)", language, type(e).__name__, e)
+                yield from self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)
+
+    def _synthesize_in(self, language: str, text: str, piper, hz: int, v: int, backup):
+        """With Piper, a Piper voice of the language if it is loaded; otherwise a system voice of the language. These
+        pieces are not remembered: the memory is of Grillo's voice."""
+        other = self._other_piper(language) if piper else None
+        if not other:
+            yield from backup(text, v, language=language)
+            return
+        for chunk, breath in piper_pieces(text):
+            pcm = self._chunk(other, chunk, v, breath, hz, keep=False)
+            if pcm is not None:
+                yield pcm
+
+    def _other_piper(self, language: str):
+        """The Piper voice of another language, if it is loaded. If it is on the PC and is not, it starts loading in
+        the background: it takes seconds, and no one waits."""
+        name = voice_language.piper_voice(language, _piper_folder())
+        if not name:
+            return None
+        with self._others_lock:
+            if name not in self._others:
+                loaded = [n for n, voice in self._others.items() if voice]
+                if len(loaded) >= _OTHER_VOICES:  # each one is tens of megabytes
+                    del self._others[loaded[0]]
+                self._others[name] = None
+                threading.Thread(target=self._load_other, args=(name,), name="tts-other-language", daemon=True).start()
+            return self._others.get(name) or None
+
+    def _load_other(self, name: str) -> None:
+        try:
+            from piper import PiperVoice
+
+            voice = self._piper_with_threads(PiperVoice, _piper_folder() / (name + ".onnx"),
+                                             read("reader.piper_threads"))
+            list(voice.synthesize("ok"))  # the first synthesis costs more: not at the first sentence
+        except Exception as e:
+            log.warning("The voice %s does not load (%s: %s)", name, type(e).__name__, e)
+            voice = False  # not tried again
+        with self._others_lock:
+            self._others[name] = voice
 
     def mark(self, work: float, signal: float | None = None) -> None:
         """The reader starts to deal with something (work) because a Windows event arrived
@@ -499,6 +602,11 @@ class Speaker:
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else backup_name(),
                  hz, self._output * 1000)
         self._ready.set()
+        if read("reader.voice_by_language"):  # the other language of Grillo's: listed or loaded before it is needed
+            try:
+                self.has_voice("en" if profile().code != "en" else "it")
+            except Exception:
+                log.warning("The voice of the other language is not ready", exc_info=True)
 
         done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
 
@@ -541,8 +649,10 @@ class Speaker:
                 continue  # in the meantime a key arrived: it is no longer needed
             first, finished = True, True
             self._resume_output()  # before the synthesis: it starts meanwhile
+            parts = stages.pop("_parti", None)
             try:
-                for pcm in (self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)):
+                for pcm in (self._in_parts(parts, piper, hz, v, backup) if parts
+                            else self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)):
                     if first and beep and not assistant:
                         pcm = np.concatenate((_sound(beep, hz), pcm))  # the beep in its turn, before the sentence
                     if self.volume < 100:
@@ -646,7 +756,7 @@ class Speaker:
         self._stream = stream  # it must live as long as the reader
         self._watch(hz)
 
-        def windows(text: str, v: int, fixed: bool = False):
+        def windows(text: str, v: int, fixed: bool = False, language: str = ""):
             # Short sentences from memory, as with Piper: the Windows voices are fast, but a letter
             # from memory is there at once.
             def synthesize(piece: str, breath: bool) -> np.ndarray:
@@ -654,11 +764,22 @@ class Speaker:
                 mem.Format.Type = data_format
                 voice.AudioOutputStream = mem
                 voice.Rate = v
-                voice.Speak(piece, _NON_XML)
+                if not language:
+                    voice.Speak(piece, _NON_XML)
+                else:
+                    ours = voice.Voice
+                    voice.Voice = self._tokens[language]
+                    try:
+                        voice.Speak(piece, _NON_XML)
+                    finally:
+                        voice.Voice = ours
                 return _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz, breath)
 
             for piece, breath in system_pieces(text):
-                yield self._remembered_or((piece, v, breath), fixed, lambda: synthesize(piece, breath))
+                if language:
+                    yield synthesize(piece, breath)
+                else:
+                    yield self._remembered_or((piece, v, breath), fixed, lambda: synthesize(piece, breath))
 
         return hz, windows, lambda: voice.Voice.GetDescription()
 
@@ -670,9 +791,12 @@ class Speaker:
         self._stream, hz, _ = self._open()
         self._watch(hz)
 
-        def apple(text: str, v: int, fixed: bool = False):
+        def apple(text: str, v: int, fixed: bool = False, language: str = ""):
             # From memory like the Windows voices: a letter said before is there at once.
             for piece, breath in system_pieces(text):
+                if language:
+                    yield _trim(apple_voice.synthesize(piece, v, hz, language), hz, breath)
+                    continue
                 yield self._remembered_or((piece, v, breath), fixed,
                                           lambda: _trim(apple_voice.synthesize(piece, v, hz), hz, breath))
 
@@ -793,12 +917,13 @@ class Speaker:
             if pcm is not None:
                 yield pcm
 
-    def _chunk(self, piper, chunk: str, v: int, breath: bool, hz: int, fixed: bool = False) -> np.ndarray | None:
+    def _chunk(self, piper, chunk: str, v: int, breath: bool, hz: int, fixed: bool = False,
+               keep: bool = True) -> np.ndarray | None:
         """A piece of sentence already at the stream's frequency: from memory if it is there, otherwise synthesized
         and remembered. fixed: a sentence prepared in advance, which is not forgotten. None: nothing to say.
         Only from the voice thread."""
         key = (chunk, v, breath)
-        if (pcm := self._remembered(key, fixed)) is not None:
+        if keep and (pcm := self._remembered(key, fixed)) is not None:
             return pcm
         # The reader's speed (-10..10) becomes the duration of the sounds: 3 -> 0.77, 10 -> 0.5.
         cfg = self._piper_cfg(length_scale=1 / (1 + 0.1 * v) if v >= 0 else 1 - 0.1 * v)
@@ -808,7 +933,7 @@ class Speaker:
         since = parts[0].sample_rate
         pcm = _resample(_trim(np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in parts]),
                                   since, breath=breath), since, hz)
-        if fixed or len(chunk) <= _SHORT_CHUNK:
+        if keep and (fixed or len(chunk) <= _SHORT_CHUNK):
             self._remember(key, pcm, fixed)
         return pcm
 
@@ -854,6 +979,15 @@ class Speaker:
                     tokens[voices.family(n, vendor)].append(t)
             except Exception:
                 continue
+        self._tokens = {}
+        for family_name in voices.FAMILIES:  # for reader.voice_by_language: the first voice of each language
+            for t in tokens[family_name]:
+                try:
+                    number = int(t.GetAttribute("Language").split(";")[0], 16)
+                except Exception:
+                    continue
+                if language := voice_language.code(number):
+                    self._tokens.setdefault(language, t)
         engine = read("reader.engine")
         family = engine if engine in voices.FAMILIES else "onecore"
         if not tokens[family]:

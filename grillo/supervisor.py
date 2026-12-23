@@ -877,7 +877,8 @@ class Supervisor:
         from .languages import profile
 
         default = profile().piper_voice
-        if item in model_fetch.for_reader(read, default) and read("general.start_reader"):
+        # The reader's own voice only: the one of another language is found at the next sentence.
+        if item in model_fetch.reader_voice(read, default) and read("general.start_reader"):
             threading.Thread(target=self.restart, args=("nucleo",), name="nucleo-modelli", daemon=True).start()
         assistant = model_fetch.for_assistant(read, default)
         voice = next((i for i in assistant if i == "kokoro" or i.startswith(model_fetch.PIPER)), None)  # not the reserve
