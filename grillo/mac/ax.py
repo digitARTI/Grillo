@@ -24,8 +24,9 @@ import objc
 import AppKit
 from CoreFoundation import CFEqual
 
-from .. import unexpected
+from .. import page_wait, unexpected
 from ..app_modules import programs
+from ..page_wait import Incomplete, Seen
 from . import load_now
 
 log = logging.getLogger("grillo.mac")
@@ -553,6 +554,7 @@ def name_of(role, title, description, value, placeholder) -> str:
 
 AWAKEN_EVERY = 1.0  # seconds between two requests to the same app, at least
 _awakened: set[int] = set()  # the apps that have answered the request
+_with_pages: set[int] = set()  # those that took it: browsers and Electron apps, whose windows show pages
 _awaken_at: dict[int, float] = {}  # when each app was last asked
 
 
@@ -575,6 +577,8 @@ def awaken(p: int, again: bool = False) -> bool:
     if error == CANNOT_COMPLETE:
         return False
     _awakened.add(p)
+    if firefox or error == 0:
+        _with_pages.add(p)
     return firefox or error == 0
 
 
@@ -652,22 +656,20 @@ def focused() -> tuple[str, str, str] | None:
 SECURE = "AXSecureTextField"  # the subrole of a password field
 SEARCH_SECONDS = 4.0  # for one search of the password fields: past it there is no picture
 SEARCHES = 3  # tries, when the window changes under the search
-TREE_SECONDS = 2.0  # for the page of a browser just awakened to appear
-TREE_PAUSE = 0.5  # between two looks at a page, or a window, not seen before
+LONG = 100  # children: past it, of a list only the part in view is searched
 INVALID_ELEMENT = -25202
-_settled: dict[int, object] = {}  # window -> its pages, or its title without any, once the search gave the same twice
 
-
-class Incomplete(Exception):
-    """The search of the password fields did not see the whole window: what it found may not be all of them."""
+# What a window is made of before its content is there: these alone say nothing about it.
+_FRAMES = {"AXWindow", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXUnknown", "AXLayoutArea"}
+_FRAME_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"}
 
 
 class _Changed(Exception):
     """An element went away during the search: what was under it may be somewhere else now."""
 
-
-class _Dead(Exception):
-    """An error at once instead of a wait: an element whose process is gone, in a window that is alive."""
+    def __init__(self, el=None):
+        super().__init__("an element went away")
+        self.element = el
 
 
 def _error(v) -> int:
@@ -680,140 +682,250 @@ def _error(v) -> int:
 
 def _look(el, names: list[str]) -> list:
     """Like attrs, for a search that must not miss anything: an element that does not answer is not one without
-    children."""
+    children. _Changed if it is gone, Hung if the app does not answer, Incomplete for any other error."""
     asked = time.monotonic()
     err, values = AS.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     codes = {err} if err else {_error(v) for v in values or []}
     if INVALID_ELEMENT in codes:
-        raise _Changed
-    if CANNOT_COMPLETE in codes:
-        raise _Dead if time.monotonic() - asked < TIMEOUT / 2 else Hung(names[0])
-    if err or values is None:
-        raise Incomplete(f"error {err}")
+        raise _Changed(el)
+    if CANNOT_COMPLETE in codes and time.monotonic() - asked >= TIMEOUT / 2:
+        raise Hung(names[0])
+    if err or values is None or CANNOT_COMPLETE in codes:
+        raise Incomplete(f"error {err or CANNOT_COMPLETE}")
     return [None if _is_error(v) else v for v in values]
 
 
-def _text_fields(page) -> list | None:
-    """The text fields of a page and of its frames, found by the browser itself: one question instead of one per
-    element. None if it does not know how. WebKit, Chromium and Firefox do, and give all the password fields that a
-    walk of the page finds, also in frames of other sites and in shadow trees (tried)."""
+def _place(el) -> tuple[int, int, int, int] | None:
+    return frame(*_look(el, ["AXPosition", "AXSize"]))
+
+
+def _ask_page(page, key: str) -> list | None:
+    """What the browser finds in a page and in its frames, in one question instead of one per element. None if it
+    does not know how. WebKit, Chromium and Firefox do, and give all the password fields that a walk of the page
+    finds, also in frames of other sites and in shadow trees (tried)."""
     asked = time.monotonic()
     err, found = AS.AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate", {
-        "AXSearchKey": "AXTextFieldSearchKey", "AXDirection": "AXDirectionNext", "AXResultsLimit": -1,
+        "AXSearchKey": key, "AXDirection": "AXDirectionNext", "AXResultsLimit": -1,
         "AXImmediateDescendantsOnly": False, "AXVisibleOnly": False}, None)
     if err == INVALID_ELEMENT:
-        raise _Changed
+        raise _Changed(page)
     if err == CANNOT_COMPLETE:
-        raise _Dead if time.monotonic() - asked < TIMEOUT / 2 else Hung("AXUIElementsForSearchPredicate")
+        raise Hung(key) if time.monotonic() - asked >= TIMEOUT / 2 else Incomplete(f"error {err}")
     return list(found) if err == 0 and found is not None else None
 
 
-def _search(window, last: bool) -> tuple[list[tuple[int, int, int, int]], frozenset[int]]:
-    """The places of the password fields under window, and its pages. last: no other try follows, and a
-    part that is dead is left out (a page that crashed would forbid every picture)."""
-    fields, pages, stack, end = [], set(), [window], time.monotonic() + SEARCH_SECONDS
+def _in_view(el, children: list, bounds) -> list:
+    """Of the many children of a list, those that can be seen in the window: a mailbox has tens of thousands of rows.
+    Those that are not rows (columns, headers) all stay."""
+    rows, seen = _look(el, ["AXRows", "AXVisibleRows"])
+    if not rows or not seen:
+        rows, seen = children, _look(el, ["AXVisibleChildren"])[0]
+    if rows and seen:
+        order = {row: n for n, row in enumerate(rows)}
+        places = [order[row] for row in seen if row in order]
+        if len(places) == len(seen):
+            # One more at each end: a row that shows only in part.
+            part = list(rows)[max(0, min(places) - 1):max(places) + 2]
+            return [c for c in children if c not in order] + part
+    kept = []
+    for c in children:
+        place = _place(c)
+        if place is None or _overlap(place, bounds):
+            kept.append(c)
+    return kept
+
+
+def _search(window, gone: list) -> Seen:
+    """One search under window. gone: the elements that went away in the searches just before; one that is still there
+    and still gone has nothing on the screen."""
+    seen, empty, end = Seen(), [], time.monotonic() + SEARCH_SECONDS
+    described = waiting = False  # something of the content is there; there is a page, but still empty
+    bounds, name = _place(window), _look(window, ["AXTitle"])[0]
+    stack = [(window, False)]  # (element, True if it is in a page walked whole)
     while stack:
         if time.monotonic() > end:
             raise Incomplete("too many elements")
-        el = stack.pop()
+        el, inside = stack.pop()
         try:
             # Not the places of all: on a big window they take as long as the rest.
             role, subrole, children = _look(el, ["AXRole", "AXSubrole", "AXChildren"])
-            if subrole == SECURE:
-                r = frame(*_look(el, ["AXPosition", "AXSize"]))
-                if r is None:
-                    raise Incomplete("a password field without a place")
-                fields.append(r)
+        except _Changed:
+            if el is not window and any(same(el, g) for g in gone):
                 continue
-            if role == "AXWebArea":
-                pages.add(identity(el))
-                inside = _text_fields(el)
-                if inside is not None:
-                    children = [f for f in inside if _look(f, ["AXSubrole"])[0] == SECURE]
-        except _Dead:
-            if not last or el is window:
-                raise
+            raise
+        if subrole == SECURE:
+            place = _place(el)
+            if place is None:
+                raise Incomplete("a password field without a place")
+            seen.fields.append(place)
+            described = True
             continue
-        stack.extend(children or [])
-    return fields, frozenset(pages)
+        children = list(children or [])
+        if role == "AXWebArea":
+            if not children and _look(el, ["AXLoaded"])[0] is not True:
+                waiting = True
+                continue
+            seen.pages.add(identity(el))
+            found = _ask_page(el, "AXTextFieldSearchKey")
+            if found is not None:
+                seen.pages.update(map(identity, _ask_page(el, "AXFrameSearchKey") or []))
+                stack.extend((f, True) for f in found)
+                continue
+            inside = True
+        elif not inside and len(children) > LONG and bounds is not None:
+            children = _in_view(el, children, bounds)
+        if role in _FRAMES:
+            if not children:
+                empty.append(el)
+        elif not described and subrole not in _FRAME_BUTTONS:
+            # The title of the window, written in it, says nothing of the content.
+            described = role != "AXStaticText" or text(_look(el, ["AXValue"])[0]) not in ("", text(name))
+        stack.extend((c, inside) for c in children)
+    if not seen.pages:
+        seen.dark = waiting or not described
+        if not seen.dark and bounds is not None:
+            # A big part of the window that is an empty box: the toolbar of a browser is there, its page is not.
+            area = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1])
+            seen.dark = any(p and (p[2] - p[0]) * (p[3] - p[1]) > area / 4 for p in map(_place, empty[:200]))
+    return seen
 
 
-def _search_again(window) -> tuple[list[tuple[int, int, int, int]], frozenset[int]]:
+def _search_again(window) -> Seen:
     """_search, tried again if the window changes meanwhile."""
-    for n in range(1, SEARCHES + 1):
+    gone = []
+    for n in range(SEARCHES):
         try:
-            return _search(window, last=n == SEARCHES)
-        except (_Changed, _Dead) as e:
-            if n == SEARCHES:
-                raise Incomplete("the window keeps changing") from e
-            time.sleep(0.05)
+            return _search(window, gone)
+        except _Changed as e:
+            gone.append(e.element)
+        except Incomplete:
+            if n == SEARCHES - 1:
+                raise
+        time.sleep(0.05)
+    raise Incomplete("the window keeps changing")
 
 
 @_pooled
 def secure_fields(w: int) -> list[tuple[int, int, int, int]]:
     """The places of the password fields of a window (passwords.py covers them in the pictures). An exception if they
-    may not be all: the window is not known, the app does not answer (Hung), or the search did not end (Incomplete).
-    Nothing found is kept for the next time."""
+    may not be all: the window is not known, the app does not answer (Hung), or the search did not see everything
+    (Incomplete). Nothing found is kept for the next time."""
     window = element(w)
     if window is None:
         raise LookupError("window not known")
-    asked = awaken(pid(w))
-    end = time.monotonic() + (TREE_SECONDS if asked else TREE_PAUSE)
-    fields, pages = _search_again(window)
-    # A browser asked for the first time answers with its frame alone, and builds the page afterwards, a piece at a
-    # time (Firefox, tried: a frame of the page came later). So what is met for the first time is searched until the
-    # answer is the same twice.
-    name = title(w)
-    while _settled.get(w) != (pages or name):
-        time.sleep(TREE_PAUSE)
-        before = len(fields), pages
-        fields, pages = _search_again(window)
-        late = time.monotonic() >= end
-        if (pages or late) and (len(fields), pages) == before:
-            _settled.pop(w, None)
-            _settled[w] = pages or name
-            while len(_settled) > WINDOWS_MAX:
-                del _settled[next(iter(_settled))]
-        elif late and time.monotonic() >= end + TREE_SECONDS:
-            break  # fields that come and go: the picture is searched before and after
-    return fields
+    p = pid(w)
+    awaken(p)
+    return page_wait.fields(w, lambda: _search_again(window), lambda: title(w),
+                            browser=p in _with_pages or programs.name(p) == "safari")
+
+
+# The system draws these itself, and they ask for no password. The Dock has a window as big as the screen.
+_SYSTEM = {"Window Server", "Dock"}
+
+
+def _in_front(w: int) -> list[tuple[int, tuple[int, int, int, int], int]]:
+    """The windows on the screen that cover a part of window w, whatever their level (those of the menu bar are above
+    the others): (app, place, number of the system)."""
+    import Quartz
+
+    mine, area = pid(w), _place(element(w))
+    front, found = [], False
+    for info in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
+        b, p = info.get("kCGWindowBounds") or {}, int(info.get("kCGWindowOwnerPID", 0))
+        left, top = int(b.get("X", 0)), int(b.get("Y", 0))
+        r = (left, top, left + int(b.get("Width", 0)), top + int(b.get("Height", 0)))
+        if p == mine and (_same_place(r, area) or _mostly(r, area)):
+            found = True
+            break  # from here on they are behind it
+        if p != os.getpid() and info.get("kCGWindowOwnerName") not in _SYSTEM and info.get(
+                "kCGWindowLayer", 0) >= 0 and info.get("kCGWindowAlpha", 1) and _overlap(r, area):
+            front.append((p, r, info.get("kCGWindowNumber", 0)))
+    if not found:
+        raise Incomplete("the window is not on the screen, or it moved")
+    return front
 
 
 @_pooled
-def windows_over(w: int) -> list[int]:
-    """The windows of any app that cover a part of window w: they are in its picture too. Hung if one of those apps
-    does not answer; one that has no accessibility at all has nothing to ask about. Not those of this process, nor the
-    menu bar and the Dock (see _top_window)."""
-    import Quartz
+def browser_shown(w: int) -> bool:
+    """A browser, or an app made with one, is in the picture of window w: they are the slowest to say what moved."""
+    return any(p in _with_pages for p in (pid(w), *(p for p, *__ in _in_front(w))))
 
-    mine, area, over = pid(w), rect(w), collections.defaultdict(list)
-    for info in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []:
-        b, p = info.get("kCGWindowBounds") or {}, int(info.get("kCGWindowOwnerPID", 0))
-        left, top = b.get("X", 0), b.get("Y", 0)
-        r = (left, top, left + b.get("Width", 0), top + b.get("Height", 0))
-        if p == mine and _same_place(r, area):
-            break  # from here on they are behind it
-        if info.get("kCGWindowLayer", 0) < 20 and info.get("kCGWindowAlpha", 1) and _overlap(r, area):
-            over[p].append(r)
-    found = []
-    for p, places in over.items():
-        if p in (0, os.getpid()):
-            continue
+
+@_pooled
+def secure_over(w: int) -> list[tuple[int, int, int, int]]:
+    """What must be covered of the windows in front of window w: they are in its picture too. Their password fields;
+    the whole window if it cannot be asked."""
+    boxes = []
+    for p, r, shown in _in_front(w):
         try:
-            windows_ = _look(app(p), ["AXWindows"])[0] or []
-        except (_Dead, _Changed, Incomplete):
+            there = _described(p, r)
+            if there == w:
+                continue  # a sheet or a popover of it: searched with it
+            if there is not None:
+                boxes.extend(secure_fields(there))
+                continue
+        except (Hung, Incomplete, LookupError, _Changed):
+            log.info("A window in front does not say whether it has password fields: covered whole")
+        boxes.extend(_visible_part(shown, r))
+    return boxes
+
+
+def _described(p: int, r) -> int | None:
+    """The number of the window of app p that is at the place r of the screen, or of the one it belongs to (a popover,
+    a menu); None if the app does not describe what is there."""
+    a = app(p)
+    for window in _look(a, ["AXWindows"])[0] or []:
+        try:
+            if _same_place(_place(window), r):
+                return number(p, window)
+        except _Changed:
             continue
-        near = [(n, rect(n)) for n in (number(p, window) for window in windows_) if n != w]
-        near = [(n, r) for n, r in near if _overlap(r, area) and not minimized(n)]
-        # Those of its windows that are in front; all of them, if one in front is not told apart (a popover).
-        if all(any(_same_place(r, place) for n, r in near) for place in places):
-            near = [(n, r) for n, r in near if any(_same_place(r, place) for place in places)]
-        found.extend(n for n, r in near)
-    return found
+    for part in (2, 4):  # a point in the middle, and one toward the corner
+        err, el = AS.AXUIElementCopyElementAtPosition(a, r[0] + (r[2] - r[0]) / part, r[1] + (r[3] - r[1]) / part, None)
+        for __ in range(MAX_DEPTH):
+            if err or el is None:
+                break
+            if _same_place(_place(el), r, 30):  # the arrow of a popover is in the picture, not in its place
+                return number(p, el if attr(el, "AXWindow") is None else attr(el, "AXWindow"))
+            el = attr(el, "AXParent")
+    return None
 
 
-def _same_place(a, b) -> bool:
-    return all(abs(i - j) <= 2 for i, j in zip(a, b))
+def _visible_part(shown: int, r) -> list[tuple[int, int, int, int]]:
+    """The part of the window number `shown` of the system, at the place r, that is not transparent: some programs keep
+    an invisible window over the whole screen. All of it if that cannot be known."""
+    import Quartz
+    from PIL import Image
+
+    try:
+        img = Quartz.CGWindowListCreateImage(Quartz.CGRectNull, Quartz.kCGWindowListOptionIncludingWindow, shown,
+                                             Quartz.kCGWindowImageBoundsIgnoreFraming)
+        if Quartz.CGImageGetBitsPerPixel(img) != 32:
+            return [r]
+        width, height = Quartz.CGImageGetWidth(img), Quartz.CGImageGetHeight(img)
+        data = Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(img))
+        alpha = Image.frombuffer("RGBA", (width, height), bytes(data), "raw", "RGBA", Quartz.CGImageGetBytesPerRow(img),
+                                 1).getchannel("A")
+        box = alpha.getbbox()
+    except Exception:
+        unexpected.note()
+        return [r]
+    if box is None:
+        return []
+    kx, ky = (r[2] - r[0]) / width, (r[3] - r[1]) / height
+    return [(int(r[0] + box[0] * kx), int(r[1] + box[1] * ky), round(r[0] + box[2] * kx), round(r[1] + box[3] * ky))]
+
+
+def _same_place(a, b, within: int = 2) -> bool:
+    return a is not None and b is not None and all(abs(i - j) <= within for i, j in zip(a, b))
+
+
+def _mostly(a, b) -> bool:
+    """The same window for the system and for the accessibility, that do not give quite the same edges."""
+    if a is None or b is None:
+        return False
+    both = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    return both > 0.9 * max((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]), 1)
 
 
 def _overlap(a, b) -> bool:

@@ -15,6 +15,8 @@ pytest.importorskip("ApplicationServices")
 from grillo import desktop, llm, screen, tools  # noqa: E402
 from grillo.mac import ax, keyboard, system  # noqa: E402
 
+page_wait = sys.modules.get("grillo.page_wait")
+
 
 # --- ax: kinds, names, reading of a window -----------------------------------------
 
@@ -75,204 +77,407 @@ def test_a_window_is_read_in_order_without_the_hidden_and_the_disabled(fake_tree
 
 
 SECURE = "AXSecureTextField"
+GONE, CANNOT = -25202, -25204  # kAXErrorInvalidUIElement, kAXErrorCannotComplete
 
 
 def secret(place, **more):
     return Node("AXTextField", place, "Password", value="••••", subrole=SECURE, **more)
 
 
-@pytest.fixture
-def asked(fake_tree, monkeypatch):
-    """The questions of the search for passwords, answered by fake_tree. errors: node -> the error it gives, or a list
-    of those of the next times (0: it answers); finds: page -> the text fields its browser gives (None: it cannot)."""
-    a = SimpleNamespace(window=fake_tree, errors={}, finds={}, seen=[], pauses=[], awakened=[], late=lambda: None)
+class Clock:
+    """The time of the search: it passes only when it is waited for. at: moment -> what happens then."""
 
-    def multiple(el, names, options, out):
-        a.seen.append(el)
-        err = a.errors.get(el, 0)
-        if isinstance(err, list):
-            err = err.pop(0) if err else 0
-        return (err, None) if err else (0, ax.attrs(el, names))
+    def __init__(self):
+        self.now, self.at = 0.0, {}
 
-    def parameterized(el, name, arg, out):
-        assert name == "AXUIElementsForSearchPredicate" and arg["AXResultsLimit"] == -1 and not arg["AXVisibleOnly"]
-        found = a.finds.get(el)
-        return (-25205, None) if found is None else (0, found)
-
-    monkeypatch.setattr(ax.AS, "AXUIElementCopyMultipleAttributeValues", multiple)
-    monkeypatch.setattr(ax.AS, "AXUIElementCopyParameterizedAttributeValue", parameterized)
-    monkeypatch.setattr(ax, "_is_error", lambda v: False)
-    monkeypatch.setattr(ax, "pid", lambda w: 9)
-    monkeypatch.setattr(ax, "title", lambda w: "Posta")
-    monkeypatch.setattr(ax, "awaken", lambda p: a.awakened.append(p) or len(a.awakened) == 1)
-    monkeypatch.setattr(ax, "identity", id)
-    monkeypatch.setattr(ax, "_settled", {5: "Posta"})  # already waited for
-    monkeypatch.setattr(ax, "TREE_PAUSE", 0)
-    monkeypatch.setattr(ax.time, "sleep", lambda s: a.pauses.append(s) or a.late())
-    return a
-
-
-def test_the_password_fields_of_a_window_are_found(asked):
-    asked.window.children.append(Node("AXGroup", (0, 200, 400, 240), children=[secret((10, 210, 200, 230))]))
-    assert ax.secure_fields(5) == [(10, 210, 200, 230)]
-
-
-def test_a_window_not_known_is_not_one_without_passwords(asked):
-    with pytest.raises(LookupError):
-        ax.secure_fields(6)
-
-
-def test_an_app_that_stops_answering_has_not_said_where_the_passwords_are(asked, monkeypatch):
-    clock = iter(range(0, 1000, 2))  # each look at it is two seconds later
-    monkeypatch.setattr(ax.time, "monotonic", lambda: next(clock))
-    monkeypatch.setattr(ax, "SEARCH_SECONDS", 1000)
-    asked.errors[asked.window.children[2]] = ax.CANNOT_COMPLETE
-    with pytest.raises(ax.Hung):
-        ax.secure_fields(5)
-
-
-def test_the_passwords_of_a_page_come_from_the_browser_without_walking_it(asked):
-    text = Node("AXStaticText", (0, 0, 9, 9))
-    field, framed, plain = secret((1, 1, 9, 9)), secret((1, 20, 9, 29)), Node("AXTextField", (1, 40, 9, 49))
-    page = Node("AXWebArea", (0, 0, 400, 300), children=[text] * 9000 + [field])
-    asked.window.children.append(page)
-    asked.finds[page] = [field, plain, framed]
-    assert sorted(ax.secure_fields(5)) == [(1, 1, 9, 9), (1, 20, 9, 29)]
-    assert text not in asked.seen and len(asked.seen) < 50
-
-
-def test_a_page_is_walked_whole_if_the_browser_cannot_search(asked):
-    deep = secret((1, 1, 9, 9))
-    for __ in range(60):
-        deep = Node("AXGroup", (0, 0, 9, 9), children=[deep])
-    many = [Node("AXStaticText", (0, 0, 9, 9)) for __ in range(7000)]
-    asked.window.children.append(Node("AXWebArea", (0, 0, 9, 9), children=[secret((2, 2, 9, 9)), deep, *many]))
-    assert sorted(ax.secure_fields(5)) == [(1, 1, 9, 9), (2, 2, 9, 9)]
-
-
-def test_a_search_that_does_not_end_in_time_gives_no_places(asked, monkeypatch):
-    monkeypatch.setattr(ax, "SEARCH_SECONDS", -1)
-    with pytest.raises(ax.Incomplete):
-        ax.secure_fields(5)
-
-
-def test_an_element_that_goes_away_starts_the_search_again(asked):
-    group = Node("AXGroup", (0, 200, 400, 240), children=[secret((10, 210, 200, 230))])
-    asked.window.children.append(group)
-    asked.errors[group] = [ax.INVALID_ELEMENT]
-    assert ax.secure_fields(5) == [(10, 210, 200, 230)]
-    asked.errors[group] = ax.INVALID_ELEMENT  # and one that always does gives no places
-    with pytest.raises(ax.Incomplete):
-        ax.secure_fields(5)
-
-
-def test_a_dead_part_of_a_window_is_left_out_only_after_asking_again(asked):
-    group = Node("AXGroup", (0, 200, 400, 240), children=[secret((10, 210, 200, 230))])
-    asked.window.children += [group, secret((1, 1, 9, 9))]
-    asked.errors[group] = [ax.CANNOT_COMPLETE]
-    assert len(ax.secure_fields(5)) == 2
-    asked.errors[group] = ax.CANNOT_COMPLETE
-    assert ax.secure_fields(5) == [(1, 1, 9, 9)]
-
-
-@pytest.mark.parametrize("broken", ["error", "place"])
-def test_what_cannot_be_asked_is_not_taken_for_nothing(asked, broken):
-    field = secret(None if broken == "place" else (1, 1, 9, 9))
-    asked.window.children.append(field)
-    if broken == "error":
-        asked.errors[field] = -25200
-    with pytest.raises(ax.Incomplete):
-        ax.secure_fields(5)
-
-
-def test_a_browser_just_awakened_is_waited_for_until_its_page_is_whole(asked):
-    asked_page = Node("AXWebArea", (0, 0, 9, 9), children=[secret((1, 1, 9, 9))])
-
-    def late():
-        if len(asked.pauses) == 2:
-            asked.window.children.append(asked_page)
-        if len(asked.pauses) == 3:
-            asked_page.children.append(secret((1, 20, 9, 29)))  # a frame, a moment later
-
-    asked.late = late
-    ax._settled.clear()
-    assert sorted(ax.secure_fields(5)) == [(1, 1, 9, 9), (1, 20, 9, 29)]
-    assert asked.awakened == [9] and len(asked.pauses) == 4
-    ax.secure_fields(5)
-    assert len(asked.pauses) == 4  # the same page: no more waits
-    asked.window.children[-1] = Node("AXWebArea", (0, 0, 9, 9))
-    assert ax.secure_fields(5) == [] and len(asked.pauses) == 5  # another page
-
-
-def test_a_page_whose_fields_come_and_go_does_not_hold_the_picture(asked, monkeypatch):
-    monkeypatch.setattr(ax, "TREE_SECONDS", 0.05)
-    page = Node("AXWebArea", (0, 0, 9, 9))
-    asked.window.children.append(page)
-    asked.late = lambda: setattr(page, "children", [] if page.children else [secret((1, 1, 9, 9))])
-    ax.secure_fields(5)
-
-
-def test_nothing_found_is_kept_for_the_next_time(asked, monkeypatch):
-    monkeypatch.setattr(ax, "TREE_SECONDS", 0)
-    assert ax.secure_fields(5) == [] and not asked.pauses
-    field = secret((1, 1, 9, 9))
-    asked.window.children.append(field)  # it appears
-    assert ax.secure_fields(5) == [(1, 1, 9, 9)]
-    field.rect = (1, 101, 9, 109)  # it moves
-    assert ax.secure_fields(5) == [(1, 101, 9, 109)] and not asked.pauses
-    monkeypatch.setattr(ax, "title", lambda w: "Accesso")  # another page may be on its way
-    ax.secure_fields(5)
-    assert len(asked.pauses) == 1
+    def sleep(self, seconds):
+        self.now += seconds
+        for moment in sorted(m for m in self.at if m <= self.now):
+            self.at.pop(moment)()
 
 
 @pytest.fixture
-def desk(monkeypatch):
-    """Windows on the screen, front to back: (number, app, place, layer). hung: apps that do not answer."""
+def mac(monkeypatch):
+    """The accessibility and the windows on the screen, faked below ax.py: trees of Node, and what the system answers
+    about them. mac.windows: (app, window or None, place, level), front to back; the picture of window number 1 is of
+    the first one."""
     import Quartz
 
-    d = SimpleNamespace(windows=[], hung=set(), without=set())
+    m = SimpleNamespace(windows=[], errors={}, slow=set(), finds={}, asked=[], clock=Clock(), browsers=set(),
+                        transparent=set(), names={})
+    AS = ax.AS
 
-    def info(*__):
-        return [{"kCGWindowOwnerPID": p, "kCGWindowLayer": layer, "kCGWindowAlpha": 1, "kCGWindowBounds":
-                 {"X": r[0], "Y": r[1], "Width": r[2] - r[0], "Height": r[3] - r[1]}} for __, p, r, layer in d.windows]
+    def fails(el):
+        err = m.errors.get(el, 0)
+        if isinstance(err, list):
+            err = err.pop(0) if err else 0
+        if el in m.slow:
+            m.clock.now += ax.TIMEOUT
+            return CANNOT
+        return err
 
-    def look(p, names):
-        if p in d.hung:
-            raise ax.Hung("AXWindows")
-        if p in d.without:
-            raise ax._Dead
-        return [[n for n, owner, *__ in d.windows if owner == p]]
+    def value(el, name):
+        if isinstance(el, int):
+            return [w for p, w, *__ in m.windows if p == el and w] if name == "AXWindows" else None
+        if name in ("AXPosition", "AXSize"):
+            return el.rect
+        if name == "AXWindow":
+            return next((w for __, w, *___ in m.windows if w and w is not el and el in walk(w)), None)
+        if name == "AXParent":
+            return next((n for __, w, *___ in m.windows if w for n in walk(w) if el in n.children), None)
+        return getattr(el, name, None) if hasattr(el, name) else {
+            "AXRole": el.role, "AXSubrole": el.subrole, "AXTitle": el.title, "AXValue": el.value,
+            "AXChildren": el.children}.get(name)
 
-    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", info)
-    monkeypatch.setattr(ax, "app", lambda p: p)
-    monkeypatch.setattr(ax, "_look", look)
-    monkeypatch.setattr(ax, "number", lambda p, n: n)
-    monkeypatch.setattr(ax, "minimized", lambda n: False)
-    monkeypatch.setattr(ax, "pid", lambda w: next(p for n, p, *__ in d.windows if n == w))
-    monkeypatch.setattr(ax, "rect", lambda w: next(r for n, __, r, ___ in d.windows if n == w))
-    return d
+    def walk(n):
+        yield n
+        for c in n.children:
+            yield from walk(c)
+
+    def multiple(el, names, options, out):
+        m.asked.append(el)
+        err = fails(el)
+        return (err, None) if err else (0, [value(el, n) for n in names])
+
+    def search(page, name, arg, out):
+        found = m.finds.get(page)
+        if name != "AXUIElementsForSearchPredicate" or found is None:
+            return -25205, None
+        assert arg["AXResultsLimit"] == -1 and not arg["AXVisibleOnly"] and not arg["AXImmediateDescendantsOnly"]
+        role = {"AXTextFieldSearchKey": "AXTextField", "AXFrameSearchKey": "AXWebArea"}[arg["AXSearchKey"]]
+        return 0, [n for n in found if n.role == role]
+
+    def hit(app, x, y, out):
+        under = [n for p, w, *__ in m.windows if p == app and w for n in walk(w)
+                 if n.rect and n.rect[0] <= x < n.rect[2] and n.rect[1] <= y < n.rect[3]]
+        return (0, under[-1]) if under else (-25212, None)
+
+    def on_screen(*__):
+        return [{"kCGWindowOwnerPID": p, "kCGWindowOwnerName": m.names.get(p, ""), "kCGWindowLayer": level,
+                 "kCGWindowAlpha": 1, "kCGWindowNumber": p, "kCGWindowBounds": {
+                     "X": r[0], "Y": r[1], "Width": r[2] - r[0], "Height": r[3] - r[1]}}
+                for p, __, r, level in m.windows]
+
+    def pixels(rect, option, shown, image_option):
+        from PIL import Image
+
+        return Image.new("RGBA", (10, 10), (9, 9, 9, 0 if shown in m.transparent else 255))
+
+    monkeypatch.setattr(AS, "AXUIElementCopyMultipleAttributeValues", multiple)
+    monkeypatch.setattr(AS, "AXUIElementCopyAttributeValue", lambda el, name, out: (fails(el), value(el, name)))
+    monkeypatch.setattr(AS, "AXUIElementCopyParameterizedAttributeValue", search)
+    monkeypatch.setattr(AS, "AXUIElementCopyElementAtPosition", hit)
+    monkeypatch.setattr(AS, "AXUIElementCreateApplication", lambda p: p)
+    monkeypatch.setattr(AS, "AXUIElementSetMessagingTimeout", lambda *__: 0)
+    monkeypatch.setattr(AS, "AXUIElementSetAttributeValue", lambda p, *__: 0 if p in m.browsers else -25205)
+    monkeypatch.setattr(ax, "_is_error", lambda v: False)
+    monkeypatch.setattr(ax, "frame", lambda p, s: p)
+    monkeypatch.setattr(ax.programs, "name", lambda p: "")
+    monkeypatch.setattr(ax.time, "sleep", m.clock.sleep)
+    monkeypatch.setattr(ax.time, "monotonic", lambda: m.clock.now)
+    for where, name in ((ax, "_awakened"), (ax, "_awaken_at"), (ax, "_with_pages"), (page_wait, "_settled")):
+        if hasattr(where, name):
+            monkeypatch.setattr(where, name, type(getattr(where, name))())
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", on_screen)
+    monkeypatch.setattr(Quartz, "CGWindowListCreateImage", pixels)
+    monkeypatch.setattr(Quartz, "CGImageGetBitsPerPixel", lambda i: 32)
+    monkeypatch.setattr(Quartz, "CGImageGetWidth", lambda i: i.width)
+    monkeypatch.setattr(Quartz, "CGImageGetHeight", lambda i: i.height)
+    monkeypatch.setattr(Quartz, "CGImageGetBytesPerRow", lambda i: i.width * 4)
+    monkeypatch.setattr(Quartz, "CGImageGetDataProvider", lambda i: i)
+    monkeypatch.setattr(Quartz, "CGDataProviderCopyData", lambda i: i.tobytes())
+
+    def show(*children, app=9, place=(0, 0, 400, 300), level=0, title="Posta", behind=True):
+        w = Node("AXWindow", place, title, children=children)
+        m.windows.insert(len(m.windows) if behind else 0, (app, w, place, level))
+        return w
+
+    m.show = show
+    m.number = lambda w: ax.number(next(p for p, x, *__ in m.windows if x is w), w)
+    return m
 
 
-def test_the_windows_in_front_are_searched_too(desk):
-    desk.windows = [(1, 101, (0, 0, 2000, 25), 25), (2, 102, (50, 50, 90, 90), 3), (3, 103, (900, 0, 950, 50), 0),
-                    (4, 104, (10, 10, 60, 60), 0), (5, 9, (0, 0, 400, 300), 0), (6, 102, (0, 0, 300, 300), 0)]
-    assert sorted(ax.windows_over(5)) == [2, 4]  # not the menu bar, the one beside, the ones behind
-    desk.without = {104}
-    assert ax.windows_over(5) == [2]
-    desk.hung = {102}
-    with pytest.raises(ax.Hung):
-        ax.windows_over(5)
-
-
-def test_a_password_in_a_window_in_front_is_covered(monkeypatch):
+def covered(mac, window):
+    """The places covered in the picture of a window; "no picture" if it is not taken."""
     from grillo import passwords
 
-    monkeypatch.setattr(ax, "windows_over", lambda w: [8])
-    monkeypatch.setattr(ax, "secure_fields", lambda w: [(w, 0, 10, 10)])
-    assert passwords.fields(5) == [(5, 0, 10, 10), (8, 0, 10, 10)]
-    monkeypatch.setattr(ax, "secure_fields", lambda w: [][w])
+    try:
+        return sorted(passwords.fields(mac.number(window)))
+    except passwords.CannotTell:
+        return "no picture"
+
+
+BUTTON = ("AXButton", (300, 5, 350, 20), "Invia")
+A, B = (10, 40, 200, 60), (10, 100, 200, 120)
+
+
+def page(*children, place=(0, 30, 400, 300)):
+    return Node("AXWebArea", place, children=children)
+
+
+def test_the_password_fields_of_a_window_are_covered(mac):
+    w = mac.show(Node(*BUTTON), Node("AXGroup", (0, 30, 400, 300), children=[secret(A), Node("AXTextField", B)]))
+    assert covered(mac, w) == [A]
+    assert mac.clock.now == 0  # a window without pages is not waited for
+
+
+def test_a_window_with_only_a_password_is_not_waited_for(mac):
+    assert covered(mac, mac.show(secret(A))) == [A] and mac.clock.now == 0
+
+
+def test_a_window_not_known_gives_no_picture(mac):
+    from grillo import passwords
+
     with pytest.raises(passwords.CannotTell):
-        passwords.fields(5)
+        passwords.fields(999)
+
+
+def test_the_passwords_of_a_long_page_are_all_covered_without_walking_it(mac):
+    text = Node("AXStaticText", (0, 0, 9, 9))
+    first, last = secret(A), secret(B)
+    web = page(first, *[text] * 9000, last)
+    w = mac.show(web)
+    mac.finds[web] = [first, last]
+    assert covered(mac, w) == [A, B]
+    assert text not in mac.asked
+
+
+def test_a_page_is_walked_whole_if_the_browser_cannot_search(mac):
+    deep = secret(A)
+    for __ in range(60):
+        deep = Node("AXGroup", (0, 0, 9, 9), children=[deep])
+    w = mac.show(page(secret(B), deep, *[Node("AXStaticText", (0, 0, 9, 9)) for __ in range(7000)]))
+    assert covered(mac, w) == [A, B]
+
+
+def test_an_app_that_stops_answering_gives_no_picture(mac):
+    group = Node("AXGroup", (0, 30, 400, 300))
+    w = mac.show(Node(*BUTTON), secret(A), group)
+    mac.slow.add(group)
+    assert covered(mac, w) == "no picture"
+
+
+@pytest.mark.parametrize("error", [CANNOT, -25200])
+@pytest.mark.parametrize("where", ["window", "page"])
+def test_a_part_that_never_answers_does_not_hide_the_others(mac, where, error):
+    """A field that keeps failing took with it the whole page, and the picture left with the others uncovered."""
+    dead, alive = secret(A), secret(B)
+    web = page(dead, alive)
+    w = mac.show(Node(*BUTTON), web if where == "page" else dead, alive)
+    if where == "page":
+        mac.finds[web] = [dead, alive]
+    mac.errors[dead] = error
+    assert covered(mac, w) == "no picture"
+    mac.errors[dead] = [error]  # once only
+    assert covered(mac, w) == ([A, B, B] if where == "page" else [A, B])
+
+
+def test_what_is_really_gone_is_left_out_and_nothing_else(mac):
+    gone, alive = secret(A), secret(B)
+    web = page(gone, alive)
+    w = mac.show(web)
+    mac.finds[web] = [gone, alive]
+    mac.errors[gone] = GONE
+    assert covered(mac, w) == [B]
+
+
+def test_a_field_without_a_place_gives_no_picture(mac):
+    w = mac.show(Node(*BUTTON), secret(None))
+    assert covered(mac, w) == "no picture"
+
+
+def test_a_search_that_does_not_end_gives_no_picture(mac, monkeypatch):
+    w = mac.show(Node(*BUTTON), secret(A))
+    ask = ax.AS.AXUIElementCopyMultipleAttributeValues
+
+    def late(*args):
+        mac.clock.now += 2
+        return ask(*args)
+
+    monkeypatch.setattr(ax.AS, "AXUIElementCopyMultipleAttributeValues", late)
+    monkeypatch.setattr(ax, "TIMEOUT", 100)
+    assert covered(mac, w) == "no picture"
+
+
+# --- pages that are not there yet
+
+FRAME = [Node("AXButton", (5, 5, 15, 15), subrole="AXCloseButton"), Node("AXGroup", (0, 30, 400, 300))]
+TOOLBAR = [Node("AXToolbar", (0, 0, 400, 30), children=[Node(*BUTTON)]), Node("AXGroup", (0, 30, 400, 300))]
+
+
+@pytest.mark.parametrize("before", [FRAME, TOOLBAR, [page()]], ids=["empty", "toolbar", "empty page"])
+@pytest.mark.parametrize("browser", [True, False])
+def test_a_page_that_comes_late_is_waited_for(mac, before, browser):
+    """Also when the app was awakened by someone else, just before (awaken says False)."""
+    for just_awakened in (True, False):
+        w = mac.show(*before)
+        if browser:
+            mac.browsers.add(9)
+        if not just_awakened:
+            ax.awaken(9)
+        mac.clock.at = {mac.clock.now + 1.2: lambda w=w: w.children.append(page(secret(A)))}
+        assert covered(mac, w) == [A]
+        mac.windows.clear()
+
+
+def test_a_browser_without_its_page_gives_no_picture_and_is_not_taken_for_ready(mac):
+    w = mac.show(*TOOLBAR)
+    mac.browsers.add(9)
+    mac.clock.at = {4.6: lambda: w.children.append(page(secret(A)))}
+    assert covered(mac, w) == "no picture"
+    assert covered(mac, w) == [A]  # «try again» works
+    w.children.pop()
+    w.title = "Accesso"  # it goes to another page, that is not described yet
+    assert covered(mac, w) == "no picture"
+
+
+def test_a_window_only_of_pixels_is_waited_for_once(mac):
+    """A remote desktop: there is nothing to ask about, and the picture is the only way to know what is there."""
+    w = mac.show(*FRAME)
+    assert covered(mac, w) == [] and mac.clock.now >= 1.5
+    waited = mac.clock.now
+    assert covered(mac, w) == [] and mac.clock.now == waited
+
+
+def test_a_page_is_searched_again_until_it_is_whole(mac):
+    web = page(secret(A))
+    w = mac.show(web)
+    mac.clock.at = {0.4: lambda: web.children.append(secret(B))}  # the browser builds it a piece at a time
+    assert covered(mac, w) == [A, B]
+
+
+def test_a_frame_that_comes_later_is_waited_for(mac):
+    first, frame, inside = secret(A), page(place=(0, 90, 400, 200)), secret(B)
+    web = page(first)
+    w = mac.show(web)
+    mac.finds[web] = [first]
+    assert covered(mac, w) == [A]
+    mac.finds[web] = [first, frame]
+    mac.clock.at = {mac.clock.now + 0.4: lambda: mac.finds[web].append(inside)}
+    assert covered(mac, w) == [A, B]
+
+
+def test_another_page_is_waited_for_and_the_same_one_is_not(mac):
+    web = page(secret(A))
+    w = mac.show(web)
+    covered(mac, w)
+    waited = mac.clock.now
+    web.children[0].rect = B  # it moves: nothing found is kept
+    assert covered(mac, w) == [B] and mac.clock.now == waited
+    w.title = "Accesso"  # the title is new and the page is still the old one
+    mac.clock.at = {mac.clock.now + 0.4: lambda: web.children.append(secret(A))}
+    assert covered(mac, w) == [A, B]
+
+
+def test_fields_that_never_stand_still_give_no_picture(mac, monkeypatch):
+    web = page(secret(A))
+    w = mac.show(web)
+    sleep = mac.clock.sleep
+
+    def flicker(seconds):
+        sleep(seconds)
+        web.children = [] if len(web.children) > 1 else [secret(A), secret(B)]
+        web.AXLoaded = True
+
+    monkeypatch.setattr(ax.time, "sleep", flicker)
+    assert covered(mac, w) == "no picture"
+
+
+# --- long lists
+
+def rows(n, height=20):
+    return [Node("AXRow", (0, 30 + i * height, 400, 50 + i * height), children=[
+        Node("AXStaticText", (0, 30 + i * height, 90, 50 + i * height), value="x")]) for i in range(n)]
+
+
+@pytest.mark.parametrize("kind", ["rows", "children", "places"])
+def test_of_a_long_list_what_is_in_view_is_searched(mac, kind):
+    many = rows(20_000)
+    for i in (0, 13, 14):  # 13 is the last that shows in part, and the app does not count it
+        many[i].children.append(secret(many[i].rect))
+    header = Node("AXGroup", (0, 30, 400, 40), children=[secret(A)])
+    table = Node("AXTable", (0, 30, 400, 300), children=[*many, header])
+    if kind == "rows":
+        table.AXRows, table.AXVisibleRows = many, many[:13]
+    if kind == "children":
+        table.children, table.AXVisibleChildren = many, many[:13]
+    w = mac.show(Node(*BUTTON), table)
+    found = covered(mac, w)
+    assert many[0].rect in found and many[13].rect in found
+    assert (A in found) == (kind != "children")
+    if kind != "places":
+        assert len(mac.asked) < 200
+
+
+# --- the windows in front
+
+BACK = (0, 0, 400, 300)
+
+
+@pytest.mark.parametrize("level", [0, 3, 25, 101])
+def test_a_password_in_a_window_in_front_is_covered(mac, level):
+    w = mac.show(Node(*BUTTON))
+    mac.show(Node(*BUTTON), secret(A), app=7, place=(5, 5, 250, 90), level=level, behind=False)
+    mac.show(secret(B), app=7)  # another of the same app, behind
+    mac.show(secret(B), app=6, place=(500, 0, 900, 300), behind=False)  # beside
+    assert covered(mac, w) == [A]
+
+
+def test_a_window_in_front_that_the_app_does_not_list_is_covered_whole(mac):
+    w = mac.show(Node(*BUTTON))
+    place = (50, 50, 200, 90)
+    mac.windows.insert(0, (7, None, place, 25))
+    assert covered(mac, w) == [place]
+    mac.transparent.add(7)  # an invisible one over the screen hides nothing
+    assert covered(mac, w) == []
+
+
+@pytest.mark.parametrize("how", ["hung", "gone", "error", "never whole"])
+def test_a_window_in_front_that_does_not_answer_is_covered_whole(mac, how):
+    w = mac.show(Node(*BUTTON))
+    place = (50, 50, 200, 90)
+    front = mac.show(Node(*BUTTON), app=7, place=place, behind=False)
+    if how == "hung":
+        mac.slow.add(7)
+    elif how == "never whole":
+        front.children[:] = FRAME
+        mac.browsers.add(7)
+    else:
+        mac.errors[front] = GONE if how == "gone" else -25200
+    assert covered(mac, w) == [place]
+
+
+def test_a_browser_is_followed_for_longer_also_when_it_is_in_front(mac):
+    w = mac.show(Node(*BUTTON))
+    assert covered(mac, w) == [] and not ax.browser_shown(mac.number(w))
+    mac.browsers.add(7)
+    mac.show(page(secret(A)), app=7, place=(5, 5, 250, 90), behind=False)
+    assert covered(mac, w) == [A] and ax.browser_shown(mac.number(w))
+
+
+def test_a_popover_of_the_window_is_searched_with_it(mac):
+    popover = Node("AXPopover", (50, 50, 200, 90), children=[secret((60, 60, 90, 80))])
+    w = mac.show(Node(*BUTTON), popover)
+    mac.windows.insert(0, (9, None, (45, 40, 205, 95), 0))
+    assert covered(mac, w) == [(60, 60, 90, 80)]
+
+
+def test_the_menu_bar_and_the_dock_are_left_alone(mac):
+    w = mac.show(Node(*BUTTON))
+    for app, name in ((7, "Dock"), (8, "Window Server")):
+        mac.names[app] = name
+        mac.windows.insert(0, (app, None, (0, 0, 2000, 1000), 20))
+    assert covered(mac, w) == []
+
+
+def test_a_window_that_is_not_on_the_screen_gives_no_picture(mac):
+    w = mac.show(Node(*BUTTON))
+    n = mac.number(w)
+    mac.windows[:] = [(9, w, (700, 0, 900, 300), 0)]
+    from grillo import passwords
+
+    with pytest.raises(passwords.CannotTell):
+        passwords.fields(n)
 
 
 @pytest.mark.parametrize("subrole, value", [("AXSecureTextField", ""), (None, "segreta")])

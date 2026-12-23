@@ -268,8 +268,9 @@ da solo trova il 47% degli elementi; con il rilevatore si arriva al 95%. Per sap
 sono le icone, o per capire una schermata, c'è `look_at_screen`: manda al modello l'immagine
 della finestra con i numeri disegnati sopra e una domanda precisa. L'immagine esce dal PC
 verso il servizio che hai scelto. I campi password vengono prima coperti, qui e nelle descrizioni
-del lettore; se il programma non dice dove sono, Grillo non scatta l'immagine. In una finestra fatta solo di pixel, come
-una remota, non si possono riconoscere. Per aspettare che un'app carichi o risponda c'è `wait_for`, che torna
+del lettore, anche quelli delle finestre davanti (una finestra davanti che non dice cosa contiene viene coperta
+tutta). Se il programma non dice dove sono, o la sua pagina non è ancora pronta, Grillo non scatta l'immagine e lo dice:
+riprova dopo un momento. In una finestra fatta solo di pixel, come una remota, non si possono riconoscere. Per aspettare che un'app carichi o risponda c'è `wait_for`, che torna
 al primo cambiamento. Mentre aspetta l'effetto di un'azione in un'app remota, Grillo guarda
 solo un'impronta leggera dei pixel e rifà l'OCR una volta sola, quando l'immagine si è fermata.
 
