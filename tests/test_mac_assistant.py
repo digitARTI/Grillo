@@ -304,6 +304,9 @@ def test_a_search_that_does_not_end_gives_no_picture(mac, monkeypatch):
 
 FRAME = [Node("AXButton", (5, 5, 15, 15), subrole="AXCloseButton"), Node("AXGroup", (0, 30, 400, 300))]
 TOOLBAR = [Node("AXToolbar", (0, 0, 400, 30), children=[Node(*BUTTON)]), Node("AXGroup", (0, 30, 400, 300))]
+# As Chrome is: the place of the page is not an empty box, because it has small ones in it.
+CHROME = [Node("AXToolbar", (0, 0, 400, 30), children=[Node(*BUTTON), Node("AXTextField", (70, 5, 300, 25), "Cerca")]),
+          Node("AXGroup", (0, 30, 400, 300), children=[Node("AXGroup", (390, 30, 400, 40))])]
 
 
 @pytest.mark.parametrize("before", [FRAME, TOOLBAR, [page()]], ids=["empty", "toolbar", "empty page"])
@@ -321,8 +324,9 @@ def test_a_page_that_comes_late_is_waited_for(mac, before, browser):
         mac.windows.clear()
 
 
-def test_a_browser_without_its_page_gives_no_picture_and_is_not_taken_for_ready(mac):
-    w = mac.show(*TOOLBAR)
+@pytest.mark.parametrize("before", [TOOLBAR, CHROME], ids=["toolbar", "chrome"])
+def test_a_browser_without_its_page_gives_no_picture_and_is_not_taken_for_ready(mac, before):
+    w = mac.show(*before)
     mac.browsers.add(9)
     mac.clock.at = {4.6: lambda: w.children.append(page(secret(A)))}
     assert covered(mac, w) == "no picture"
@@ -330,6 +334,42 @@ def test_a_browser_without_its_page_gives_no_picture_and_is_not_taken_for_ready(
     w.children.pop()
     w.title = "Accesso"  # it goes to another page, that is not described yet
     assert covered(mac, w) == "no picture"
+
+
+def settings(*more):
+    """A window of a browser that is not a page: settings, save, a bubble."""
+    return [Node("AXGroup", (0, 0, 400, 300), children=[
+        *(Node("AXCheckBox", (10, y, 380, y + 20), "Scelta") for y in range(10, 290, 60)), *more])]
+
+
+def test_a_window_of_a_browser_that_never_has_a_page_is_pictured_at_once(mac):
+    mac.browsers.add(9)
+    w = mac.show(*settings(secret(A)))
+    assert covered(mac, w) == [A] and mac.clock.now < 0.1
+    # Its list is described, also where it is empty.
+    w = mac.show(Node(*BUTTON), Node("AXOutline", (0, 40, 400, 300)), title="Salva")
+    mac.windows.pop(0)
+    assert covered(mac, w) == [] and mac.clock.now < 0.1
+
+
+@pytest.mark.parametrize("role", ["AXTabGroup", "AXImage"])
+def test_what_does_not_describe_its_place_does_not_stand_for_the_page(mac, role):
+    mac.browsers.add(9)
+    w = mac.show(*TOOLBAR[:1], Node(role, (0, 30, 400, 300)))
+    assert covered(mac, w) == "no picture"
+
+
+def test_an_app_with_a_browser_inside_can_have_windows_of_pixels(mac, monkeypatch):
+    """OBS: most of its window is the picture of what it records."""
+    monkeypatch.setattr(ax, "_embeds", lambda p: p == 9, raising=False)
+    mac.browsers.add(9)
+    w = mac.show(*CHROME)
+    assert covered(mac, w) == [] and mac.clock.now >= 1.5
+    waited = mac.clock.now
+    assert covered(mac, w) == [] and mac.clock.now == waited
+    w.title = "Accesso"
+    mac.clock.at = {waited + 1: lambda: w.children.append(page(secret(A)))}
+    assert covered(mac, w) == [A]
 
 
 def test_chrome_that_refuses_to_be_awakened_is_a_browser_all_the_same(mac, monkeypatch, tmp_path):
@@ -426,6 +466,19 @@ def test_of_a_long_list_what_is_in_view_is_searched(mac, kind):
         assert len(mac.asked) < 200
 
 
+def test_a_long_list_that_does_not_say_what_is_in_view_is_given_up_soon(mac, monkeypatch):
+    many = rows(3000)
+    w = mac.show(Node(*BUTTON), Node("AXTable", (0, 30, 400, 300), children=many))
+    ask = ax.AS.AXUIElementCopyMultipleAttributeValues
+
+    def slow(*args):
+        mac.clock.now += 0.005
+        return ask(*args)
+
+    monkeypatch.setattr(ax.AS, "AXUIElementCopyMultipleAttributeValues", slow)
+    assert covered(mac, w) == "no picture" and mac.clock.now < 1.5 * ax.SEARCH_SECONDS
+
+
 # --- the windows in front
 
 BACK = (0, 0, 400, 300)
@@ -462,6 +515,15 @@ def test_a_window_in_front_that_does_not_answer_is_covered_whole(mac, how):
     else:
         mac.errors[front] = GONE if how == "gone" else -25200
     assert covered(mac, w) == [place]
+    if how == "never whole":
+        assert mac.clock.now < 0.1  # what covers it whole does not have to be waited for
+
+
+def test_a_bubble_of_a_browser_in_front_hides_nothing(mac):
+    w = mac.show(Node(*BUTTON))
+    mac.browsers.add(7)
+    mac.show(*settings(secret(A)), app=7, place=(0, 0, 400, 250), behind=False)
+    assert covered(mac, w) == [A] and mac.clock.now < 0.1
 
 
 def test_a_browser_is_followed_for_longer_also_when_it_is_in_front(mac):

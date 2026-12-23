@@ -36,9 +36,9 @@ def seen(fields=(), pages=(), dark=False):
     return s
 
 
-def ask(look, browser=True, title="Posta"):
+def ask(look, browser=True, title="Posta", **more):
     try:
-        return page_wait.fields(1, look, lambda: title, browser)
+        return page_wait.fields(1, look, lambda: title, browser, **more)
     except page_wait.Incomplete:
         return "no picture"
 
@@ -49,12 +49,40 @@ def test_a_program_that_shows_no_pages_is_believed_at_once(clock):
 
 @pytest.mark.parametrize("moment, expected", [(0.3, [A]), (3.5, [A]), (30, "no picture")])
 def test_a_browser_is_believed_when_its_page_is_there(clock, moment, expected):
-    assert ask(lambda: seen([A], ["page"]) if clock.now >= moment else seen()) == expected
+    assert ask(lambda: seen([A], ["page"]) if clock.now >= moment else seen(dark=True)) == expected
 
 
 def test_a_browser_without_a_page_is_never_taken_for_ready(clock):
     for __ in range(3):
-        assert ask(lambda: seen()) == "no picture"
+        assert ask(lambda: seen(dark=True)) == "no picture"
+
+
+def test_a_window_of_a_browser_that_has_no_page_is_believed_at_once(clock):
+    """Its settings, the save window: they say what is in them."""
+    assert ask(lambda: seen([A])) == [A] and clock.now == 0
+
+
+def test_a_page_that_is_not_there_can_be_not_waited_for(clock):
+    assert ask(lambda: seen(dark=True), wait=False) == "no picture" and clock.now == 0
+
+
+WHOLE = (100, 100, 1100, 900)
+
+
+@pytest.mark.parametrize("places, part", [
+    ([], 1), ([WHOLE], 0), ([(0, 0, 5000, 5000)], 0), ([(100, 100, 1100, 200)], 0.875),  # a toolbar
+    ([(590, 100, 610, 900)], 0.48), ([(2000, 100, 2100, 200), (200, 200, 100, 100)], 1)])
+def test_the_biggest_part_that_nothing_describes(places, part):
+    assert page_wait.blank(WHOLE, places) == pytest.approx(part, abs=0.03)
+
+
+def test_an_icon_describes_its_place_and_a_big_image_does_not():
+    assert page_wait.blank(WHOLE, [], [WHOLE]) == 1
+    assert page_wait.blank(WHOLE, [], [(100, 450, 1100, 550)]) == pytest.approx(0.43, abs=0.03)
+
+
+def test_a_window_without_a_size_says_nothing():
+    assert page_wait.blank((5, 5, 5, 5), [WHOLE]) == 1
 
 
 def test_a_page_known_is_not_waited_for_and_what_changes_is(clock):

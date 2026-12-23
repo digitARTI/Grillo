@@ -19,7 +19,11 @@ _DESCENDANTS = 4
 SEARCHES = 3  # tries, when the window changes under the search
 _GONE = -2147220991  # UIA_E_ELEMENTNOTAVAILABLE
 # The windows that show pages: Edge, Chrome, the Electron apps and WebView2 inside other programs; Firefox.
-_BROWSERS = ("Chrome_WidgetWin_", "Chrome_RenderWidgetHostHWND", "MozillaWindowClass")
+_PAGE = "Chrome_RenderWidgetHostHWND"  # the window of a page, inside the other
+_BROWSERS = ("Chrome_WidgetWin_", _PAGE, "MozillaWindowClass")
+# Control types that do not say what is in their place: tab, tab item, custom, group, document, window, pane.
+_IMAGE = 50006
+_NOTHING_SAID = {50018, 50019, 50025, 50026, 50030, 50032, 50033}
 _SYSTEM = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd"}  # the taskbar: it asks for no password
 _CAPTION, _CLICK_THROUGH = 0x00C00000, 0x00080020  # WS_CAPTION; WS_EX_LAYERED and WS_EX_TRANSPARENT
 
@@ -40,7 +44,30 @@ def _search(hwnd: int) -> Seen:
             seen.fields.append((r.left, r.top, r.right, r.bottom))
         elif uia.RawViewWalker.GetFirstChildElement(el):  # one still empty is not a page yet
             seen.pages.add(tuple(el.GetRuntimeId()))
+    if not seen.pages:
+        seen.dark = _page_due(hwnd)
     return seen
+
+
+def _page_due(hwnd: int) -> bool:
+    """hwnd, which has no page, must have one: a browser has made the window of the page inside it, or nothing says
+    what is in a big part of it. The other windows of a browser (menus, bubbles, save) have none."""
+    shown = _shows_pages(hwnd)
+    if not shown or _PAGE in shown:
+        return bool(shown)
+    uia = events.uia()
+    cache = uia.CreateCacheRequest()
+    for p in (_RECT, _TYPE):
+        cache.AddProperty(p)
+    found, said = uia.ElementFromHandle(hwnd).FindAllBuildCache(_DESCENDANTS, uia.CreateTrueCondition(), cache), []
+    images = []
+    for i in range(found.Length):
+        el = found.GetElement(i)
+        if el.CachedControlType not in _NOTHING_SAID:
+            r = el.CachedBoundingRectangle
+            if r.right > r.left and r.bottom > r.top:
+                (images if el.CachedControlType == _IMAGE else said).append((r.left, r.top, r.right, r.bottom))
+    return page_wait.blank(_place(hwnd), said, images) > page_wait.BLANK
 
 
 def _search_again(hwnd: int) -> Seen:
@@ -56,31 +83,34 @@ def _search_again(hwnd: int) -> Seen:
     raise Incomplete("the window keeps changing")
 
 
-def _shows_pages(hwnd: int) -> bool:
+def _shows_pages(hwnd: int) -> set[str]:
+    """The classes of browser windows that hwnd is or has inside: empty if it is not of a browser."""
     import win32gui
 
-    found = []
+    found = set()
 
     def child(h, __):
-        if win32gui.GetClassName(h).startswith(_BROWSERS) and win32gui.IsWindowVisible(h):
+        name = win32gui.GetClassName(h)
+        if name.startswith(_BROWSERS) and win32gui.IsWindowVisible(h):
             left, top, right, bottom = win32gui.GetWindowRect(h)
             if right > left and bottom > top:
-                found.append(h)
+                found.add(name)
 
     child(hwnd, None)
-    if not found:
-        try:
-            win32gui.EnumChildWindows(hwnd, child, None)
-        except win32gui.error:
-            pass  # it has none
-    return bool(found)
+    try:
+        win32gui.EnumChildWindows(hwnd, child, None)
+    except win32gui.error:
+        pass  # it has none
+    return found
 
 
-def secure_fields(hwnd: int) -> list[Box]:
-    """The places of the visible password fields of a window. An exception if they may not be all."""
+def secure_fields(hwnd: int, wait: bool = True) -> list[Box]:
+    """The places of the visible password fields of a window. An exception if they may not be all: without `wait`, also
+    at once if its page is not there yet."""
     import win32gui
 
-    return page_wait.fields(hwnd, lambda: _search_again(hwnd), lambda: win32gui.GetWindowText(hwnd), _shows_pages(hwnd))
+    return page_wait.fields(hwnd, lambda: _search_again(hwnd), lambda: win32gui.GetWindowText(hwnd),
+                            bool(_shows_pages(hwnd)), wait)
 
 
 def _place(hwnd: int) -> Box:
@@ -144,12 +174,12 @@ def secure_over(hwnd: int) -> list[Box]:
             if ctypes.windll.user32.IsHungAppWindow(wintypes.HWND(h)):
                 raise Incomplete("hung")
             if style & _CAPTION == _CAPTION or not _shows_pages(h):
-                boxes.extend(secure_fields(h))
+                boxes.extend(secure_fields(h, wait=False))
                 described = events.uia().RawViewWalker.GetFirstChildElement(events.uia().ElementFromHandle(h))
-            else:  # the menus and the suggestions of a browser: they never have a page to wait for
+            else:  # the menus and the suggestions of a browser: they have no page to wait for
                 seen = _search_again(h)
                 boxes.extend(seen.fields)
-                described = seen.pages
+                described = not seen.dark
             # One that the mouse goes through is a drawing over the screen (often invisible), not a place to type.
             if described or through:
                 continue

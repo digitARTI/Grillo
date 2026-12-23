@@ -559,26 +559,34 @@ _with_pages: set[int] = set()  # the browsers and the Electron apps, whose windo
 _awaken_at: dict[int, float] = {}  # when each app was last asked
 
 
+def _frameworks(p: int) -> pathlib.Path | None:
+    a = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(p)
+    url = a.bundleURL() if a is not None else None
+    return pathlib.Path(str(url.path())) / "Contents" / "Frameworks" if url is not None else None
+
+
 @functools.lru_cache(maxsize=256)
 def _chromium(p: int) -> bool:
     """The app is made with Chromium (Chrome, Edge, Brave, Electron...): it has a helper that draws the pages."""
-    a = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(p)
-    url = a.bundleURL() if a is not None else None
-    if url is None:
-        return False
-    inside = pathlib.Path(str(url.path())) / "Contents" / "Frameworks"
-    return any(next(inside.glob(where + "* (Renderer).app"), None) for where in (
+    inside = _frameworks(p)
+    return inside is not None and any(next(inside.glob(where + "* (Renderer).app"), None) for where in (
         "", "*.framework/Helpers/", "*.framework/Versions/Current/Helpers/"))
+
+
+@functools.lru_cache(maxsize=256)
+def _embeds(p: int) -> bool:
+    """The app is not a browser: it has one inside for some of its windows (OBS, the old Spotify)."""
+    inside = _frameworks(p)
+    return inside is not None and (inside / "Chromium Embedded Framework.framework").exists()
 
 
 def awaken(p: int, again: bool = False) -> bool:
     """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
     a screen reader: AXManualAccessibility asks for it, but only the Electron ones know it. Chrome and Firefox want
     AXEnhancedUserInterface instead, as VoiceOver does, and do it (in about a second) although they answer with an
-    error. Once per process, but an app that does
-    not answer in time (it is starting) is asked again. Firefox answers the same also when it was too early: with
-    `again`, given as long as its window shows no page, it is asked each time. Never more than once every
-    AWAKEN_EVERY seconds. True if just asked."""
+    error. Once per process, but an app that does not answer in time (it is starting) is asked again. Firefox answers
+    the same also when it was too early: with `again`, given as long as its window shows no page, it is asked each
+    time. Never more than once every AWAKEN_EVERY seconds. True if just asked."""
     if p in _awakened and not (again and programs.name(p) == "firefox"):
         return False
     now = time.monotonic()
@@ -679,7 +687,15 @@ INVALID_ELEMENT = -25202
 
 # What a window is made of before its content is there: these alone say nothing about it.
 _FRAMES = {"AXWindow", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXUnknown", "AXLayoutArea"}
+# These say what is in the whole of their place, also where they are empty.
+_FULL = {"AXTable", "AXOutline", "AXList", "AXBrowser", "AXTextArea"}
+# And these do not, even without children: Safari has its page in an AXTabGroup.
+_NOTHING_SAID = _FRAMES | {"AXTabGroup"}
 _FRAME_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"}
+
+
+class _TooMany(Incomplete):
+    """The search took too long: another would take as long."""
 
 
 class _Changed(Exception):
@@ -732,7 +748,7 @@ def _ask_page(page, key: str) -> list | None:
     return list(found) if err == 0 and found is not None else None
 
 
-def _in_view(el, children: list, bounds) -> list:
+def _in_view(el, children: list, bounds, end: float) -> list:
     """Of the many children of a list, those that can be seen in the window: a mailbox has tens of thousands of rows.
     Those that are not rows (columns, headers) all stay."""
     rows, seen = _look(el, ["AXRows", "AXVisibleRows"])
@@ -747,22 +763,24 @@ def _in_view(el, children: list, bounds) -> list:
             return [c for c in children if c not in order] + part
     kept = []
     for c in children:
+        if time.monotonic() > end:
+            raise _TooMany("a long list does not say which rows are in view")
         place = _place(c)
         if place is None or _overlap(place, bounds):
             kept.append(c)
     return kept
 
 
-def _search(window, gone: list) -> Seen:
-    """One search under window. gone: the elements that went away in the searches just before; one that is still there
+def _search(window, gone: list, browser: bool = False) -> Seen:
+    """One search under window. browser: it may have a page that is not there yet. gone: the elements that went away in the searches just before; one that is still there
     and still gone has nothing on the screen."""
-    seen, empty, end = Seen(), [], time.monotonic() + SEARCH_SECONDS
+    seen, empty, said, images, end = Seen(), [], [], [], time.monotonic() + SEARCH_SECONDS
     described = waiting = False  # something of the content is there; there is a page, but still empty
     bounds, name = _place(window), _look(window, ["AXTitle"])[0]
     stack = [(window, False)]  # (element, True if it is in a page walked whole)
     while stack:
         if time.monotonic() > end:
-            raise Incomplete("too many elements")
+            raise _TooMany("too many elements")
         el, inside = stack.pop()
         try:
             # Not the places of all: on a big window they take as long as the rest.
@@ -791,13 +809,15 @@ def _search(window, gone: list) -> Seen:
                 continue
             inside = True
         elif not inside and len(children) > LONG and bounds is not None:
-            children = _in_view(el, children, bounds)
+            children = _in_view(el, children, bounds, end)
         if role in _FRAMES:
             if not children:
                 empty.append(el)
         elif not described and subrole not in _FRAME_BUTTONS:
             # The title of the window, written in it, says nothing of the content.
             described = role != "AXStaticText" or text(_look(el, ["AXValue"])[0]) not in ("", text(name))
+        if browser and (role in _FULL or not children and role not in _NOTHING_SAID):
+            (images if role == "AXImage" else said).append(el)
         stack.extend((c, inside) for c in children)
     if not seen.pages:
         seen.dark = waiting or not described
@@ -805,17 +825,22 @@ def _search(window, gone: list) -> Seen:
             # A big part of the window that is an empty box: the toolbar of a browser is there, its page is not.
             area = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1])
             seen.dark = any(p and (p[2] - p[0]) * (p[3] - p[1]) > area / 4 for p in map(_place, empty[:200]))
+        if not seen.dark and browser:  # Chrome does not even list the place of the page
+            seen.dark = bounds is None or page_wait.blank(bounds, [
+                *seen.fields, *filter(None, map(_place, said))], [*filter(None, map(_place, images))]) > page_wait.BLANK
     return seen
 
 
-def _search_again(window) -> Seen:
+def _search_again(window, browser: bool = False) -> Seen:
     """_search, tried again if the window changes meanwhile."""
     gone = []
     for n in range(SEARCHES):
         try:
-            return _search(window, gone)
+            return _search(window, gone, browser)
         except _Changed as e:
             gone.append(e.element)
+        except _TooMany:
+            raise
         except Incomplete:
             if n == SEARCHES - 1:
                 raise
@@ -824,17 +849,17 @@ def _search_again(window) -> Seen:
 
 
 @_pooled
-def secure_fields(w: int) -> list[tuple[int, int, int, int]]:
+def secure_fields(w: int, wait: bool = True) -> list[tuple[int, int, int, int]]:
     """The places of the password fields of a window (passwords.py covers them in the pictures). An exception if they
     may not be all: the window is not known, the app does not answer (Hung), or the search did not see everything
-    (Incomplete). Nothing found is kept for the next time."""
+    (Incomplete). Nothing found is kept for the next time. Without `wait` a page that is not there is not waited for."""
     window = element(w)
     if window is None:
         raise LookupError("window not known")
     p = pid(w)
     awaken(p)
-    return page_wait.fields(w, lambda: _search_again(window), lambda: title(w),
-                            browser=p in _with_pages or programs.name(p) == "safari")
+    pages = p in _with_pages or programs.name(p) == "safari"
+    return page_wait.fields(w, lambda: _search_again(window, pages), lambda: title(w), pages and not _embeds(p), wait)
 
 
 # The system draws these itself, and they ask for no password. The Dock has a window as big as the screen.
@@ -880,7 +905,7 @@ def secure_over(w: int) -> list[tuple[int, int, int, int]]:
             if there == w:
                 continue  # a sheet or a popover of it: searched with it
             if there is not None:
-                boxes.extend(secure_fields(there))
+                boxes.extend(secure_fields(there, wait=False))
                 continue
         except (Hung, Incomplete, LookupError, _Changed):
             log.info("A window in front does not say whether it has password fields: covered whole")

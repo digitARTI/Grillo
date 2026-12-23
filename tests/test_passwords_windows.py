@@ -124,6 +124,44 @@ def test_a_browser_without_its_page_gives_no_picture(others, monkeypatch):
         passwords.fields(top)
 
 
+def _full(kind="BUTTON", style=0):
+    return real_window((kind, "Ricorda", style, (0, 0, 2000, 2000)))
+
+
+def test_a_window_of_a_browser_that_never_has_a_page_is_pictured_at_once(others, monkeypatch):
+    """The menus and the bubbles of Edge say what is in them."""
+    from grillo import page_wait, passwords
+
+    monkeypatch.setattr(others, "_BROWSERS", ("#32770",))
+    monkeypatch.setattr(page_wait.time, "sleep", lambda s: pytest.fail("waited"))
+    with _full() as (top, *__):
+        assert others.secure_fields(top) == [] and others.browser_shown(top)
+    with real_window() as (under,), _full() as (over, *__):
+        monkeypatch.setattr(others, "_shows_pages", lambda h: {"x"} if h == over else set())
+        _raise(over)
+        assert passwords.fields(under) == []
+
+
+def test_a_browser_that_has_made_the_window_of_the_page_is_waited_for(others, monkeypatch):
+    from grillo import page_wait, passwords
+
+    monkeypatch.setattr(page_wait, "PAGE_SECONDS", 0.2)
+    monkeypatch.setattr(page_wait, "PAUSE", 0.05)
+    monkeypatch.setattr(others, "_shows_pages", lambda h: {others._PAGE})
+    with _full() as (top, *__), pytest.raises(passwords.CannotTell):
+        passwords.fields(top)
+
+
+def test_a_browser_in_front_without_its_page_is_covered_at_once(others, monkeypatch):
+    from grillo import page_wait, passwords
+
+    monkeypatch.setattr(page_wait.time, "sleep", lambda s: pytest.fail("waited"))
+    with real_window() as (under,), _front() as (over,):
+        monkeypatch.setattr(others, "_shows_pages", lambda h: {others._PAGE} if h == over else set())
+        _raise(over)
+        assert passwords.fields(under) == [others._place(over)]
+
+
 def test_a_browser_is_followed_for_longer_also_when_it_is_in_front(others, monkeypatch):
     with real_window() as (under,), _front() as (over,):
         _raise(over)
