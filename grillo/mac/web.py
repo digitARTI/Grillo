@@ -15,13 +15,13 @@ tree more than once becomes one entry:
 import logging
 import time
 
-from .. import web
+from .. import voice_language, web
 from . import ax, events
 
 log = logging.getLogger("grillo.web")
 
 _FIELDS = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXTitleUIElement",
-           "AXChildren"]
+           "AXLanguage", "AXChildren"]
 _NEVER = {"AXColumn", "AXListMarker"}  # the cells are read in the rows; the bullet of a list is not said
 _SAY_THEIR_TEXT = {"AXLink", "AXButton", "AXHeading", "AXStaticText"}  # their name has the texts inside them
 _IN_REGION = _SAY_THEIR_TEXT | {"AXImage"}  # what is said of a live region
@@ -73,9 +73,10 @@ def _first_page(window):
 
 
 def _entry(el, values: list) -> web.Entry:
-    role, subrole, title, description, value, placeholder, title_el, _children = values
+    role, subrole, title, description, value, placeholder, title_el, language, _children = values
     v = web.Entry()
     v.el, v.rid = el, web._rid(ax.identity(el))
+    v.lang = voice_language.code(ax.text(language))
     if role in _NAMED_BY_CHILDREN:
         name = ax.text(title) or ax.text(description)
     else:  # as the card of the focus: the same element has the same name

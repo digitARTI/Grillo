@@ -328,6 +328,15 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.voice_sapi5_other", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
         N_("Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
            "your language."), process="lettore", windows_only=True)
+    add("reader.voice_by_language", "si_no", False, N_("Change voice according to the language of the page"),
+        "voce_lettore",
+        N_("In a web page, a text marked in another language is read by a voice of that language, if there is one. "
+           "With Piper, Grillo offers to download the voice of the other language.") if windows else
+        N_("In a web page, a text marked in another language is read by a voice of that language, if there is one."),
+        process="lettore", immediately=True)
+    add("reader.voice_by_language_download", "si_no", True, N_("Download the Piper voice of the other language"),
+        "voce_lettore", N_("With Piper, for the pages in Italian or English. Without it, a voice of the system is used, "
+                           "if there is one."), process="lettore", immediately=True, advanced=True, windows_only=True)
     add("reader.english_words", "si_no", True, N_("Pronounce common English words correctly"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "

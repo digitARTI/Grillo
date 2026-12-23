@@ -70,6 +70,7 @@ CONFIRM_AFTER = 0.15
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
+ANNOUNCED = 900       # characters said of a notice at most: more than a live region shortened by events._shortened
 SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
@@ -691,7 +692,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     def _announcement_from(self, text: str, pid: int, source: dict | None, t: float) -> None:
         """A live region or an alert, with where it comes from (see Module.announcement). The time last in the job,
         as in every job of an event (see _FROM_EVENT)."""
-        self._announcement(text, pid, t, source=source)
+        assertive = {"interrupt": True} if source and source.get("assertive") else {}
+        self._announcement(text, pid, t, source=source, **assertive)
 
     def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement",
                       source: dict | None = None) -> None:
@@ -724,8 +726,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._announced[text] = (now, route)
         log.info("Announcement: %s", said(text))
         # Normally after what is being said: a notice must not cut the sentence being listened to.
-        self.voice.say(text[:600], interrupt=interrupt, since=t)
-        self.braille.message(text[:600], time.perf_counter())
+        self.voice.say(text[:ANNOUNCED], interrupt=interrupt, since=t)
+        self.braille.message(text[:ANNOUNCED], time.perf_counter())
 
     def _notification_now(self, text: str, pid: int, activity: str, t: float) -> None:
         """A notification that asked for MostRecent: like _notification, but it cuts the voice."""

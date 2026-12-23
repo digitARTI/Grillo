@@ -526,7 +526,14 @@ class SettingsWindow(QDialog):
         if not items:
             return set()
         alone = getattr(self.ui, "alone", False)
-        if alone:
+        # The voice of the other language is an extra: refused, the voice still changes with a voice of the system.
+        extra = "reader.voice_by_language" in bringing and \
+            set(items) <= set(model_fetch.other_voices(self._chosen, default))
+        if extra:
+            question = _("The Piper voice of the other language needs about {mb} megabytes, downloaded from the "
+                         "internet in the background. Shall I download it? With No Grillo uses a voice of the system "
+                         "in that language, if there is one.").format(mb=model_fetch.megabytes(items))
+        elif alone:
             question = _("This change needs about {mb} megabytes, downloaded from the internet in the background when "
                          "Grillo starts: it tells you when they are ready. Shall I download them? With No the "
                          "setting stays as it was.").format(mb=model_fetch.megabytes(items))
@@ -540,6 +547,10 @@ class SettingsWindow(QDialog):
             if alone:
                 model_fetch.ask_at_start(items)
             return set()
+        if extra:
+            I.SETTINGS.set("reader.voice_by_language_download", False)
+            bringing = bringing - {"reader.voice_by_language"}
+            self.aggiorna(["reader.voice_by_language_download"])
         self.aggiorna(sorted(bringing))
         self._show_advanced(self.advanced.isChecked())   # aggiorna is silent: the fields of the engine follow it
         return bringing

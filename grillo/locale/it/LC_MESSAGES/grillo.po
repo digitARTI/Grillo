@@ -629,6 +629,10 @@ msgstr "Categorie"
 msgid "Change &key…"
 msgstr "C&ambia il tasto…"
 
+#: grillo/settings.py
+msgid "Change voice according to the language of the page"
+msgstr "Cambia voce secondo la lingua della pagina"
+
 #: grillo/rotor.py grillo/settings.py
 msgid "Character echo"
 msgstr "Eco dei caratteri"
@@ -1099,6 +1103,10 @@ msgstr "Scaricamento di {voice} interrotto"
 #: grillo/ui/__init__.py
 msgid "Download the &missing models…"
 msgstr "Scarica i &modelli mancanti…"
+
+#: grillo/settings.py
+msgid "Download the Piper voice of the other language"
+msgstr "Scarica la voce Piper dell'altra lingua"
 
 #: grillo/assistant.py grillo/model_fetch.py grillo/ui/__init__.py
 msgid "Download the missing models"
@@ -2095,6 +2103,22 @@ msgid ""
 msgstr ""
 "In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato nei"
 " testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one."
+msgstr ""
+"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
+"c'è."
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one. With Piper, Grillo offers to download the voice of the other language."
+msgstr ""
+"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
+"c'è. Con Piper, Grillo propone di scaricare la voce dell'altra lingua."
 
 #: grillo/reader.py grillo/review.py
 msgid "In apps started as administrator, give this command from the keyboard."
@@ -3735,6 +3759,10 @@ msgstr "Prova il collegamento"
 msgid "Testing the connection"
 msgstr "Provo il collegamento"
 
+#: grillo/events.py
+msgid "Text cut short"
+msgstr "Testo interrotto"
+
 #: grillo/page.py
 msgid "That window is not a web page: use read_screen to read it."
 msgstr "Quella finestra non è una pagina web: usa read_screen per leggerla."
@@ -3791,6 +3819,16 @@ msgstr "L'attività di aggiornamento di Grillo non ha risposto. Riprova più tar
 #: grillo/settings.py
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr "Le voci italiane di Kokoro: Sara o Nicola."
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"The Piper voice of the other language needs about {mb} megabytes, downloaded from the internet in"
+" the background. Shall I download it? With No Grillo uses a voice of the system in that language,"
+" if there is one."
+msgstr ""
+"La voce Piper dell'altra lingua richiede circa {mb} megabyte, scaricati da internet in "
+"sottofondo. La scarico? Con No Grillo usa una voce di sistema di quella lingua, se c'è."
 
 #: grillo/ui/settings_window.py
 msgid "The Windows default"
@@ -4937,6 +4975,12 @@ msgstr "Voce Windows SAPI5"
 #: grillo/settings.py
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
 msgstr "Windows è veloce; RapidOCR legge meglio le scritte piccole ma è più lento."
+
+#: grillo/settings.py
+msgid ""
+"With Piper, for the pages in Italian or English. Without it, a voice of the system is used, if "
+"there is one."
+msgstr "Con Piper, per le pagine in italiano o in inglese. Senza, si usa una voce di sistema, se c'è."
 
 #: grillo/ui/guide.py
 #, python-brace-format
@@ -6754,6 +6798,13 @@ msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
+
+#: grillo/events.py
+#, python-brace-format
+msgid "{n} item skipped"
+msgid_plural "{n} items skipped"
+msgstr[0] "{n} elemento saltato"
+msgstr[1] "{n} elementi saltati"
 
 #: grillo/chart.py
 #, python-brace-format

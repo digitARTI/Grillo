@@ -41,6 +41,7 @@ from .. import command_gate, unexpected
 from ..app_modules import programs
 from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
+from ..events import REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionText, _REGION_CHARACTERS, _REGION_ELEMENTS
 from ..i18n import _, pgettext
 from . import ax, load_now
 
@@ -1158,17 +1159,13 @@ def menu_card(el) -> dict | None:
     return d
 
 
-REGION_SETTLE = 0.15  # seconds without other changes after which a live region is read
-REGION_EVERY = 1.0  # seconds between two texts of the same region; one that never settles is read after as many
-REGION_REPEATED = 2.0  # seconds within which a region does not say the same text again: as reader.REPEATED
-_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region, and read from each end of it, at most
 _REGIONS_MAX = 200  # regions remembered at most: the ones that have not changed for longest are forgotten
 # The subrole of role=alert in Chrome: a region that interrupts also when it does not say how it is live.
 _ALERT = "AXApplicationAlert"
 
 
 @dataclass
-class _Region:
+class _Region(RegionText):
     """A live region that has changed, with what the last reading found in it."""
     element: object
     waiting: bool = False      # changed, and not read since
@@ -1178,45 +1175,8 @@ class _Region:
     read: float = float("-inf")
     said: float = float("-inf")
     text: str = ""             # the last one said
-    pieces: tuple[str, ...] | None = None  # at the last reading, also a silent one; None: never read
-    opening: str = ""
-
-    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool) -> str:
-        """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
-        one too long to be said whole, never again the opening already there."""
-        if not pieces or not self.pieces:
-            return opening if pieces else ""
-        whole = atomic or " ".join(pieces) == opening
-        if whole and pieces == self.pieces and opening == self.opening:
-            return self.text
-        added = () if atomic else _added(self.pieces, pieces)
-        if not added:
-            if whole or opening != self.opening:
-                return opening
-            # The new ones after the first known: before it there can be old ones that were not read last time.
-            known = set(self.pieces)
-            start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
-            added = [piece for piece in pieces[start:] if piece not in known]
-        return " ".join(added)[:_REGION_CHARACTERS].rstrip()
-
     def due(self) -> float:
         return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
-
-
-def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
-    """The pieces added after those of before, all still there or without the first ones. () if it changed otherwise."""
-    for dropped in range(len(before)):
-        kept = before[dropped:]
-        if now[:len(kept)] == kept:
-            # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
-            if dropped and (_times(kept, before) > 1 or _times(kept, now) > 1):
-                return ()
-            return now[len(kept):]
-    return ()
-
-
-def _times(run: tuple[str, ...], pieces: tuple[str, ...]) -> int:
-    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
 
 
 class Announcements(_Notifications):

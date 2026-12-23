@@ -11,6 +11,13 @@ What changed in each version, in short. The whole notes, in English and Italian,
   selection chosen in the Edit menu is said too, and the window you are back in no longer covers it; in the menus and in
   the two time fields the keys are no longer taken for commands. After a prelistening that ended by itself, Space no
   longer says «Stopped at», and Delete says a cut only when the file lost what was selected.
+- Web pages: a new setting, «Change voice according to the language of the page» (off by default): a text marked in
+  another language is read by a voice of that language, if there is one. With Piper, Grillo offers to download the
+  voice of the other language (Italian or English); you can refuse, and a voice of the system is used.
+- Windows, live regions (the parts of a page that change by themselves): as on the Mac, you hear only what was added at
+  the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
+  together are read once. Of a long text you hear the opening, how many items were skipped and the last one;
+  a long paragraph that does not fit is said in part, then «Text cut short».
 
 ## 0.2.18 (2026-12-21)
 
