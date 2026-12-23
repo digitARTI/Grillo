@@ -923,7 +923,7 @@ class Brain:
             _("A step that you had confirmed had not worked: {question}. Check the result.").format(
                 question=question.rstrip(".")) if question else _("A step had been stopped: check the result."))
         self._undone[deed] = _Owed((name, args), text, in_doubt,
-                                   bool(known and known.doubt) or any(_same_deed(deed, d) for d in self._done))
+                                   bool(known and known.doubt) or deed in self._done)
 
     def _note_skipped(self, name: str, raw_args: str, before: list[tuple[str, str]]) -> None:
         """A text left out because of what came before it in the same reply. After a no the person knows."""
@@ -943,13 +943,13 @@ class Brain:
         said yes to it. If it is another one, it may have done the same (see _Owed)."""
         if name in _NO_WAY or name == "write_clipboard" and not args.get("paste"):
             return
-        if name == "click" and not broken and screen.clicked and screen.clicked.kind in screen._FIELDS:
-            return  # it only takes the cursor there: it writes and sends nothing
+        # A click on a field only takes the cursor there: it writes and sends nothing in the place of another action.
+        field = name == "click" and not broken and screen.clicked and screen.clicked.kind in screen._FIELDS
         sure = not broken and (risky or deed[0] != "send")
         for owed, o in list(self._undone.items()):
-            if sure and (o.call == (name, args) or _same_deed(owed, deed)):
+            if sure and (o.call == (name, args) or owed == deed):
                 del self._undone[owed]
-            else:
+            elif not field:
                 o.doubt = True
         self._done.add(deed)
 
@@ -1073,7 +1073,7 @@ def _deed(name: str, args: dict) -> tuple:
         if c is None:
             return name, json.dumps(args, sort_keys=True)
         window = screen._window_of(c)
-        return ("send", window) if screen.sends(c) else (name, c.kind, c.name, window)
+        return ("send", window) if screen.sends(c) else (name, c.kind, c.name, window, c.id)
     if name == "write_text" or name == "write_clipboard" and args.get("paste"):
         text = str(args.get("text", "")).lower()
         return "text", " ".join(re.findall(r"\w+", text) or text.split())  # the punctuation may change
@@ -1081,11 +1081,6 @@ def _deed(name: str, args: dict) -> tuple:
     if name == "press_keys" and tools._has(args, tools._SEND_KEYS) and not screen.dialog_question(window):
         return "send", window
     return name, json.dumps(args, sort_keys=True), window
-
-
-def _same_deed(owed: tuple, done: tuple) -> bool:
-    """What was done is what had been asked: the same, or a text with more around it."""
-    return owed == done or owed[0] == done[0] == "text" and f" {owed[1]} " in f" {done[1]} "
 
 
 _UNKNOWN = ("unknown",)

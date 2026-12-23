@@ -626,7 +626,7 @@ def test_what_only_reads_leaves_no_doubt(show, monkeypatch, name):
     assert said.startswith("Non ho scritto")
 
 
-@pytest.mark.parametrize("text", ["Ciao a domani!", "ciao,  a domani", "Oggetto: ciao, a domani."])
+@pytest.mark.parametrize("text", ["Ciao a domani!", "ciao,  a domani"])
 def test_the_text_written_after_all_even_with_other_punctuation(show, text):
     w, said = stopped_then(show, [("write_text", {"text": text})])
     assert len(w.typed) == 1 and "Non ho scritto" not in said and STOPPED not in said
@@ -635,6 +635,7 @@ def test_the_text_written_after_all_even_with_other_punctuation(show, text):
 @pytest.mark.parametrize("then", [
     [[("write_text", {"text": "Ciao, "})], [("write_text", {"text": "a domani"})]],
     [[("write_text", {"text": "Ciao, a doman"})]],
+    [[("write_text", {"text": "Oggetto: ciao, a domani."})]],  # the words may be there for another reason
     [[("press_keys", {"keys": "ctrl+v"})]]])
 def test_a_text_that_may_have_been_written_another_way(show, monkeypatch, then):
     monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "rischioso": False})
@@ -734,6 +735,47 @@ def test_a_confirmed_action_stopped_by_a_change_is_said_undone(show, monkeypatch
         w.meanwhile = lambda: setattr(w, "focus", to)
     said, __ = w.ask([("read_screen", {})], [click(w, send) if change == "window" else ENTER])
     assert w.pressed == w.typed == [] and said.startswith("Non fatto, anche se lo avevi confermato")
+
+
+@pytest.mark.parametrize("call", [WRITE, ENTER])
+def test_a_confirmed_action_stopped_by_the_cursor_at_the_last_moment_is_said_undone(show, monkeypatch, call):
+    """The cursor moves after the yes and its check, while the window is read right before typing."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.focus = body
+    monkeypatch.setitem(tools.TOOLS, call[0], {**tools.TOOLS[call[0]], "rischioso": True})
+    look = llm.Brain._look
+
+    def moved(self):
+        w.focus = to
+        return look(self)
+
+    monkeypatch.setattr(llm.Brain, "_look", moved)
+    said, results = w.ask([("read_screen", {})], [call])
+    assert len(w.asked) == 1 and w.typed == [] and "focus has moved" in results[1]
+    assert said.startswith("Non fatto, anche se lo avevi confermato")
+
+
+def test_a_combo_box_confirmed_again_and_done_is_not_said_undone(show, monkeypatch):
+    sort, other = Thing("menu a tendina", "Ordina per", 100), Thing(FIELD, "Cerca", 200)
+    w = show(sort, other)
+    monkeypatch.setitem(tools.TOOLS, "click", {**tools.TOOLS["click"], "rischioso": lambda args: True})
+    opens = iter([True, False])
+    w.meanwhile = lambda: setattr(w, "dialog", next(opens))
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([click(w, sort)], [click(w, sort)])
+    assert len(w.asked) == 2 and w.pressed == ["Ordina per"] and said == "Fatto."
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_another_button_with_the_same_name_does_not_hide_the_one_stopped(show, same):
+    one, two = Thing(BUTTON, "Elimina", 100), Thing(BUTTON, "Elimina", 200)
+    w = show(one, two)
+    opens = iter([True, False])
+    w.meanwhile = lambda: setattr(w, "dialog", next(opens))
+    said, __ = w.ask([click(w, one)], [click(w, one if same else two)])
+    assert len(w.asked) == 2 and w.pressed == ["Elimina"]
+    assert (said == "Fatto.") if same else ("Elimina" in said and "Controlla il risultato" in said)
 
 
 def test_the_blame_is_of_the_step_that_failed(show, monkeypatch):
