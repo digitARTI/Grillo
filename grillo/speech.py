@@ -97,6 +97,11 @@ def _cut(text: str, words: list[tuple[int, int]], most: int) -> list[tuple[str, 
 _OTHER_VOICES = 2  # Piper voices of other languages kept loaded
 
 
+def _without_objects(text: str) -> str:
+    """The text in one line, with a space for every OBJECT: the voices read it as a strange word."""
+    return " ".join(str(text).replace(OBJECT, " ").split())
+
+
 def _piper_folder():
     from .config import CONFIG
 
@@ -340,14 +345,12 @@ class Speaker:
         beep: a sound of _SOUNDS just before the sentence, in its turn in the queue (sound() would play at once).
         language, name: the language of a page's text inside the sentence (voice_language), which with
         reader.voice_by_language is said by a voice of that language; the rest stays in Grillo's voice."""
-        # U+FFFC stands for an image or an object in the text of Gecko and Office: it has no sound, the voices read it
-        # as a strange word.
-        text = " ".join(str(text).replace(OBJECT, " ").split())
+        text = _without_objects(text)
         if remember and text:
             self.last_text = text
         parts = None
         if language and text and not raw:
-            text, parts = self._in_language(text, language, " ".join(name.split()), written)
+            text, parts = self._in_language(text, language, _without_objects(name), written)
         elif self.pronunciation and text and not raw:
             text = self.pronunciation(text, integrate=not written)
         if interrupt:
@@ -377,7 +380,8 @@ class Speaker:
     def _in_language(self, text: str, language: str, name: str,
                      written: bool) -> tuple[str, list[tuple[str, str]] | None]:
         """The sentence with its pronunciation, and its (piece, language) if a piece of it has another voice; None if
-        it is all Grillo's. A voice of its own language reads a word as it is: no built-in respelling there."""
+        it is all Grillo's. A voice of its own language reads a word as it is: no built-in respelling there, and no dates
+        in Grillo's words (nor in its own: 03/04 is another day in London and in New York)."""
         parts = None
         if read("reader.voice_by_language") and language != profile().code and self.has_voice(language):
             parts = voice_language.split(text, name, language)
@@ -386,7 +390,8 @@ class Speaker:
         if self.pronunciation:
             if not parts:
                 return self.pronunciation(text, integrate=not written), None
-            parts = [(self.pronunciation(p, integrate=not written and not lang), lang) for p, lang in parts]
+            parts = [(self.pronunciation(p, integrate=not written and not lang, dates=not lang), lang)
+                     for p, lang in parts]
         return (" ".join(p for p, _ in parts), parts) if parts else (text, None)
 
     def has_voice(self, language: str) -> bool:

@@ -126,9 +126,31 @@ def test_the_first_change_of_a_log_says_its_last_entry_not_the_old_ones(regions)
     assert regions.said[0][0] == "message 59"
 
 
-def test_a_long_region_seen_for_the_first_time_says_its_end(regions):
-    regions.change(region(*[text(f"message {i}") for i in range(100)]), 10)
-    assert regions.said[0][0] == "message 99"
+@pytest.mark.parametrize("values", ({}, {"aria": "live=assertive", "live": 2}))
+def test_a_form_that_fills_a_long_region_at_once_is_said_from_its_first_error(regions, values):
+    errors = [f"Field {i}: this value is not valid, write it again please" for i in range(12)]
+    regions.change(region(*map(text, errors), **values), 10)
+    words = regions.said[0][0]
+    assert words.startswith(" ".join(errors[:9])) and words.endswith(errors[-1])
+    assert len(words) <= 600
+
+
+def test_a_long_region_seen_for_the_first_time_says_its_opening_and_its_end(regions):
+    # It can be a chat that was already there (the new message is at the end) or one filled now: nothing tells.
+    regions.change(region(*[text(f"message {i}") for i in range(300)]), 10)
+    words = regions.said[0][0]
+    assert words.startswith("message 0 message 1 ") and words.endswith(" message 299")
+    assert len(words) <= 600
+
+
+def test_a_long_text_after_its_title_is_said_from_the_title_on(regions):
+    regions.change(region(text("Terms"), text("word " * 200)), 10)
+    assert regions.said[0][0] == ("Terms " + "word " * 200)[:600].rstrip()
+
+
+def test_a_named_part_of_a_program_with_long_contents_says_its_name_once(regions):
+    regions.change(Node(GROUP, "3 results", children=[text(f"result {i}") for i in range(100)]), 10)
+    assert regions.said[0][0] == "3 results"
 
 
 def test_an_alert_and_its_live_region_are_one_reading(regions):

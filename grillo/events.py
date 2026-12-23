@@ -1502,15 +1502,21 @@ class LiveRegions:
         of_a_page = bool(aria or _words(el, 30101))
         pieces = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
         opening = " ".join(pieces[:_REGION_ELEMENTS])[:_REGION_CHARACTERS].rstrip()
+        before_the_last = len(" ".join(pieces[:-1]))
         pieces = pieces[-_REGION_ELEMENTS:]
         atomic = aria.get("atomic") == "true"
         text = region.news(pieces, opening, atomic)
-        # The first change of a region seen for the first time, in a log or in one too long to be said whole: nothing
-        # says what was there before, and what is new is at its end.
+        # The first change of a region seen for the first time: nothing says what was there before. In a log what is
+        # new is at its end. One too long to be said whole can be a chat, with the new message at its end, or a list of
+        # errors that has just appeared: its opening and its last piece, within the same limit.
         role = _words(el, 30101)
-        if region.pieces is None and pieces and not atomic and role != "alert" and \
-                (role == "log" or len(" ".join(inside)) > _REGION_CHARACTERS):
-            text = pieces[-1][:_REGION_CHARACTERS]
+        if region.pieces is None and pieces and not atomic and role != "alert":
+            last = pieces[-1][:_REGION_CHARACTERS // 2].rstrip()
+            room = _REGION_CHARACTERS - len(last) - 1
+            if role == "log":
+                text = pieces[-1][:_REGION_CHARACTERS]
+            elif before_the_last > room:  # otherwise the opening reaches the last piece by itself
+                text = f"{opening[:room].rstrip()} {last}"
         region.pieces, region.opening = pieces, opening
         if not text or (text == region.text and now - region.said < REGION_REPEATED):
             return

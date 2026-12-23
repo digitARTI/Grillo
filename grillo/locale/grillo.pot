@@ -1969,6 +1969,12 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
 " one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 

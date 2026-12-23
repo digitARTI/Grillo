@@ -10,7 +10,7 @@ What changed in each version, in short. The whole notes, in English and Italian,
   voice of the other language (Italian or English); you can refuse, and a voice of the system is used.
 - Windows, live regions (the parts of a page that change by themselves): as on the Mac, you hear only what was added at
   the end, also in a long chat, where the new message could be lost; the urgent ones interrupt the voice; changes close
-  together are read once.
+  together are read once. The first time a long one changes you hear its opening and its last piece.
 
 ## 0.2.18 (2026-12-21)
 

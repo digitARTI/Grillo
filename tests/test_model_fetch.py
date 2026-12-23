@@ -770,6 +770,46 @@ def test_a_readers_voice_restarts_the_reader(supervisor_):
     assert s.restarted == ["nucleo"]
 
 
+def test_the_voice_of_the_other_language_does_not_restart_a_reader_with_a_voice_of_its_own(supervisor_, monkeypatch):
+    """A Piper voice added by the person is not in the catalog: the first voice to download is not the reader's."""
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    s = supervisor_
+    s.values.update({"reader.engine": "piper", "reader.voice_piper": "it_IT-mine-medium",
+                     "reader.voice_by_language": True})
+    other, = model_fetch.for_reader(s.values.get, PAOLA)
+    s._models_ready(other)
+    time.sleep(0.2)
+    assert s.restarted == []
+
+
+@pytest.mark.parametrize("own", ["it_IT-mine-medium", PAOLA])
+def test_the_other_language_s_voice_refused_leaves_the_setting_on(settings_tmp, monkeypatch, own):
+    """The question of the settings window, without the window (it needs Windows: test_settings_window_windows)."""
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    from grillo.ui import settings_window
+
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    monkeypatch.setattr(model_fetch, "_present", lambda item: item == "piper:" + PAOLA)
+    settings_tmp.set("reader.engine", "piper")
+    settings_tmp.set("reader.voice_piper", own)
+    monkeypatch.setattr(settings_window.I, "SETTINGS", settings_tmp)
+    asked = []
+    monkeypatch.setattr(widgets.QMessageBox, "question",
+                        lambda *a: asked.append(a[2]) or widgets.QMessageBox.No)
+    chosen = {"reader.voice_by_language": True}
+
+    def value(key):
+        return chosen.get(key, settings_tmp.value(key))
+
+    control = SimpleNamespace(property=lambda name: None)
+    window = SimpleNamespace(controls=dict.fromkeys(model_fetch.KEYS, control), ui=SimpleNamespace(alone=False),
+                             _value=value, _chosen=value, aggiorna=lambda keys: None,
+                             advanced=SimpleNamespace(isChecked=lambda: False), _show_advanced=lambda on: None)
+    assert settings_window.SettingsWindow._models_to_download(window) == set()  # saved: a voice of the system reads
+    assert len(asked) == 1
+    assert settings_tmp.value("reader.voice_by_language_download") is False
+
+
 def test_an_assistant_turned_off_is_not_started_by_a_model(supervisor_):
     s = supervisor_
     s._models_ready("whisper")

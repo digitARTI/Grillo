@@ -654,7 +654,8 @@ class Page:
             after = index.by_rid.get(resume[0])
             if after is not None:
                 for i in [i for i in range(after + 1, len(index.voices)) if _readable(index.voices, i)][:resume[1]]:
-                    self.voice.say(self._spoken(index.voices[i]), interrupt=False)
+                    v = index.voices[i]
+                    self.voice.say(self._spoken(v), interrupt=False, **_in_language(v, v.name))
 
     def outside(self) -> None:
         self.inside, self._a_mano, self._focus_rid, self._unlisted = False, False, (), ()

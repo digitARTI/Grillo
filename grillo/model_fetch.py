@@ -85,16 +85,27 @@ def for_assistant(read: Callable[[str], Any], default_voice: str) -> list[str]:
     return items
 
 
-def for_reader(read: Callable[[str], Any], default_voice: str) -> list[str]:
-    """The reader's Piper voice, if it reads with Piper: as speech.py chooses it."""
+def reader_voice(read: Callable[[str], Any], default_voice: str) -> list[str]:
+    """The reader's own Piper voice, if it reads with Piper: as speech.py chooses it. Nothing for one of the user's
+    own, which the catalog does not have."""
     if read("reader.engine") != "piper":
         return []
-    items = _piper(read("reader.voice_piper") or read("assistant.voice_piper") or default_voice)
-    # and the catalog's voice of the other language, for the pages in it (on the Mac nothing downloads voices)
-    if sys.platform == "win32" and read("reader.voice_by_language") and read("reader.voice_by_language_download"):
-        items += [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items()
-                  if language != current_language()]
-    return items
+    return _piper(read("reader.voice_piper") or read("assistant.voice_piper") or default_voice)
+
+
+def other_voices(read: Callable[[str], Any], default_voice: str) -> list[str]:
+    """The catalog's voice of the other language, for the pages in it, unless it is the reader's own (on the Mac
+    nothing downloads voices)."""
+    if sys.platform != "win32" or read("reader.engine") != "piper" or not read("reader.voice_by_language") \
+            or not read("reader.voice_by_language_download"):
+        return []
+    items = [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items() if language != current_language()]
+    return [i for i in items if i not in reader_voice(read, default_voice)]
+
+
+def for_reader(read: Callable[[str], Any], default_voice: str) -> list[str]:
+    """The Piper voices the reader uses: its own and the one of the other language."""
+    return reader_voice(read, default_voice) + other_voices(read, default_voice)
 
 
 def wanted(read: Callable[[str], Any], default_voice: str) -> list[str]:

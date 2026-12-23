@@ -254,12 +254,14 @@ touchpad](#the-rotor-on-the-touchpad))
     as it is there.
   - Measures without keys: `tools\measure_page.py`.
   - Live regions, the parts of a page that change by themselves, are read when they change, as on the Mac (below):
-    only what was added at the end, and the urgent ones interrupt the voice.
+    only what was added at the end, and the urgent ones interrupt the voice. The first time one changes, nothing says
+    what was already there: of one too long to be said whole you hear the opening and the last piece, of a log
+    (`role="log"`) the last entry.
   - With «Change voice according to the language of the page» in the settings (off by default), a text the page marks
     in another language (the `lang` attribute) is read by a voice of that language, with the arrows, the quick keys
-    and «read from here»; its role stays in Grillo's language. With Piper it takes a Piper voice of that language
-    (on Windows Grillo offers to download the Italian or English one), otherwise a system voice of that language. Without one
-    the voice does not change. Not yet with Tab, in table cells, in fields and documents.
+    and «read from here»; its role stays in Grillo's language. Dates and times in that text
+    are left as written. With Piper it takes a Piper voice of that language (on Windows Grillo offers to download the
+    Italian or English one), otherwise a system voice of that language. Without one the voice does not change. Not yet with Tab, in table cells, in fields and documents.
 - **Web pages on the Mac** (Safari, Chrome and Firefox; Edge has not been tried,
   [grillo/mac/web.py](../grillo/mac/web.py)): the same keys and the same two steps. In tables you press
   Ctrl + Option + arrows instead of Ctrl + Alt.

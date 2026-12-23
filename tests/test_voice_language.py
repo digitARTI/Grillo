@@ -38,7 +38,7 @@ def spoken(tmp_path, monkeypatch):
     values = {"reader.voice_by_language": True}
     monkeypatch.setattr(speech, "read", lambda key: values.get(key, settings.read(key)))
     s = speech.Speaker.__new__(speech.Speaker)
-    s.pronunciation = lambda text, integrate=True: text.replace("download", "daunlod") if integrate else text
+    s.pronunciation = lambda text, integrate=True, dates=True: text.replace("download", "daunlod") if integrate else text
     s.has_voice = lambda lang: lang == "en"
     return s, values
 
@@ -173,3 +173,70 @@ def test_the_apple_voices_are_listed_without_anyone_waiting(monkeypatch):
     release.set()
     apple_voice._listing.join(5)
     assert apple_voice.speaks("en") and not apple_voice.speaks("fr")
+
+
+def test_dates_and_times_of_the_page_are_not_written_in_grillo_s_language(spoken):
+    from grillo.dictionary import Pronunciation
+
+    s, _ = spoken
+    s.pronunciation = Pronunciation([], [])
+    page = "Published 03/04/2026 at 12:30"
+    _, parts = s._in_language(f"{page}, 15:05", "en", page, False)
+    assert parts == [(page, "en"), (", 15 e 5", "")]  # what Grillo says around it stays in Italian
+
+
+def test_the_user_s_dictionary_still_counts_in_the_page_s_words(spoken):
+    from grillo.dictionary import Pronunciation
+
+    s, _ = spoken
+    s.pronunciation = Pronunciation([{"written": "ACME", "spoken": "ackmee", "match_case": True}], [])
+    assert s._in_language("ACME 12:30", "en", "ACME 12:30", False)[1] == [("ackmee 12:30", "en")]
+
+
+def test_a_name_with_an_object_character_is_found_in_the_sentence(monkeypatch):
+    import queue
+
+    values = {"reader.voice_by_language": True}
+    monkeypatch.setattr(speech, "read", lambda key: values.get(key, settings.read(key)))
+    s = speech.Speaker.__new__(speech.Speaker)
+    s.__dict__.update(pronunciation=None, has_voice=lambda lang: True, activate=True, origin=None, _gen=0,
+                      _stages=(0.0, None), _queue=queue.Queue(), silence_reading=lambda: None)
+    name = f"Read{speech.OBJECT}more"
+    s.say(f"{name}, collegamento", language="en", name=name)
+    stages = s._queue.get_nowait()[4]
+    assert stages["_parti"] == [("Read more", "en"), (", collegamento", "")]
+
+
+def test_read_from_here_keeps_the_language_when_the_rest_of_the_page_arrives():
+    from types import SimpleNamespace
+
+    from grillo import web
+
+    def index(lines, complete):
+        i = web.Index(1, "Page")
+        for n in range(lines):
+            entry = web.Entry()
+            entry.el, entry.rid, entry.name, entry.kind = None, (n,), f"Line {n}", 50020
+            entry.level = entry.ref = 0
+            entry.aria, entry.tab, entry.lang = "", False, "en"
+            i.voices.append(entry)
+            i.by_rid[entry.rid] = n
+        i.complete, i.of_focus = complete, False
+        return i
+
+    said = []
+    page = web.Page.__new__(web.Page)
+    page.voice = SimpleNamespace(speak=lambda: True,
+                                 say=lambda text, interrupt=True, **language: said.append((text, language)))
+    page.engine = SimpleNamespace(window_title=lambda hwnd: "Page", foreground=lambda: 1)
+    page.__dict__.update(roles={}, inside=True, typing=False, cursor=0, _at=0, _refused=0, document=(),
+                         _suspended=None, _resume=None, index=index(2, False))
+    page.read_from_here()
+    page.ready_flag(1, index(4, True), None)
+    assert said == [(f"Line {n}", {"language": "en", "name": f"Line {n}"}) for n in range(4)]
+
+
+@pytest.mark.parametrize("platform, offered", (("win32", True), ("darwin", False)))
+def test_the_setting_speaks_of_a_download_only_where_there_is_one(platform, offered):
+    description = settings._schema(platform)["reader.voice_by_language"].help
+    assert ("download" in description) is offered

@@ -528,7 +528,7 @@ class SettingsWindow(QDialog):
         alone = getattr(self.ui, "alone", False)
         # The voice of the other language is an extra: refused, the voice still changes with a voice of the system.
         extra = "reader.voice_by_language" in bringing and \
-            set(items) <= set(model_fetch.for_reader(self._chosen, default)[1:])
+            set(items) <= set(model_fetch.other_voices(self._chosen, default))
         if extra:
             question = _("The Piper voice of the other language needs about {mb} megabytes, downloaded from the "
                          "internet in the background. Shall I download it? With No Grillo uses a voice of the system "

@@ -2102,6 +2102,14 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "In a web page, a text marked in another language is read by a voice of that language, if there is"
+" one."
+msgstr ""
+"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
+"c'è."
+
+#: grillo/settings.py
+msgid ""
+"In a web page, a text marked in another language is read by a voice of that language, if there is"
 " one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 "In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
@@ -3809,7 +3817,9 @@ msgid ""
 "The Piper voice of the other language needs about {mb} megabytes, downloaded from the internet in"
 " the background. Shall I download it? With No Grillo uses a voice of the system in that language,"
 " if there is one."
-msgstr "La voce Piper dell'altra lingua richiede circa {mb} megabyte, scaricati da internet in sottofondo. La scarico? Con No Grillo usa una voce di sistema di quella lingua, se c'è."
+msgstr ""
+"La voce Piper dell'altra lingua richiede circa {mb} megabyte, scaricati da internet in "
+"sottofondo. La scarico? Con No Grillo usa una voce di sistema di quella lingua, se c'è."
 
 #: grillo/ui/settings_window.py
 msgid "The Windows default"

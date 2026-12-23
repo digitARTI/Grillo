@@ -243,13 +243,15 @@ def test_the_menu_says_what_is_missing_and_asks(qapp, settings_tmp, nothing_on_t
     i18n.set_language("it")
 
 
+@pytest.mark.parametrize("own", ("", "en_US-mine-medium"))  # the default voice; one the catalog does not have
 def test_a_refused_voice_of_the_other_language_keeps_the_setting(open_, settings_tmp, nothing_on_the_disk, answer,
-                                                                 monkeypatch):
+                                                                 monkeypatch, own):
     from grillo import download_voices
 
     # The window is in English: the reader's own voice is there, only the Italian one is missing.
     monkeypatch.setattr(download_voices, "present", lambda voice, where: voice["nome"].startswith("en_"))
     settings_tmp.set("reader.engine", "piper")
+    settings_tmp.set("reader.voice_piper", own)
     w = _window(open_, [])
     w.controls["reader.voice_by_language"].setChecked(True)
     w.applica()
