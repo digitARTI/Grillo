@@ -149,6 +149,11 @@ class Module:
         reader does not wait for them to settle, or it would say nothing until playback stops."""
         return frozenset()
 
+    def settled(self, kind: str, before: "Snapshot", after: "Snapshot", elapsed: float) -> bool:
+        """The fields have stopped on something different from before, elapsed seconds after the key: False if that is
+        not the effect of a command of that kind (playback that had ended by itself), and the reader keeps reading."""
+        return True
+
     def consequence(self, kind: str, before: "Snapshot", after: "Snapshot") -> str | None:
         """What to say after a command of that kind, once the fields have settled. None: the generic sentence
         (label and value of each changed field); "": nothing."""

@@ -5,6 +5,12 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- mp3DirectCut: B, N and the keys 1 to 6 say the selection also while a cut is prelistened (F4 to F9), when Grillo said
+  nothing; a cut says from where to where; Up and Down say the edge of the selection even when the cursor is already
+  there; Delete with only the start set says the new part, not «Cut 0.0 seconds». A cut, a paste, an undo or a
+  selection chosen in the Edit menu is said too, and the window you are back in no longer covers it; in the menus and in
+  the two time fields the keys are no longer taken for commands. After a prelistening that ended by itself, Space no
+  longer says «Stopped at», and Delete says a cut only when the file lost what was selected.
 - Web pages: a new setting, «Change voice according to the language of the page» (off by default): a text marked in
   another language is read by a voice of that language, if there is one. With Piper, Grillo offers to download the
   voice of the other language (Italian or English); you can refuse, and a voice of the system is used.
