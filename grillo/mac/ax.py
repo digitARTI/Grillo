@@ -15,6 +15,7 @@ import itertools
 import functools
 import logging
 import os
+import pathlib
 import threading
 import time
 from collections.abc import Iterable
@@ -554,14 +555,27 @@ def name_of(role, title, description, value, placeholder) -> str:
 
 AWAKEN_EVERY = 1.0  # seconds between two requests to the same app, at least
 _awakened: set[int] = set()  # the apps that have answered the request
-_with_pages: set[int] = set()  # those that took it: browsers and Electron apps, whose windows show pages
+_with_pages: set[int] = set()  # the browsers and the Electron apps, whose windows show pages
 _awaken_at: dict[int, float] = {}  # when each app was last asked
+
+
+@functools.lru_cache(maxsize=256)
+def _chromium(p: int) -> bool:
+    """The app is made with Chromium (Chrome, Edge, Brave, Electron...): it has a helper that draws the pages."""
+    a = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(p)
+    url = a.bundleURL() if a is not None else None
+    if url is None:
+        return False
+    inside = pathlib.Path(str(url.path())) / "Contents" / "Frameworks"
+    return any(next(inside.glob(where + "* (Renderer).app"), None) for where in (
+        "", "*.framework/Helpers/", "*.framework/Versions/Current/Helpers/"))
 
 
 def awaken(p: int, again: bool = False) -> bool:
     """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
-    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Firefox wants AXEnhancedUserInterface
-    instead, and does it (in about a second) although it answers with an error. Once per process, but an app that does
+    a screen reader: AXManualAccessibility asks for it, but only the Electron ones know it. Chrome and Firefox want
+    AXEnhancedUserInterface instead, as VoiceOver does, and do it (in about a second) although they answer with an
+    error. Once per process, but an app that does
     not answer in time (it is starting) is asked again. Firefox answers the same also when it was too early: with
     `again`, given as long as its window shows no page, it is asked each time. Never more than once every
     AWAKEN_EVERY seconds. True if just asked."""
@@ -574,12 +588,16 @@ def awaken(p: int, again: bool = False) -> bool:
     firefox = programs.name(p) == "firefox"
     error = AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface" if firefox else "AXManualAccessibility",
                                             True)
+    asked = firefox or error == 0
+    if not asked and error != CANNOT_COMPLETE and _chromium(p):
+        error = AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface", True)
+        asked = True
+    if asked:
+        _with_pages.add(p)  # also if it did not answer in time: it is a browser all the same
     if error == CANNOT_COMPLETE:
         return False
     _awakened.add(p)
-    if firefox or error == 0:
-        _with_pages.add(p)
-    return firefox or error == 0
+    return asked
 
 
 @_pooled

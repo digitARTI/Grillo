@@ -104,7 +104,7 @@ def mac(monkeypatch):
     import Quartz
 
     m = SimpleNamespace(windows=[], errors={}, slow=set(), finds={}, asked=[], clock=Clock(), browsers=set(),
-                        transparent=set(), names={})
+                        transparent=set(), names={}, awakened=[])
     AS = ax.AS
 
     def fails(el):
@@ -169,7 +169,8 @@ def mac(monkeypatch):
     monkeypatch.setattr(AS, "AXUIElementCopyElementAtPosition", hit)
     monkeypatch.setattr(AS, "AXUIElementCreateApplication", lambda p: p)
     monkeypatch.setattr(AS, "AXUIElementSetMessagingTimeout", lambda *__: 0)
-    monkeypatch.setattr(AS, "AXUIElementSetAttributeValue", lambda p, *__: 0 if p in m.browsers else -25205)
+    monkeypatch.setattr(AS, "AXUIElementSetAttributeValue",
+                        lambda p, name, on: m.awakened.append((p, name)) or (0 if p in m.browsers else -25205))
     monkeypatch.setattr(ax, "_is_error", lambda v: False)
     monkeypatch.setattr(ax, "frame", lambda p, s: p)
     monkeypatch.setattr(ax.programs, "name", lambda p: "")
@@ -329,6 +330,22 @@ def test_a_browser_without_its_page_gives_no_picture_and_is_not_taken_for_ready(
     w.children.pop()
     w.title = "Accesso"  # it goes to another page, that is not described yet
     assert covered(mac, w) == "no picture"
+
+
+def test_chrome_that_refuses_to_be_awakened_is_a_browser_all_the_same(mac, monkeypatch, tmp_path):
+    """It does not know AXManualAccessibility: without a page it was taken for a window without passwords."""
+    where = tmp_path / "Contents/Frameworks/X Framework.framework/Versions/Current/Helpers/X Helper (Renderer).app"
+    where.mkdir(parents=True)
+    bundle = SimpleNamespace(bundleURL=lambda: SimpleNamespace(path=lambda: str(tmp_path)))
+    monkeypatch.setattr(ax, "AppKit", SimpleNamespace(NSRunningApplication=SimpleNamespace(
+        runningApplicationWithProcessIdentifier_=lambda p: bundle)))
+    getattr(ax, "_chromium", SimpleNamespace(cache_clear=lambda: None)).cache_clear()
+    w = mac.show(*FRAME)
+    assert covered(mac, w) == "no picture"
+    assert (9, "AXEnhancedUserInterface") in mac.awakened
+    w.children.append(page(secret(A)))
+    assert covered(mac, w) == [A] and ax.browser_shown(mac.number(w))
+    ax._chromium.cache_clear()
 
 
 def test_a_window_only_of_pixels_is_waited_for_once(mac):
