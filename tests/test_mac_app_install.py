@@ -72,7 +72,7 @@ def test_the_root_is_the_folder_of_the_grillo_package(tmp_path, monkeypatch):
 
 def test_the_numbers():
     assert app_install.RESTART == 75
-    assert (version.MAC_BASE, version.APP_MAC, version.BASE) == (1, 1, 4)
+    assert (version.MAC_BASE, version.APP_MAC, version.BASE) == (1, 2, 4)
 
 
 # --- one Grillo at a time, between the app and the source -----------------------------------------------------

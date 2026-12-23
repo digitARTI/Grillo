@@ -25,7 +25,8 @@ new Grillo stays a child of the app. If the launcher is killed, this Grillo stay
 finds the lock of grillo.lock held and changes nothing. The launcher's restart does not keep the environment: the sentence for the
 Grillo that restarts waits in aggiornamenti/avviso-riavvio.txt, read and deleted at the next start. If grillo\ does
 not start and nothing can go back, a sentence says what to do (the log and /usr/bin/say) and this exits with the
-error: the launcher speaks only when Python is killed, so there is never a second sentence.
+error. The launcher speaks when Python is killed, or ends with an error before _in_charge(): a file of Python missing,
+for example. From there on this file does, so there is never a second sentence.
 """
 
 import importlib.util
@@ -411,6 +412,18 @@ def _relaunch() -> None:
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
+def _in_charge() -> None:
+    """Tells the Mac app's launcher that from now on this file says why Grillo does not start: a byte on the pipe whose
+    number is in GRILLO_LAUNCHER_FD. The variable goes: what Grillo starts has nothing to do with it."""
+    number = os.environ.pop("GRILLO_LAUNCHER_FD", "")
+    if number:
+        try:
+            os.write(int(number), b"1")
+            os.close(int(number))
+        except (OSError, ValueError) as e:
+            logging.getLogger("grillo.avvio").warning("The launcher was not told: %s", type(e).__name__)
+
+
 def main() -> None:
     for flag in ("--after", "--dopo"):
         if flag in sys.argv:
@@ -451,6 +464,7 @@ def main() -> None:
                 pass
         if notice:
             os.environ["GRILLO_NOTICE"] = notice  # the supervisor says it when the reader is ready
+    _in_charge()
     try:
         runpy.run_module("grillo", run_name="__main__", alter_sys=True)
     except SystemExit:

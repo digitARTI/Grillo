@@ -41,11 +41,12 @@ from logging.handlers import RotatingFileHandler
 
 import psutil
 
-from . import instance, settings
+from . import instance, private_log, settings
 from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
 from .install_mode import data_dir
 from .languages import profile
+from .mac import app_install
 from .private_log import said
 
 log = logging.getLogger("grillo")
@@ -800,7 +801,7 @@ def mac_permissions(reader: bool = False) -> list[str]:
     reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it.
     reader: the screen reader starts too. It says by itself, with its own voice, that Accessibility or Input monitoring
     is missing, and opens the page (mac/startup.py): here they are left to it, or they would be said twice."""
-    from .mac import app_install, permissions
+    from .mac import permissions
 
     missing = permissions.missing(ask=True, keys=reader)   # asked all the same: macOS then lists Grillo
     if missing and not (reader and missing[0] in ("accessibility", "input")):
@@ -938,6 +939,10 @@ def main() -> None:
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
+    elif app_install.is_app() and not sys.stderr.isatty():
+        # The Mac app: stderr is logs/avvio.log (mac/launcher.c), for the errors nobody caught.
+        private_log.bare_errors()
+        logging.getLogger().setLevel(logging.INFO)
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")

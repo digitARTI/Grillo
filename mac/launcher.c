@@ -4,7 +4,9 @@
 // the root (~/Library/Application Support/Grillo; GRILLO_ROOT only for the tests): this starts
 // <root>/python/bin/python3.12 -m avvio with the arguments it got and stays alive as long as it, so macOS gives the
 // permissions to Grillo.app. It starts it again when it exits with 75 (RESTART in avvio.py), and holds
-// <root>/app.lock, with its PID, so that there is only one Grillo. What Python prints goes to <root>/logs/avvio.log.
+// <root>/app.lock, with its PID, so that there is only one Grillo. What Python writes to stderr goes to
+// <root>/logs/avvio.log; its stdout goes nowhere: the assistant prints there what is said to it and what it answers.
+// GRILLO_LAUNCHER_FD tells Python the pipe where avvio.py says that from now on it speaks for itself (in_charge).
 // GRILLO_LAUNCHER_QUIET=1 (tests): what stops Grillo is only written, not spoken nor shown.
 
 #include <CoreFoundation/CoreFoundation.h>
@@ -32,10 +34,15 @@ extern char **environ;
 #define OSASCRIPT "/usr/bin/osascript"
 #endif
 
+#ifndef LOG_EVERY
+#define LOG_EVERY 60  // seconds between two looks at the size of the log
+#endif
+
 #define RESTART 75
 #define LOG_LIMIT (1024 * 1024)
 
-static sigset_t waited;  // SIGTERM, SIGINT, SIGCHLD: blocked, and taken one at a time with sigwait
+static sigset_t waited;  // SIGTERM, SIGINT, SIGCHLD, SIGALRM: blocked, and taken one at a time with sigwait
+static char older_log[PATH_MAX];  // where the log over LOG_LIMIT goes; empty: there is no log, stderr is not ours
 
 static void nothing(int number) { (void)number; }  // a signal with a handler is never discarded while blocked
 
@@ -85,6 +92,7 @@ static int say_why(const char *english, const char *italian_text, int stay) {
         signal(SIGTERM, SIG_DFL);  // while the window is open a request to quit ends this program
         signal(SIGINT, SIG_DFL);
         signal(SIGCHLD, SIG_DFL);
+        alarm(0);
         sigprocmask(SIG_UNBLOCK, &waited, NULL);
     }
     char script[640];
@@ -106,11 +114,10 @@ static int not_installed(void) {
                    "Grillo non è installato completamente. Esegui di nuovo il comando di installazione.", 1);
 }
 
-// Python was killed, by a crash for example: nothing of Grillo is left to say it. A Python that ends by itself has
-// said why (avvio.py), and a request to quit (SIGTERM, SIGINT), forwarded or not, needs no words. Nothing is waited
-// for: the sentence says to open Grillo again, which does nothing while this process is there.
-static void stopped_by(int number, int asked) {
-    if (asked || number == SIGTERM || number == SIGINT) return;
+// Python was killed, by a crash for example, or ended with an error before avvio.py could speak (a file of Python is
+// missing): nothing of Grillo is left to say it. Nothing is waited for: the sentence says to open Grillo again, which
+// does nothing while this process is there.
+static void stopped(void) {
     say_why("Grillo stopped because of an error. Turn on VoiceOver with Command F5, then open Grillo again from "
             "the Applications folder. If it stops again, run the install command again.",
             "Grillo si è fermato per un errore. Attiva VoiceOver con Comando F5, poi apri di nuovo Grillo dalla "
@@ -123,20 +130,54 @@ static int cannot_start(void) {
                    "Grillo non può partire: non riesce a usare la sua cartella, Libreria, Application Support, Grillo.", 1);
 }
 
-// Python's stdout and stderr (avvio.py sets no log handler) to <root>/logs/avvio.log. Over 1 MB it is set aside.
-static void open_log(const char *root) {
-    char folder[PATH_MAX], path[PATH_MAX], older[PATH_MAX];
+// Over 1 MB the newest part of the log is set aside and the log starts again. Every process of Grillo has it open to
+// append, so it is emptied, not renamed: they go on writing at its start.
+static void trim_log(void) {
     struct stat status;
+    if (!*older_log || fstat(STDERR_FILENO, &status) != 0 || status.st_size <= LOG_LIMIT) return;
+    int older = open(older_log, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (older >= 0) {
+        char part[8192];
+        ssize_t got;
+        for (off_t at = status.st_size - LOG_LIMIT; at < status.st_size; at += got) {
+            size_t left = (size_t)(status.st_size - at);
+            got = pread(STDERR_FILENO, part, left < sizeof part ? left : sizeof part, at);
+            if (got <= 0 || write(older, part, (size_t)got) != got) break;
+        }
+        close(older);
+    }
+    ftruncate(STDERR_FILENO, 0);  // also if it could not be set aside: a full disk must not fill further
+}
+
+// Python's stderr to <root>/logs/avvio.log, its stdout to nowhere.
+static void open_log(const char *root) {
+    char folder[PATH_MAX], path[PATH_MAX];
+    int nowhere = open("/dev/null", O_WRONLY | O_CLOEXEC);
+    if (nowhere >= 0) {
+        dup2(nowhere, STDOUT_FILENO);
+        close(nowhere);
+    }
     join(folder, root, "logs");
     mkdir(folder, 0700);
     join(path, folder, "avvio.log");
-    join(older, folder, "avvio.log.1");
-    if (stat(path, &status) == 0 && status.st_size > LOG_LIMIT) rename(path, older);
-    int log = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+    int log = open(path, O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
     if (log < 0) return;  // Grillo starts even without a log
-    dup2(log, STDOUT_FILENO);
     dup2(log, STDERR_FILENO);
     close(log);
+    join(older_log, folder, "avvio.log.1");
+    trim_log();
+}
+
+// The pipe on which avvio.py says that it is in charge of what is said. Its writing end goes to Python, which finds
+// its number in GRILLO_LAUNCHER_FD. 0 if it cannot be made: then a Python that ends with an error is not said.
+static int open_pipe(int ends[2]) {
+    char number[16];
+    if (pipe(ends) != 0) return 0;
+    fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+    fcntl(ends[0], F_SETFL, O_NONBLOCK);
+    snprintf(number, sizeof number, "%d", ends[1]);
+    setenv("GRILLO_LAUNCHER_FD", number, 1);
+    return 1;
 }
 
 static double now(void) {
@@ -165,10 +206,12 @@ int main(int argc, char *argv[]) {
     sigaddset(&waited, SIGTERM);
     sigaddset(&waited, SIGINT);
     sigaddset(&waited, SIGCHLD);
+    sigaddset(&waited, SIGALRM);
     sigprocmask(SIG_BLOCK, &waited, NULL);
     signal(SIGTERM, nothing);
     signal(SIGINT, nothing);
     signal(SIGCHLD, nothing);
+    signal(SIGALRM, nothing);
 
     char root[PATH_MAX];
     const char *chosen = getenv("GRILLO_ROOT");
@@ -221,24 +264,38 @@ int main(int argc, char *argv[]) {
         if (stop) return 128 + stop;
         double started = now();
         int installed = access(python, X_OK) == 0 && access("avvio.py", R_OK) == 0;  // the cwd is the root
+        int ends[2], piped = installed && open_pipe(ends);
         pid_t child = installed ? start(python, command, 0) : 0;
+        if (piped) close(ends[1]);
         if (child == 0) return not_installed();
+        alarm(LOG_EVERY);
 
         int status = 0, number;
         for (;;) {
             if (sigwait(&waited, &number) != 0) continue;
             if (number == SIGCHLD) {
                 if (waitpid(child, &status, WNOHANG) == child) break;
+            } else if (number == SIGALRM) {
+                trim_log();
+                alarm(LOG_EVERY);
             } else {
                 stop = number;
                 kill(child, number);  // not yet waited for, so the PID is still its own
             }
         }
+        char byte;
+        int in_charge = !piped || read(ends[0], &byte, 1) == 1;
+        if (piped) close(ends[0]);
+        int asked = stop || asked_to_stop();  // a request to quit, forwarded or not, needs no words
         if (WIFSIGNALED(status)) {
-            stopped_by(WTERMSIG(status), stop || asked_to_stop());
-            return 128 + WTERMSIG(status);
+            number = WTERMSIG(status);
+            if (!asked && number != SIGTERM && number != SIGINT) stopped();
+            return 128 + number;
         }
-        if (WEXITSTATUS(status) != RESTART) return WEXITSTATUS(status);
+        if (WEXITSTATUS(status) != RESTART) {
+            if (WEXITSTATUS(status) != 0 && !in_charge && !asked) stopped();
+            return WEXITSTATUS(status);
+        }
         if (stop) return 128 + stop;  // it was asked to quit: no restart
         while (now() - started < 1.0 && !asked_to_stop()) usleep(50000);  // at most one start a second
     }

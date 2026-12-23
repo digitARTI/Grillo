@@ -14,4 +14,4 @@ needed, not only grillo/), APP_MAC when Grillo.app itself (the launcher, Info.pl
 VERSION = "0.2.18"
 BASE = 4
 MAC_BASE = 1
-APP_MAC = 1
+APP_MAC = 2

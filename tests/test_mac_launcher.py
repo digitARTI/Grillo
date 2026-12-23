@@ -77,6 +77,10 @@ def fake_python(root: Path, body: str) -> None:
     (root / "avvio.py").touch()
 
 
+# What avvio.py does before it starts grillo: from there on it is Python's side that says what went wrong.
+IN_CHARGE = 'eval "echo >&$GRILLO_LAUNCHER_FD"\n'
+
+
 def environment(root: Path, **more) -> dict:
     return {**os.environ, "GRILLO_ROOT": str(root), "GRILLO_LAUNCHER_QUIET": "1", **more}
 
@@ -98,12 +102,17 @@ def root(tmp_path) -> Path:
 
 
 @pytest.fixture
-def running(launcher):
-    """Start the launcher and leave it running; what is left of it is killed at the end, with its children."""
+def running(launcher, running_with):
+    return lambda root: running_with(launcher, root)
+
+
+@pytest.fixture
+def running_with():
+    """Start a launcher and leave it running; what is left of it is killed at the end, with its children."""
     started = []
 
-    def start(root: Path) -> subprocess.Popen:
-        p = subprocess.Popen([str(launcher)], env=environment(root), start_new_session=True)
+    def start(binary: Path, root: Path) -> subprocess.Popen:
+        p = subprocess.Popen([str(binary)], env=environment(root), start_new_session=True)
         started.append(p)
         return p
 
@@ -117,7 +126,7 @@ def running(launcher):
 
 
 def test_starts_python_in_the_root_with_the_arguments_and_the_environment(launcher, root):
-    fake_python(root, 'pwd -P; for a in "$@"; do echo "[$a]"; done; echo "$PROBE"; echo oops >&2\n'
+    fake_python(root, 'exec >&2; pwd -P; for a in "$@"; do echo "[$a]"; done; echo "$PROBE"; echo oops\n'
                       'echo "language=${GRILLO_LANGUAGE-unset}"\n')
     env = environment(root, PROBE="from the launcher")
     env.pop("GRILLO_LANGUAGE", None)
@@ -136,8 +145,8 @@ def test_the_libraries_and_variables_of_the_person_are_not_loaded(launcher, root
     fake_python(root, f'exec "{sys.executable}" "$@"\n')
     (root / "avvio.py").write_text("import importlib.util, sys\n"
                                    "spec = importlib.util.find_spec('grillo')\n"
-                                   "print(spec.origin if spec else 'no grillo')\n"
-                                   "print(sys.flags.ignore_environment, sys.flags.no_user_site)\n")
+                                   "print(spec.origin if spec else 'no grillo', file=sys.stderr)\n"
+                                   "print(sys.flags.ignore_environment, sys.flags.no_user_site, file=sys.stderr)\n")
     r = launch(launcher, root, PYTHONPATH=str(theirs.parent))
     assert r.returncode == 0, log_of(root)
     assert str(theirs) not in log_of(root)
@@ -155,12 +164,35 @@ def test_a_python_killed_by_a_signal_nobody_asked_for_is_said(launcher, root, na
     assert any(text in log_of(root) for text in DIED)
 
 
-@pytest.mark.parametrize("body", ["kill -TERM $$\n", "kill -INT $$\n", "exit 1\n", "exit 0\n"])
+@pytest.mark.parametrize("body", ["kill -TERM $$\n", "kill -INT $$\n", IN_CHARGE + "exit 1\n", "exit 0\n"])
 def test_a_quit_or_a_python_that_ends_by_itself_is_not_said(launcher, root, body):
     """With exit 1 it is avvio.py that has spoken: the launcher does not say a second sentence."""
     fake_python(root, body)
     launch(launcher, root)
     assert "Grillo" not in log_of(root)
+
+
+@pytest.mark.parametrize("body", ["exit 1\n", "echo 'No module named encodings' >&2; exit 1\n"])
+def test_a_python_that_ends_before_avvio_can_speak_is_said(launcher, root, body):
+    """A damaged Python (a file of its library missing) ends with 1 as an avvio.py that has spoken, but nobody spoke."""
+    fake_python(root, body)
+    assert launch(launcher, root).returncode == 1
+    assert any(text in log_of(root) for text in DIED)
+
+
+def test_the_real_avvio_takes_charge_of_what_is_said(launcher, root):
+    """The real avvio.py with a grillo that does not load: one sentence, its own, and not the launcher's too."""
+    fake_python(root, f'exec "{sys.executable}" "$@"\n')
+    shutil.copy(ROOT / "avvio.py", root / "avvio.py")
+    (root / "mac-app.json").write_text('{"base_mac": 1, "arch": "arm64", "app_mac": 1}')
+    (root / "grillo").mkdir()
+    (root / "grillo" / "__init__.py").write_text("")
+    (root / "grillo" / "__main__.py").write_text("import os\nassert 'GRILLO_LAUNCHER_FD' not in os.environ\n"
+                                                 "raise RuntimeError('broken')\n")
+    r = launch(launcher, root, APPDATA=str(root / "settings"), GRILLO_LANGUAGE="en")
+    assert r.returncode == 1
+    assert "RuntimeError: broken" in log_of(root) and "Grillo does not start." in log_of(root)
+    assert not any(text in log_of(root) for text in DIED)
 
 
 @pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
@@ -347,20 +379,58 @@ def test_a_root_that_cannot_be_entered_is_said(launcher, root):
     assert "Grillo cannot start" in r.stderr or "Grillo non può partire" in r.stderr
 
 
+def test_what_is_said_to_the_assistant_and_its_answers_are_not_in_the_log(launcher, root):
+    """The assistant prints them for who started it in Terminal; the log is a file that gets attached to a report."""
+    fake_python(root, f'exec "{sys.executable}" "{root}/assistant.py"\n')
+    (root / "assistant.py").write_text(f"""
+import sys
+import threading
+sys.path.insert(0, {str(ROOT)!r})
+from types import SimpleNamespace
+from grillo.__main__ import Grillo
+g = Grillo.__new__(Grillo)
+g._text = g._state = lambda *a: None
+g._lock = threading.Lock()
+g.brain = SimpleNamespace(ask=lambda text: "the private answer")
+assert g._ask_brain("the private question") == "the private answer"
+g._fail("the private failure")
+sys.stderr.write("done")
+""", encoding="utf-8")
+    assert launch(launcher, root).returncode == 0, log_of(root)
+    assert log_of(root).endswith("done")
+    assert "private" not in log_of(root)
+
+
+def test_the_log_stays_small_while_grillo_is_on(tmp_path, root, running_with):
+    binary = tmp_path / "Grillo"
+    create_mac_app.compile_launcher(binary, ("LOG_EVERY=1",))
+    fake_python(root, "head -c 1500000 /dev/zero >&2; echo last >&2; touch full; while [ ! -e go ]; do sleep 0.1; done\n"
+                      "echo after >&2; touch wrote; exec sleep 100\n")
+    running_with(binary, root)
+    until((root / "full").exists)
+    until(lambda: (root / "logs" / "avvio.log").stat().st_size == 0)
+    older = root / "logs" / "avvio.log.1"
+    assert older.stat().st_size == 1024 * 1024 and older.read_bytes().endswith(b"\0last\n")   # the newest part
+    assert older.stat().st_mode & 0o777 == 0o600
+    (root / "go").touch()
+    until((root / "wrote").exists)
+    assert log_of(root) == "after\n"
+
+
 def test_a_log_over_one_megabyte_is_set_aside(launcher, root):
     (root / "logs").mkdir()
     (root / "logs" / "avvio.log").write_text("x" * (1024 * 1024 + 1))
     (root / "logs" / "avvio.log.1").write_text("older")
-    fake_python(root, "echo new\n")
+    fake_python(root, "echo new >&2\n")
     assert launch(launcher, root).returncode == 0
     assert log_of(root) == "new\n"
-    assert (root / "logs" / "avvio.log.1").stat().st_size == 1024 * 1024 + 1
+    assert (root / "logs" / "avvio.log.1").stat().st_size == 1024 * 1024   # its newest part
 
 
 def test_a_smaller_log_is_appended_to(launcher, root):
     (root / "logs").mkdir()
     (root / "logs" / "avvio.log").write_text("before\n")
-    fake_python(root, "echo after\n")
+    fake_python(root, "echo after >&2\n")
     assert launch(launcher, root).returncode == 0
     assert log_of(root) == "before\nafter\n"
 
