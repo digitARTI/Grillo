@@ -146,6 +146,25 @@ def test_a_form_with_many_errors_says_how_many_were_skipped(regions, language, v
         assert "please. 2 elementi saltati. Field 11" in regions.said[0][0]
 
 
+@pytest.mark.parametrize("errors", (ERRORS, ERRORS[:11]))
+def test_a_form_filled_again_is_heard_though_the_browser_kept_quiet_when_it_was_emptied(regions, errors):
+    # Edge has no event for what is removed (seen live): the same texts, or fewer, but in new elements.
+    title = text("Errors")
+    regions.change(region(title, *map(text, ERRORS)), 10)
+    regions.change(region(title, *map(text, errors)), 20)
+    assert len(regions.said) == 2
+    assert regions.said[1][0] == f"Errors {' '.join(ERRORS[:9])}. {skipped(len(errors) - 10)}. {errors[-1]}"
+
+
+def test_a_long_region_whose_elements_are_the_same_stays_silent(regions):
+    old = [text(f"message {i}") for i in range(300)]
+    regions.change(region(*old), 10)
+    regions.change(region(*old), 20)
+    regions.change(region(*old[:-1], text("message 299")), 30)  # one drawn again
+    regions.change(region(*old[:-1]), 40)  # one removed
+    assert len(regions.said) == 1
+
+
 def test_an_error_fixed_says_again_how_many_were_skipped(regions):
     regions.change(region(*map(text, ERRORS)), 10)
     regions.change(region(*map(text, ERRORS[1:])), 20)
@@ -219,6 +238,20 @@ def test_a_long_text_without_spaces_is_cut_all_the_same(regions):
 def test_what_fits_is_said_whole_without_a_count(regions):
     regions.change(region(*map(text, ERRORS[:10])), 10)
     assert regions.said[0][0] == " ".join(ERRORS[:10])
+
+
+def test_the_reader_says_a_shortened_region_to_its_end(regions, monkeypatch):
+    """The reader has a limit of its own on what an application says: the notes and the last item are at the end."""
+    rd = pytest.importorskip("grillo.reader")
+    monkeypatch.setattr(rd, "front_processes", lambda: {5})
+    said, shown = [], []
+    reader = SimpleNamespace(_announced={}, _spoken_by_apps={}, module=SimpleNamespace(announcement=lambda source: False),
+                             voice=SimpleNamespace(say=lambda text, **how: said.append(text)),
+                             braille=SimpleNamespace(message=lambda text, t: shown.append(text)))
+    old, message = [f"old message {i}" for i in range(100)], "NEW " + "word " * 118 + "END"
+    regions.change(region(*map(text, [*old, message])), 10)
+    rd.Reader._announcement(reader, regions.said[0][0], 5, 0.0, source={})
+    assert said == shown == [regions.said[0][0]] and said[0].endswith("word END")
 
 
 def test_a_named_part_of_a_program_with_long_contents_says_its_name_once(regions):

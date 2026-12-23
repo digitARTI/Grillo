@@ -1461,28 +1461,31 @@ def _assertive(node) -> bool:
         (not live and _words(node, 30101) == "alert")
 
 
-def _region_pieces(node) -> list[str]:
-    """The pieces inside the element, in the order of the page. What says its name is not opened."""
-    pieces, todo = [], [node]
+def _region_pieces(node) -> tuple[list[str], list]:
+    """The pieces inside the element, in the order of the page, and their elements. What says its name is not opened."""
+    pieces, elements, todo = [], [], [node]
     while todo:
         el = todo.pop()
         name = _words(el)
         if el is not node and name and (el.GetCachedPropertyValue(30003) in _SAY_THEIR_NAME
                                         or _words(el, 30101) == "heading"):
             pieces.append(name)
+            elements.append(el)
             continue
         inside = el.GetCachedChildren()
         if inside and inside.Length:
             todo.extend(inside.GetElement(i) for i in reversed(range(inside.Length)))
         elif el is not node and name:
             pieces.append(name)
-    return pieces
+            elements.append(el)
+    return pieces, elements
 
 
 @dataclass
 class _LiveRegion(RegionText):
     """A live region that has changed, on Windows."""
     element: object = None
+    ids: frozenset = frozenset()  # of the elements of its pieces, at the last reading
     pid: int = 0
     waiting: bool = False      # changed, and not read since
     first: float = 0.0         # the first and the last change that wait
@@ -1528,7 +1531,7 @@ class LiveRegions:
         aria = _aria(el)
         if aria.get("live") == "off" or aria.get("busy") == "true":
             return
-        name, inside = _words(el), _region_pieces(el)
+        name, (inside, elements) = _words(el), _region_pieces(el)
         # A region of a page says what is in it (its name is only a label: "Chat"); one of a program, its name.
         of_a_page = bool(aria or _words(el, 30101))
         everything = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
@@ -1540,7 +1543,12 @@ class LiveRegions:
         # new is at its end; of another too long to be said whole _shortened says both ends.
         if region.pieces is None and pieces and not atomic and _words(el, 30101) == "log":
             text = pieces[-1][:_REGION_CHARACTERS]
-        region.pieces, region.opening = pieces, opening
+        # Edge says nothing when a region is emptied: a form that checks again and finds the same errors, or fewer, is
+        # known by its elements, which are new for the most part. In a chat only drawn again they stay.
+        ids = [tuple(e.GetRuntimeId() or ()) for e in elements[-_REGION_ELEMENTS:]]
+        if not text and sum(i not in region.ids for i in ids) * 2 > len(ids):
+            text = _shortened(everything)
+        region.pieces, region.opening, region.ids = pieces, opening, frozenset(ids)
         if not text or (text == region.text and now - region.said < REGION_REPEATED):
             return
         region.text, region.said = text, now
