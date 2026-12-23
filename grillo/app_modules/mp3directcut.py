@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The mp3DirectCut module: after the moves it says the new position (and if it is an edge of the selection), after B
-and N the edge that was set, after the other selection keys the selection, after a cut what was cut, when playback
+and N the edge that was set, after the other selection keys the selection, after a cut from where to where, when playback
 stops where it got; Grillo+P says where the cursor is, «read selection» and «status bar» read the
 selection and the line about the file.
 
@@ -12,10 +12,11 @@ their control id (UI Automation gives it as AutomationId, the same in every lang
 - 160, the selection: «Selection: 0'00.00 - 0'23.01 (0'23.01)», or, when nothing is selected, the part the
   cursor is in: «Part (1 / 1): 0'00.00 - 0'23.01 (0'23.01)» («Sezione (1 / 1): …»);
 - a field without id, the file: «MPEG 1.0 Layer 3 - 128 kbps - 44 kHz - Joint Stereo | ID3v1: No ...».
-Whether it is playing is known from the Play button of its toolbar (command 134), pressed only during playback: then
-the position moves by itself, so after a key it is not waited for, and the start of playback is not said over the audio.
+Whether it is playing is known from the buttons of its toolbars that play, Play and those of the prelistening of a cut
+(PLAY_BUTTONS), pressed only while they play: then the position moves by itself, so after a key it is not waited for, and the start of playback is not said over the audio.
 Times are minutes'seconds.hundredths, with the hours in front past the hour. One-letter keys are commands (B, N,
-E, C...), so they are not echoed. Seen on mp3DirectCut 2.40, English and Italian.
+E, C...), so they are not echoed. In an open menu, and in the two fields (Control+P and Control+L), they are not
+commands; an item chosen in a menu does not say which command it was: that is told from what changed. Seen on mp3DirectCut 2.40, English and Italian.
 """
 
 import re
@@ -28,7 +29,8 @@ from . import Module
 
 WINDOW_CLASS = "mp3DCWndClass"
 POSITION_ID, SELECTION_ID = "161", "160"   # control ids of the two fields (= AutomationId)
-PLAY_BUTTON = 134   # command id of the toolbar's Play button
+# command ids of the toolbar buttons that stay pressed while they play: Play, loop (F4), prelistening (F5-F8, F9)
+PLAY_BUTTONS = (134, 1045, 126, 127, 128, 129, 131)
 PLAYING, STOPPED = "playing", "stopped"   # what PlayButton reads: never said
 _SAME_PLACE = 0.005   # seconds: the fields write hundredths
 
@@ -37,8 +39,10 @@ PART = re.compile(r"\(\s*\d+\s*/\s*\d+\s*\)\s*:")   # «Part (1 / 3):»: no sele
 
 VK_BACK, VK_DELETE, VK_PRIOR, VK_NEXT, VK_END, VK_HOME = 0x08, 0x2E, 0x21, 0x22, 0x23, 0x24
 VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN = 0x25, 0x26, 0x27, 0x28
-_MOVES = {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_PRIOR, VK_NEXT, VK_HOME, VK_END}
-VK_SPACE = 0x20
+_MOVES = {VK_LEFT, VK_RIGHT, VK_PRIOR, VK_NEXT, VK_HOME, VK_END}
+_TO_EDGE = {VK_UP: "to_begin", VK_DOWN: "to_end"}   # to the beginning and the end of the selection
+VK_SPACE, VK_RETURN = 0x20, 0x0D
+_EDIT, _MENU_ITEM = 50004, 50011   # UI Automation's control types: the two fields, an item of the menu bar
 # B and N set the beginning and the end; 1-6 move by a frame the beginning (1, 2), the end (3, 4) or both (5, 6)
 _EDGES = {ord("B"): "begin", ord("1"): "begin", ord("2"): "begin", ord("N"): "end", ord("3"): "end", ord("4"): "end",
           ord("5"): "select", ord("6"): "select"}
@@ -131,6 +135,30 @@ def _move(after: Snapshot, before: Snapshot) -> str:
     return time
 
 
+def _chosen(before: Snapshot, after: Snapshot) -> str | None:
+    """The kind of command chosen in a menu, from what it changed; None if it is not one that is said."""
+    old, new = _range(before), _range(after)
+    long, now = total(before), total(after)
+    shorter = long is not None and now is not None and now < long - _SAME_PLACE
+    if old is not None and old[2] and new is None and shorter:
+        return "cut"
+    if old != new:
+        return "select"
+    return None
+
+
+def _to_edge(after: Snapshot, before: Snapshot, which: int) -> str:
+    """After Up (which 0) and Down (1): the edge, also when the cursor was already there; else as any other move."""
+    if _is(after, PLAYING):
+        return ""
+    value, r = after.get("position"), _range(after)
+    if r is not None and value is not None and value.seconds is not None and \
+            abs(value.seconds - r[which]) < _SAME_PLACE:
+        time = _time(after, before)
+        return (_("Selection end {time}") if which else _("Selection start {time}")).format(time=time)
+    return _move(after, before) if before.get("position") != value else ""
+
+
 class Mp3DirectCutModule(Module):
     name = "mp3directcut"
     programs = frozenset({"mp3directcut"})
@@ -159,7 +187,10 @@ class Mp3DirectCutModule(Module):
         return self._watched
 
     def command_kind(self, vk: int, ctrl: bool, shift: bool, alt: bool) -> str | None:
-        if alt:
+        here = getattr(self.l, "_last_element", None) or {}
+        if here.get("menu") or here.get("tipo") == _MENU_ITEM:   # Enter, or the letter of an item; the arrows only move in the menu
+            return "menu" if vk == VK_RETURN or ord("A") <= vk <= ord("Z") else None
+        if alt or here.get("tipo") == _EDIT:
             return None
         if ctrl:
             return None if shift else _CTRL_KINDS.get(vk)
@@ -167,6 +198,8 @@ class Mp3DirectCutModule(Module):
             return "move"   # Shift+Left/Right move by one frame
         if shift:
             return None
+        if vk in _TO_EDGE:
+            return _TO_EDGE[vk]
         if vk in _EDGES:
             return _EDGES[vk]
         if vk in _PLAY:
@@ -178,7 +211,7 @@ class Mp3DirectCutModule(Module):
         return None
 
     def confirms(self, kind: str) -> bool:
-        return kind in ("undo", "begin", "end")   # B again where the beginning already is: said all the same
+        return kind in ("undo", "begin", "end", "to_begin", "to_end")   # B or Up where it already is: said
 
     def moving(self, snap: Snapshot) -> frozenset[str]:
         return frozenset({"position"}) if _is(snap, PLAYING) else frozenset()
@@ -186,6 +219,8 @@ class Mp3DirectCutModule(Module):
     def consequence(self, kind: str, before: Snapshot, after: Snapshot) -> str | None:
         if kind == "move":
             return _move(after, before)
+        if kind in _TO_EDGE.values():
+            return _to_edge(after, before, 1 if kind == "to_end" else 0)
         if kind == "play":   # the start is not said: the voice would cover the audio
             time = _time(after) if _is(after, STOPPED) else None
             return _("Stopped at {time}").format(time=time) if time else ""
@@ -198,6 +233,10 @@ class Mp3DirectCutModule(Module):
                 return said   # the other edge is still to be set
             return _("{edge}, length {duration}").format(
                 edge=said, duration=say_duration(length, digits_for(length)))
+        if kind == "menu":
+            kind = _chosen(before, after)
+            if kind is None:
+                return ""
         if kind == "select":
             r = _range(after)
             if r is None:
@@ -206,8 +245,11 @@ class Mp3DirectCutModule(Module):
         time = _time(after)
         if kind == "cut":
             cut = _range(before)
-            if cut and time:
-                return _("Cut {duration}. Cursor at {time}").format(duration=say_duration(cut[2]), time=time)
+            if cut and cut[2] and time:
+                start, end, length = cut
+                return _("Cut from {start} to {end}, length {duration}. Cursor at {time}").format(
+                    start=say_time(start, digits_for(start)), end=say_time(end, digits_for(end)),
+                    duration=say_duration(length, digits_for(length)), time=time)
             value = after.get("selection")
             return value.raw if value else None   # a cue: the field shows the new part
         if time is None:
@@ -253,25 +295,32 @@ class Mp3DirectCutModule(Module):
 
 
 class PlayButton:
-    """PLAYING or STOPPED, from the state of the toolbar's Play button; None if there is no such button (another
+    """PLAYING or STOPPED, from the state of the toolbar buttons that play; None if there is no such button (another
     version of the program) or the program does not answer in 200 ms (then stalled, as in events.UiaField)."""
 
     def __init__(self, window: int):
         self.window = window
         self.stalled = False
-        self._bar: int | None = None   # the toolbar with the button; 0: looked for in vain
+        self._bars: dict[int, int] | None = None   # each button and its toolbar; empty: looked for in vain
 
     def read(self) -> str | None:
         self.stalled = False
-        if self._bar is None:
-            self._bar = self._find()
-        state = self._ask(self._bar, 0x412) if self._bar else -1   # TB_GETSTATE
-        if state < 0:
-            return None
-        return PLAYING if state & 1 else STOPPED   # TBSTATE_CHECKED
+        if self._bars is None:
+            self._bars = self._find()
+        found = False
+        for button, bar in (self._bars or {}).items():
+            state = self._ask(bar, 0x412, button)   # TB_GETSTATE
+            if self.stalled:
+                self._bars = None   # the toolbar may have been rebuilt: looked for again at the next reading
+                return None
+            if state >= 0:
+                found = True
+                if state & 1:   # TBSTATE_CHECKED
+                    return PLAYING
+        return STOPPED if found else None
 
-    def _find(self) -> int | None:
-        """The toolbar, 0 if none has the button, None if the program did not answer (to be asked again)."""
+    def _find(self) -> dict[int, int] | None:
+        """The buttons found and their toolbars; None if the program did not answer (to be asked again)."""
         import ctypes
         from ctypes import wintypes
 
@@ -285,22 +334,23 @@ class PlayButton:
             return True
 
         u.EnumChildWindows(self.window, ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(one), 0)
+        found: dict[int, int] = {}
         for bar in bars:
-            if self._ask(bar, 0x419) >= 0:   # TB_COMMANDTOINDEX
-                return bar
-            if self.stalled:
-                return None
-        return 0
+            for button in PLAY_BUTTONS:
+                if button not in found and self._ask(bar, 0x419, button) >= 0:   # TB_COMMANDTOINDEX
+                    found[button] = bar
+                if self.stalled:
+                    return None
+        return found
 
-    def _ask(self, bar: int, message: int) -> int:
-        """The toolbar's answer about the Play button; -1 if there is none."""
+    def _ask(self, bar: int, message: int, button: int) -> int:
+        """The toolbar's answer about a button; -1 if there is none."""
         import ctypes
 
         result = ctypes.c_size_t()
         # SMTO_ABORTIFHUNG and 200 ms
-        if not ctypes.windll.user32.SendMessageTimeoutW(bar, message, PLAY_BUTTON, 0, 0x2, 200, ctypes.byref(result)):
+        if not ctypes.windll.user32.SendMessageTimeoutW(bar, message, button, 0, 0x2, 200, ctypes.byref(result)):
             self.stalled = True
-            self._bar = None   # the toolbar may have been rebuilt: looked for again at the next reading
             return -1
         return ctypes.c_int(result.value & 0xFFFFFFFF).value
 

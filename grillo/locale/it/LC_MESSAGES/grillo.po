@@ -968,7 +968,12 @@ msgstr "SAPI5 personalizzate"
 msgid "Custom SAPI5 voice"
 msgstr "Voce SAPI5 personalizzata"
 
-#: grillo/app_modules/audacity.py grillo/app_modules/mp3directcut.py
+#: grillo/app_modules/mp3directcut.py
+#, python-brace-format
+msgid "Cut from {start} to {end}, length {duration}. Cursor at {time}"
+msgstr "Tagliato da {start} a {end}, durata {duration}. Cursore a {time}"
+
+#: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Cut {duration}. Cursor at {time}"
 msgstr "Tagliato {duration}. Cursore a {time}"
@@ -1946,9 +1951,7 @@ msgstr "Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu."
 msgid ""
 "I did not take the picture: the program does not say whether there are passwords on the screen. "
 "Try again."
-msgstr ""
-"Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. "
-"Riprova."
+msgstr "Non ho scattato l'immagine: il programma non dice se sullo schermo ci sono password. Riprova."
 
 #: grillo/understand.py
 msgid "I find no text to summarize here."

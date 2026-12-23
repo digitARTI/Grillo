@@ -778,10 +778,11 @@ their own support»); in any other it says «No position in this program».
 **mp3DirectCut.** mp3DirectCut draws its graph by itself and does not tell Windows where you are, so Grillo
 reads its position and selection fields after each key. The arrows, Page Up and Page Down, Home, End, Up and
 Down (to the start and end of the selection) and Control plus the left and right arrows (to the next part) say
-the new position: «0:14.5», and at an edge of the selection which one: «Selection start 0:02.2». B and N, also while it
-plays, and the keys 1 to 4 say the edge they set: «Selection end 0:14.5, length 12.3 seconds». The keys 5 and 6,
+the new position: «0:14.5», and at an edge of the selection which one: «Selection start 0:02.2»; Up and Down say it even
+when you are already there. B and N, also while it plays or while you prelisten a cut (F4 to F9), and the keys 1 to 4 say the edge they set: «Selection end 0:14.5, length 12.3 seconds». The keys 5 and 6,
 Control + Home and Control + End, Control + A, Control + K and Control + R say the selection: «Start 0:02.2, end 0:14.5, length 12.3 seconds», or «No selection». Delete,
-C and Control + X say what was cut, or, without a selection, the new part the cue made; Control + Z says
+C and Control + X say what was cut, «Cut from 0:02.2 to 0:14.5, length 12.3 seconds. Cursor at 0:02.2», or,
+without a selection or with only its start set, the new part the cue made; the same is said when you choose the command in the Edit menu; Control + Z says
 «Undone. Cursor at …». Space or S, when they stop the audio, say where it got: «Stopped at 0:06.8»;
 when it starts Grillo is silent, not to cover it, and during playback Grillo + P says where it is. Grillo + P
 says the position and the selection, twice quickly also the length of the file; «read selection» reads the

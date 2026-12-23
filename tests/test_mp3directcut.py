@@ -5,12 +5,14 @@ anywhere: the fields are read from FakeSource, nothing of Windows is loaded). Th
 mp3DirectCut 2.40 seen on the test PC, in Italian and in English."""
 
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 from grillo import i18n
 from grillo.app_modules import Module, Registry
-from grillo.app_modules.mp3directcut import Mp3DirectCutModule, position_value, selection_value, times
+from grillo.app_modules.mp3directcut import (PLAY_BUTTONS, Mp3DirectCutModule, PlayButton, position_value,
+                                             selection_value, times)
 from grillo.consequences import snapshot
 
 CTRL, SHIFT, NONE = (True, False, False), (False, True, False), (False, False, False)
@@ -103,10 +105,15 @@ def test_selection_value_is_the_length_or_none_for_a_part():
 
 # --- the command kinds -----------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("key", ["LEFT", "RIGHT", "UP", "DOWN", "PRIOR", "NEXT", "HOME", "END"])
+@pytest.mark.parametrize("key", ["LEFT", "RIGHT", "PRIOR", "NEXT", "HOME", "END"])
 def test_moves(key):
     assert kind(key) == "move"
     assert kind(key, SHIFT) == "move"   # Shift+Left/Right: one frame
+
+
+def test_up_and_down_go_to_the_edges_and_are_confirmed():
+    assert kind("UP") == "to_begin" and kind("DOWN") == "to_end"
+    assert m.confirms("to_begin") and m.confirms("to_end")   # also when the cursor was already there
 
 
 @pytest.mark.parametrize("key, expected", [("B", "begin"), ("1", "begin"), ("N", "end"), ("6", "select")])
@@ -198,12 +205,80 @@ def test_select_that_empties_the_selection():
 def test_cut_of_a_selection():
     before = snap(selection=SEL_IT)
     after = snap(" Totale: 0'10.69   Attuale: 0'02.24   (20%)", PART_IT)
-    assert m.consequence("cut", before, after) == "Tagliato 12,3 secondi. Cursore a 0:02,2"
+    assert m.consequence("cut", before, after) == \
+        "Tagliato da 0:02,2 a 0:14,5, durata 12,3 secondi. Cursore a 0:02,2"
 
 
 def test_cut_without_selection_is_a_cue_and_says_the_new_part():
     after = snap(selection=" Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)")
     assert m.consequence("cut", snap(), after) == "Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)"
+
+
+def test_cut_with_only_the_beginning_set_is_a_cue_too():
+    point = snap(selection=" Selezione: 0'02.24 - 0'02.24 (0'00.00)")
+    after = snap(selection=" Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)")
+    assert m.consequence("cut", point, after) == "Sezione (2 / 2): 0'02.24 - 0'23.01 (0'20.77)"
+
+
+def test_up_and_down_say_the_edge_even_when_already_there():
+    at = " Totale: 0'23.01   Attuale: {}   (9%)".format
+    begin, end = snap(at("0'02.24"), SEL_IT), snap(at("0'14.56"), SEL_IT)
+    assert m.consequence("to_begin", begin, begin) == "Inizio selezione 0:02,2"
+    assert m.consequence("to_end", end, end) == "Fine selezione 0:14,5"
+    assert m.consequence("to_end", begin, end) == "Fine selezione 0:14,5"
+    assert m.consequence("to_end", begin, begin) == ""   # not arrived yet: the wrong edge is not said
+    assert m.consequence("to_begin", snap(), snap()) == ""   # no selection, nothing moved
+    assert m.consequence("to_begin", end, snap(at("0'01.00"))) == "0:01,0"   # no selection: a move like the others
+    playing = snap(at("0'02.24"), SEL_IT, "playing")
+    assert m.consequence("to_begin", playing, playing) == ""   # not over the audio
+
+
+@pytest.mark.parametrize("pressed", PLAY_BUTTONS)
+def test_every_play_and_prelisten_button_means_playing(pressed):
+    b = PlayButton(1)
+    b._bars = {button: 7 for button in PLAY_BUTTONS}
+    b._ask = lambda bar, message, button: 5 if button == pressed else 4
+    assert b.read() == "playing"
+    b._ask = lambda bar, message, button: 4
+    assert b.read() == "stopped"
+
+
+def test_play_button_without_buttons_or_answer():
+    b = PlayButton(1)
+    b._bars = {}
+    assert b.read() is None
+
+    def silent(bar, message, button):
+        b.stalled = True
+        return -1
+    b._bars, b._ask = {134: 7}, silent
+    assert b.read() is None and b._bars is None   # looked for again at the next reading
+
+
+def _with_focus(d):
+    return Mp3DirectCutModule(SimpleNamespace(_last_element=d))
+
+
+def test_in_an_open_menu_the_keys_are_not_commands():
+    menu = _with_focus({"menu": True, "nome": "Taglia"})
+    assert menu.command_kind(VK["DOWN"], *NONE) is None and menu.command_kind(VK["SPACE"], *NONE) is None
+    assert menu.command_kind(0x0D, *NONE) == menu.command_kind(ord("T"), *NONE) == "menu"
+    assert _with_focus({"tipo": 50011}).command_kind(VK["DOWN"], *NONE) is None   # the menu bar
+    assert not menu.confirms("menu")   # a letter that only moves in the menu changes nothing: silent
+    assert _with_focus({"tipo": 50032}).command_kind(0x0D, *NONE) is None
+
+
+def test_in_the_position_and_selection_fields_the_digits_are_not_commands():
+    field = _with_focus({"tipo": 50004})
+    assert field.command_kind(VK["1"], *NONE) is None and field.command_kind(VK["UP"], *NONE) is None
+
+
+def test_a_command_chosen_in_a_menu_is_told_from_what_changed():
+    selected, cut = snap(selection=SEL_IT), snap(" Totale: 0'10.69   Attuale: 0'02.24   (20%)", PART_IT)
+    assert m.consequence("menu", selected, cut) == "Tagliato da 0:02,2 a 0:14,5, durata 12,3 secondi. Cursore a 0:02,2"
+    assert m.consequence("menu", selected, snap()) == "Nessuna selezione"
+    assert m.consequence("menu", snap(), selected) == "Inizio 0:02,2, fine 0:14,5, durata 12,3 secondi"
+    assert m.consequence("menu", snap(), snap("Totale: 0'23.01   Attuale: 0'05.00   (20%)")) == ""
 
 
 def test_undo_and_paste():
