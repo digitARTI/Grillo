@@ -144,6 +144,9 @@ en.VoiceNotChecked=not checked
 it.VoiceNotChecked=non selezionata
 en.VoiceStart=Installing Grillo, version %1.
 it.VoiceStart=Installazione di Grillo, versione %1.
+; The «.» of the version, in words (SpokenVersion).
+en.VoicePoint=point
+it.VoicePoint=punto
 en.VoiceWelcome=Press Enter to go on, Escape to cancel.
 it.VoiceWelcome=Premi Invio per andare avanti, Esc per annullare.
 en.VoiceInfo=Grillo is a screen reader and a voice assistant. It is installed for your user, without administrator permissions. Press Enter to go on, Escape to cancel.

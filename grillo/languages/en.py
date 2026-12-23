@@ -239,4 +239,6 @@ PROFILE = LanguageProfile(
     control_generic=_CONTROL_GENERIC,
     file_names=_FILE_NAMES,
     dates=_DATES,
+    version_point="point",
+    version_words=("version", "versione", "ver."),
 )

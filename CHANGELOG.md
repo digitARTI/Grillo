@@ -3,6 +3,13 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Version numbers: with some Windows voices the «0.2» of «Grillo 0.2.19» was heard as a date («zero febbraio»), at the
+  notices of the updates. The dots of a version now reach every voice in words, «zero point 2 point 19», wherever it is
+  written (Firefox 145.0.2, 10.0.19045, a network address, a file name), also in the installer. On the screen and in
+  braille nothing changes; dates, times, amounts and decimal numbers are said as before.
+
 ## 0.2.19 (2026-12-23)
 
 - mp3DirectCut: B, N and the keys 1 to 6 say the selection also while a cut is prelistened (F4 to F9), when Grillo said

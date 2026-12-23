@@ -698,6 +698,13 @@ def test_a_box_that_changes_another_says_it_too():
     assert "BoxesSaid[I] := CheckBoxSentence(I)" in _code(VOCE, "procedure RememberBoxes();")
 
 
+def test_the_version_is_said_without_its_dots():
+    """SAPI gets the sentence as it is: a voice said «zero febbraio» for the 0.2 of 0.2.19."""
+    page = _code(VOCE, "procedure VoicePage(Page: Integer; Version: String);")
+    assert "[SpokenVersion(Version)]" in page and "[Version]" not in page
+    assert re.search(r"^en\.VoicePoint=point$", ISS, re.M) and re.search(r"^it\.VoicePoint=punto$", ISS, re.M)
+
+
 def test_the_new_messages_are_in_both_languages():
     names = {lang: set(re.findall(rf"^{lang}\.(\w+)=", ISS, re.M)) for lang in ("en", "it")}
     for new in ("TaskAssistant", "TaskPiper", "TaskKokoro", "VoiceQuestion", "VoiceTry", "VoiceSample",
