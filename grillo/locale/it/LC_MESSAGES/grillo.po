@@ -3754,6 +3754,10 @@ msgstr "Prova il collegamento"
 msgid "Testing the connection"
 msgstr "Provo il collegamento"
 
+#: grillo/events.py
+msgid "Text cut short"
+msgstr "Testo interrotto"
+
 #: grillo/page.py
 msgid "That window is not a web page: use read_screen to read it."
 msgstr "Quella finestra non è una pagina web: usa read_screen per leggerla."

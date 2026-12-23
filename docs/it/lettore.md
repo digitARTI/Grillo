@@ -262,8 +262,8 @@ touchpad](#il-rotore-sul-touchpad))
   - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano, come sul Mac (sotto):
     solo quello che si è aggiunto in fondo, e quelle urgenti interrompono la voce. Di un testo troppo lungo per
     essere detto intero (circa 600 caratteri) si sentono l'inizio, quanti elementi sono stati saltati («3 elementi
-    saltati») e l'ultimo. La prima volta che cambia un registro (`role="log"`) si sente solo l'ultima voce: niente dice
-    che cosa c'era già.
+    saltati») e l'ultimo; un paragrafo lungo che non ci sta è detto in parte, poi «Testo interrotto». La prima volta che
+    cambia un registro (`role="log"`) si sente solo l'ultima voce: niente dice che cosa c'era già.
   - Con «Cambia voce secondo la lingua della pagina» nelle impostazioni (spenta di partenza), un testo che la pagina
     marca in un'altra lingua (l'attributo `lang`) è letto da una voce di quella lingua, con le frecce, i tasti rapidi
     e «leggi da qui»; il ruolo resta nella lingua di Grillo. Le date e le ore di quel testo restano

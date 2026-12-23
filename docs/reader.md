@@ -255,8 +255,9 @@ touchpad](#the-rotor-on-the-touchpad))
   - Measures without keys: `tools\measure_page.py`.
   - Live regions, the parts of a page that change by themselves, are read when they change, as on the Mac (below):
     only what was added at the end, and the urgent ones interrupt the voice. Of a text too long to be said whole
-    (about 600 characters) you hear the opening, how many items were skipped («3 items skipped») and the last one. The
-    first time a log (`role="log"`) changes you hear only its last entry: nothing says what was already there.
+    (about 600 characters) you hear the opening, how many items were skipped («3 items skipped») and the last one;
+    a long paragraph that does not fit is said in part, then «Text cut short». The first time a log (`role="log"`)
+    changes you hear only its last entry: nothing says what was already there.
   - With «Change voice according to the language of the page» in the settings (off by default), a text the page marks
     in another language (the `lang` attribute) is read by a voice of that language, with the arrows, the quick keys
     and «read from here»; its role stays in Grillo's language. Dates and times in that text

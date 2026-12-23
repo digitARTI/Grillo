@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from grillo import events
-from grillo.i18n import ngettext
+from grillo.i18n import _, ngettext
 
 TEXT, LINK, GROUP = 50020, 50005, 50026
 
@@ -179,6 +179,41 @@ def test_a_long_new_message_at_the_end_is_said_whole(regions, length):
 def test_a_long_text_after_its_title_is_said_with_the_title(regions):
     regions.change(region(text("Terms"), text("word " * 200)), 10)
     assert regions.said[0][0] == "Terms " + ("word " * 200)[:600].rstrip()
+
+
+@pytest.mark.parametrize("values", ({}, {"role": "alert"}))
+@pytest.mark.parametrize("known", (False, True))
+def test_a_long_text_before_a_button_is_said_as_far_as_it_fits(regions, language, values, known):
+    if known:  # added at the end of a region already read
+        regions.change(region(text("Chat"), **values), 1)
+    answer = " ".join(f"word{i}" for i in range(90))  # 710 characters
+    start = [text("Chat")] if known else []
+    regions.change(region(*start, text(answer), Node(50000, "Copy"), **values), 10)
+    said, end = regions.said[-1][0].split(f". {_('Text cut short')}. ")
+    assert end == "Copy"  # said in part: not one of the skipped
+    assert answer.startswith(said + " ") and 580 < len(said) <= 596
+    if language == "it":
+        assert "Testo interrotto. Copy" in regions.said[-1][0]
+
+
+def test_of_two_halves_just_too_long_only_a_word_is_lost(regions):
+    one, two = ("one " * 75).strip() + "s", ("two " * 75).strip() + "s"
+    regions.change(region(text(one), text(two)), 10)
+    assert len(one) == 300
+    assert regions.said[0][0] == f"{one[:295]}. {_('Text cut short')}. {two}"
+
+
+def test_after_a_text_said_in_part_the_whole_ones_missing_are_counted(regions):
+    long = "word " * 200
+    regions.change(region(text("Title"), text(long), text("a"), text("b"), text("Close")), 10)
+    words = regions.said[0][0]
+    assert words.startswith("Title word word ")
+    assert words.endswith(f"word. {_('Text cut short')}. {skipped(2)}. Close")
+
+
+def test_a_long_text_without_spaces_is_cut_all_the_same(regions):
+    regions.change(region(text("x" * 700), text("Close")), 10)
+    assert regions.said[0][0].startswith("x" * 500)
 
 
 def test_what_fits_is_said_whole_without_a_count(regions):

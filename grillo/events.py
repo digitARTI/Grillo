@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
-from .i18n import ngettext
+from .i18n import _, ngettext
 from .private_log import said
 from .progress import Bar
 
@@ -1397,25 +1397,30 @@ class RegionText:
 
 def _shortened(pieces) -> str:
     """The pieces as one text. If they are too many, the first ones, how many are skipped and the last one: in a chat it
-    is the new message, so it has the room first; what comes before has at least a quarter of the limit (a title)."""
+    is the new message, so it has the room first; what comes before has at least a quarter of the limit (a title). The
+    first that does not fit, if it is long, is said as far as it fits: it can be the message, before a button."""
     text = " ".join(pieces)
     if len(text) <= _REGION_CHARACTERS:
         return text
     *before, last = pieces
     last = last[:_REGION_CHARACTERS].rstrip()
-    room, start = max(_REGION_CHARACTERS - len(last), _REGION_CHARACTERS // 4), []
+    room, start, notes = max(_REGION_CHARACTERS - len(last), _REGION_CHARACTERS // 4), [], []
     for piece in before:
-        room -= len(piece) + 1
-        if room < 0:
+        if len(piece) + 1 > room:
+            part = piece[:max(room - 1, 0)].rsplit(" ", 1)[0].rstrip(" ,;:")
+            if part and len(piece) > _REGION_CHARACTERS // 4:
+                start.append(part)
+                notes.append(_("Text cut short") + ".")
             break
         start.append(piece)
+        room -= len(piece) + 1
     n = len(before) - len(start)
     if n:
-        # Its own sentence, or it would be heard as a part of the text.
-        if start and start[-1][-1] not in ".!?…":
-            start[-1] += "."
-        start.append(ngettext("{n} item skipped", "{n} items skipped", n).format(n=n) + ".")
-    return " ".join([*start, last])
+        notes.append(ngettext("{n} item skipped", "{n} items skipped", n).format(n=n) + ".")
+    # The notes are sentences of their own, or they would be heard as a part of the text.
+    if notes and start and start[-1][-1] not in ".!?…":
+        start[-1] += "."
+    return " ".join([*start, *notes, last])
 
 
 def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:

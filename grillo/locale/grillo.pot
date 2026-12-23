@@ -3577,6 +3577,10 @@ msgstr ""
 msgid "Testing the connection"
 msgstr ""
 
+#: grillo/events.py
+msgid "Text cut short"
+msgstr ""
+
 #: grillo/page.py
 msgid "That window is not a web page: use read_screen to read it."
 msgstr ""
