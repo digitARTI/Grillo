@@ -727,7 +727,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         # must be heard again); live regions and alerts (the announcement route), another route, or Windows (pid 0)
         # keep the longer REPEATED: a page or Office that repeats an area is not said again.
         when, how = self._announced.get(text, (-REPEATED, route))
-        if now - when < (SAME_NOTICE if pid and how == route == "notification" else REPEATED):
+        # What a live region says is new in it ("ok" after another "ok") is like a notification.
+        new = route == "notification" or (source or {}).get("added")
+        if now - when < (SAME_NOTICE if pid and how == route and new else REPEATED):
             return  # the same notice often arrives by two routes
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough

@@ -16,6 +16,7 @@ import logging
 import time
 
 from .. import voice_language, web
+from ..events import RegionPiece, RegionReading
 from . import ax, events
 
 log = logging.getLogger("grillo.web")
@@ -119,27 +120,39 @@ def _in_page(index: web.Index, d: dict) -> bool | None:
     return _page_around(el, window) is not None
 
 
-def _names(el, repeated=frozenset({"AXStaticText"}), most: int | None = None, backwards: bool = False):
-    """(role, name) of the element and of those inside it, in order, with the rules of _read: a text that the name of
+def _names(el, repeated=frozenset({"AXStaticText"})):
+    """See _named: only (role, name)."""
+    return ((role, name) for role, name, _path in _named(el, repeated))
+
+
+def _named(el, repeated, most: int | None = None, backwards: bool = False, seen: tuple[set, set] | None = None):
+    """(role, name, path) of the element and of those inside it, in order, with the rules of _read: a text that the name of
     a link, a button or a heading already says is left out, as anything else with a role in `repeated`. At most
-    `most` elements are read, if given; backwards, from the end. An app that does not answer in time raises ax.Hung."""
-    stack, count = [(el, False)], 0
+    `most` elements are read, if given; backwards, from the end. An app that does not answer in time raises ax.Hung.
+
+    With `seen`, the path is the identities of the elements from el, left out, down to this one; the first set gets all
+    those met, the second those looked into. Without, it is ()."""
+    stack, count = [(el, False, ())], 0
     while stack and (most is None or count < most):
-        el, said = stack.pop()
+        el, said, path = stack.pop()
         count += 1
         values = ax.attrs(el, _FIELDS)
         role, subrole, children = values[0], values[1], values[-1]
         if role is None:
             ax.answer(el, "AXRole")  # gone, or the app hangs: every other question would wait as long
             continue
+        if seen:
+            seen[1].update(path[-1:])
         if role in _NEVER or (said and role in repeated):
             continue
         name = _entry(el, values).name
-        yield role, name
+        yield role, name, path
         said = said or (role in _SAY_THEIR_TEXT and bool(name))
         if role != "AXPopUpButton" and subrole != "AXSecureTextField":
-            children = list(children or [])
-            stack.extend((child, said) for child in (children if backwards else reversed(children)))
+            inside = [(child, said, (*path, ax.identity(child)) if seen else ()) for child in children or []]
+            if seen:
+                seen[0].update(its_path[-1] for _child, _said, its_path in inside)
+            stack.extend(inside if backwards else reversed(inside))
 
 
 def _caption(first) -> str:
@@ -170,28 +183,37 @@ def _cell_text(cell) -> str:
     return " ".join(dict.fromkeys(pieces)) or own
 
 
-def region_end(el, elements: int) -> tuple[str, ...]:
-    """The pieces of a live region, in order: its texts and the names of its links, buttons, headings and images. Of a
-    long one those at the end: at most that many elements are read."""
+def region_reading(el, characters: int, elements: int) -> RegionReading:
+    """What is in a live region: its texts and the names of its links, buttons, headings and images. Of a long one only
+    the two ends: at most that many elements from each, and that many characters at the start."""
+    listed, visited = seen = set(), set()
     pieces, role = [], None
-    for role, name in _names(el, _IN_REGION, elements, backwards=True):
+    for role, name, path in _named(el, _IN_REGION, elements, backwards=True, seen=seen):
         if name and role in _IN_REGION:
-            pieces.append(name)
+            pieces.append(RegionPiece(name, path or (ax.identity(el),)))  # the region can be a text itself
     if role is None:
         raise LookupError("the region is gone")
-    return tuple(reversed(pieces))  # a piece is never inside another: backwards is only the other way round
-
-
-def region_opening(el, characters: int, elements: int) -> str:
-    """The pieces of region_end as one text, from the start of the region: at most that many characters."""
-    pieces, length = [], 0
-    for role, name in _names(el, _IN_REGION, elements):
-        if name and role in _IN_REGION:
-            pieces.append(name)
-            length += len(name) + 1
-            if length > characters:
+    pieces.reverse()  # a piece is never inside another: backwards is only the other way round
+    gap = None
+    if len(visited) + 1 >= elements and listed - visited:  # there is more
+        opening, length = [], 0
+        known = {piece.path: i for i, piece in enumerate(pieces)}
+        for role, name, path in _named(el, _IN_REGION, elements, seen=seen):
+            if path in known:  # the two ends meet
+                pieces[:known[path]] = opening
                 break
-    return " ".join(pieces)[:characters].rstrip()
+            if name and role in _IN_REGION:
+                opening.append(RegionPiece(name, path))
+                length += len(name) + 1
+                if length > characters:
+                    gap = len(opening)
+                    break
+        else:
+            gap = len(opening)
+        if gap is not None:
+            pieces[:0] = opening
+    start = " ".join(piece.text for piece in pieces[:gap])[:characters].rstrip()
+    return RegionReading(pieces, start, listed, visited, gap)
 
 
 def _cell_around(el) -> tuple:
