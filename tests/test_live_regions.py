@@ -3,6 +3,7 @@
 """Live regions on Windows (grillo/events.py): what is said when one changes, when, and if it interrupts. With fake
 UI Automation elements, so it runs on every system."""
 
+import itertools
 import time
 from types import SimpleNamespace
 
@@ -14,13 +15,16 @@ from grillo.i18n import _, ngettext
 TEXT, LINK, GROUP = 50020, 50005, 50026
 
 
+NUMBERS = itertools.count(1000)  # as in a page: never the one of an element gone
+
+
 class Node:
     def __init__(self, kind=GROUP, name="", children=(), rid=None, control=True, **properties):
         self.kind, self.name, self.children = kind, name, list(children)
-        self.rid = rid or (id(self),)
+        self.rid = rid or (next(NUMBERS),)
         self.values = {30003: kind, 30005: name, 30101: "", 30102: "", 30135: 0, 30016: control}
         self.values.update({{"role": 30101, "aria": 30102, "live": 30135}[k]: v for k, v in properties.items()})
-        self.CachedControlType, self.CachedName = kind, name
+        self.CachedControlType, self.CachedName, self.CachedIsControlElement = kind, name, control
 
     def BuildUpdatedCache(self, request):
         return self
@@ -238,12 +242,25 @@ def test_the_reader_does_not_take_a_new_equal_message_for_a_double(monkeypatch):
     now, said = [100.0], []
     monkeypatch.setattr(rd.time, "perf_counter", lambda: now[0])
     reader = SimpleNamespace(_announced={}, _spoken_by_apps={}, module=SimpleNamespace(announcement=lambda source: False),
-                             voice=SimpleNamespace(say=lambda text, **how: said.append(text)),
+                             voice=SimpleNamespace(say=lambda text, **how: said.append(now[0])),
                              braille=SimpleNamespace(message=lambda text, t: None))
-    for wait, source in ((0, {"added": True}), (0.1, {"added": True}), (1.1, {"added": True}), (1.1, {})):
-        now[0] += wait
+    new, other = {"region": (1,), "added": True}, {"region": (2,), "added": True}
+    for at, source in ((0, {"region": (1,)}), (0.1, new), (1.1, new), (1.6, other), (2.0, {"region": (1,)}), (2.5, None),
+                       (3.0, new)):
+        now[0] = 100 + at
         rd.Reader._announcement(reader, "ok", 5, 0.0, source=source)
-    assert said == ["ok", "ok"]  # at once: two regions, or two routes, for one message; without "added", as before
+    # Not at once, not from another region, not if it is not new, not by another route.
+    assert said == [100, 101.1, 103]
+
+
+def test_each_region_says_which_one_it_is_and_whether_it_is_new():
+    sources = []
+    r = events.LiveRegions(None, lambda words, pid, t, source: sources.append(source), lambda el: {})
+    hello = block("hello")
+    for at, inside in ((10, [hello]), (20, [hello, block("ok")])):
+        r.changed(region(*inside), 5, at)
+        r.late(at + 2)
+    assert sources == [{"region": (1,)}, {"region": (1,), "added": True}]
 
 
 @pytest.mark.parametrize("old", (SHORT, LONG))
@@ -277,9 +294,149 @@ def test_thousands_of_equal_texts_drawn_again_are_compared_at_once(regions):
     assert said == ["new other"] and time.perf_counter() - start < 5
 
 
-def test_one_message_drawn_again_is_silent(regions):
-    chat = [block(m) for m in SHORT]
-    assert said_after(regions, chat, [*chat[:2], block(SHORT[2]), chat[3]]) == []
+@both_ways
+@pytest.mark.parametrize("last", ("ok", "message 3"))
+def test_one_message_drawn_again_is_said_alone(regions, last, aria):
+    """It can be another one with the same text: nothing tells."""
+    chat = [*map(block, SHORT[:3]), block(last)]
+    assert said_after(regions, chat, [*chat[:3], block(last)], aria=aria) == [last]
+
+
+# What Edge shows (seen live): a plain div or p is an element, a plain span is not, and its text is right in the box.
+@both_ways
+@pytest.mark.parametrize("kind", (TEXT, LINK, 50005))
+def test_a_message_right_in_a_box_that_loses_another_one_is_said(regions, aria, kind):
+    def box(*items):
+        return Node(children=items, rid=(7,), control=False)
+
+    old, typing, new = (Node(kind, words) for words in ("hello", "is typing", "good morning"))
+    assert said_after(regions, [box(old, typing)], [box(old, new)], aria=aria) == ["good morning"]
+    regions.object._regions.clear()
+    assert said_after(regions, [box(old, typing)], [box(typing, new)], aria=aria) == ["good morning"]  # the oldest goes
+
+
+def test_a_link_alone_in_a_box_put_in_place_of_another_is_said(regions):
+    def box(words):
+        return Node(children=[Node(LINK, words)], rid=(7,), control=False)
+
+    assert said_after(regions, [block("News"), box("one")], [block("News"), box("two")], aria=ADDITIONS) != []
+
+
+@pytest.mark.parametrize("values", ({}, {"aria": "live=assertive", "live": 2}, {"aria": ADDITIONS}))
+@pytest.mark.parametrize("errors", (1, 2, 3))
+@pytest.mark.parametrize("kept", (0, 1))
+def test_a_form_that_finds_the_same_few_errors_is_heard(regions, values, errors, kept):
+    title, found = block("Check the form"), [block(f"Error {i}") for i in range(errors)]
+    regions.change(region(title, *found, **values), 10)
+    regions.change(region(title, *found[:kept if errors > 1 else 0], *map(block, [f"Error {i}" for i in range(kept if errors > 1 else 0, errors)]),
+                          **values), 20)
+    assert len(regions.said) == 2 and regions.said[1][0].endswith(f"Error {errors - 1}")
+
+
+def test_a_form_with_fewer_errors_says_the_one_left(regions):
+    title = block("Check the form")
+    assert said_after(regions, [title, block("Error 1"), block("Error 2")], [title, block("Error 2")]) == ["Error 2"]
+
+
+def rows(texts, how, first=100):
+    """Rows whose elements stay: the page changes the text in them, or puts another one there."""
+    return [Node(children=[Node(TEXT, words, rid=(first + i, "text") if how == "changed" else None)], rid=(first + i,),
+                 control=False) for i, words in enumerate(texts)]
+
+
+@both_ways
+@pytest.mark.parametrize("how", ("changed", "put"))
+@pytest.mark.parametrize("before, after, said", [
+    (["one", "two"], ["two", "three"], "three"),
+    (["one", "two", "three"], ["three", "four", "five"], "four five"),
+    (["one", "two", "two", "three"], ["two", "two", "three", "four"], "four"),
+    (["three", "two", "one"], ["four", "three", "two"], "four"),
+    ([f"line {i}" for i in range(200)], [f"line {i}" for i in range(1, 201)], "line 200")])
+def test_texts_that_roll_through_the_same_rows_say_the_new_one(regions, before, after, said, how, aria):
+    assert said_after(regions, rows(before, how), rows(after, how), aria=aria) == [said]
+    regions.object._regions.clear()
+    title, end = block("Last calls"), Node(50000, "Clear")
+    assert said_after(regions, [title, *rows(before, how), end], [title, *rows(after, how), end], aria=aria) == [said]
+
+
+@pytest.mark.parametrize("how", ("changed", "put"))
+def test_texts_that_change_place_in_no_clear_way_are_said_also_with_additions_alone(regions, how):
+    before, after = ["one", "two", "one", "three"], ["two", "one", "four", "one"]
+    assert "four" in said_after(regions, rows(before, how), rows(after, how), aria=ADDITIONS)[0]
+
+
+@pytest.mark.parametrize("how", ("changed", "put"))
+def test_the_times_of_two_messages_are_not_texts_that_roll(regions, how):
+    def chat(*times):
+        first, second = rows(times, how)
+        return [messages[0], first, messages[1], second]
+
+    messages = [block("The first message of the chat"), block("The second message of the chat")]
+    before, after = chat("1 minute ago", "2 minutes ago"), chat("2 minutes ago", "3 minutes ago")
+    assert said_after(regions, before, after, aria=ADDITIONS) == []
+    regions.object._regions.clear()
+    assert said_after(regions, before, after) == ["2 minutes ago 3 minutes ago"]
+
+
+@both_ways
+def test_an_answer_that_grows_in_one_element_says_what_was_added(regions, aria):
+    start = "Here is a long answer about the weather of today and of tomorrow in the"
+    states = [rows([start + more], "changed") for more in (" no", " north", " north: rain", " north: rain, then sun")]
+    assert said_after(regions, rows([start], "changed"), *states, aria=aria) == ["no", "north", "north: rain", "rain, then sun"]
+
+
+def test_a_short_text_that_grows_is_said_whole(regions):
+    chat = [block("A message long enough not to be a very short region at all, here")]
+    assert said_after(regions, [*chat, *rows(["Error"], "changed")], [*chat, *rows(["Error in the name"], "changed")]) == ["Error in the name"]
+
+
+def test_a_number_that_changes_in_a_long_region_keeps_its_label(regions):
+    def cart(n):
+        return [block("Your cart, with what you chose today in the shop"), block("Items:"), *rows([n], "changed"), block("Go to the till")]
+
+    assert said_after(regions, cart("12"), cart("13")) == ["Items: 13"]
+
+
+def test_a_reaction_added_to_a_message_does_not_say_the_message_again(regions):
+    def message(*more):
+        return Node(children=[Node(TEXT, "hello", rid=(8,)), *more], rid=(7,), control=False)
+
+    assert said_after(regions, [message()], [message(text("liked"))]) == ["liked"]
+
+
+def reading(ends, gap=None):
+    """A long region drawn again (every element is new), of which only the two ends are read: as on the Mac."""
+    pieces = [events.RegionPiece(words, (object(), object())) for words in ends]
+    ids = {one for piece in pieces for one in piece.path}
+    return events.RegionReading(pieces, " ".join(ends[:gap]), ids, ids, gap=gap)
+
+
+@pytest.mark.parametrize("after, said", [
+    ([*"abc", "u", *"xyz", "new"], "new"),  # u was there, and not read
+    ([*"abc", "u", *"xy"], ""),             # one removed at the end
+    (["new", *"ab", *"xyz"], "new"),
+    ([*"bcd", *"xyz"], "")])                # the first removed: d was there, and not read
+def test_what_comes_next_to_the_part_not_read_is_not_new(after, said):
+    region_text = events.RegionText()
+    region_text.news(reading([*"abc", *"xyz"], 3), False)
+    assert region_text.news(reading(after, 3), False) == said
+
+
+def test_too_many_texts_are_not_compared_in_their_order(monkeypatch):
+    compared = []
+
+    class Matcher(events.SequenceMatcher):
+        def __init__(self, junk, a, b, **more):
+            compared.append(len(a) * len(b))
+            super().__init__(junk, a, b, **more)
+
+    monkeypatch.setattr(events, "SequenceMatcher", Matcher)
+    for count in (100, 2000):
+        texts = [f"{i % 7} {i}" for i in range(count)]
+        region_text = events.RegionText()
+        region_text.news(reading(texts), False)
+        assert region_text.news(reading(["top", *texts[1:-1], "end"]), False) == "top end"
+    assert len(compared) == 1
 
 
 def test_a_message_of_many_pieces_is_said_whole(regions):

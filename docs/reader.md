@@ -274,9 +274,14 @@ touchpad](#the-rotor-on-the-touchpad))
     - A message is new if its element is new: two «ok» in a row are both said. If the page draws everything again, the
       texts are compared.
     - A text that changes is said, unless the page asks for the additions only (`aria-relevant="additions"`). A very
-      short part is said whole: «2 a 3», not «3».
+      short part is said whole: «2 a 3», not «3»; in a longer one a number is said with the text before it. Of a long
+      text that grows, such as the answer of an AI, only what was added.
+    - If the texts roll through the same rows (two lines of subtitles, the last calls), only the one that comes in.
     - What is removed is never said, not even with `aria-relevant="removals"` or `"all"`.
     - A part with `aria-atomic="true"` is always said whole.
+    - Limits. A message drawn again with the same text is said again: nothing tells it from a new one. On Windows a
+      chat drawn again without one of its messages is read again, as a form that finds the same errors. With the
+      additions only, a text put in place of another in a paragraph of its own is silent, even if it is a new message.
   - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus

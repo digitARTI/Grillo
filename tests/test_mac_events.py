@@ -1300,6 +1300,38 @@ def test_a_text_that_changes_is_silent_if_only_the_additions_are_relevant(quick,
         assert says(regions, el) == said
 
 
+@pytest.mark.parametrize("relevant", (None, "additions"))
+def test_a_message_right_in_a_box_that_loses_another_one_is_said(quick, regions, relevant):
+    el, box = region(AXARIARelevant=relevant), group("Ciao a tutti", "sta scrivendo")
+    says_nodes(regions, el, box)
+    box.children = [box.children[0], Node("AXStaticText", AXValue="Eccomi")]
+    assert says(regions, el) == ["Eccomi"]
+    box.children = [box.children[1], Node("AXLink", AXTitle="Una foto")]
+    assert says(regions, el) == ["Una foto"]
+
+
+def test_a_form_that_finds_the_same_error_is_heard(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 0.2)
+    el, title = region(), group("Controlla il modulo")
+    says_nodes(regions, el, title, group("Il nome manca"))
+    assert says_nodes(regions, el, title, group("Il nome manca")) == ["Il nome manca"]
+
+
+@pytest.mark.parametrize("relevant", (None, "additions"))
+@pytest.mark.parametrize("length", (2, 300))
+@pytest.mark.parametrize("same_text_element", (False, True))
+def test_texts_that_roll_through_the_same_rows_say_the_new_one(quick, regions, relevant, length, same_text_element):
+    el, lines = region(AXARIARelevant=relevant), [group(f"Riga {i}") for i in range(length)]
+    says_nodes(regions, el, *lines)
+    for turn in (1, 2):
+        for i, line in enumerate(lines, turn):
+            if same_text_element:
+                line.children[0].values["AXValue"] = f"Riga {i}"
+            else:
+                line.children = [Node("AXStaticText", AXValue=f"Riga {i}")]
+        assert says(regions, el) == [f"Riga {length + turn - 1}"]
+
+
 def test_the_opening_of_a_long_region_is_said_when_it_is_replaced(quick, regions):
     el = region()
     assert says(regions, el, *[f"Uno {i}" for i in range(300)])[0].startswith("Uno 0 Uno 1 ")

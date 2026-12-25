@@ -125,13 +125,13 @@ def _names(el, repeated=frozenset({"AXStaticText"})):
     return ((role, name) for role, name, _path in _named(el, repeated))
 
 
-def _named(el, repeated, most: int | None = None, backwards: bool = False, seen: tuple[set, set] | None = None):
+def _named(el, repeated, most: int | None = None, backwards: bool = False, seen: tuple[set, set, set] | None = None):
     """(role, name, path) of the element and of those inside it, in order, with the rules of _read: a text that the name of
     a link, a button or a heading already says is left out, as anything else with a role in `repeated`. At most
     `most` elements are read, if given; backwards, from the end. An app that does not answer in time raises ax.Hung.
 
     With `seen`, the path is the identities of the elements from el, left out, down to this one; the first set gets all
-    those met, the second those looked into. Without, it is ()."""
+    those met, the second those looked into, the third the texts alone in their element. Without, it is ()."""
     stack, count = [(el, False, ())], 0
     while stack and (most is None or count < most):
         el, said, path = stack.pop()
@@ -143,6 +143,8 @@ def _named(el, repeated, most: int | None = None, backwards: bool = False, seen:
             continue
         if seen:
             seen[1].update(path[-1:])
+            if role != "AXStaticText":
+                seen[2].difference_update(path[-1:])
         if role in _NEVER or (said and role in repeated):
             continue
         name = _entry(el, values).name
@@ -152,6 +154,8 @@ def _named(el, repeated, most: int | None = None, backwards: bool = False, seen:
             inside = [(child, said, (*path, ax.identity(child)) if seen else ()) for child in children or []]
             if seen:
                 seen[0].update(its_path[-1] for _child, _said, its_path in inside)
+                if len(inside) == 1 and path:  # if it is a text: known when it is looked into
+                    seen[2].add(inside[0][2][-1])
             stack.extend(inside if backwards else reversed(inside))
 
 
@@ -186,7 +190,7 @@ def _cell_text(cell) -> str:
 def region_reading(el, characters: int, elements: int) -> RegionReading:
     """What is in a live region: its texts and the names of its links, buttons, headings and images. Of a long one only
     the two ends: at most that many elements from each, and that many characters at the start."""
-    listed, visited = seen = set(), set()
+    listed, visited, alone = seen = set(), set(), set()
     pieces, role = [], None
     for role, name, path in _named(el, _IN_REGION, elements, backwards=True, seen=seen):
         if name and role in _IN_REGION:
@@ -213,7 +217,7 @@ def region_reading(el, characters: int, elements: int) -> RegionReading:
         if gap is not None:
             pieces[:0] = opening
     start = " ".join(piece.text for piece in pieces[:gap])[:characters].rstrip()
-    return RegionReading(pieces, start, listed, visited, gap)
+    return RegionReading(pieces, start, listed, visited, alone, gap)
 
 
 def _cell_around(el) -> tuple:
