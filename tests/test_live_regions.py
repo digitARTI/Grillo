@@ -4,6 +4,7 @@
 UI Automation elements, so it runs on every system."""
 
 import itertools
+import random
 import time
 from types import SimpleNamespace
 
@@ -319,7 +320,8 @@ def test_a_link_alone_in_a_box_put_in_place_of_another_is_said(regions):
     def box(words):
         return Node(children=[Node(LINK, words)], rid=(7,), control=False)
 
-    assert said_after(regions, [block("News"), box("one")], [block("News"), box("two")], aria=ADDITIONS) != []
+    title = block("News")
+    assert said_after(regions, [title, box("one")], [title, box("two")], aria=ADDITIONS) == ["two"]
 
 
 @pytest.mark.parametrize("values", ({}, {"aria": "live=assertive", "live": 2}, {"aria": ADDITIONS}))
@@ -365,6 +367,50 @@ def test_texts_that_change_place_in_no_clear_way_are_said_also_with_additions_al
     assert "four" in said_after(regions, rows(before, how), rows(after, how), aria=ADDITIONS)[0]
 
 
+@both_ways
+@pytest.mark.parametrize("how", ("changed", "put"))
+@pytest.mark.parametrize("count, pieces", [(600, 1), (5000, 1), (400, 3)])
+def test_texts_that_roll_through_many_rows_say_the_new_one(regions, count, pieces, how, aria):
+    def log(start):
+        return [f"{'line' if n == 0 else 'part'} {i} {n}" for i in range(start, start + count) for n in range(pieces)]
+
+    new = " ".join(log(1)[-pieces:])
+    assert said_after(regions, rows(log(0), how), rows(log(1), how), aria=aria) == [new]
+
+
+@pytest.mark.parametrize("before, after", [("one two", "two three two four"), ("one two three two", "two four five six")])
+def test_texts_kept_in_two_places_are_all_said(regions, before, after):
+    """Nothing tells which one is new."""
+    assert said_after(regions, rows(before.split(), "changed"), rows(after.split(), "changed")) == [after]
+
+
+@both_ways
+@pytest.mark.parametrize("how", ("changed", "put"))
+def test_texts_that_roll_while_one_is_corrected_say_the_two_in_a_long_region(regions, how, aria):
+    before = [f"message {i}" for i in range(300)]
+    after = [*before[1:], "hello"]
+    after[150] = "message corrected"
+    assert said_after(regions, rows(before, how), rows(after, how), aria=aria) == ["message corrected hello"]
+
+
+@pytest.mark.parametrize("make", (lambda i: "ok", lambda i: "ok" if i % 2 else "no", lambda i: "ok" if i * i % 7 < 3 else "no",
+                                  lambda i: "ok" if random.Random(i).random() < 0.5 else "no"))
+@pytest.mark.parametrize("how", ("changed", "put", "drawn again"))
+@pytest.mark.parametrize("count", (500, 5000))
+def test_many_equal_texts_cost_little(make, how, count):
+    """The time of the comparison alone, at its worst: the keys wait for whoever holds Python."""
+    def look(texts, drawn):
+        first = 100 if how != "drawn again" else drawn * 100_000
+        return events._region_reading(region(*rows(texts, how, first)), True)
+
+    texts = [make(i) for i in range(count)]
+    region_text, after = events.RegionText(), look([*texts[1:], "ok"], 2)
+    region_text.news(look(texts, 1), False)
+    start = time.perf_counter()
+    region_text.news(after, False)
+    assert time.perf_counter() - start < 0.2
+
+
 @pytest.mark.parametrize("how", ("changed", "put"))
 def test_the_times_of_two_messages_are_not_texts_that_roll(regions, how):
     def chat(*times):
@@ -383,6 +429,26 @@ def test_an_answer_that_grows_in_one_element_says_what_was_added(regions, aria):
     start = "Here is a long answer about the weather of today and of tomorrow in the"
     states = [rows([start + more], "changed") for more in (" no", " north", " north: rain", " north: rain, then sun")]
     assert said_after(regions, rows([start], "changed"), *states, aria=aria) == ["no", "north", "north: rain", "rain, then sun"]
+
+
+@both_ways
+@pytest.mark.parametrize("cursor", ("|", "▌", " ▌", "..."))
+def test_an_answer_that_grows_before_a_cursor_says_what_was_added(regions, aria, cursor):
+    start = "Here is a long answer about the weather of today and of tomorrow in the"
+    states = [rows([start + more], "changed") for more in (" no" + cursor, " north. Rain" + cursor, " north. Rain now" + cursor,
+                                                           " north. Rain now")]
+    said = said_after(regions, rows([start + cursor], "changed"), *states, aria=aria)
+    assert [words.removesuffix(cursor) for words in said] == ["no", "north. Rain", "now"]  # the cursor that goes is not news
+
+
+def test_dots_that_move_are_not_an_answer_that_grows(regions):
+    states = [rows(["Anna is typing" + "." * n], "changed") for n in (1, 2, 3, 1)]
+    assert said_after(regions, *states, aria=ADDITIONS) == []
+
+
+def test_the_end_of_a_long_text_that_changes_is_said(regions):
+    start = "How the people who tried the place this year have voted for it, all of them: "
+    assert said_after(regions, rows([start + "★★☆"], "changed"), rows([start + "★★★"], "changed")) == [start + "★★★"]
 
 
 def test_a_short_text_that_grows_is_said_whole(regions):
@@ -420,6 +486,21 @@ def test_what_comes_next_to_the_part_not_read_is_not_new(after, said):
     region_text = events.RegionText()
     region_text.news(reading([*"abc", *"xyz"], 3), False)
     assert region_text.news(reading(after, 3), False) == said
+
+
+@pytest.mark.parametrize("before, after, said", [
+    (["a1", "a2", "a3", "z1", "z2", "z3"], ["a2", "a3", "a4", "z2", "z3", "new"], "new"),    # a4 was not read
+    (["a1", "a2", "a3", "z1", "z2", "z3"], ["new", "a1", "a2", "y9", "z1", "z2"], "new"),    # nor was y9
+    (["a1", "a2", "a3", "z1", "z2", "z3"], ["a2", "ax", "a4", "z2", "zx", "new"], "zx new")])  # one corrected at each end
+def test_rows_that_roll_next_to_the_part_not_read(before, after, said):
+    def look(texts):
+        pieces = [events.RegionPiece(f"{words} {'long ' * 25}".strip(), (i,)) for i, words in enumerate(texts)]
+        return events.RegionReading(pieces, "all", set(range(6)), set(range(6)), gap=3)
+
+    region_text = events.RegionText()
+    region_text.news(look(before), False)
+    heard = region_text.news(look(after), False, texts=False)
+    assert [word for word in heard.split() if word != "long"] == said.split()
 
 
 def test_too_many_texts_are_not_compared_in_their_order(monkeypatch):

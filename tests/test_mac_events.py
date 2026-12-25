@@ -1310,6 +1310,13 @@ def test_a_message_right_in_a_box_that_loses_another_one_is_said(quick, regions,
     assert says(regions, el) == ["Una foto"]
 
 
+def test_a_link_alone_in_a_box_put_in_place_of_another_is_said(quick, regions):
+    el, box = region(AXARIARelevant="additions"), Node("AXGroup", children=[Node("AXLink", AXTitle="Uno")])
+    says_nodes(regions, el, group("Le ultime notizie"), box)
+    box.children = [Node("AXLink", AXTitle="Due")]
+    assert says(regions, el) == ["Due"]
+
+
 def test_a_form_that_finds_the_same_error_is_heard(quick, regions, monkeypatch):
     monkeypatch.setattr(events, "REGION_REPEATED", 0.2)
     el, title = region(), group("Controlla il modulo")

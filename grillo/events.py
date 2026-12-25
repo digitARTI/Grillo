@@ -15,6 +15,7 @@ import ctypes
 import functools
 import logging
 import queue
+import re
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ from collections import Counter
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from os.path import commonprefix
 from typing import Callable, NamedTuple
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
@@ -1393,8 +1395,8 @@ class RegionReading:
 _THERE, _NEW, _REPLACES, _DRAWN_AGAIN = "there", "new", "replaces", "drawn again"
 _TEXT_CHANGED, _GROWN, _UNSURE = "changed", "grown", "unsure"  # another text in the same element; unsure: perhaps moved
 _REGION_BRIEF = 60  # characters: a region as short as "2 a 3" is said whole when a part of it changes
+_SIGNS_AT_THE_END = re.compile(r"[\W_]+$")
 _REGION_COMPARED = 250_000  # pairs of texts compared in their order at most
-_REGION_ROWS = 1000  # texts looked at, at most, to tell if they roll through the same rows
 
 
 class RegionText:
@@ -1467,7 +1469,7 @@ def _compared(before: RegionReading, now: RegionReading) -> tuple[list[str], dic
             place = pairs[i]
             was = before.pieces[place]
             if was.text != piece.text:
-                states.append(_GROWN if piece.text.startswith(was.text) else _TEXT_CHANGED)
+                states.append(_written(was.text, piece.text))
             else:
                 states.append(_THERE if was.path[-1] == piece.path[-1] else _DRAWN_AGAIN)
         elif _first_new(piece.path, before) is None:
@@ -1502,30 +1504,49 @@ def _same_elements(before: RegionReading, now: RegionReading) -> dict[int, int]:
     return pairs
 
 
+def _written(before: str, now: str) -> str:
+    """How a text is that took the place of another in the same element. An answer that is being written can end with a
+    cursor ("text|"): the signs at the end do not count."""
+    old, new = (_SIGNS_AT_THE_END.sub("", text) for text in (before, now))
+    if old and new.startswith(old):
+        if len(new) > len(old):
+            return _GROWN
+        if len(old) > _REGION_BRIEF and (before.startswith(now) or now.startswith(before)):
+            return _THERE  # the cursor that comes or goes: not worth a long text said again
+    return _TEXT_CHANGED
+
+
 def _look_at_rows(before: RegionReading, now: RegionReading, pairs: dict[int, int], states: list[str]) -> None:
     """Texts that roll through the same elements (two lines of subtitles, the last calls): only what comes in is new.
     Looked for between two pieces that stayed as they were, with a text found nowhere else."""
     texts, old = [p.text for p in now.pieces], [p.text for p in before.pieces]
     times, old_times = Counter(texts), Counter(old)
     fixed = {i: was for i, was in pairs.items() if texts[i] == old[was] and times[texts[i]] == old_times[texts[i]] == 1}
+    long = now.gap is not None or len(now.text()) > _REGION_CHARACTERS
     rows, old_rows = _between(len(texts), fixed, now.gap), _between(len(old), {i: i for i in fixed.values()}, before.gap)
     for key, those in rows.items():
         changed = [i for i in those if states[i] in (_TEXT_CHANGED, _GROWN)]
         if not changed:
             continue
         was, is_now = [old[i] for i in old_rows.get(key, ())], [texts[i] for i in those]
-        found = _rolled(was, is_now) if len(was) + len(is_now) <= _REGION_ROWS else None
+        found, known = _rolled(was, is_now), set(was)
+        # Next to the part not read, what comes in can be an old one that was not read last time.
+        both_in_part = now.gap is not None and before.gap is not None
+        at_the_end, at_the_start = (both_in_part and those[-1] == now.gap - 1), (both_in_part and those[0] == now.gap)
         if found is None:
+            if not any(texts[i] in known for i in changed):
+                continue
+            # Moved in some other way: said also if only the additions are. In a long region only those not known.
             for i in changed:
-                if texts[i] in was:  # moved in some other way: said also if only the additions are
-                    for other in changed:
-                        states[other] = _UNSURE
+                states[i] = _THERE if long and texts[i] in known else _UNSURE
+            next_to_it = reversed(those) if at_the_end else those if at_the_start else ()
+            for i in next_to_it:
+                if texts[i] in known:
                     break
+                states[i] = _THERE
             continue
         start, end = found
-        # Next to the part not read, what comes in can be an old one that was not read last time.
-        unread = now.gap is not None and before.gap is not None and \
-            (end == len(those) if those[-1] == now.gap - 1 else start == 0 and those[0] == now.gap)
+        unread = (at_the_end and end == len(those)) or (at_the_start and start == 0)
         for n, i in enumerate(those):
             states[i] = _NEW if start <= n < end and not unread else _THERE
 
@@ -1548,25 +1569,52 @@ def _rolled(before: list[str], now: list[str]) -> tuple[int, int] | None:
     first = next((i for i in range(shortest) if before[i] != now[i]), shortest)
     last = next((i for i in range(shortest - first) if before[-1 - i] != now[-1 - i]), shortest - first)
     old, new = before[first:len(before) - last], now[first:len(now) - last]
-    for dropped in range(1, len(old)):
-        # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
-        up, down = old[dropped:], old[:-dropped]
-        if new[:len(up)] == up and _times(up, old) == _times(up, new) == 1:
-            return first + len(up), first + len(new)
-        if new[-len(down):] == down and _times(down, old) == _times(down, new) == 1:
-            return first, first + len(new) - len(down)
+    if not old or not new:
+        return None
+    up, down = _overlap(new, old), _overlap(old, new)  # how many texts of old are at the start, or at the end, of new
+    # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only. A shorter run than
+    # the longest is never in one place only: it is also at the other end of the longest.
+    for kept, run in sorted(((up, new[:up]), (down, old[:down])), key=lambda one: -one[0]):
+        if kept and _times(run, old) == _times(run, new) == 1:
+            return (first + kept, first + len(new)) if run == new[:kept] else (first, first + len(new) - kept)
     return None
 
 
+def _overlap(run: list[str], pieces: list[str]) -> int:
+    """How many texts, at most, are both at the start of `run` and at the end of `pieces`."""
+    return _found(run, pieces)[0]
+
+
 def _times(run: list[str], pieces: list[str]) -> int:
-    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
+    return _found(run, pieces)[1]
+
+
+def _found(run: list[str], pieces: list[str]) -> tuple[int, int]:
+    """How many texts of the start of `run` are at the end of `pieces`, and how many times the whole of it is there.
+    Each text is looked at once or twice, also when they are all equal (Knuth, Morris and Pratt)."""
+    back, k = [0] * len(run), 0  # for each start of run, the longest shorter one that is also at its end
+    for i in range(1, len(run)):
+        while k and run[i] != run[k]:
+            k = back[k - 1]
+        k += run[i] == run[k]
+        back[i] = k
+    k = times = 0
+    for piece in pieces:
+        if k == len(run):
+            k = back[k - 1]
+        while k and piece != run[k]:
+            k = back[k - 1]
+        k += piece == run[k]
+        times += k == len(run)
+    return k, times
 
 
 def _grown_from(before: str, now: str) -> int:
     """Where what was added to a long text starts, with the word that was not finished."""
     if len(before) <= _REGION_BRIEF:
         return 0
-    return len(before) + 1 if now[len(before)] == " " else before.rfind(" ") + 1
+    same = len(commonprefix((before, now)))
+    return same + 1 if now[same:same + 1] == " " else now.rfind(" ", 0, same) + 1
 
 
 def _first_new(path: tuple, reading: RegionReading) -> int | None:

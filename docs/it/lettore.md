@@ -281,7 +281,8 @@ touchpad](#il-rotore-sul-touchpad))
       ridisegna tutto, si confrontano i testi.
     - Un testo che cambia si sente, a meno che la pagina non chieda solo le aggiunte (`aria-relevant="additions"`).
       Una parte molto breve si sente intera: «2 a 3», non «3»; in una più lunga un numero si sente con il testo che
-      lo precede. Di un testo lungo che cresce, come la risposta di un'IA, si sente solo quello che si è aggiunto.
+      lo precede. Di un testo lungo che cresce, come la risposta di un'IA, si sente solo quello che si è aggiunto,
+      anche se finisce con un cursore («testo|»).
     - Se i testi scorrono nelle stesse righe (due righe di sottotitoli, le ultime chiamate), si sente solo quello che
       entra.
     - Quello che sparisce non si dice mai, nemmeno con `aria-relevant="removals"` o `"all"`.
@@ -289,7 +290,8 @@ touchpad](#il-rotore-sul-touchpad))
     - Limiti. Un messaggio ridisegnato con lo stesso testo si sente di nuovo: niente lo distingue da uno nuovo. Su
       Windows una chat ridisegnata con un messaggio in meno è riletta, come un modulo che ritrova gli stessi errori.
       Con le sole aggiunte, un testo messo al posto di un altro in un paragrafo tutto suo tace, anche se è un messaggio
-      nuovo.
+      nuovo: è quello che chiede la pagina. In una parte di oltre 600 caratteri un avviso messo al posto di uno identico
+      tace. La prima volta che una parte cambia si sente tutta, anche se è stato solo tolto qualcosa.
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
