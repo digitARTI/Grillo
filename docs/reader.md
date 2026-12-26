@@ -254,7 +254,7 @@ touchpad](#the-rotor-on-the-touchpad))
     as it is there.
   - Measures without keys: `tools\measure_page.py`.
   - Live regions, the parts of a page that change by themselves, are read when they change, as on the Mac (below):
-    only what was added at the end, and the urgent ones interrupt the voice. Of a text too long to be said whole
+    only what is new, and the urgent ones interrupt the voice. Of a text too long to be said whole
     (about 600 characters) you hear the opening, how many items were skipped («3 items skipped») and the last one;
     a long paragraph that does not fit is said in part, then «Text cut short». The first time a log (`role="log"`)
     changes you hear only its last entry: nothing says what was already there.
@@ -268,9 +268,23 @@ touchpad](#the-rotor-on-the-touchpad))
   Ctrl + Option + arrows instead of Ctrl + Alt.
   - The first keys work after about 0.1 seconds on a GitHub page, half a second on a Wikipedia page of 27,000
     elements.
-  - Live regions, the parts of a page that change by themselves, are read when they change. If something was added at
-    the end, as in a chat, you hear only that; if it is too long, also how many items were skipped. The urgent ones
-    interrupt the voice.
+  - Live regions, the parts of a page that change by themselves, are read when they change. You hear only what is new,
+    at the top, in the middle or at the end, in the order of the page; if it is too long, also how many items were
+    skipped. The urgent ones interrupt the voice.
+    - A message is new if its element is new: two «ok» in a row are both said. If the page draws everything again, the
+      texts are compared.
+    - A text that changes is said, unless the page asks for the additions only (`aria-relevant="additions"`). A very
+      short part is said whole: «2 a 3», not «3»; in a longer one a number is said with the text before it. Of a long
+      text that grows, such as the answer of an AI, only what was added, also if it ends with a cursor («text|»).
+    - If the texts roll through the same rows (two lines of subtitles, the last calls), only the one that comes in.
+    - What is removed is never said, not even with `aria-relevant="removals"` or `"all"`.
+    - A part with `aria-atomic="true"` is always said whole.
+    - Limits. A message drawn again with the same text is said again: nothing tells it from a new one. If a message
+      goes and one with the same text comes in the same change, the new one can be silent. On Windows a
+      chat drawn again without one of its messages is read again, as a form that finds the same errors. With the
+      additions only, a text put in place of another in a paragraph of its own is silent, even if it is a new message:
+      it is what the page asks for. In a part of more than 600 characters a notice put in place of an identical one is
+      silent. The first time a part changes you hear all of it, even if something was only removed.
   - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus

@@ -9,6 +9,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
   notices of the updates. The dots of a version now reach every voice in words, «zero point 2 point 19», wherever it is
   written (Firefox 145.0.2, 10.0.19045, a network address, a file name), also in the installer. On the screen and in
   braille nothing changes; dates, times, amounts and decimal numbers are said as before.
+- Live regions (the parts of a page that change by themselves, such as a chat), on Windows and on the Mac: you hear only
+  what is new, at the top, in the middle or at the end. A short chat is no longer read again when «is typing» goes away,
+  a message is deleted or a time changes. Two equal messages in a row are both said. A page that asks for the additions
+  only (`aria-relevant="additions"`) no longer says the texts that change. What is removed is never said.
 
 ## 0.2.19 (2026-12-23)
 

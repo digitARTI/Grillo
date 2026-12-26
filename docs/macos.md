@@ -59,7 +59,8 @@ on a Mac with Apple silicon: the first text after about 0.5-0.8 seconds, the rev
   Enter puts the focus there.
 - In tables **Ctrl + Option + arrows** move one cell at a time. When the column changes you hear its header first.
 - The parts of a page that change by themselves (live regions: a notice, a new message in a chat) are read when they
-  change. The urgent ones interrupt what is being said.
+  change: only what is new, wherever it is. The urgent ones interrupt what is being said. The rules are in
+  [reader.md](reader.md).
 - The letters are Grillo's only with the focus in the page: in the address bar, in a menu and in another app they
   do what they always do.
 - The start of the page is read first, so the keys work before the rest is there: after about 0.1 seconds on a

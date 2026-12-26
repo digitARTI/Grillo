@@ -41,7 +41,8 @@ from .. import command_gate, unexpected
 from ..app_modules import programs
 from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
-from ..events import REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionText, _REGION_CHARACTERS, _REGION_ELEMENTS
+from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReading, RegionText, _REGION_CHARACTERS,
+                      _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
 from . import ax, load_now
 
@@ -1186,8 +1187,8 @@ class Announcements(_Notifications):
     on_notification(text, pid, activity, instant, interrupt), if given, gets them in place of on_announcement, with
     the text intact and interrupt when the app gave them high priority.
 
-    The live regions of the web pages go the same way, with interrupt if they are assertive: what was added at
-    the end of the region, or its whole text if it changed otherwise or is atomic. A region is read once it settles
+    The live regions of the web pages go the same way, with interrupt if they are assertive: what is new
+    in the region, or its whole text if it is atomic. A region is read once it settles
     (REGION_SETTLE) and speaks at most every REGION_EVERY. The browsers say all the regions of a
     page as created when it loads: then only an assertive one with a text speaks.
 
@@ -1245,13 +1246,12 @@ class Announcements(_Notifications):
             return
         if found is None:
             return
-        pieces, opening, assertive, atomic = found
-        text = region.news(pieces, opening, atomic)
-        region.pieces, region.opening = pieces, opening
+        now_in_it, assertive, atomic, texts = found
+        text = region.news(now_in_it, atomic, texts)
         if region.created and not assertive:
             region.text = ""
             return
-        if not text or (text == region.text and now - region.said < REGION_REPEATED):
+        if not text or (text == region.text and not region.added and now - region.said < REGION_REPEATED):
             return
         region.text, region.said = text, time.perf_counter()
         if self.on_notification:
@@ -1277,16 +1277,17 @@ class Announcements(_Notifications):
             self.on_announcement(" ".join(text.split()), pid, t)
 
 
-def _region_here(el) -> tuple[tuple[str, ...], str, bool, bool] | None:
-    """The pieces of a live region (of a long one, those at its end) and its opening, whether it is assertive and
-    whether it is atomic. None if it is silent: off, busy or gone."""
+def _region_here(el) -> tuple[RegionReading, bool, bool, bool] | None:
+    """What is in a live region, whether it is assertive, whether it is atomic and whether the texts that change in it
+    are said. None if it is silent: off, busy or gone."""
     from . import web  # here: web imports this module
 
     for _attempt in range(2):  # the app can answer, and that question fail all the same
         if ax.answer(el, "AXRole") is None:  # asked alone: an app that hangs raises ax.Hung at once
             return None
-        role, subrole, live, busy, atomic = ax.attrs(el, ["AXRole", "AXSubrole", "AXARIALive", "AXElementBusy",
-                                                          "AXARIAAtomic"])
+        role, subrole, live, busy, atomic, relevant = ax.attrs(el, ["AXRole", "AXSubrole", "AXARIALive",
+                                                                    "AXElementBusy", "AXARIAAtomic",
+                                                                    "AXARIARelevant"])
         if role is not None:
             break
     else:
@@ -1294,8 +1295,9 @@ def _region_here(el) -> tuple[tuple[str, ...], str, bool, bool] | None:
     if live == "off" or busy:
         return None
     try:
-        pieces = web.region_end(el, _REGION_ELEMENTS)
+        reading = web.region_reading(el, _REGION_CHARACTERS, _REGION_ELEMENTS)
     except LookupError:
         return None
-    opening = web.region_opening(el, _REGION_CHARACTERS, _REGION_ELEMENTS)
-    return pieces, opening, live == "assertive" or (not live and subrole == _ALERT), bool(atomic)
+    alert = subrole == _ALERT
+    return (reading, live == "assertive" or (not live and alert), alert if atomic is None else bool(atomic),
+            texts_are_relevant(ax.text(relevant)))
