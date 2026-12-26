@@ -1395,7 +1395,7 @@ class RegionReading:
 _THERE, _NEW, _REPLACES, _DRAWN_AGAIN = "there", "new", "replaces", "drawn again"
 _TEXT_CHANGED, _GROWN, _UNSURE = "changed", "grown", "unsure"  # another text in the same element; unsure: perhaps moved
 _REGION_BRIEF = 60  # characters: a region as short as "2 a 3" is said whole when a part of it changes
-_SIGNS_AT_THE_END = re.compile(r"[\W_]+$")
+_CURSOR = re.compile(r"\s*([|_▏▎▍▌▋▊▉█▮]|\.+|…)$")
 _REGION_COMPARED = 250_000  # pairs of texts compared in their order at most
 
 
@@ -1506,14 +1506,11 @@ def _same_elements(before: RegionReading, now: RegionReading) -> dict[int, int]:
 
 def _written(before: str, now: str) -> str:
     """How a text is that took the place of another in the same element. An answer that is being written can end with a
-    cursor ("text|"): the signs at the end do not count."""
-    old, new = (_SIGNS_AT_THE_END.sub("", text) for text in (before, now))
-    if old and new.startswith(old):
-        if len(new) > len(old):
-            return _GROWN
-        if len(old) > _REGION_BRIEF and (before.startswith(now) or now.startswith(before)):
-            return _THERE  # the cursor that comes or goes: not worth a long text said again
-    return _TEXT_CHANGED
+    cursor ("text|") or with dots: they do not count."""
+    old, new = (_CURSOR.sub("", text) for text in (before, now))
+    if new == old:
+        return _THERE
+    return _GROWN if new.startswith(old) else _TEXT_CHANGED
 
 
 def _look_at_rows(before: RegionReading, now: RegionReading, pairs: dict[int, int], states: list[str]) -> None:
@@ -1522,7 +1519,7 @@ def _look_at_rows(before: RegionReading, now: RegionReading, pairs: dict[int, in
     texts, old = [p.text for p in now.pieces], [p.text for p in before.pieces]
     times, old_times = Counter(texts), Counter(old)
     fixed = {i: was for i, was in pairs.items() if texts[i] == old[was] and times[texts[i]] == old_times[texts[i]] == 1}
-    long = now.gap is not None or len(now.text()) > _REGION_CHARACTERS
+    long = len(now.text()) > _REGION_CHARACTERS
     rows, old_rows = _between(len(texts), fixed, now.gap), _between(len(old), {i: i for i in fixed.values()}, before.gap)
     for key, those in rows.items():
         changed = [i for i in those if states[i] in (_TEXT_CHANGED, _GROWN)]
@@ -1536,14 +1533,15 @@ def _look_at_rows(before: RegionReading, now: RegionReading, pairs: dict[int, in
         if found is None:
             if not any(texts[i] in known for i in changed):
                 continue
-            # Moved in some other way: said also if only the additions are. In a long region only those not known.
-            for i in changed:
-                states[i] = _THERE if long and texts[i] in known else _UNSURE
-            next_to_it = reversed(those) if at_the_end else those if at_the_start else ()
-            for i in next_to_it:
-                if texts[i] in known:
-                    break
-                states[i] = _THERE
+            # Moved in some other way: said also if only the additions are. In a long region only what is new by the
+            # order of the texts, wherever it came: also in a row that had the same text.
+            if long:
+                in_order = _drawn_again(was, is_now, None, len(is_now) if at_the_end else 0 if at_the_start else None)
+                for i, state in zip(those, in_order):
+                    states[i] = _THERE if state == _DRAWN_AGAIN else state
+            else:
+                for i in changed:
+                    states[i] = _UNSURE
             continue
         start, end = found
         unread = (at_the_end and end == len(those)) or (at_the_start and start == 0)
@@ -1569,9 +1567,13 @@ def _rolled(before: list[str], now: list[str]) -> tuple[int, int] | None:
     first = next((i for i in range(shortest) if before[i] != now[i]), shortest)
     last = next((i for i in range(shortest - first) if before[-1 - i] != now[-1 - i]), shortest - first)
     old, new = before[first:len(before) - last], now[first:len(now) - last]
-    if not old or not new:
+    if not new:
         return None
+    if not old:
+        return first, first + len(new)  # put among the others
     up, down = _overlap(new, old), _overlap(old, new)  # how many texts of old are at the start, or at the end, of new
+    if down * 2 < len(old):
+        down = 0  # an "ok" that was the first and is now the last: another one, more than rows that rolled down
     # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only. A shorter run than
     # the longest is never in one place only: it is also at the other end of the longest.
     for kept, run in sorted(((up, new[:up]), (down, old[:down])), key=lambda one: -one[0]):

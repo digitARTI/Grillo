@@ -287,7 +287,8 @@ touchpad](#il-rotore-sul-touchpad))
       entra.
     - Quello che sparisce non si dice mai, nemmeno con `aria-relevant="removals"` o `"all"`.
     - Una parte con `aria-atomic="true"` si sente sempre intera.
-    - Limiti. Un messaggio ridisegnato con lo stesso testo si sente di nuovo: niente lo distingue da uno nuovo. Su
+    - Limiti. Un messaggio ridisegnato con lo stesso testo si sente di nuovo: niente lo distingue da uno nuovo. Se nello
+      stesso cambiamento un messaggio va via e ne arriva uno con lo stesso testo, quello nuovo può tacere. Su
       Windows una chat ridisegnata con un messaggio in meno è riletta, come un modulo che ritrova gli stessi errori.
       Con le sole aggiunte, un testo messo al posto di un altro in un paragrafo tutto suo tace, anche se è un messaggio
       nuovo: è quello che chiede la pagina. In una parte di oltre 600 caratteri un avviso messo al posto di uno identico

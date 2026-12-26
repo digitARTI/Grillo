@@ -279,7 +279,8 @@ touchpad](#the-rotor-on-the-touchpad))
     - If the texts roll through the same rows (two lines of subtitles, the last calls), only the one that comes in.
     - What is removed is never said, not even with `aria-relevant="removals"` or `"all"`.
     - A part with `aria-atomic="true"` is always said whole.
-    - Limits. A message drawn again with the same text is said again: nothing tells it from a new one. On Windows a
+    - Limits. A message drawn again with the same text is said again: nothing tells it from a new one. If a message
+      goes and one with the same text comes in the same change, the new one can be silent. On Windows a
       chat drawn again without one of its messages is read again, as a form that finds the same errors. With the
       additions only, a text put in place of another in a paragraph of its own is silent, even if it is a new message:
       it is what the page asks for. In a part of more than 600 characters a notice put in place of an identical one is

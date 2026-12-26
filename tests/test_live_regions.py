@@ -393,6 +393,61 @@ def test_texts_that_roll_while_one_is_corrected_say_the_two_in_a_long_region(reg
     assert said_after(regions, rows(before, how), rows(after, how), aria=aria) == ["message corrected hello"]
 
 
+@both_ways
+@pytest.mark.parametrize("how", ("changed", "put"))
+@pytest.mark.parametrize("count", (100, 700))
+@pytest.mark.parametrize("change", ("typing", "typing, rows left", "one corrected", "a tick that moves", "the first ok goes"))
+def test_a_message_with_a_known_text_is_said_while_the_rows_roll(regions, change, count, how, aria):
+    """In a long region, with "ok" already in the chat, also in the row where the new one comes."""
+    old = [f"message {i}" for i in range(count)]
+    old[20] = old[50] = "ok"
+    before, after = {
+        "typing": ([*old, "is typing"], [*old[1:], "bye", "ok"]),
+        "typing, rows left": ([*old, "is typing"], [*old, "ok"]),
+        "one corrected": (old, [*old[1:30], "corrected", *old[31:], "ok"]),
+        "a tick that moves": ([*old, "read"], [*old[2:], "bye", "read", "ok"]),
+        "the first ok goes": (["ok", *old, "is typing"], [*old, "bye", "ok"]),
+    }[change]
+    if change == "the first ok goes" and count == 700:
+        pytest.skip("a limit: too many texts to look at their order")
+    if change == "typing, rows left" and aria == ADDITIONS:
+        pytest.skip("a text that changed in its paragraph: the page asks for silence")
+    said = said_after(regions, rows(before, how), rows(after, how), aria=aria)
+    assert len(said) == 1 and said[0].split()[-1] == "ok" and len(said[0]) < 40
+
+
+@both_ways
+def test_a_row_put_among_the_others_is_said(regions, aria):
+    """The page has as many rows as before, and one more at the end."""
+    assert said_after(regions, rows(["one", "two"], "changed"), rows(["one", "between", "two"], "changed"), aria=aria) == ["between"]
+
+
+@pytest.mark.parametrize("before, after, said", [("p q a b", "a b z p", "z p"), ("a b q p", "p z a b", "p z")])
+def test_the_longest_run_kept_tells_how_the_rows_rolled(regions, before, after, said):
+    assert said_after(regions, rows(before.split(), "changed"), rows(after.split(), "changed")) == [said]
+
+
+@both_ways
+def test_a_message_with_the_text_of_the_first_one_that_goes_is_said(regions, aria):
+    """Not rows that rolled down and kept it."""
+    before, after = "ok hello yes yes fine bye typing", "hello yes yes bye ok"
+    assert said_after(regions, rows(before.split(), "changed"), rows(after.split(), "changed"), aria=aria)[0].endswith("ok")
+
+
+def test_a_row_taken_away_from_the_middle_loses_nothing(regions):
+    assert said_after(regions, rows(["one", "two", "three"], "changed"), rows(["one", "three"], "changed")) == ["one three"]
+
+
+def test_the_run_found_in_the_texts_is_the_one_that_is_there():
+    """Against a search that looks at every place."""
+    lists = [list(letters) for n in range(1, 8) for letters in itertools.product("ab", repeat=n)]
+    for run in lists:
+        for pieces in [*lists[:62], *(run + run[k:] for k in range(len(run)))]:
+            overlap = max(k for k in range(min(len(run), len(pieces)) + 1) if k == 0 or run[:k] == pieces[-k:])
+            times = sum(pieces[i:i + len(run)] == run for i in range(len(pieces)))
+            assert events._found(run, pieces) == (overlap, times)
+
+
 @pytest.mark.parametrize("make", (lambda i: "ok", lambda i: "ok" if i % 2 else "no", lambda i: "ok" if i * i % 7 < 3 else "no",
                                   lambda i: "ok" if random.Random(i).random() < 0.5 else "no"))
 @pytest.mark.parametrize("how", ("changed", "put", "drawn again"))
@@ -439,6 +494,23 @@ def test_an_answer_that_grows_before_a_cursor_says_what_was_added(regions, aria,
                                                            " north. Rain now")]
     said = said_after(regions, rows([start + cursor], "changed"), *states, aria=aria)
     assert [words.removesuffix(cursor) for words in said] == ["no", "north. Rain", "now"]  # the cursor that goes is not news
+
+
+@both_ways
+@pytest.mark.parametrize("states, said", [
+    (("20", "20 %"), ["%"]), (("20", "20 €"), ["€"]), (("5", "5 -", "5 - 3"), ["-", "3"]), (("city", "city?"), ["city?"]),
+    (("city", "city 🎉"), ["🎉"]), (("the...", "the... a big dog..."), ["a big dog..."]), (("the...", "the a big dog..."), ["a big dog..."])])
+def test_signs_at_the_end_of_a_long_text_are_said(regions, states, said, aria):
+    start = "Here is a long answer about the weather of today and of tomorrow in "
+    first, *others = [rows([start + end], "changed") for end in states]
+    assert said_after(regions, first, *others, aria=aria) == said
+
+
+@both_ways
+@pytest.mark.parametrize("before, after", [("ok", "ok?"), ("ok", "ok!"), ("|", "Hello"), ("...", "Hello there"), ("20", "20 %")])
+def test_a_short_text_that_ends_in_another_way_is_said(regions, before, after, aria):
+    title = block("A title long enough not to be a very short region at all, here")
+    assert said_after(regions, [title, *rows([before], "changed")], [title, *rows([after], "changed")], aria=aria)[0].endswith(after)
 
 
 def test_dots_that_move_are_not_an_answer_that_grows(regions):
@@ -491,7 +563,8 @@ def test_what_comes_next_to_the_part_not_read_is_not_new(after, said):
 @pytest.mark.parametrize("before, after, said", [
     (["a1", "a2", "a3", "z1", "z2", "z3"], ["a2", "a3", "a4", "z2", "z3", "new"], "new"),    # a4 was not read
     (["a1", "a2", "a3", "z1", "z2", "z3"], ["new", "a1", "a2", "y9", "z1", "z2"], "new"),    # nor was y9
-    (["a1", "a2", "a3", "z1", "z2", "z3"], ["a2", "ax", "a4", "z2", "zx", "new"], "zx new")])  # one corrected at each end
+    (["a1", "a2", "a3", "z1", "z2", "z3"], ["a2", "ax", "a4", "z2", "zx", "new"], "zx new"),  # one corrected at each end
+    (["a1", "a2", "a3", "z1", "z2", "z3"], ["new", "ax", "a1", "y9", "zx", "z1"], "new ax")])
 def test_rows_that_roll_next_to_the_part_not_read(before, after, said):
     def look(texts):
         pieces = [events.RegionPiece(f"{words} {'long ' * 25}".strip(), (i,)) for i, words in enumerate(texts)]
