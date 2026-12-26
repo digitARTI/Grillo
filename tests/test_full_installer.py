@@ -6,6 +6,7 @@ opened. A fake release on a local server, signed with a key made here."""
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,8 @@ import sign_installer  # noqa: E402
 VERSION = "9.0.0"
 NAME = f"Grillo-Setup-{VERSION}-unsigned.exe"
 CONTENT = bytes(range(256)) * 8192   # 2 MB
+pytestmark = pytest.mark.usefixtures("no_thread_left")
+REAL_SLEEP = time.sleep
 
 
 @pytest.fixture
@@ -66,7 +69,8 @@ def site(tmp_path, monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     s.source = aggiorna.Source(f"http://127.0.0.1:{server.server_port}/latest", ("127.0.0.1",), https=False)
-    monkeypatch.setattr(aggiorna.time, "sleep", lambda seconds: None)
+    # Only aggiorna's waits between the tries: aggiorna.time.sleep would be time.sleep for the whole process.
+    monkeypatch.setattr(aggiorna, "time", SimpleNamespace(sleep=lambda seconds: None))
     monkeypatch.setattr(updater, "RESTART_WAIT", 0.0)
     yield s
     server.shutdown()
@@ -84,6 +88,11 @@ def _updater(site, tmp_path, **kw):
 
 def _installer(site):
     return aggiorna.check(site.source, site.keys, 4, "0.2.7").installer
+
+
+def test_the_release_stubs_no_sleep_but_the_downloads(site):
+    """A time.sleep stubbed for the whole process turns every poll loop still alive into a busy one."""
+    assert time.sleep is REAL_SLEEP
 
 
 def test_nothing_is_downloaded_before_a_yes_and_nothing_is_opened_by_itself(site, tmp_path):

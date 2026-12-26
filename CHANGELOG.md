@@ -5,6 +5,12 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- macOS (preview): Grillo can be installed as an app with one command in Terminal, without git or Python. The permissions
+  are given to Grillo; Grillo plus U updates the code and, when the libraries change, the whole package. The app is not
+  signed by Apple and does not start by itself at login ([how to install](docs/macos.md)).
+- macOS from the source code: the app and a copy of the source cannot run together, because they share the settings.
+- On Windows too: if two parts of Grillo fail after an update, Grillo now restarts once, not twice.
+- On Windows too: the packages carry more license texts, among them the LGPL of PySide6 (the Qt libraries).
 - Version numbers: with some Windows voices the «0.2» of «Grillo 0.2.19» was heard as a date («zero febbraio»), at the
   notices of the updates. The dots of a version now reach every voice in words, «zero point 2 point 19», wherever it is
   written (Firefox 145.0.2, 10.0.19045, a network address, a file name), also in the installer. On the screen and in

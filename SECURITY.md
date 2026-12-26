@@ -30,8 +30,9 @@ For example: an update or a model accepted without the right signature or finger
 message that makes the assistant act without the confirmation it should ask for; a standard user who gets administrator
 rights through Grillo; keys or texts of the screen that end up in a log or leave the PC without the user asking.
 
-The limits already known are in [docs/updates.md](docs/updates.md#security) and
-[docs/installer.md](docs/installer.md#risks). That the installer is not signed with a commercial certificate is known too
+The limits already known are in [docs/updates.md](docs/updates.md#security),
+[docs/installer.md](docs/installer.md#risks) and, for the Mac app, [docs/macos.md](docs/macos.md#grillo-goes-on-by-itself).
+That the installer is not signed with a commercial certificate is known too
 ([CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)).
 
 ## In italiano

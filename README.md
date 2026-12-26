@@ -58,7 +58,7 @@ something while the assistant is speaking, the answer stops and then goes on.
 
 ## Project status
 
-Grillo works only on Windows 10 and 11. It is used and tested by its author, and tested in real use by
+Grillo is made for Windows 10 and 11; on macOS there is a [preview](docs/macos.md). It is used and tested by its author, and tested in real use by
 the editorial team of Radio Risorse, in Italy, who are all blind and work with a screen reader every day. Grillo speaks and writes English and
 Italian: it follows the Windows display language (Italian if Windows is in Italian, English otherwise), and you can
 choose the language in the settings. The documentation is in English, and the user guide is also
@@ -116,6 +116,17 @@ even without internet.
 
 On Windows Grillo never downloads a model you did not ask for. More in
 [docs/installer.md](docs/installer.md#voices-and-models-on-request).
+
+### On a Mac (preview)
+
+Open Terminal, paste this line and press Return:
+
+```
+curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
+```
+
+It works with the releases after 0.2.19. The app is not signed by Apple. Read [Grillo on macOS](docs/macos.md) first: the
+permissions are turned on by hand, and not everything of Windows is there.
 
 ### From the source code
 
@@ -229,7 +240,7 @@ another reader already open.
 - [Security](SECURITY.md): how to report a problem in private.
 - [Compatibility contracts](docs/compat-contracts.md): the names that stay on disk from Grillo 0.1.x, and what
   happens to each one.
-- [Grillo on macOS](docs/macos.md): a preview, only from the source code: the assistant and part of the screen reader.
+- [Grillo on macOS](docs/macos.md): a preview, installed as an app with one command or run from the source code.
 - The user guide in Italian: [docs/it](docs/it/lettore.md).
 
 ## Contributing

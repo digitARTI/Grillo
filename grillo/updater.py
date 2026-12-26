@@ -26,6 +26,7 @@ from typing import Callable
 
 from . import aggiorna, download_voices, install_mode, system_task
 from .i18n import _, ngettext
+from .mac import app_install
 from .settings import read
 
 log = logging.getLogger("grillo.updater")
@@ -45,15 +46,36 @@ class Updater:
                  voices_folder: Path | None = None, open_item=None,
                  open_installer: Callable[[Path], object] | None = None, installer_folder: Path | None = None,
                  may_install: Callable[[], bool] = lambda: True,
-                 wanted_voices: Callable[[], set[str]] | None = None):
+                 wanted_voices: Callable[[], set[str]] | None = None,
+                 give_up: Callable[[], None] | None = None,
+                 hold_assistant: Callable[[bool], None] = lambda on: None):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
         self.mode = mode or (lambda: read("updates.mode"))
         self.voices_folder, self.open_item = voices_folder, open_item
         self.open_installer, self.may_install = open_installer, may_install
         self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
+        # A Mac installed as an app: closes Grillo without asking the app's launcher to start it again. None elsewhere.
+        self.give_up = give_up
+        # True: the assistant starts nothing new (a Mac's install script is about to close Grillo). False: as before.
+        self.hold_assistant = hold_assistant
+        # Whether the version on trial was marked as not working before this Grillo started: then the start that
+        # should have put the old one back did not manage to. Read now, not in fail(): the mark fail() finds may be
+        # the one written a moment ago by this same Grillo (another fail(), or a rollback asked from the menu).
+        self._failed_before_start = False
+        if give_up is not None:
+            try:
+                self._failed_before_start = aggiorna.marked_failed(root)
+            except Exception:
+                log.exception("The update trial cannot be read")
+        self._fail_lock = threading.Lock()
+        self._failing = False   # a fail() of this Grillo already acts: the others (one per process that gave up) do nothing
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
+        # A Mac's package goes beside the other updates, in the app's root: not where macOS clears old files, and the
+        # uninstall takes it away.
+        self.mac_folder = installer_folder or aggiorna._cart(root) / "mac-package"
+        self._mac_marker = aggiorna._cart(root) / "mac-install.json"  # an install started, and not yet known to be done
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
         self._opened = None                            # the process of the installer, once open
         self._percent: int | None = None               # of the installer being downloaded
@@ -96,7 +118,18 @@ class Updater:
     def fail(self) -> None:
         """The version just installed does not work: on restart the previous one comes back."""
         try:
-            if not aggiorna.mark_failed(self.root):
+            with self._fail_lock:  # the reader and the interface may give up together, each on its thread
+                if self._failing or not aggiorna.mark_failed(self.root):
+                    return
+                self._failing = True
+            if self.give_up is not None and self._failed_before_start:
+                # Marked before this start, and that start did not put the old version back (a folder that cannot be
+                # renamed): another restart would find the same, with nothing to stop the round. Grillo closes for good.
+                log.error("The update does not work and the previous version did not come back: closing, no restart")
+                self.say(_("The update does not work and I could not put the previous version back. I am closing "
+                           "Grillo: install it again."))
+                if not self.stopped.wait(RESTART_WAIT):
+                    self.give_up()
                 return
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
@@ -152,8 +185,10 @@ class Updater:
     def loop(self) -> None:
         """The check thread: at the end of the update trial and then every day."""
         self._forget_old_installers()
+        self._check_mac_install()
         if self.stopped.wait(SUCCESS_AFTER):
             return
+        self._check_mac_install()  # the script that opened this Grillo may still have been ending
         if aggiorna.on_trial(self.root):  # it has just updated: has it run well for two minutes?
             if self.healthy():
                 aggiorna.mark_succeeded(self.root)
@@ -196,7 +231,7 @@ class Updater:
         if isinstance(r, str):
             if mode == "ask" and self._installer_of(r):
                 self.say(_("Grillo {version} is available. It needs the full installer: press Grillo plus U if you "
-                           "want to download it.").format(version=r.installer.version))
+                           "want to download it.").format(version=self._installer_of(r).version))
             else:
                 self.say(r)
         else:
@@ -263,20 +298,31 @@ class Updater:
 
     # --- the full installer, when the code alone is not enough ---------------------------------------------
 
-    def _installer_of(self, r: str) -> aggiorna.Installer | None:
-        return getattr(r, "installer", None) if self.open_installer and self.may_install() else None
+    def _installer_of(self, r: str) -> "aggiorna.Installer | aggiorna.MacPackage | None":
+        whole = getattr(r, "installer", None) or getattr(r, "mac_package", None)
+        return whole if self.open_installer and self.may_install() else None
 
-    def _full_installer(self, i: aggiorna.Installer) -> None:
+    def _full_installer(self, i: "aggiorna.Installer | aggiorna.MacPackage") -> None:
         """Nothing is downloaded without a yes: the first Grillo plus U says the size, a second one downloads, and when
-        the installer is ready another one opens it."""
+        the installer is ready another one opens it. i is the Windows installer or the Mac's package."""
+        mac = isinstance(i, aggiorna.MacPackage)
+        if mac:
+            folder, where, ready, download = (self.mac_folder, aggiorna.mac_package_path, aggiorna.mac_package_ready,
+                                              aggiorna.download_mac_package)
+        else:
+            folder, where, ready, download = (self.installer_folder, aggiorna.installer_path, aggiorna.installer_ready,
+                                              aggiorna.download_installer)
         if self._opened is not None and self._opened.poll() is None:
             self.say(_("The installer is already open."))
             return
-        if aggiorna.installer_path(i, self.installer_folder).exists():  # the check reads 1.7 GB: not in silence
+        if where(i, folder).exists():  # the check reads hundreds of MB or more: not in silence
             self.say(_("I am checking the installer."))
-        if aggiorna.installer_ready(i, self.installer_folder):
+        if ready(i, folder):
             if self.busy():
                 self.say(_("The assistant is working: try again in a moment."))
+                return
+            if mac:
+                self._install_mac(i)
                 return
             self.say(_("I am opening the installer of Grillo {version}. It speaks by itself.").format(
                 version=i.version))
@@ -310,12 +356,106 @@ class Updater:
 
         self._percent = 0
         try:
-            path = aggiorna.download_installer(i, self.installer_folder, self.source, progress, self.stopped.is_set)
+            path = download(i, folder, self.source, progress, self.stopped.is_set)
         finally:
             self._percent = None
         if path:
             self.say(_("The installer of Grillo {version} is ready. Press Grillo plus U to open it.").format(
                 version=i.version))
+
+    # --- the Mac's install: the package runs its own script, which closes Grillo and opens it again ------------------
+
+    def _install_mac(self, p: aggiorna.MacPackage) -> None:
+        self.say(_("I am preparing the installation."))  # extracting hundreds of MB takes a while
+        extracted = aggiorna.extract_mac_package(p, self.mac_folder)
+        started = False
+        try:
+            # From here the assistant starts nothing: the script closes Grillo only after it has copied and checked
+            # the package, and a task begun meanwhile would be cut off.
+            self.hold_assistant(True)
+            if self.busy():
+                self.say(_("The assistant is working: try again in a moment."))
+                return
+            self.say(_("I am installing Grillo {version}: Grillo closes and opens again by itself.").format(
+                version=p.version))
+            if self.stopped.wait(RESTART_WAIT):  # the sentence is heard before the script closes Grillo
+                return
+            if self.busy():
+                self.say(_("The assistant is working: try again in a moment."))
+                return
+            try:
+                aggiorna._write(self._mac_marker, {"versione": p.version})
+                self._opened = self.open_installer(extracted)
+                started = True
+            except Exception:
+                log.exception("The install script did not start")
+                self._mac_marker.unlink(missing_ok=True)
+                self.say(_("I could not open the installer."))
+                return
+            threading.Thread(target=self._watch_install, args=(self._opened, p.version), name="installazione",
+                             daemon=True).start()
+        finally:
+            if not started:  # hundreds of MB: extracted again next time
+                self.hold_assistant(False)
+                shutil.rmtree(extracted, ignore_errors=True)
+
+    def _watch_install(self, process, version: str) -> None:
+        """The script ends while this Grillo still runs: it failed before closing it, or Grillo did not close."""
+        try:
+            code = process.wait()
+            if self.stopped.is_set():  # the script is closing this Grillo: the next start says how it went
+                return
+            log.info("The install script ended with code %s", code)
+            with self._work_lock:  # not while a Grillo plus U is at work on these files
+                if self._opened is not process:  # another install has started meanwhile: they are its files
+                    return
+                self.hold_assistant(False)
+                shutil.rmtree(self.mac_folder / "extracted", ignore_errors=True)
+                if code:
+                    self._say_install_failed(version)
+        except Exception:
+            log.exception("The install script cannot be followed")
+
+    def _say_install_failed(self, version: str) -> None:
+        self._mac_marker.unlink(missing_ok=True)  # said once
+        self.say(_("I could not install Grillo {version}. Press Grillo plus U to try again, or run the install "
+                   "command again.").format(version=version))
+
+    def _check_mac_install(self) -> None:
+        # A Grillo plus U at work may be extracting or starting an install: its files are not to be removed, nor is
+        # it to be called failed. It says by itself how it goes.
+        if not self._work_lock.acquire(blocking=False):
+            return
+        try:
+            self._after_mac_install()
+        except Exception:
+            log.exception("The outcome of the install cannot be checked")
+        finally:
+            self._work_lock.release()
+
+    def _after_mac_install(self) -> None:
+        """At the start: how an install went that closed the Grillo before this one, and the files it leaves."""
+        if not app_install.is_app(self.root) or app_install.installing(self.root):
+            return  # while the script runs its files are in use; a later start looks again
+        if self._opened is not None and self._opened.poll() is None:
+            return
+        shutil.rmtree(self.mac_folder / "extracted", ignore_errors=True)
+        now = aggiorna.numbers(self._version())
+        for f in self.mac_folder.glob("Grillo-mac-*"):
+            number = f.name.removesuffix(".parte").removesuffix(".tar.gz").rsplit("-", 1)[-1]
+            try:
+                if aggiorna.numbers(number) <= now:
+                    f.unlink()
+            except (aggiorna.ErroreAggiornamento, OSError) as e:
+                log.info("Old package not removed: %s", e)
+        info = aggiorna._read(self._mac_marker, None)
+        if not isinstance(info, dict):
+            return
+        version = str(info.get("versione", ""))
+        if aggiorna.numbers(version) <= now:
+            self._mac_marker.unlink(missing_ok=True)
+        else:
+            self._say_install_failed(version)
 
     def _forget_old_installers(self) -> None:
         """The installers of this version or of an earlier one are no longer needed."""

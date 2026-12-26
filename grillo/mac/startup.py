@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import guardian, permissions, safety
+from . import app_install, guardian, permissions, safety
 from ..i18n import _
 from ..settings import read
 
@@ -152,13 +152,19 @@ class Session:
 def _permissions(say: Callable[[str], None]) -> bool:
     """Says which permission the reader is missing, and opens its page. True if it has them all."""
     if not permissions.accessibility():
-        say(_("Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, "
-              "turn on the program you started Grillo from, then start Grillo again."))
+        if app_install.is_app():
+            say(permissions.app_message("accessibility"))
+        else:
+            say(_("Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, "
+                  "turn on the program you started Grillo from, then start Grillo again."))
         permissions.open_pane("accessibility")
         return False
     if not permissions.input_monitoring():
-        say(_("Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
-              "turn on the program you started Grillo from, then start Grillo again."))
+        if app_install.is_app():
+            say(permissions.app_message("input"))
+        else:
+            say(_("Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, "
+                  "turn on the program you started Grillo from, then start Grillo again."))
         permissions.open_pane("input")
         return False
     return True

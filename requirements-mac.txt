@@ -20,5 +20,6 @@ pyobjc-framework-ApplicationServices
 pyobjc-framework-Quartz
 pyobjc-framework-Cocoa
 pyobjc-framework-Security
+pyobjc-core<13  # 13.1: AVFoundation (the Apple voice) does not load on macOS 15
 pyobjc-framework-AVFoundation
 pyobjc-framework-Vision

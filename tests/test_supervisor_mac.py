@@ -17,7 +17,7 @@ import pytest
 
 from grillo import instance, supervisor
 from grillo.i18n import _
-from grillo.mac import safety
+from grillo.mac import app_install, safety
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac's supervisor: not on Windows")
 
@@ -64,6 +64,7 @@ def on_message(msg, data):
 link = channel.Link(who, on_message)
 if who == "nucleo":
     note("env " + os.environ.get("GRILLO_VOICEOVER_AT_START", "-") + " " + os.environ.get("GRILLO_HANDED_OVER", "-"))
+    note("restarted" if os.environ.get("GRILLO_RESTARTED") else "first")
     time.sleep(0.5)
     note("ready")
     # "fall:<falls>:<guardian's seconds>:<handed over>": the first <falls> starts fall after "pronto", each leaving
@@ -96,8 +97,14 @@ if who == "nucleo":
             time.sleep(0.3)
             note("fall")
             os._exit(3)
-    link.send({"t": "pronto", "a": "supervisore"})
-done.wait(30)
+    if mode != "silent":  # "silent": a reader that is never ready
+        link.send({"t": "pronto", "a": "supervisore"})
+        if mode != "no_greeting":
+            time.sleep(1.0)  # the greeting being said
+            note("greeted")
+            link.send({"t": "salutato", "a": "supervisore"})
+if done.wait(30):
+    note("end")  # it was asked to close, not killed
 link.close()
 """
 
@@ -110,7 +117,7 @@ def log_file(tmp_path):
 @pytest.fixture
 def make(monkeypatch, log_file, tmp_path):
     """Supervisor(processes, modes): modes says how each fake child behaves ("good" by default)."""
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     made: list[supervisor.Supervisor] = []
 
     def build(processes, modes=None):
@@ -166,7 +173,7 @@ def run_in_thread(s):
 
 
 def test_second_lock_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     assert instance.holder() == 0
     first = instance.lock()
     try:
@@ -182,8 +189,8 @@ def test_second_lock_is_refused(tmp_path, monkeypatch):
 
 
 def test_holder_sees_the_lock_of_another_process(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
-    code = ("import sys; from grillo import instance; instance.data_dir = lambda: __import__('pathlib').Path(sys.argv[1]);"
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
+    code = ("import sys; from grillo import instance; import os; os.environ['APPDATA'] = sys.argv[1];"
             " f = instance.lock(); print('locked', flush=True); sys.stdin.readline()")
     p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          text=True)
@@ -278,7 +285,7 @@ def test_no_windows_calls_on_mac(make, log_file, monkeypatch):
 def test_console_refused_while_whole_grillo_runs(tmp_path, monkeypatch, capsys):
     from grillo import __main__ as entry
 
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     monkeypatch.setattr(entry, "logs_dir", lambda: tmp_path / "logs")
     monkeypatch.setattr(entry, "_assistant_modules", lambda: None)
     monkeypatch.setattr(sys, "argv", ["grillo", "--console"])
@@ -443,7 +450,7 @@ def test_a_restart_tells_the_core_it_is_a_restart_and_a_stop_does_not(monkeypatc
 
 
 def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     assert not supervisor.already_open()
     assert not supervisor.open_settings_in_grillo()
     got = threading.Event()
@@ -460,7 +467,7 @@ def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
 
 def test_settings_are_not_signalled_to_a_console_grillo(tmp_path, monkeypatch):
     """A console Grillo has no handler for SIGUSR1, which would end it: only a supervisor is signalled."""
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     got = threading.Event()
     before = signal.signal(signal.SIGUSR1, lambda number, frame: got.set())
     held = instance.lock()   # no role: a console or overlay Grillo
@@ -487,8 +494,31 @@ def test_signal_before_the_interface_links_is_held_and_delivered(make, log_file)
     assert not s._open_pending.is_set()
 
 
+@pytest.mark.parametrize("app", [True, False])
+def test_a_second_start_is_said_aloud_only_by_the_mac_app(tmp_path, monkeypatch, capsys, app):
+    """Opened while Grillo is already on (from the source, or left on by a launcher that was killed): nobody reads
+    what the app prints, so it is said with the system's voice, once. From the source the Terminal shows it."""
+    from grillo.mac import app_install
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: app)
+    spoken: list[str] = []
+    monkeypatch.setattr(supervisor, "say_without_core", spoken.append)   # nothing is really said
+    held = instance.lock(role="supervisor")
+    before = signal.getsignal(signal.SIGUSR1)
+    try:
+        assert supervisor.main() == 0
+    finally:
+        held.close()
+        supervisor._mutex = None
+    assert signal.getsignal(signal.SIGUSR1) == before
+    sentence = _("Grillo is already open.")
+    assert spoken == ([sentence] if app else [])
+    assert (sentence in capsys.readouterr().out) is not app   # say_without_core prints it itself
+
+
 def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # where the lock is
     before = signal.getsignal(signal.SIGUSR1)
     seen = []
 
@@ -498,7 +528,7 @@ def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
         raise SystemExit
 
     monkeypatch.setattr(supervisor.first_run, "prepare", stop)
-    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda: None)
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)
     supervisor._early_request.clear()
     try:
         with pytest.raises(SystemExit):
@@ -698,3 +728,468 @@ def test_voiceover_at_start_is_measured_once_even_if_it_fails(monkeypatch):
         assert len(asked) == 1
     finally:
         s.hub.close()
+
+
+# --- Grillo installed as an app: the restart is an exit code, and the updates' loop runs -----------------------------
+
+class _NoProcess:
+    def __init__(self, *a, **k):
+        raise AssertionError("no process may be started")
+
+
+@pytest.fixture
+def as_app(monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
+    return app_install
+
+
+def test_in_the_app_relaunch_starts_nothing_and_run_ends_with_the_restart_code(make, as_app, monkeypatch):
+    s = make([])
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    looped = []
+
+    def loop():   # the updater, after an update: it asks for the restart
+        looped.append(threading.current_thread().name)
+        s.relaunch()
+
+    monkeypatch.setattr(s.updater, "loop", loop)
+    t, result = run_in_thread(s)
+    t.join(10)
+    assert result == [as_app.RESTART] == [75]
+    assert looped == ["aggiornamenti"] and s.exit.is_set()
+
+
+def test_in_the_app_a_normal_close_is_still_zero(make, as_app, monkeypatch):
+    s = make([])
+    started = threading.Event()
+    monkeypatch.setattr(s.updater, "loop", started.set)
+    t, result = run_in_thread(s)
+    assert started.wait(10)
+    s.exit.set()
+    t.join(10)
+    assert result == [0]
+
+
+def test_from_the_source_the_updates_loop_does_not_run_and_the_close_is_zero(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    s = make([])
+    looped = []
+    monkeypatch.setattr(s.updater, "loop", lambda: looped.append(1))
+    monkeypatch.setattr(s, "_start_models", s.exit.set)   # called right after the place where the loop would start
+    assert s.run() == 0 and looped == []
+
+
+def test_from_the_source_relaunch_still_starts_a_process(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    s = make([])
+    started = []
+    monkeypatch.setattr(supervisor.subprocess, "DETACHED_PROCESS", 8, raising=False)   # Windows's own
+    monkeypatch.setattr(supervisor.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False)
+    monkeypatch.setattr(supervisor.subprocess, "Popen", lambda command, **k: started.append((command, k)))
+    s.relaunch()
+    (command, options), = started
+    assert command[-4:] == ["-m", "avvio", "--dopo", str(os.getpid())] and options["creationflags"] == 0x208
+    assert s.exit.is_set() and s.exit_code == 0
+
+
+def test_in_the_app_main_returns_the_restart_code(make, as_app, monkeypatch):
+    """supervisor.main() gives run()'s code, and grillo/__main__.py ends the process with it (_end)."""
+    s = make([])
+    monkeypatch.setattr(s.updater, "loop", s.relaunch)
+    monkeypatch.setattr(supervisor, "Supervisor", lambda download_asked=False, permissions_missing=None: s)
+    monkeypatch.setattr(supervisor.first_run, "prepare", lambda settings_: False)
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)
+    before = signal.getsignal(signal.SIGUSR1)
+    give_up = threading.Timer(20, s.exit.set)   # a supervisor that never restarts must fail the test, not hang it
+    give_up.daemon = True
+    give_up.start()
+    try:
+        assert supervisor.main() == 75
+    finally:
+        give_up.cancel()
+        supervisor._early_request.clear()
+        signal.signal(signal.SIGUSR1, before)
+        if supervisor._mutex is not None:
+            supervisor._mutex.close()
+            supervisor._mutex = None
+
+
+def test_the_process_ends_with_the_code_the_supervisor_returns(tmp_path):
+    """The real grillo/__main__.py in a process of its own, with a supervisor that only returns 75: the process ends
+    with 75. Nothing of Grillo starts; the logs and the settings are in the test's folder."""
+    code = ("import sys\nfrom pathlib import Path\nimport grillo.__main__ as entry\nfrom grillo import supervisor\n"
+            "logs = Path(sys.argv[1])\nentry.logs_dir = lambda: logs\nsupervisor.main = lambda: 75\n"
+            "sys.argv = ['grillo']\nentry.main()\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GRILLO_")}
+    env.update(HOME=str(tmp_path), APPDATA=str(tmp_path), PROGRAMDATA=str(tmp_path / "machine"), GRILLO_LANGUAGE="en")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(supervisor.__file__)))
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "logs")], cwd=root, env=env, capture_output=True,
+                       text=True, timeout=120)
+    assert r.returncode == 75, r.stderr[-2000:]
+    assert (tmp_path / "logs" / "supervisor.log").exists()
+
+
+def test_in_the_app_the_updater_gets_the_mac_install_and_only_the_voices_in_use(make, as_app):
+    s = make([])
+    assert s.updater.open_installer == s._open_mac_installer
+    assert s.updater.wanted_voices == s._wanted_voices
+
+
+def test_in_the_app_closing_for_good_is_not_the_restart_code(make, as_app, monkeypatch):
+    """updater.fail(), when a restart already failed to put the old version back: the launcher must not start again."""
+    s = make([])
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    assert s.updater.give_up == s._close_for_good
+    monkeypatch.setattr(s.updater, "loop", s.updater.give_up)
+    t, result = run_in_thread(s)
+    t.join(10)
+    assert result == [1] and s.exit.is_set()
+
+
+def test_from_the_source_the_updater_cannot_close_for_good(make, monkeypatch):
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    assert make([]).updater.give_up is None
+
+
+def test_in_the_app_the_menus_way_back_goes_all_the_way_to_the_restart_code(make, as_app, monkeypatch, tmp_path):
+    """"Go back to the previous version" from the Grillo menu: the interface's message marks the version, says so
+    and ends with the code the launcher starts Grillo again on. avvio.py then puts the old one back."""
+    from grillo import aggiorna, updater
+
+    root = tmp_path / "root"
+    (root / "grillo.vecchia").mkdir(parents=True)
+    (root / "aggiornamenti").mkdir()
+    monkeypatch.setattr(aggiorna, "_root", lambda: root)
+    monkeypatch.setattr(updater, "RESTART_WAIT", 0)
+    monkeypatch.setattr(supervisor.subprocess, "Popen", _NoProcess)
+    s = make([])
+    s._message("interfaccia", {"t": "torna_indietro"}, b"")
+    assert s.exit.wait(10) and s.exit_code == as_app.RESTART
+    assert aggiorna.marked_failed(root)
+    assert any(_("I am going back to the previous version. I am restarting, I will be back in a few seconds.") == text
+               for text in s.spoken)
+
+
+def test_in_the_app_the_menus_update_item_asks_the_updater(make, as_app, monkeypatch):
+    s = make([])
+    asked = threading.Event()
+    monkeypatch.setattr(s.updater, "request", asked.set)
+    s._message("interfaccia", {"t": "aggiorna"}, b"")
+    assert asked.wait(10)
+
+
+@pytest.fixture
+def late_sigterm_harmless():
+    """A second SIGTERM that a loaded Mac delivers after run() has put the previous handler back must not end pytest:
+    that handler is one that does nothing."""
+    before = signal.signal(signal.SIGTERM, lambda number, frame: None)
+    senders: list[threading.Thread] = []
+    yield senders
+    for sender in senders:  # nothing left to send once the previous handler is back
+        sender.join(60)
+    signal.signal(signal.SIGTERM, before)
+
+
+def terminate_when_ready(s, log_file, senders, times=1):
+    """SIGTERM to this process once the children are up, only while the supervisor's handler is there: without it the
+    signal would end pytest."""
+    before = signal.getsignal(signal.SIGTERM)
+    sent: list[float] = []
+
+    def send():
+        if wait_for(lambda: s.core_ready.is_set() and s.children["interfaccia"].connected
+                    and signal.getsignal(signal.SIGTERM) != before):
+            for _ in range(times):
+                sent.append(time.monotonic())
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(0.1)
+        else:
+            s.exit.set()
+
+    senders.append(threading.Thread(target=send, daemon=True))
+    senders[-1].start()
+    return sent
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_sigterm_closes_grillo_like_the_exit_of_the_menu(make, log_file, tmp_path, late_sigterm_harmless):
+    """The app's launcher forwards SIGTERM, and install-grillo.sh closes Grillo with it."""
+    before = signal.getsignal(signal.SIGTERM)
+    s = make(["nucleo", "interfaccia"])
+    s.exit_code = app_install.RESTART  # even with a restart pending it must not ask to be started again
+    sent = terminate_when_ready(s, log_file, late_sigterm_harmless, times=2)
+    assert s.run() == 0
+    assert sent and time.monotonic() - sent[0] < 10
+    assert all(f.process is None or f.process.poll() is not None for f in s.children.values())
+    assert {"nucleo end", "interfaccia end"} <= set(lines(log_file))  # asked with "esci", not killed
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_sigterm_while_waiting_for_the_reader_closes_all(make, log_file, monkeypatch):
+    s = make(["nucleo", "interfaccia"], {"nucleo": "silent"})
+    before = signal.getsignal(signal.SIGTERM)
+
+    def send():
+        if wait_for(lambda: "nucleo start" in lines(log_file) and signal.getsignal(signal.SIGTERM) != before):
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            s.exit.set()
+
+    threading.Thread(target=send, daemon=True).start()
+    t0 = time.monotonic()
+    assert s.run() == 0
+    assert time.monotonic() - t0 < supervisor.CORE_WAIT
+    assert "interfaccia start" not in lines(log_file)
+
+
+def test_sigterm_is_left_alone_off_the_mac(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    before = signal.getsignal(signal.SIGTERM)
+    s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+    s._terminate_from_signal()
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+@pytest.fixture
+def permissions_given(monkeypatch):
+    """follow(looks): the supervisor's wait for the permissions finds what each look says, the last one for ever, a
+    look every 0.1 s; no page of System Settings is opened. The pages asked for are in follow.opened."""
+    from grillo.mac import permission_wait, permissions
+
+    def follow(looks):
+        looks = list(looks)
+        monkeypatch.setattr(permission_wait, "probe",
+                            lambda keys=True: looks.pop(0) if len(looks) > 1 else looks[0])
+
+    follow.opened = []
+    monkeypatch.setattr(permission_wait, "EVERY", 0.1)
+    monkeypatch.setattr(permissions, "open_pane", follow.opened.append)
+    return follow
+
+
+def test_permissions_given_start_the_reader_again_and_then_open_the_guide(make, log_file, monkeypatch,
+                                                                          permissions_given):
+    monkeypatch.setattr(supervisor, "read", lambda key: False if key == "general.first_start_done" else None)
+    permissions_given([["accessibility", "input"], ["input"], []])
+    s = make(["nucleo", "interfaccia"])
+    s.permissions_missing = ["accessibility", "input"]
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    seen = lines(log_file)
+    assert seen.count("nucleo start") == 2 and seen.count("interfaccia start") == 1
+    # The guide waits for the reader that has the permissions
+    assert seen.index("interfaccia apri guida") > [i for i, x in enumerate(seen) if x == "nucleo ready"][1]
+    # and until it has finished its greeting, which says how to go back to VoiceOver: a new window would cut it
+    second = [i for i, x in enumerate(seen) if x == "nucleo start"][1]
+    assert "nucleo greeted" in seen[second:seen.index("interfaccia apri guida")]
+    # For the person it is the first start: the greeting and the words about VoiceOver are those of a first start
+    assert [x for x in seen if x in ("nucleo first", "nucleo restarted")] == ["nucleo first"] * 2
+    assert permissions_given.opened == ["input"]
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_permission_given_after_the_first_start_opens_no_guide(make, log_file, monkeypatch, permissions_given):
+    monkeypatch.setattr(supervisor, "read", lambda key: True if key == "general.first_start_done" else None)
+    permissions_given([["screen"], []])
+    s = make(["nucleo", "interfaccia", "assistente"])
+    s.permissions_missing = ["screen"]
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: lines(log_file).count("nucleo ready") == 2
+                    and lines(log_file).count("assistente start") == 2)
+    time.sleep(0.5)
+    assert "interfaccia apri guida" not in lines(log_file)
+    # Screen recording alone: the reader had already said its greeting, and says it has restarted
+    assert [x for x in lines(log_file) if x in ("nucleo first", "nucleo restarted")] == ["nucleo first",
+                                                                                        "nucleo restarted"]
+    s.exit.set()
+    t.join(10)
+
+
+def follow_now(s, monkeypatch, given=("accessibility", "input"), meanwhile=lambda: None):
+    """_follow_permissions() on a supervisor whose children are running, with the permissions given after meanwhile()."""
+    from grillo.mac import permission_wait
+
+    def follow(*a, **k):
+        meanwhile()
+        return set(given)
+
+    monkeypatch.setattr(permission_wait, "follow", follow)
+    s.permissions_missing = list(given)
+    s._follow_permissions()
+
+
+@pytest.mark.parametrize("who, other", [("assistente", "nucleo"), ("nucleo", "assistente")])
+def test_who_was_turned_off_does_not_start_again_with_the_permissions(make, log_file, monkeypatch, who, other):
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia", "assistente"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].connected and "nucleo greeted" in lines(log_file))
+    follow_now(s, monkeypatch, meanwhile=lambda: s.stop(who))
+    assert wait_for(lambda: lines(log_file).count(f"{other} start") == 2)
+    time.sleep(1)
+    assert lines(log_file).count(f"{who} start") == 1
+    assert s.children[who].process is None
+    s.restart(who)   # turned on again by the person: it starts
+    assert wait_for(lambda: lines(log_file).count(f"{who} start") == 2)
+    s.exit.set()
+    t.join(10)
+
+
+def test_who_gave_up_without_the_permissions_starts_again_with_them(make, log_file, monkeypatch):
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia", "assistente"], {"assistente": "crash"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].give_up)
+    before = lines(log_file).count("assistente start")
+    follow_now(s, monkeypatch)
+    assert wait_for(lambda: lines(log_file).count("assistente start") > before)
+    s.exit.set()
+    t.join(10)
+
+
+@pytest.mark.parametrize("at_start, now", [(False, True), (True, True), (True, False)])
+def test_voiceover_turned_on_to_give_the_permissions_is_looked_at_again(make, log_file, monkeypatch, at_start, now):
+    """Turned on after Grillo, to reach System Settings: the reader says it turns it off, and puts it back at the end.
+    One that was on at the start still comes back at the end, even if a reader has turned it off meanwhile."""
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    s = make(["nucleo", "interfaccia"])
+    s.voiceover_on[0] = at_start
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file))
+    follow_now(s, monkeypatch, meanwhile=lambda: s.voiceover_on.__setitem__(0, now))
+    assert wait_for(lambda: lines(log_file).count("nucleo start") == 2)
+    assert wait_for(lambda: len([x for x in lines(log_file) if x.startswith("nucleo env")]) == 2)
+    assert [x for x in lines(log_file) if x.startswith("nucleo env")] == [f"nucleo env {int(at_start)} -",
+                                                                         "nucleo env 1 -"]
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_reader_that_falls_before_the_end_of_its_greeting_greets_again_as_the_first(make, log_file):
+    """Its words about VoiceOver were not heard: the next one says them. After the greeting it says it restarted."""
+    s = make(["nucleo"], {"nucleo": "fall:1:0.1:0"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file) and s.greeted.is_set())
+    kinds = lambda: [x for x in lines(log_file) if x in ("nucleo first", "nucleo restarted")]
+    assert kinds() == ["nucleo first", "nucleo first"]
+    s.children["nucleo"].process.kill()
+    assert wait_for(lambda: len(kinds()) == 3)
+    assert kinds()[-1] == "nucleo restarted"
+    s.exit.set()
+    t.join(10)
+
+
+@pytest.mark.parametrize("given, reader_waits", [(("accessibility", "input"), False), (("screen",), True)])
+def test_the_permissions_do_not_cut_an_answer(make, log_file, monkeypatch, given, reader_waits):
+    """The assistant starts again when it has finished. The reader, whose voice says the answer, waits too if it already
+    works (only Screen recording was missing); without its own permissions it is of no use until it starts again."""
+    monkeypatch.setattr(supervisor, "read", lambda key: True)
+    monkeypatch.setattr(supervisor, "BUSY_POLL", 0.05)
+    s = make(["nucleo", "interfaccia", "assistente"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.children["assistente"].connected and "nucleo greeted" in lines(log_file))
+    s.busy = True
+    f = threading.Thread(target=follow_now, args=(s, monkeypatch, given), daemon=True)
+    f.start()
+    if not reader_waits:
+        assert wait_for(lambda: lines(log_file).count("nucleo start") == 2)
+    time.sleep(1)
+    assert lines(log_file).count("nucleo start") == (1 if reader_waits else 2)
+    assert lines(log_file).count("assistente start") == 1
+    s.busy = False
+    assert wait_for(lambda: lines(log_file).count("assistente start") == 2 and lines(log_file).count("nucleo start") == 2)
+    s.exit.set()
+    t.join(10)
+    f.join(10)
+
+
+def first_start(monkeypatch, done=False):
+    monkeypatch.setattr(supervisor, "read", lambda key: done if key == "general.first_start_done" else None)
+
+
+def test_in_the_app_the_guide_of_the_first_start_waits_for_the_greeting(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    seen = lines(log_file)
+    assert seen.index("nucleo greeted") < seen.index("interfaccia apri guida")
+    assert seen.count("nucleo start") == 1
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_guide_done_by_hand_meanwhile_does_not_open_again(make, as_app, log_file, monkeypatch):
+    """The settings are written by the interface, another process: they are read again before opening it."""
+    done = [False]
+    monkeypatch.setattr(supervisor, "read", lambda key: done[0] if key == "general.first_start_done" else None)
+    monkeypatch.setattr(supervisor.settings.SETTINGS, "reload",
+                        lambda: done.__setitem__(0, "nucleo greeted" in lines(log_file)))
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: s.greeted.is_set())
+    time.sleep(1.5)
+    assert "interfaccia apri guida" not in lines(log_file)
+    s.exit.set()
+    t.join(10)
+
+
+def test_the_guide_comes_back_with_an_interface_that_fell(make, as_app, log_file, monkeypatch):
+    done = [False]
+    monkeypatch.setattr(supervisor, "read", lambda key: done[0] if key == "general.first_start_done" else None)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    opened = lambda: lines(log_file).count("interfaccia apri guida")
+    assert wait_for(lambda: opened() == 1)
+    s.children["interfaccia"].process.kill()
+    assert wait_for(lambda: opened() == 2)
+    done[0] = True   # finished: an interface that falls later does not open it
+    s.children["interfaccia"].process.kill()
+    assert wait_for(lambda: lines(log_file).count("interfaccia start") == 3 and s.children["interfaccia"].connected)
+    time.sleep(0.5)
+    assert opened() == 2
+    s.exit.set()
+    t.join(10)
+
+
+def test_a_greeting_that_never_ends_does_not_keep_the_guide_closed(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch)
+    monkeypatch.setattr(supervisor, "GREETING_WAIT", 1.0)
+    s = make(["nucleo", "interfaccia"], {"nucleo": "no_greeting"})
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia apri guida" in lines(log_file))
+    s.exit.set()
+    t.join(10)
+
+
+def test_in_the_app_the_guide_already_done_does_not_open(make, as_app, log_file, monkeypatch):
+    first_start(monkeypatch, done=True)
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "nucleo greeted" in lines(log_file))
+    time.sleep(1)
+    assert "interfaccia apri guida" not in lines(log_file)
+    s.exit.set()
+    t.join(10)
+
+
+def test_no_permission_missing_follows_nothing(make, log_file, monkeypatch, permissions_given):
+    permissions_given([["accessibility"]])
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia start" in lines(log_file))
+    time.sleep(0.5)
+    assert not [x for x in threading.enumerate() if x.name == "permessi"]
+    assert lines(log_file).count("nucleo start") == 1
+    s.exit.set()
+    t.join(10)

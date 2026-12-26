@@ -156,6 +156,17 @@ def test_the_guardian_starts_from_any_folder(started, tmp_path, monkeypatch):
     assert out.returncode == 0 and "--heartbeat" in out.stdout
 
 
+@pytest.mark.parametrize("flags, options", [(1, ["-E", "-s"]), (0, [])])
+def test_the_guardian_gets_the_flags_of_this_python(started, tmp_path, monkeypatch, flags, options):
+    """The app's launcher passes -E -s: the guardian, another start of the same Python, too."""
+    from types import SimpleNamespace
+
+    asked, code = started
+    monkeypatch.setattr(guardian.sys, "flags", SimpleNamespace(ignore_environment=flags, no_user_site=flags))
+    guardian.start(tmp_path / "hb")
+    assert asked[0][0][1:1 + len(options) + 2] == [*options, "-m", "grillo.mac.guardian"]
+
+
 def test_a_guardian_that_leaves_at_once_is_not_started(started, tmp_path):
     asked, code = started
     code[0] = "raise SystemExit(1)"

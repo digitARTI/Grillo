@@ -98,6 +98,10 @@ class Core:
             msg["guardiano"] = guard.pid if guard is not None else 0
         self.col.send(msg)
 
+    def greeted(self) -> None:
+        """The greeting has been said to its end, or a key has silenced it: the supervisor may open a window."""
+        self.col.send({"t": "salutato", "a": "supervisore"})
+
     def watch_voice(self, on: bool, every: float = VOICE_EVERY) -> None:
         """"ascolta_voce": while on, a thread of its own tells the assistant every change of the voice playing
         ("voce_nucleo"), for the conversation that mutes the microphone while Grillo speaks. It asks the voice

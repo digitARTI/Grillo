@@ -66,10 +66,13 @@ class FakeStream:
     def __init__(self, callback, hz, channels):
         self.callback, self.samplerate, self.channels = callback, hz, channels
         self.alive = self.open = True
+        self.thread = None
 
     def start(self):
         self.alive = True
-        threading.Thread(target=self._run, daemon=True).start()
+        thread = threading.Thread(target=self._run, daemon=True)
+        thread.start()
+        self.thread = thread  # only once started: the end of the test joins it from another thread
 
     def _run(self):
         out = np.zeros((self.samplerate // 200, self.channels), np.int16)
@@ -88,7 +91,7 @@ class FakeStream:
 
 
 @pytest.fixture
-def sounding(monkeypatch):
+def sounding(monkeypatch, stop_speakers):
     """A Speaker that is not mute, on a fake sound card."""
     monkeypatch.delenv("GRILLO_MUTE", raising=False)
     monkeypatch.delenv("GRILLO_MUTO", raising=False)
@@ -103,9 +106,10 @@ def sounding(monkeypatch):
     monkeypatch.setattr(speech, "error_signal", lambda: None)
     monkeypatch.setattr(speech.Speaker, "_load_piper", load)
     monkeypatch.setattr(audio_devices, "extra_settings", lambda index: None)
-    made = []
+    made, sounds = [], []
 
     def make(sound, **options):
+        sounds.append(sound)
         monkeypatch.setitem(sys.modules, "sounddevice", sound)
         made.append(speech.Speaker(**options))
         assert made[-1]._ready.wait(15)
@@ -114,6 +118,10 @@ def sounding(monkeypatch):
     yield make
     for s in made:
         s.stop_output_watch()  # before the real sounddevice is back
+    for stream in [stream for sound in sounds for stream in sound.streams]:
+        stream.alive = False  # its thread stands for the card: it goes on until told
+        if stream.thread:
+            stream.thread.join(10)
 
 
 def _until(check, seconds=3.0) -> bool:

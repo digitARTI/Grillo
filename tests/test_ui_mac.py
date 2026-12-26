@@ -11,13 +11,37 @@ if sys.platform != "darwin":
     pytest.skip("only on macOS", allow_module_level=True)
 
 
-def test_menu_has_no_update_items_on_mac():
+def test_menu_from_source_has_no_update_items_on_mac(monkeypatch):
+    pytest.importorskip("PySide6")
+    from grillo import ui
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
+    keys = {k for k, __ in ui.menu_items()}
+    assert not keys & {"aggiorna", "indietro", "modelli"}
+    assert {"impostazioni", "esci"} <= keys
+
+
+def test_menu_of_the_app_updates_and_goes_back(monkeypatch):
+    pytest.importorskip("PySide6")
+    from grillo import ui
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
+    keys = [k for k, __ in ui.menu_items()]
+    assert keys[-3:] == ["aggiorna", "indietro", "esci"]   # where Windows has them
+    assert "modelli" not in keys
+
+
+@pytest.mark.parametrize("item,message", [("aggiorna", "aggiorna"), ("indietro", "torna_indietro")])
+def test_the_update_items_ask_the_supervisor(item, message):
     pytest.importorskip("PySide6")
     from grillo import ui
 
-    keys = {k for k, __ in ui.MENU_ITEMS}
-    assert not keys & {"aggiorna", "indietro", "modelli"}
-    assert {"impostazioni", "esci"} <= keys
+    sent = []
+    face = types.SimpleNamespace(send=lambda to, msg: sent.append((to, msg)))
+    ui.Interface.open_(face, item)
+    assert sent == [("supervisore", {"t": message})]
 
 
 def test_windows_only_settings_not_offered_on_mac():

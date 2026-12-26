@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """One Grillo at a time outside Windows (there it is a mutex, supervisor.py): an exclusive lock on a file of the data
-folder. The system releases it when the process ends, even if it crashes. The file holds the PID of whoever has the
-lock, so that another process can find the running Grillo (to ask it to open the settings)."""
+folder; on macOS of the settings folder, the same for the app and for a clone of the source, which must not run
+together on the same settings. The system releases it when the process ends, even if it crashes. The file holds the
+PID of whoever has the lock, so that another process can find the running Grillo (to ask it to open the settings)."""
 
 import os
+import sys
+from pathlib import Path
 
 from .install_mode import data_dir
 
 NAME = "grillo.lock"
+
+
+def _folder() -> Path:
+    if sys.platform != "darwin":
+        return data_dir()
+    # As settings._open finds the user's file: APPDATA only if set (the tests).
+    folder = Path(os.environ.get("APPDATA") or Path.home() / "Library" / "Application Support") / "Grillo"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def lock(name: str = NAME, role: str = ""):
@@ -16,7 +28,7 @@ def lock(name: str = NAME, role: str = ""):
     only a supervisor takes SIGUSR1 to open the settings), or None if another process holds it."""
     import fcntl
 
-    f = open(data_dir() / name, "a")
+    f = open(_folder() / name, "a")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -38,7 +50,7 @@ def holder_role(name: str = NAME) -> tuple[int, str]:
     import fcntl
 
     try:
-        f = open(data_dir() / name, "r")
+        f = open(_folder() / name, "r")
     except OSError:
         return 0, ""
     with f:

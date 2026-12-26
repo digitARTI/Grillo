@@ -1397,6 +1397,14 @@ msgstr "Grillo ha già un supporto suo per questo programma"
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
 
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on Grillo. Grillo goes on by itself."
+msgstr ""
+"Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Monitoraggio input, attiva Grillo. Grillo prosegue da solo."
+
 #: grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
@@ -1404,6 +1412,14 @@ msgid ""
 msgstr ""
 "Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
 "Monitoraggio input, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on Grillo. Grillo goes on by itself."
+msgstr ""
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e"
+" sicurezza, Accessibilità, attiva Grillo. Grillo prosegue da solo."
 
 #: grillo/__main__.py
 msgid ""
@@ -1421,6 +1437,14 @@ msgid ""
 msgstr ""
 "Grillo non può ancora leggere le finestre: in Impostazioni di Sistema, Privacy e sicurezza, "
 "Accessibilità, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on Grillo. Grillo goes on by itself."
+msgstr ""
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Registrazione schermo, attiva Grillo. Grillo prosegue da solo."
 
 #: grillo/__main__.py
 msgid ""
@@ -1485,6 +1509,10 @@ msgstr "Grillo è tornato alla versione {version}"
 #: grillo/installa.py
 msgid "Grillo is installed"
 msgstr "Grillo è installato"
+
+#: grillo/__main__.py
+msgid "Grillo is installing an update: try again when it has opened again."
+msgstr "Grillo sta installando un aggiornamento: riprova quando si è riaperto."
 
 #: grillo/reader_start.py
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
@@ -1842,8 +1870,17 @@ msgstr "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi."
 
 #: grillo/updater.py
 #, python-brace-format
+msgid "I am installing Grillo {version}: Grillo closes and opens again by itself."
+msgstr "Installo Grillo {version}: Grillo si chiude e si riapre da solo."
+
+#: grillo/updater.py
+#, python-brace-format
 msgid "I am opening the installer of Grillo {version}. It speaks by itself."
 msgstr "Apro l'installatore di Grillo {version}. Parla da solo."
+
+#: grillo/updater.py
+msgid "I am preparing the installation."
+msgstr "Preparo l'installazione."
 
 #: grillo/installa.py
 #, python-brace-format
@@ -1959,6 +1996,15 @@ msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
 msgstr "Non sono riuscito a tornare alla versione precedente."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"I could not install Grillo {version}. Press Grillo plus U to try again, or run the install "
+"command again."
+msgstr ""
+"Non sono riuscito a installare Grillo {version}. Premi tasto Grillo più U per riprovare, oppure "
+"esegui di nuovo il comando di installazione."
 
 #: grillo/updater.py
 msgid "I could not open the installer."
@@ -4303,6 +4349,14 @@ msgid "The update did not start: I put the previous version back."
 msgstr "L'aggiornamento non è partito: ho rimesso la versione precedente."
 
 #: grillo/updater.py
+msgid ""
+"The update does not work and I could not put the previous version back. I am closing Grillo: "
+"install it again."
+msgstr ""
+"L'aggiornamento non funziona e non sono riuscito a rimettere la versione precedente. Chiudo "
+"Grillo: installalo di nuovo."
+
+#: grillo/updater.py
 msgid "The update does not work: I am going back to the previous version. I am restarting."
 msgstr "L'aggiornamento non funziona: torno alla versione precedente. Mi riavvio."
 
@@ -4472,6 +4526,10 @@ msgstr "Non c'è abbastanza spazio sul disco per scaricare i modelli."
 #, python-brace-format
 msgid "There is not enough room on the disk to download the voice {voice}."
 msgstr "Non c'è abbastanza spazio sul disco per scaricare la voce {voice}."
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to install Grillo."
+msgstr "Non c'è abbastanza spazio sul disco per installare Grillo."
 
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."
@@ -5049,6 +5107,10 @@ msgid ""
 "With Piper, for the pages in Italian or English. Without it, a voice of the system is used, if "
 "there is one."
 msgstr "Con Piper, per le pagine in italiano o in inglese. Senza, si usa una voce di sistema, se c'è."
+
+#: grillo/mac/permission_wait.py
+msgid "Without it, Grillo goes on all the same in one minute."
+msgstr "Anche senza, Grillo prosegue lo stesso fra un minuto."
 
 #: grillo/ui/guide.py
 #, python-brace-format
