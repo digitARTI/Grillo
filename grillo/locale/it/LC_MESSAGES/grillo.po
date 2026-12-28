@@ -2040,6 +2040,11 @@ msgstr "Non ho sentito niente"
 msgid "I need your confirmation"
 msgstr "Serve la tua conferma"
 
+#: grillo/llm.py
+#, python-brace-format
+msgid "I pressed {keys}, but nothing changed on the screen: it may not have worked."
+msgstr "Ho premuto {keys}, ma sullo schermo non è cambiato niente: forse non ha funzionato."
+
 #: grillo/aggiorna.py
 msgid "I put the previous version back."
 msgstr "Ho rimesso la versione precedente."
