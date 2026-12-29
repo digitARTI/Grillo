@@ -1261,6 +1261,26 @@ def test_a_click_said_yes_to_that_did_nothing_is_said(show):
     assert said.startswith("Inviato. Non so se è stato fatto: ") and "Invia" in said
 
 
+def test_a_button_that_only_takes_the_focus_did_nothing(show, held):
+    """gpt-oss on a real window: Enter, a yes to «Invia», which only takes the focus, «the message has been sent»."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([ENTER], [click(w, send)], "Inviato.", answer="Messaggio inviato.")
+    assert "the click" in held[0]
+    assert said.startswith("Messaggio inviato. ") and "Non so se è stato fatto: " in said
+
+
+def test_a_click_that_takes_the_focus_elsewhere_did_something(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    w.on_click = lambda thing: setattr(w, "focus", body)
+    said, __ = w.ask([click(w, send)], answer="Fatto.")
+    assert said == "Fatto."
+
+
 def test_a_program_that_reacts_later_is_not_doubted(show, monkeypatch):
     to, body, send = mail()
     w = show(to, body, send)

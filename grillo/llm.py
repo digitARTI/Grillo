@@ -984,7 +984,11 @@ class Brain:
         may say that it was done all the same (see _still_silent)."""
         if name in _NO_WAY or broken or result.startswith(_FAILED):
             return
-        if name in ("press_keys", "click") and before and _NO_CHANGE in result and (question or deed[0] == "send"):
+        # A button that is clicked takes the focus even if it does nothing else.
+        nothing = _NO_CHANGE in result or bool(
+            name == "click" and screen.clicked and screen.clicked.kind not in screen._FIELDS
+            and f"Effect: active field: {screen.clicked.label()}" in result)
+        if name in ("press_keys", "click") and before and nothing and (question or deed[0] == "send"):
             if name == "press_keys" and not question:
                 text = _("I pressed {keys}, but nothing changed on the screen: it may not have worked.").format(
                     keys=args.get("keys", ""))
