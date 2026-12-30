@@ -1921,6 +1921,11 @@ msgstr ""
 msgid "I need your confirmation"
 msgstr ""
 
+#: grillo/llm.py
+#, python-brace-format
+msgid "I pressed {keys}, but nothing changed on the screen: it may not have worked."
+msgstr ""
+
 #: grillo/aggiorna.py
 msgid "I put the previous version back."
 msgstr ""

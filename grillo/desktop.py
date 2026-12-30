@@ -74,13 +74,37 @@ def class_name(w: int) -> str:
 
 
 def is_dialog(w: int) -> bool:
-    """A dialog that asks something (a message box, a sheet): its OK answers the question. On Windows only the
-    standard ones (class #32770): not yet those of WPF, WinForms and the Store apps."""
+    """A dialog that asks something (a message box, a sheet): its OK answers the question. On Windows the standard
+    ones (class #32770) and, whatever draws them (Qt, WPF, WinForms), the windows that block another one of their
+    program until they are answered. Not those drawn inside the window itself, as the Store apps and the pages do."""
     if MAC:
         from .mac import ax
 
         return ax.is_dialog(w)
-    return class_name(w) == "#32770"
+    return class_name(w) == "#32770" or _blocks_another(w)
+
+
+def _blocks_another(w: int) -> bool:
+    """The window w takes clicks and its owner does not, or, without an owner, another window of the same thread does
+    not: Windows has no other sign of a modal dialog. It asks nothing to the program, which could not answer."""
+    import win32con
+    import win32gui
+    import win32process
+
+    if not win32gui.IsWindow(w) or not win32gui.IsWindowEnabled(w):
+        return False
+    if owner := win32gui.GetWindow(w, win32con.GW_OWNER):
+        return not win32gui.IsWindowEnabled(owner)
+    off = []
+
+    def look(other: int, __) -> bool:
+        shown = win32gui.GetWindowLong(other, win32con.GWL_STYLE) & win32con.WS_VISIBLE
+        if other != w and shown and not win32gui.IsWindowEnabled(other):
+            off.append(other)
+        return True
+
+    win32gui.EnumThreadWindows(win32process.GetWindowThreadProcessId(w)[0], look, None)
+    return bool(off)
 
 
 def blocked(w: int) -> bool:

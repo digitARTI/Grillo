@@ -26,7 +26,7 @@ from urllib.parse import quote_plus, unquote, urlsplit
 
 import psutil
 
-from . import desktop
+from . import desktop, unexpected
 from .i18n import _, ngettext
 from .private_log import said
 from .settings import read
@@ -765,7 +765,13 @@ def _blind_press(combos: list[set[str]]) -> bool:
 
 def _in_a_box() -> bool:
     """A message box is in front, and what is typed there presses its buttons: no field has the focus."""
-    return _place(desktop.foreground())[1] == "#32770" and not _field().startswith(("text field", "combo box"))
+    w = desktop.foreground()
+    try:
+        box = _place(w)[1] == "#32770" or not desktop.MAC and desktop.is_dialog(w)
+    except Exception:
+        unexpected.note()  # the window has just closed
+        box = False
+    return box and not _field().startswith(("text field", "combo box"))
 
 
 def _answers_a_box(combos: list[set[str]]) -> bool:
