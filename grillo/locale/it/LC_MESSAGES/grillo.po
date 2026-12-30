@@ -2212,6 +2212,15 @@ msgstr ""
 "mentre Gestione attività è aperta. Esc esce. Tutti i suoi tasti sono nell'argomento "
 "\"Esplorazione dei grafici, senza tasto Grillo\"."
 
+#: grillo/llm.py
+msgid "In this request I did not press any button."
+msgstr "In questa richiesta non ho premuto nessun pulsante."
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "In this request I did not press «{name}»."
+msgstr "In questa richiesta non ho premuto «{name}»."
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr "Ins"

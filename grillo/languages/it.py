@@ -5,7 +5,7 @@ spoken commands and the neutral words from grillo/route.py, the words of the loc
 the yes and no from grillo/settings.py, voices and braille table from the settings defaults.
 The measures (tools/bench_route.py) hold for these data: changing them means running the bench again."""
 
-from . import DateWords, FileNameWords, LanguageProfile
+from . import ClaimWords, DateWords, FileNameWords, LanguageProfile
 
 # the whole phrase (after cleaning) -> reader method (reader.COMMANDS)
 _PHRASES = {
@@ -238,4 +238,8 @@ PROFILE = LanguageProfile(
     dates=_DATES,
     version_point="punto",
     version_words=("versione", "version", "ver."),
+    claims=ClaimWords(
+        me="ho", passive="è stat[oa]|sono stat[ie]", denied="non|senza|né|hai|ha|avete|hanno|se",
+        pressed="premut[oaie]|cliccat[oaie]|schiacciat[oaie]",
+        done="inviat[oaie]|spedit[oaie]|prenotat[oaie]|eliminat[oaie]|acquistat[oaie]|pubblicat[oaie]"),
 )

@@ -54,6 +54,17 @@ class DateWords:
 
 
 @dataclass(frozen=True, eq=False)
+class ClaimWords:
+    """How the assistant says that it did something (grillo/claims.py): pieces of regular expressions, whole words."""
+
+    me: str                          # before the verb, when it speaks of itself: «I», «ho»
+    passive: str                     # the same, of the thing: «has been»
+    denied: str                      # what makes it no claim: a negation, or somebody else who did it
+    pressed: str                     # pressed, clicked
+    done: str                        # what takes at least a press: sent, booked
+
+
+@dataclass(frozen=True, eq=False)
 class LanguageProfile:
     code: str                       # "en" | "it", as in grillo.i18n.LANGUAGES
     whisper: str                    # the language Whisper transcribes
@@ -99,6 +110,7 @@ class LanguageProfile:
     dates: DateWords                # how dates and times are said (dates.py)
     version_point: str              # the "." of a version number, in words (versions.py)
     version_words: tuple[str, ...]  # the words that say a version follows: after them 0.2 is one too, not a decimal
+    claims: ClaimWords              # how the assistant says that it did something (claims.py)
 
 
 _loaded: dict[str, LanguageProfile] = {}

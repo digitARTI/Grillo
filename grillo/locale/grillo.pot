@@ -2069,6 +2069,15 @@ msgid ""
 "Grillo key\"."
 msgstr ""
 
+#: grillo/llm.py
+msgid "In this request I did not press any button."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "In this request I did not press «{name}»."
+msgstr ""
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr ""

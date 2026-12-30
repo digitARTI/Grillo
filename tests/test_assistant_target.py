@@ -1316,3 +1316,56 @@ def test_the_question_to_the_model_does_not_stay_in_the_history(show, monkeypatc
     w.ask([ENTER], "Fatto.", answer="Inviato.")
     assert not any("changed nothing on the screen" in (m["content"] or "") for m in brains[0]._history
                    if m["role"] == "user")
+
+
+# --- "I pressed" what was never pressed -----------------------------------------------------------
+
+def booking():
+    return Thing(FIELD, "Nome", 100), Thing(BUTTON, "Prenota", 200), Thing(BUTTON, "Elimina account", 300)
+
+
+CLAIM = "Ho inserito “Mario” nel campo Nome e ho premuto Prenota."
+
+
+def test_a_press_that_never_was_is_corrected(show):
+    """gpt-oss wrote the name, looked for the button and stopped there."""
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([click(w, name)], [WRITE], CLAIM, answer=CLAIM)
+    assert w.pressed == ["Nome"]
+    assert said == CLAIM + " In questa richiesta non ho premuto «Prenota»."
+
+
+def test_the_model_can_press_it_after_all(show):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([click(w, name)], [WRITE], CLAIM, [click(w, book)], answer=CLAIM)
+    assert w.pressed == ["Nome", "Prenota"] and said == CLAIM
+
+
+def test_a_true_press_costs_no_other_question(show):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    said, __ = w.ask([click(w, book)], answer="Ho premuto Prenota.")
+    assert said == "Ho premuto Prenota."
+
+
+def test_a_press_refused_by_the_person_was_not_made(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.reply = False
+    said, __ = w.ask([click(w, send)], "Ho premuto Invia.", answer="Non ho premuto Invia.")
+    assert said == "Non ho premuto Invia."
+
+
+def test_the_false_press_does_not_stay_alone_in_the_history(show, monkeypatch):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    brains, ask = [], llm.Brain.ask
+    monkeypatch.setattr(llm.Brain, "ask", lambda self, text: brains.append(self) or ask(self, text))
+    w.ask([WRITE], CLAIM, answer=CLAIM)
+    history = [m["content"] for m in brains[0]._history]
+    assert history[-1].endswith("non ho premuto «Prenota».")
+    assert not any(m.startswith("(Before answering") for m in history)
