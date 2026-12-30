@@ -1973,6 +1973,10 @@ msgid ""
 "directly work too. Experimental."
 msgstr ""
 
+#: grillo/reader_start.py
+msgid "If you have trouble reading an app, try restarting Grillo as administrator."
+msgstr ""
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "Ignored: {names}"

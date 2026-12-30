@@ -3,6 +3,12 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Windows: at every start, after the greeting, Grillo suggests restarting it as administrator if you have trouble
+  reading an app; the installer says it too, at the end and in the page of information. Grillo does not say it when it
+  is already running as administrator.
+
 ## 0.2.20 (2026-12-26)
 
 - Version numbers: with some Windows voices the «0.2» of «Grillo 0.2.19» was heard as a date («zero febbraio»), at the

@@ -4,6 +4,8 @@ Se il tuo account è amministratore, Grillo si installa per tutti gli utenti del
 
 Alla fine puoi avviare Grillo. Al primo avvio una procedura guidata chiede le poche cose che servono: tasto Grillo, velocità della voce, assistente e microfono. Senza chiave dell'assistente Grillo funziona lo stesso come lettore di schermo. Le chiavi restano nella Gestione credenziali di Windows, non in un file.
 
+Se hai problemi a leggere un programma, prova a riavviare Grillo come amministratore.
+
 Una volta al giorno Grillo chiede in modo anonimo a GitHub se c'è una versione nuova: una richiesta senza dati su di te, che si spegne dalle impostazioni. Non installa niente senza che tu lo chieda.
 
 Se usi già NVDA, JAWS o l'Assistente vocale di Windows: usano gli stessi tasti di Grillo, Ins e Bloc Maiusc. Tieni acceso un solo lettore, oppure scegli per Grillo il tasto Applicazioni o Bloc Scorr nelle impostazioni.

@@ -190,6 +190,18 @@ def test_every_message_is_in_both_languages():
         assert new in names["en"], new
 
 
+def test_the_end_of_both_installs_suggests_grillo_as_administrator():
+    """Said by the voice at the end, before the key to press, and written in the page of information."""
+    tips = {"en": "If you have trouble reading an app, try restarting Grillo as administrator.",
+            "it": "Se hai problemi a leggere un programma, prova a riavviare Grillo come amministratore."}
+    enter = {"en": "Press Enter to close.", "it": "Premi Invio per chiudere."}
+    for lang, tip in tips.items():
+        for name in ("VoiceFinished", "VoiceFinishedAllUsers"):
+            text = re.search(rf"^{lang}\.{name}=(.*)$", ISS, re.M).group(1)
+            assert f"{tip} {enter[lang]}" in text, (lang, name)
+        assert tip in (ROOT / "installatore" / f"info-{lang}.txt").read_text(encoding="utf-8-sig")
+
+
 def test_the_all_users_steps_run_the_scripts_from_the_install():
     for script in ("firma_locale.ps1", "sistema.ps1", "aggiorna_attivita.xml"):
         assert re.search(rf'^Source: "{re.escape(script)}"; DestDir: "{{app}}\\installatore";.*Check: IsAdminInstallMode',

@@ -478,12 +478,18 @@ del PC**:
 - **Installazione per tutti gli utenti** (l'installatore chiede una volta la conferma di un amministratore): Grillo
   legge le finestre delle app avviate come amministratore e ne riceve i tasti, come in ogni altra app.
 - **Installazione per utente** (l'installatore non chiede niente, oppure hai rifiutato la conferma, oppure il tuo
-  account non è amministratore): come prima. Grillo non le legge, e mentre gira non dice niente (se rifiuti la
+  account non è amministratore): come prima. Grillo non le legge, e a parte il promemoria qui sotto non dice niente (se rifiuti la
   conferma, lo dice l'installatore, in una frase).
 - **Installazione per tutti gli utenti in cui il permesso non ha funzionato** (il lanciatore non è firmato, il
   certificato è stato tolto, un antivirus ha tolto la firma): Grillo avvia il lettore senza il permesso, come
   nell'installazione per utente, e dice «Non posso leggere le app avviate come amministratore.» una sola volta, finché
   resta aperto. Riprova al prossimo avvio, e scrive la causa nel diario.
+
+**Il promemoria all'avvio.** Su Windows, a ogni avvio, Grillo chiude il saluto con «Se hai problemi a leggere un
+programma, prova a riavviare Grillo come amministratore.»; un tasto qualsiasi lo ferma, come il resto. Non lo dice se è
+già avviato come amministratore, se riparte solo il lettore, né nella copia sul desktop protetto. Per farlo: chiudi
+Grillo (Grillo+Q due volte), cerca «Grillo» nel menu Start, premi il tasto Applicazioni (o Maiusc+F10) sulla voce e
+scegli «Esegui come amministratore»; Windows chiede il permesso.
 
 **Cosa Grillo non legge mai, in nessuna delle due.** La schermata di blocco e quella di accesso. Sono una parte
 protetta di Windows, che raggiunge solo un lettore registrato in Windows. È un progetto successivo. La richiesta di

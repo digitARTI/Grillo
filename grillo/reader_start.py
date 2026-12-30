@@ -11,7 +11,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import platform, receivers, settings, touchpad
+from . import core_launch, platform, receivers, settings, touchpad
 from .i18n import _, ngettext
 from .reader import Reader
 from .settings import read
@@ -132,6 +132,30 @@ def warm_vision() -> threading.Thread:
     return t
 
 
+def _greeting(reader: "Reader", with_channel: bool, others: list[str]) -> str:
+    """What the reader says when it starts. others: the other screen readers open. On Windows it ends with the reminder
+    to try Grillo as administrator, at every start: not when it already is, not when only the core started again, and
+    not when the keyboard does not work (there the advice is another one, and no key could stop the voice)."""
+    if not with_channel:
+        greeting = _("Grillo reader on. Press Grillo plus 1 for commands.")
+    elif os.environ.get("GRILLO_RESTARTED"):
+        greeting = _("The Grillo reader has restarted.")
+    else:
+        greeting = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
+    if platform.MAC:
+        greeting += " " + _("The Grillo key is {key}.").format(key=reader.keys.grillo_name)
+    working = getattr(reader.keys, "ok", True)
+    if not working:
+        greeting = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
+    if others:
+        greeting += " " + ngettext("{names} is also open: two voices will overlap.",
+                                 "{names} are also open: two voices will overlap.",
+                                 len(others)).format(names=_(" and ").join(others))
+    if WINDOWS and working and not os.environ.get("GRILLO_RESTARTED") and core_launch.token_kind() != "elevated":
+        greeting += " " + _("If you have trouble reading an app, try restarting Grillo as administrator.")
+    return greeting
+
+
 def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool = False) -> None:
     """The reader from its start to its exit. notes: sentences to say after the greeting. session: macOS, the
     guardian's beat (mac/startup.py), which from now on follows the reader's thread. handed_over: macOS, the Mac is
@@ -178,20 +202,7 @@ def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool
         reader_present(before)
         return
     others = _other_readers() if read("general.warn_other_readers") else []
-    if not with_channel:
-        greeting = _("Grillo reader on. Press Grillo plus 1 for commands.")
-    elif os.environ.get("GRILLO_RESTARTED"):
-        greeting = _("The Grillo reader has restarted.")
-    else:
-        greeting = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
-    if platform.MAC:
-        greeting += " " + _("The Grillo key is {key}.").format(key=reader.keys.grillo_name)
-    if not getattr(reader.keys, "ok", True):
-        greeting = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
-    if others:
-        greeting += " " + ngettext("{names} is also open: two voices will overlap.",
-                                 "{names} are also open: two voices will overlap.",
-                                 len(others)).format(names=_(" and ").join(others))
+    greeting = _greeting(reader, with_channel, others)
     reader.voice.say(" ".join([greeting] + notes))
     print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=reader.keys.grillo_name))
     try:
