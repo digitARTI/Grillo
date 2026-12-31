@@ -4,7 +4,7 @@
 speakers say them. The measures are in tools/bench_route.py (GRILLO_LANGUAGE=en): changing these
 lists means running the bench again."""
 
-from . import DateWords, FileNameWords, LanguageProfile
+from . import ClaimWords, DateWords, FileNameWords, LanguageProfile
 
 # The whole phrase (after cleaning: lower case, no punctuation, apostrophes as spaces) -> reader method.
 _PHRASES = {
@@ -241,4 +241,8 @@ PROFILE = LanguageProfile(
     dates=_DATES,
     version_point="point",
     version_words=("version", "versione", "ver."),
+    claims=ClaimWords(
+        me="I|I['’]ve", passive="has been|have been|was|were",
+        denied=r"not|\w+n['’]t|cannot|never|without|nor|you|you['’]ve|if",
+        pressed="pressed|clicked", done="sent|booked|deleted|purchased|published"),
 )
