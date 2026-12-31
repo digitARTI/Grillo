@@ -465,12 +465,18 @@ sees nothing inside them. Grillo has that permission when it is installed **for 
 - **All-users install** (the installer asks for the confirmation of an administrator, once): Grillo reads the windows of
   apps started as administrator and receives your keys there, like in every other app.
 - **Per-user install** (the installer does not ask for anything, or you refused the confirmation, or your account is
-  not an administrator): as before. Grillo does not read them, and says nothing about it while it runs (when you refuse
+  not an administrator): as before. Grillo does not read them, and apart from the reminder below says nothing about it (when you refuse
   the confirmation, the installer says it in one sentence).
 - **All-users install where the permission did not work** (the launcher is not signed, the certificate was removed,
   an antivirus took the signature away): Grillo starts the reader without the permission, as in the per-user install,
   and says «I can't read apps started as administrator.» once, until it is closed. It tries again at the next start,
   and writes the cause in the log.
+
+**The reminder at the start.** On Windows, at every start, Grillo ends its greeting with «If you have trouble reading
+an app, try restarting Grillo as administrator.»; any key stops it, like the rest. It does not say it when it is already
+running as administrator, when only the reader starts again, or in the copy on the secure desktop. To do it: close Grillo
+(Grillo+Q twice), look for «Grillo» in the Start menu, press the Applications key (or Shift+F10) on it and choose «Run as
+administrator»; Windows asks for permission.
 
 **What Grillo never reads, in either install.** The lock screen and the sign-in screen. They are a protected part of
 Windows that only a screen reader registered with Windows can reach. That is a later project. The Windows permission

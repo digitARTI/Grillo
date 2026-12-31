@@ -2095,6 +2095,10 @@ msgstr ""
 "la barra da solo, la usa attraverso BRLTTY: così funzionano anche barre che Grillo non sa usare "
 "direttamente. Sperimentale."
 
+#: grillo/reader_start.py
+msgid "If you have trouble reading an app, try restarting Grillo as administrator."
+msgstr "Se hai problemi a leggere un programma, prova a riavviare Grillo come amministratore."
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "Ignored: {names}"
