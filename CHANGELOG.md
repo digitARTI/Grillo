@@ -3,8 +3,16 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.21 (2026-12-31)
 
+- Assistant, confirmations on Windows: OK now asks first in any dialog that blocks another window of its program,
+  whatever draws it, with the question of the dialog. Only the standard Windows dialogs were recognized.
+- Assistant: after keys that send, or an action you said yes to, that changed nothing on the screen, it looks again
+  before answering. If nothing shows even then, Grillo tells you that it does not know whether it was done, and to check.
+  A button that only takes the focus counts as no change.
+- Assistant: it no longer says that it pressed, sent or booked what it never pressed. If it insists, Grillo adds «In
+  this request I did not press «…»». An answer without «I» or «has been» («Message sent.») is not recognized, and
+  nothing is corrected if keys or commands were used in the request.
 - Windows: at every start, after the greeting, Grillo suggests restarting it as administrator if you have trouble
   reading an app; the installer says it too, at the end and in the page of information. Grillo does not say it when it
   is already running as administrator.
