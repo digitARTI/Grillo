@@ -848,9 +848,10 @@ about them. In the text fields, such as the name of a track, the letters you typ
 ## Programs without their own support
 
 Many classic Windows programs keep the focus on a control they draw themselves, a graph, a grid or a panel, and
-write what changes in a field or a label next to it. Windows does not say it, so for Grillo nothing happened.
+write what changes in a field or a label next to it. Windows does not say it, so for Grillo nothing happened. Some
+Mac apps do the same.
 
-**By itself.** On Windows, in a program that has no module of its own, after a key Grillo reads the text
+**By itself.** In a program that has no module of its own, after a key Grillo reads the text
 fields and the short labels of the window and says the part that changed: in a program that writes «Total: 0'23.01
 Current: 0'02.24 (9%)», after an arrow you hear «Current: 0'03.26, (14%)». It does so only when the focus says
 nothing by itself (a window, a pane, a control drawn by the program) and you are not in a field where you write: in
@@ -862,9 +863,10 @@ support» (`reader.watch_fields`, General category), on by default.
 **Grillo + Shift + P: follow an element.** Reach a field with object navigation (Grillo + Shift + the arrows), or
 stay on the focus, and press Grillo + Shift + P: Grillo says «Following …» and remembers it for that program. From
 then on, after each key, if that element changed Grillo says it, also where the focus speaks; and Grillo + P reads
-the elements you follow. Press Grillo + Shift + P on it again to stop. The element needs an identifier (an
-AutomationId): the classic Windows fields have it, other programs often; without it Grillo says «This element cannot
-be followed». In programs with their own support, like Audacity or mp3DirectCut, Grillo already knows what to say,
+the elements you follow. Press Grillo + Shift + P on it again to stop. On Windows the element needs an
+identifier (an AutomationId): the classic Windows fields have it, other programs often; without it Grillo says «This
+element cannot be followed». On the Mac an element without an identifier is found again by its place in the window: if
+the app moves it, follow it again. In programs with their own support, like Audacity or mp3DirectCut, Grillo already knows what to say,
 and it tells you so. The elements you follow are in `followed.json`, next to the settings.
 
 ## Braille display
