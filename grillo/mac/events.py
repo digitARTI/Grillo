@@ -515,9 +515,54 @@ def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
     return []
 
 
+_TABLE_ROLES = {"AXTable", "AXOutline", "AXGrid"}
+_CELL_LEVELS = 15  # how far up from the focus its cell and its table are looked for
+
+
+def _column_header_here() -> str:
+    el, cell, table = _focused(), None, None
+    for _level in range(_CELL_LEVELS):
+        role, parent = ax.attrs(el, ["AXRole", "AXParent"]) if el is not None else (None, None)
+        if role is None or role in _WINDOW_ROLES:
+            return ""
+        if cell is not None and role in _TABLE_ROLES:
+            table = el
+            break
+        if cell is None and role == "AXCell":
+            cell = el
+        el = parent
+    if table is None:
+        return ""
+    heads = ax.answer(table, "AXColumnHeaderUIElements") or ax.attr(ax.attr(table, "AXHeader"), "AXChildren") or []
+    column, place = _column(cell)
+    above = None
+    for head in heads:
+        if ax.same(head, cell):
+            return ""
+        columns, frame = _column(head)
+        if column and columns:
+            if columns[0] <= column[0] < sum(columns):
+                return _header_text(head)
+        elif above is None and place and frame and frame[0] <= (place[0] + place[2]) / 2 < frame[2]:
+            above = head  # AppKit's headers do not say their column: the one above the cell
+    return _header_text(above) if above is not None else ""
+
+
+def _column(el) -> tuple[tuple[int, int] | None, tuple[int, int, int, int] | None]:
+    """The columns an element covers (the first, how many), if it says them, and its frame."""
+    columns, position, extent = ax.attrs(el, ["AXColumnIndexRange", "AXPosition", "AXSize"])
+    return ax.text_range(columns), ax.frame(position, extent)
+
+
+def _header_text(head) -> str:
+    title, description, value = ax.attrs(head, ["AXTitle", "AXDescription", "AXValue"])
+    name = ax.text(title) or ax.text(description) or ax.text(value) or " ".join(_texts_inside(head, _ROW_DEPTH))
+    return " ".join(name.split())
+
+
 def column_header() -> str:
-    """The column header of the cell with the focus: not read on macOS yet."""
-    return ""
+    """The column header of the cell with the focus; "" if it is not a cell of a table or has none."""
+    return _ask(_column_header_here, "")
 
 
 def _from_cursor_here(limit: int = 30000) -> str | None:

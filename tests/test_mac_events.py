@@ -344,6 +344,72 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
 
 
+# --- the column header of a cell ---------------------------------------------------------
+
+def table_of(monkeypatch, heads, cell, role="AXTable", **values):
+    """A table of a program with the focus on that cell (or inside it)."""
+    inside = cell
+    while inside.children:
+        inside = inside.children[0]
+    table = Node(role, [Node("AXRow", [cell])], AXColumnHeaderUIElements=heads, **values)
+    Node("AXWindow", [table])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=inside))
+    monkeypatch.setattr(ax, "same", lambda a, b: a is b)
+    return table
+
+
+def heads_at(*places, **values):
+    return [Node("AXButton", AXTitle=name, AXPosition=(x, 0), AXSize=(100, 20), **values) for name, x in places]
+
+
+@pytest.mark.parametrize("role", ["AXTable", "AXOutline", "AXGrid"])
+def test_the_header_is_the_one_above_the_cell(fake_ax, monkeypatch, role):
+    """The headers of an AppKit table do not say their column: only where they are."""
+    cell = Node("AXCell", [Node("AXStaticText", AXValue="12 KB")], AXPosition=(110, 60), AXSize=(80, 20))
+    table_of(monkeypatch, heads_at(("Name", 0), ("  Size\n(KB)", 100), ("Kind", 200)), cell, role)
+    assert events.column_header() == "Size (KB)"
+
+
+def test_the_header_that_says_its_column_counts_wherever_it_is(fake_ax, monkeypatch):
+    heads = heads_at(("Name", 0), ("Size", 100))
+    for i, h in enumerate(heads):
+        h.values["AXColumnIndexRange"] = (i, 1)
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20), AXColumnIndexRange=(1, 1))
+    table_of(monkeypatch, heads, cell)
+    assert events.column_header() == "Size"
+
+
+def test_the_headers_can_be_in_the_group_of_the_table(fake_ax, monkeypatch):
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20))
+    table_of(monkeypatch, None, cell, AXHeader=Node("AXGroup", heads_at(("Name", 0), ("Size", 100))))
+    assert events.column_header() == "Name"
+
+
+def test_a_header_without_a_title_says_the_text_inside(fake_ax, monkeypatch):
+    head = Node("AXCell", [Node("AXStaticText", AXValue="Town")], AXPosition=(0, 0), AXSize=(100, 20))
+    table_of(monkeypatch, [head], Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20)))
+    assert events.column_header() == "Town"
+
+
+def test_no_header_for_a_header_or_outside_a_table(fake_ax, monkeypatch):
+    head = Node("AXCell", AXTitle="Town", AXPosition=(0, 0), AXSize=(100, 20))
+    table_of(monkeypatch, [head], head)
+    assert events.column_header() == ""
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20))
+    Node("AXWindow", [Node("AXList", [cell])])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=cell))
+    assert events.column_header() == ""
+
+
+def test_no_header_if_the_program_hangs(fake_ax, monkeypatch):
+    def hung(el, name):
+        raise ax.Hung
+
+    table_of(monkeypatch, heads_at(("Name", 0)), Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20)))
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.column_header() == ""
+
+
 # --- object navigation and windows ----------------------------------------------------
 
 def test_only_the_last_windows_met_are_remembered(monkeypatch):
