@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""What a key changed in the programs without a module of their own, on macOS (grillo/mac/watch.py), on fake
+accessibility trees: no real app is asked. Only on macOS (PyObjC)."""
+
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+if sys.platform != "darwin":
+    pytest.skip("solo su macOS", allow_module_level=True)
+pytest.importorskip("ApplicationServices")
+
+from grillo import i18n  # noqa: E402
+from grillo.app_modules import Registry  # noqa: E402
+from grillo.app_modules.watch import Followed  # noqa: E402
+from grillo.consequences import snapshot  # noqa: E402
+from grillo.mac import ax, watch  # noqa: E402
+
+WINDOW, BUTTON, EDIT, TEXT = 50032, 50000, 50004, 50020
+
+
+class Node:
+    def __init__(self, role, children=(), **values):
+        self.values = {"AXRole": role, "AXPosition": (10, 10), "AXSize": (50, 20), **values}
+        self.children, self.parent = list(children), None
+        for c in self.children:
+            c.parent = self
+
+    def get(self, name):
+        return {"AXChildren": self.children or None, "AXParent": self.parent}.get(name, self.values.get(name))
+
+
+def text(value, **values):
+    return Node("AXStaticText", AXValue=value, **values)
+
+
+@pytest.fixture
+def desk(monkeypatch, tmp_path):
+    """Window 7 of the program "radio", with d.window inside, and the module of a reader whose focus is on it."""
+    i18n.set_language("it")
+    d = SimpleNamespace(clock=100.0, front=7, on=True)
+    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    monkeypatch.setattr(ax, "attr", lambda el, n: el.get(n) if el is not None else None)
+    monkeypatch.setattr(ax, "answer", lambda el, n: el.get(n) if el is not None else None)
+    monkeypatch.setattr(ax, "point", lambda v: v)
+    monkeypatch.setattr(ax, "size", lambda v: v)
+    monkeypatch.setattr(ax, "identity", id)
+    monkeypatch.setattr(ax, "same", lambda a, b: a is b)
+    monkeypatch.setattr(ax, "element", lambda w: d.window if w == 7 else None)
+    monkeypatch.setattr("grillo.app_modules.programs.for_window", lambda w: "radio")
+    monkeypatch.setattr("grillo.settings.read", lambda key: d.on)
+    monkeypatch.setattr(watch.time, "monotonic", lambda: d.clock)
+    monkeypatch.setattr("grillo.app_modules.watch.time.monotonic", lambda: d.clock)
+    monkeypatch.setattr(watch, "_in_background", lambda fn: fn())
+    d.reader = SimpleNamespace(_last_element={"tipo": WINDOW}, _front=lambda: d.front, _object=lambda: d.here, again=[])
+    d.reader.fields_again = d.reader.again.append
+    d.module = watch.MacWatchModule(d.reader, Followed(tmp_path / "f.json"))
+    d.reader.module = d.module
+    d.file = tmp_path / "f.json"
+
+    def fill(*children):
+        d.window = Node("AXWindow", children, AXPosition=(0, 0), AXSize=(400, 300))
+    d.fill = fill
+
+    def found():
+        """The fields after the search: the module does it from watch(), and asks the reader to take them."""
+        d.module.fields(7)
+        d.module.watch(0)
+        return d.module.fields(7)
+    d.found = found
+    return d
+
+
+def texts(fields):
+    return [v.raw for v in snapshot(fields).values()]
+
+
+def test_the_short_texts_and_the_fields_of_the_window_are_watched(desk):
+    desk.fill(text("Totale 3"), Node("AXGroup", [Node("AXTextField", AXValue="0:12")]),
+              Node("AXTextField", AXSubrole="AXSecureTextField", AXValue="segreto"), text("x" * 300), text("  "),
+              text("fuori", AXPosition=(10, 900)))
+    assert texts(desk.found()) == ["Totale 3", "0:12"]
+    assert desk.reader.again == [7]
+
+
+@pytest.mark.parametrize("role", ["AXWebArea", "AXTable", "AXOutline", "AXList", "AXBrowser", "AXToolbar", "AXTextArea"])
+def test_not_what_has_its_own_way_to_be_read(desk, role):
+    desk.fill(Node(role, [text("riga")], AXSize=(300, 200)), text("Totale"))
+    assert texts(desk.found()) == ["Totale"]
+
+
+def test_the_window_is_searched_only_where_the_focus_says_nothing(desk, monkeypatch):
+    desk.fill(text("Totale"))
+    searched = []
+    monkeypatch.setattr(watch, "_in_background", searched.append)
+    desk.reader._last_element = {"tipo": BUTTON}
+    desk.module.fields(7)
+    desk.module.watch(0)
+    assert searched == []
+    desk.reader._last_element = {"tipo": WINDOW}
+    desk.front = 8
+    desk.module.watch(0)
+    assert searched == []
+    desk.front = 7
+    desk.module.watch(0)
+    desk.module.watch(0)
+    assert len(searched) == 1 and desk.reader.again == []   # once, and never on the reader's thread
+
+
+def test_the_setting_turns_off_what_is_found_by_itself(desk):
+    desk.on = False
+    desk.fill(text("Totale"))
+    assert desk.found() == []
+
+
+def test_a_key_says_the_part_that_changed(desk):
+    one = text("Totale: 3   Ora: 0:12")
+    desk.fill(one)
+    fields = desk.found()
+    before = snapshot(fields)
+    assert desk.module.command_kind(0x27, False, False, False) == "change"
+    one.values["AXValue"] = "Totale: 3   Ora: 0:13"
+    assert desk.module.consequence("change", before, snapshot(fields)) == "Ora: 0:13"
+
+
+def test_a_clock_is_left_out(desk):
+    clock = text("10:00")
+    desk.fill(clock, text("Totale"))
+    desk.found()
+    desk.module.command_kind(0x27, False, False, False)
+    for n in range(3):
+        desk.clock += 2
+        clock.values["AXValue"] = f"10:0{n + 1}"
+        desk.module.watch(0)
+    assert texts(desk.module.fields(7)) == ["Totale"]
+
+
+def test_a_window_that_has_changed_inside_is_searched_again(desk):
+    old = text("Prima")
+    desk.fill(old)
+    assert texts(desk.found()) == ["Prima"]
+    old.values.clear()   # gone
+    desk.window.children = [text("Dopo")]
+    desk.module.command_kind(0x27, False, False, False)
+    desk.clock += watch.SEARCH_AGAIN + 1
+    desk.module.watch(0)   # notices it, and searches
+    desk.module.watch(0)
+    assert texts(desk.module.fields(7)) == ["Dopo"]
+
+
+def test_a_program_that_hangs_stops_the_reading(desk, monkeypatch):
+    desk.fill(text("uno"), text("due"))
+    fields = desk.found()
+
+    def hung(el, name):
+        raise ax.Hung
+    monkeypatch.setattr(ax, "answer", hung)
+    assert fields[0].source.read() is None and fields[0].source.stalled
+
+
+# --- followed elements --------------------------------------------------------------------------------------
+
+def test_an_element_with_an_identifier_is_followed_by_it(desk):
+    total = text("3", AXIdentifier="total")
+    desk.fill(Node("AXGroup", [Node("AXButton", AXIdentifier="total"), total]))
+    assert desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7) == "Seguo Totale"
+    assert json.loads(desk.file.read_text(encoding="utf-8")) == {
+        "radio": [{"id": "total", "tipo": TEXT, "nome": "Totale"}]}
+    desk.reader._last_element = {"tipo": BUTTON}
+    assert texts(desk.module.fields(7)) == ["3"]   # the button with the same identifier is another kind
+    assert desk.module.command_kind(0x27, False, False, False) == "change"
+    assert desk.module.report(1) == "3"
+
+
+def test_without_an_identifier_its_place_in_the_window_counts(desk):
+    here = desk.here = text("3")
+    desk.fill(Node("AXGroup"), Node("AXGroup", [text("altro"), here]))
+    card = {"id_auto": "", "tipo": TEXT, "nome": "Totale"}
+    assert desk.module.toggle_follow(card, 7) == "Seguo Totale"
+    (item,) = json.loads(desk.file.read_text(encoding="utf-8"))["radio"]
+    assert item["id"] == "/AXGroup:1/AXStaticText:1"
+    assert texts(desk.module.fields(7)) == ["3"]
+    here.values["AXValue"] = "4"
+    desk.window.values["AXSize"] = (800, 600)
+    assert desk.module.report(1) == "4"
+    assert desk.module.toggle_follow(card, 7) == "Non seguo più Totale"
+
+
+def test_an_element_out_of_the_window_cannot_be_followed(desk):
+    desk.here = text("3")
+    desk.fill()
+    assert desk.module.toggle_follow({"tipo": TEXT, "nome": "x"}, 7) == "Questo elemento non si può seguire"
+
+
+def test_the_password_is_never_followed(desk):
+    desk.here = Node("AXTextField", AXSubrole="AXSecureTextField", AXValue="segreto", AXIdentifier="pw")
+    desk.fill(desk.here)
+    desk.module.toggle_follow({"id_auto": "pw", "tipo": EDIT, "nome": "Password"}, 7)
+    assert desk.module.fields(7)[0].source.read() is None
+
+
+def test_it_is_the_default_module_on_the_mac():
+    r = Registry.stock(None, window_name=lambda h: "radio")
+    assert isinstance(r.default, watch.MacWatchModule) and r.default.name == "predefinito"

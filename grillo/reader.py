@@ -2453,7 +2453,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return
         window = _foreground()
         self.voice.say(default.toggle_follow(d, window))
-        self._fields_window = window   # the followed ones change: the fields are asked again, with their values now
+        self.fields_again(window)
+
+    def fields_again(self, window: int) -> None:
+        """The watched fields of the window have changed: they are asked again, with their values now."""
+        self._fields_window = window
         self._fields = self.module.fields(window)
         self._stable = snapshot(self._fields)
         self._settler = self._settle_read = self._settle_next = None

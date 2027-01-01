@@ -280,7 +280,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         "generale",
         N_("In a program that draws its own controls, after a key Grillo says what changed in the texts next "
            "to them (a position, a total, a status), when the focus says nothing by itself."),
-        process="lettore", immediately=True, windows_only=True)
+        process="lettore", immediately=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
