@@ -155,3 +155,7 @@ appear only as a length (`<12 characters>`). To look for a fault you can have th
 in the logs» (`security.log_texts`, among the advanced settings): turn it off again afterwards, and reread the logs
 before sending them to anyone. Logs written by earlier versions still hold those texts until they rotate, or you delete
 them. An error can still name a file or quote a piece of the data that caused it.
+
+Every log says, at the start of each process and when the setting changes, whether the texts are in it. To send the logs
+press Grillo+Shift+N: the file it makes has the last lines of all of them, without your user name, the name of the PC,
+keys and email addresses ([How do I report a problem?](faq.md#how-do-i-report-a-problem)).

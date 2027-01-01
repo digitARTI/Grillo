@@ -95,8 +95,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
   segnalazione o registrazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione
   precedente, uscita
 - **Maiuscolo + N**: segnala un problema: salva sul Desktop un file da inviare e lo mette negli appunti; premuto due volte
-  di seguito, registra finché non lo premi di nuovo (vedi
-  [Come segnalo un problema?](faq.md#come-segnalo-un-problema)). Solo su Windows
+  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo). Solo su Windows
 - **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
 - **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
   solo lettore basta una volta)
@@ -466,11 +465,24 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
-  l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
-  processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
-  di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
-  tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (dalla versione
+  dopo la 0.2.21). Grillo salva sul Desktop un file di testo con ciò che sa di quel programma e lo mette negli
+  appunti: apri la chat e premi Control+V. Se il problema si vede solo mentre fai qualcosa, premi lo stesso tasto due
+  volte di seguito: Grillo registra, tu rifai quello che non funziona, e un'altra pressione finisce (dopo cinque
+  minuti finisce da sola). Le due voci sono anche nel menu di Grillo, e valgono per la finestra usata prima del menu.
+  Nel file ci sono, in inglese semplice, le versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi
+  dicono solo se ci sono), le ultime righe dei log e gli elementi della finestra, con il tipo e solo la lunghezza dei
+  testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di Grillo usati.
+  Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo nome utente e il
+  nome del PC. Due eccezioni: se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa;
+  e un errore nei log può riportare un pezzo dei dati che lo hanno causato. Niente parte da solo: puoi leggere il file
+  prima di inviarlo.
+- **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
+  l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni
+  finestra su cui ci si sposta scrive che cosa riceve il lettore: processo, elemento col focus, albero degli elementi,
+  che cosa troverebbe Grillo+B, e gli eventi di Windows e di UI Automation. I testi dello schermo sono mascherati
+  (`--texts` li mostra); la tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel
+  `.gitignore`).
 
 ## App avviate come amministratore
 

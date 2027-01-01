@@ -452,12 +452,12 @@ touchpad](#the-rotor-on-the-touchpad))
     type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
-- **Apps the reader cannot read**: run `tools\diagnosi.bat`, in Grillo's folder, with Grillo open (it comes with the
-  installer from 0.2.12, not with an update; before, only with the source code). For
-  every window you move through it writes what the reader receives: process, element with focus, element tree,
-  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
-  shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
-  `.gitignore`).
+- **Apps the reader cannot read**: press Grillo+Shift+N there, and send the file it makes ([How do I report a
+  problem?](faq.md#how-do-i-report-a-problem)). For a longer look, run `tools\diagnosi.bat`, in Grillo's folder, with
+  Grillo open (it comes with the installer from 0.2.12, not with an update; before, only with the source code). For
+  every window you move through it writes what the reader receives: process, element with focus, element tree, what
+  Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts` shows them);
+  the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in `.gitignore`).
 
 ## Apps started as administrator
 

@@ -8,7 +8,6 @@ import json
 import pytest
 
 from grillo import command_gate, diagnosis
-from grillo.i18n import _
 
 ELEMENT = {"nome": "Lettera a Luisa", "valore": "testo segreto", "aiuto": "aiutino", "tipo": 50004, "classe": "Edit",
            "pid": 70, "hwnd": 6, "rect": (1, 2, 3, 4), "colonne": ["Saldo"], "abilitato": True, "intervallo": None}

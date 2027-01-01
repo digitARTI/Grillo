@@ -106,12 +106,23 @@ the foreground, some touchpad features do not work there either ([docs/reader.md
 
 ## How do I report a problem?
 
-Open an issue on <https://github.com/digitARTI/Grillo/issues> describing what you did, what you heard and what you
-expected ([CONTRIBUTING.md](../CONTRIBUTING.md#how-to-propose-a-change)). Logs are in the `logs\` folder of the
-installation, in plain English ([docs/configuration.md](configuration.md#logs)). For an app Grillo cannot read, run
-`tools\diagnosi.bat`, in Grillo's folder, with Grillo open: it writes what the reader receives, with the screen texts
-masked and without recording the keyboard, into a file that stays on your PC, and says which. It comes with the
-installer from 0.2.12 (an update with Grillo plus U does not bring it); before, it is only in the
-source code
-([docs/reader.md](reader.md#start-and-commands)). Reports from people who use a screen reader every day are the most
-useful ([README](../README.md#project-status)).
+On Windows, go where the problem is and press Grillo+Shift+N (from the version after 0.2.21). Grillo saves on the
+Desktop a text file with what it knows of that program, and puts it in the clipboard: open the chat and press
+Control+V. If the problem shows only while you do something, press the same key twice in a row: Grillo records, you do
+again what does not work, and another press ends it (it ends by itself after five minutes). Both are also in the Grillo
+menu (Grillo+N), for the window you were using before the menu.
+
+What is in the file, in plain English: the versions of Grillo, Windows and the program, the settings (the keys only
+say whether they are set), the state of Grillo's processes, the last lines of the logs, the element with focus and the
+list of the elements of the window, with their type and only the length of their texts; in a recording also the
+windows you went through, the events Windows sent and the names of the Grillo commands you used. What is not in it:
+what is on the screen, what Grillo said, the keys you press, passwords, your user name and the name of the PC. Two
+exceptions: if you turned on «Write the texts in the logs» ([docs/configuration.md](configuration.md#logs)), Grillo
+warns you, and the file says so at the top; and an error in the logs can quote a piece of the data that caused it.
+Nothing is sent by itself: you can read the file before sending it.
+
+Send it with an issue on <https://github.com/digitARTI/Grillo/issues>, which everyone can read, describing what you
+did, what you heard and what you expected ([CONTRIBUTING.md](../CONTRIBUTING.md#how-to-propose-a-change)). On the Mac,
+or if Grillo does not start, the logs are in the `logs\` folder of the installation, in plain English. For a longer
+look at an app Grillo cannot read there is also `tools\diagnosi.bat` ([docs/reader.md](reader.md#start-and-commands)).
+Reports from people who use a screen reader every day are the most useful ([README](../README.md#project-status)).

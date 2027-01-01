@@ -161,3 +161,7 @@ risposte compaiono solo come lunghezza (`<12 characters>`). Per cercare un guast
 diari prima di mandarli a qualcuno. I diari scritti dalle versioni precedenti contengono ancora quei testi finché non
 vengono sostituiti, o finché non li cancelli. Un errore può comunque nominare un file o riportare un pezzo dei dati che
 lo hanno causato.
+
+Ogni diario dice, all'avvio di ogni processo e quando l'impostazione cambia, se i testi ci sono. Per mandare i diari premi
+Grillo+Maiuscolo+N: il file che crea ha le ultime righe di tutti, senza il tuo nome utente, il nome del PC, le chiavi e
+gli indirizzi email (vedi «App che il lettore non legge» in [lettore.md](lettore.md)).
