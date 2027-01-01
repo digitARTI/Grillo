@@ -2091,14 +2091,15 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self.channel:
             self.voice.say(_("Reporting a problem only works when Grillo is started normally"))
             return
-        now = time.monotonic()
+        now = self.voice.origin or time.perf_counter()  # when the key was pressed: this may run late, and two presses would seem far apart
         double = now - self._report_asked < DOUBLE_PRESS
         self._report_asked = now
         self._send_report("tasto", _foreground(), self._last_element, double)
 
-    def _send_report(self, mode: str, hwnd: int, element: dict | None, double: bool = False) -> None:
+    def _send_report(self, mode: str, hwnd: int, element: dict | None, double: bool = False,
+                     **more) -> None:
         self.channel.send({"t": "segnala", "a": "supervisore", "modo": mode, "doppio": double, "hwnd": int(hwnd or 0),
-                           "elemento": element_card(element or {})})
+                           "elemento": element_card(element or {}), **more})
 
     def _note_window(self) -> None:
         """At every turn of the loop, two calls that ask nothing to the program: the last window used that is not
@@ -2113,7 +2114,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 unexpected.note()
                 self._in_use = False
         if self._in_use:
-            self._used = window, self._last_element
+            element = self._last_element
+            if element and element.get("pid") in self.grillo_pids:  # back from the menu, the focus not yet read
+                element = self._used[1] if self._used[0] == window else None
+            self._used = window, element
 
     def _speak_with_focus(self, text: str) -> None:
         """The text of a Grillo page that appears (the wizard). Said alone, the focus that
@@ -2149,7 +2153,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.channel.reply(msg, **self.context())
         elif t == "segnala":
             if msg.get("modo") in ("foto", "registra"):
-                self._send_report(msg["modo"], *self._used)
+                self._send_report(msg["modo"], *self._used, richiesta=msg.get("richiesta"))
         elif t == "comando":
             name = msg.get("nome", "")
             if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):

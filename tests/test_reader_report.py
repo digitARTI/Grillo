@@ -37,8 +37,7 @@ def r(fake_reader, monkeypatch):
     monkeypatch.setattr(reader, "_window_pid", lambda w: 77 if w == OURS else 70 + w)
     monkeypatch.setattr(reader.desktop, "class_name", lambda w: "Shell_TrayWnd" if w == TRAY else "Notepad")
     monkeypatch.setattr(reader.events, "focus_now", lambda *a, **k: pytest.fail("a question to the program"), raising=False)
-    fake_reader.clock = 100.0
-    monkeypatch.setattr(reader.time, "monotonic", lambda: fake_reader.clock)
+    fake_reader.voice.origin = 100.0  # when the key was pressed
     return fake_reader
 
 
@@ -62,15 +61,15 @@ def test_two_presses_right_away_are_double(r):
     from grillo.reader import DOUBLE_PRESS
 
     r.report_problem()
-    r.clock += DOUBLE_PRESS * 0.9
+    r.voice.origin += DOUBLE_PRESS * 0.9
     r.report_problem()
-    r.clock += DOUBLE_PRESS * 1.1
+    r.voice.origin += DOUBLE_PRESS * 1.1
     r.report_problem()
     assert [m["doppio"] for m in r.channel.sent] == [False, True, False]
 
 
 def test_the_first_press_is_never_double(r):
-    r.clock = 0.01  # a computer just started
+    r.voice.origin = 0.01  # a computer just started
     r.report_problem()
     assert r.channel.sent[0]["doppio"] is False
 
@@ -96,10 +95,21 @@ def test_the_menu_reports_the_window_used_before_it(r):
     r._note_window()
     r.front, r._last_element = OURS, {"nome": "Segnala un problema", "tipo": 50007, "pid": 77}
     r._note_window()
-    r._channel({"t": "segnala", "modo": "foto", "da": "supervisore"})
+    r._channel({"t": "segnala", "modo": "foto", "da": "supervisore", "richiesta": 3})
     (msg,) = r.channel.sent
-    assert (msg["modo"], msg["hwnd"], msg["doppio"]) == ("foto", 5, False)
+    assert (msg["modo"], msg["hwnd"], msg["doppio"], msg["richiesta"]) == ("foto", 5, False, 3)
     assert msg["elemento"]["classe"] == "Edit"
+
+
+def test_back_from_the_menu_its_item_is_not_the_element_of_the_window(r):
+    menu = {"nome": "Impostazioni", "tipo": 50011, "pid": 77, "classe": "QMenu", "hwnd": 9}
+    r._note_window()
+    r._last_element = menu  # the window in front is already the one from before, the focus has not been read yet
+    r._note_window()
+    assert r._used == (5, ELEMENT)
+    r.front = 8
+    r._note_window()
+    assert r._used == (8, None)
 
 
 def test_the_notification_area_is_not_the_window_used(r):

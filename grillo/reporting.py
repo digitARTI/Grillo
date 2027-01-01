@@ -43,7 +43,7 @@ def outcome(answer: dict) -> str:
                 "documents": _("Report saved in Documents. The file is called {name}.")}.get(
                     answer.get("where"), _("Report saved in Grillo's folder. The file is called {name}.")).format(name=name)
     if answer.get("texts"):
-        text += " " + _("The logs hold texts from the screen: read the file before you send it.")
+        text += " " + _("The logs hold texts from the screen: read it all before you send it.")
     return text
 
 
@@ -56,7 +56,8 @@ class Reporter:
         self._say, self._start_process, self._clock = say, start_process, clock
         self._lock = threading.RLock()
         self._job: _Job | None = None
-        self._asked: tuple[str, float] | None = None  # from the menu: the mode, and when
+        self._asked: tuple[int, str, float] | None = None  # from the menu: the number, the mode, and when
+        self._number = 0  # of the last question of the menu
         self._closing = False
 
     def press(self, hwnd: int, element: dict, double: bool) -> None:
@@ -86,18 +87,29 @@ class Reporter:
             else:
                 self._say(_("I am still preparing the report."))
 
-    def asked(self, mode: str) -> None:
-        """From the menu ("photo" or "record"): the reader was asked for the window. If it does not answer, and it may
-        be the very problem to report, look() goes on without it."""
+    def asked(self, mode: str) -> int:
+        """From the menu ("photo" or "record"): the reader is asked for the window, with the number returned. If it does
+        not answer, and it may be the very problem to report, look() goes on without it."""
         with self._lock:
-            self._asked = (mode, self._clock())
+            self._number += 1
+            self._asked = (self._number, mode, self._clock())
+            return self._number
+
+    def answered(self, number: int) -> bool:
+        """Whether the reader's answer with this number is still waited for, once: one that comes late would end the
+        recording that started without it."""
+        with self._lock:
+            if self._asked is None or self._asked[0] != number:
+                return False
+            self._asked = None
+            return True
 
     def look(self) -> None:
         """A check round."""
         with self._lock:
             now = self._clock()
-            if self._asked and now - self._asked[1] >= READER_WAIT:
-                mode = self._asked[0]
+            if self._asked and now - self._asked[2] >= READER_WAIT:
+                mode = self._asked[1]
                 self.record(0, {}) if mode == "record" else self.press(0, {}, False)
             job = self._job
             if job is None:

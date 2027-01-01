@@ -663,9 +663,11 @@ class Supervisor:
         if sys.platform != "win32" or mode not in ("tasto", "foto", "registra"):
             return
         if since == "interfaccia" and mode != "tasto":
-            self.reporter.asked("record" if mode == "registra" else "photo")
-            self.hub.send("nucleo", {"t": "segnala", "modo": mode})
+            number = self.reporter.asked("record" if mode == "registra" else "photo")
+            self.hub.send("nucleo", {"t": "segnala", "modo": mode, "richiesta": number})
         elif since == "nucleo" and type(hwnd) is int and hwnd >= 0 and isinstance(element, dict) and type(double) is bool:
+            if mode != "tasto" and not self.reporter.answered(msg.get("richiesta")):
+                return
             if mode == "registra":
                 self.reporter.record(hwnd, element)
             else:
