@@ -257,10 +257,11 @@ def test_texts_already_on_when_the_recording_starts_are_found(tmp_path):
 
 def test_comtypes_is_prepared_before_any_question(monkeypatch):
     done = []
-    monkeypatch.setattr(report_run.elevation, "prepare_comtypes", lambda: done.append("comtypes"))
+    monkeypatch.setattr(report_run.elevation, "prepare_comtypes", lambda: done.append(("comtypes", sys.coinit_flags)))
+    monkeypatch.setattr(sys, "coinit_flags", 2, raising=False)
     monkeypatch.setattr(report_run, "Pipe", lambda fd: None)
     monkeypatch.setattr(report_run, "run", lambda *a: done.append("run"))
     monkeypatch.setattr(report_run.os, "_exit", lambda code: None)
     monkeypatch.setattr(sys, "stdout", sys.stdout)
     report_run.main()
-    assert done == ["comtypes", "run"]
+    assert done == [("comtypes", 0), "run"]  # multithreaded, as in the core

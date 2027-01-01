@@ -206,7 +206,9 @@ def run(source, output) -> None:
 
 def main() -> None:
     output, sys.stdout = sys.stdout, sys.stderr  # only the answer goes there
-    elevation.prepare_comtypes()  # as the core and the assistant do: the folder of comtypes may be read-only
+    # As in __main__.prepare_core: multithreaded COM, decided before comtypes is loaded, whose folder may be read-only.
+    sys.coinit_flags = 0
+    elevation.prepare_comtypes()
     run(Pipe(0), output)
     os._exit(0)  # without waiting for a thread stuck on an application
 

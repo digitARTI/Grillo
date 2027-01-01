@@ -54,6 +54,8 @@ _NAMES_WITH_SPACES = ("Internet Explorer_Server",)
 # The classes of the windows that show web pages: there the names of the elements are chosen by the page.
 _WEB = re.compile(r"Chrome_|Mozilla|CefBrowser|Internet Explorer_Server|WebView", re.IGNORECASE)
 
+_WEB_FRAMEWORKS = ("Chrome", "Gecko", "InternetExplorer")  # also in a window of another class (Qt WebEngine)
+
 
 def name_of(value, native: bool) -> str:
     """A class or an identifier, if a program chose it (native) and it looks like one: otherwise only its length."""
@@ -103,7 +105,10 @@ def error_text(e: BaseException, texts: bool) -> str:
     frames = " < ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}"
                         for f in reversed(traceback.extract_tb(e.__traceback__)[-4:]))
     code = getattr(e, "hresult", None) or getattr(e, "winerror", None) or getattr(e, "errno", None)
-    what = repr(e) if texts else type(e).__name__ + (f" {code & 0xFFFFFFFF:#x}" if isinstance(code, int) else "")
+    number = f" {code & 0xFFFFFFFF:#x}" if isinstance(code, int) else ""
+    if number == " 0x80131505":  # UIA_E_TIMEOUT
+        number += " timeout"
+    what = repr(e) if texts else type(e).__name__ + number
     return f"{what} ({frames})" if frames else what
 
 
@@ -305,6 +310,7 @@ def listen_focus_uia(w: Windows, events, write):
 def element_line(d: dict, reader, texts: bool, web: bool = False) -> str:
     """An element in a row: Grillo's sentence and the data that explain why it is that one. web: in a window that shows
     web pages, where the page chooses the names of its elements."""
+    web = web or d.get("framework") in _WEB_FRAMEWORKS
     native = texts or not web or bool(d.get("hwnd"))
     kind = name_of(d.get("tipo_locale"), native) if texts or d.get("tipo") not in reader.ROLES else ""
     return (f"«{reader.phrase(masked_copy(d, texts))}»  [type {d.get('tipo')} {kind}, "
@@ -449,6 +455,9 @@ def load():
     """Windows and the parts of Grillo that the diagnosis uses: (w, events, reader, few)."""
     from . import events  # first: sets multithreaded COM, as in the reader
     from . import reader, understand
+
+    # Read with the other properties, without a question more. Only in this process: the reader would pay at every key.
+    events.PROPERTIES["framework"] = FRAMEWORK
 
     return Windows(), events, reader, understand.TOO_FEW
 
