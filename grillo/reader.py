@@ -30,9 +30,10 @@ from .dictionary import Pronunciation
 from . import labels
 from .labels import LABELS
 from .app_modules import Registry
+from .diagnosis import element_card
 from .consequences import SETTLE_MAX, SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
 from .gestures import Gestures
-from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling
+from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling, unexpected
 from .i18n import _, current_language
 from .private_log import said
 from .settings import read
@@ -89,6 +90,8 @@ MOUSE_QUIET = 0.5
 DIALOG_QUIET = 0.6  # seconds after a dialog opened: the text it selects by itself (the Save name) is not said
 READ_SELECTION = 2000   # characters of the selection read by its command, at most
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
+# The notification area, from where the menu of the icon opens: not the window the person was using.
+TRAY = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"}
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
 WATCH_EVERY = 1.0     # seconds between one look and the next at what the programs do by themselves (Module.watch)
@@ -477,6 +480,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
         self._word = ""
         self._position_asked = -DOUBLE_PRESS  # when Grillo+P was last pressed
+        self._report_asked = -DOUBLE_PRESS  # when Grillo+Shift+N was last pressed
+        self._front_seen = 0  # the window in front at the last turn of the loop
+        self._used: tuple[int, dict | None] = (0, None)  # the last one that is not Grillo's, and its element
+        self._in_use = False  # the one in front is that one
         self._key_at = 0.0                # when the last key was pressed
         self._vk = 0                       # and which one
         self._mute_since = 0.0                # since when the question "who has the focus?" gets no answer
@@ -644,6 +651,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             except Exception:
                 log.exception("System meter")
             self._watch_turn(now)
+            if not platform.MAC:
+                self._note_window()
             try:
                 ev = self._q.get(timeout=self._sleep(now))
             except queue.Empty:
@@ -2074,6 +2083,42 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return
         self.channel.send({"t": "apri", "a": "interfaccia", "cosa": "menu"})
 
+    def report_problem(self) -> None:
+        """Only a message, with what is already known: the supervisor starts the process that asks the program."""
+        if platform.MAC:
+            self.voice.say(_("Reporting a problem is not available on the Mac yet"))
+            return
+        if not self.channel:
+            self.voice.say(_("Reporting a problem only works when Grillo is started normally"))
+            return
+        now = self.voice.origin or time.perf_counter()  # when the key was pressed: this may run late, and two presses would seem far apart
+        double = now - self._report_asked < DOUBLE_PRESS
+        self._report_asked = now
+        self._send_report("tasto", _foreground(), self._last_element, double)
+
+    def _send_report(self, mode: str, hwnd: int, element: dict | None, double: bool = False,
+                     **more) -> None:
+        self.channel.send({"t": "segnala", "a": "supervisore", "modo": mode, "doppio": double, "hwnd": int(hwnd or 0),
+                           "elemento": element_card(element or {}), **more})
+
+    def _note_window(self) -> None:
+        """At every turn of the loop, two calls that ask nothing to the program: the last window used that is not
+        Grillo's own, for the menu («Report a problem» is about the window from before)."""
+        window = _foreground()
+        if window != self._front_seen:
+            self._front_seen = window
+            try:
+                self._in_use = bool(window and _window_pid(window) not in self.grillo_pids
+                                    and desktop.class_name(window) not in TRAY)
+            except Exception:  # it has just closed
+                unexpected.note()
+                self._in_use = False
+        if self._in_use:
+            element = self._last_element
+            if element and element.get("pid") in self.grillo_pids:  # back from the menu, the focus not yet read
+                element = self._used[1] if self._used[0] == window else None
+            self._used = window, element
+
     def _speak_with_focus(self, text: str) -> None:
         """The text of a Grillo page that appears (the wizard). Said alone, the focus that
         arrives right after on the new page would silence it: the focus says it, before the element. If the
@@ -2106,6 +2151,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                              if msg.get("scaduta") else _("Cancelled"), force=True)
         elif t == "contesto?":
             self.channel.reply(msg, **self.context())
+        elif t == "segnala":
+            if msg.get("modo") in ("foto", "registra"):
+                self._send_report(msg["modo"], *self._used, richiesta=msg.get("richiesta"))
         elif t == "comando":
             name = msg.get("nome", "")
             if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):

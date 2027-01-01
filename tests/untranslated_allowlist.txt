@@ -3,6 +3,7 @@
 # The literal is written as in the source, normalized like tools/i18n_check_moved.normalize (every
 # placeholder becomes {}, runs of whitespace become one space), as a JSON string. One entry covers
 # every occurrence of that literal in that file, so moving code around does not break it.
+grillo/diagnosis.py: "selezionato"  # key of the element
 grillo/events.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/focus.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/focus.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
@@ -29,6 +30,7 @@ grillo/reader.py: "ricevitori-chiudi"  # thread name, not spoken
 grillo/reader_start.py: "ricevitori-chiudi"  # thread name, not spoken
 grillo/reader_start.py: "errore"  # reason returned by secure_desktop.until_done, written in the log, not spoken
 grillo/receivers.py: "testo"  # internal key or protocol field, not spoken
+grillo/report.py: "testo"  # Setting.kind, internal value, not spoken
 grillo/rotor.py: "testo"  # internal context key, not spoken
 grillo/roles.py: "campo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/roles.py: "pulsante"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)

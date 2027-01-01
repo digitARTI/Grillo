@@ -126,7 +126,8 @@ class Labels:
             else:
                 self.voices.pop(key, None)
             self._save()
-        log.info("Label %s: %s", "saved" if name.strip() else "removed", key)
+        log.info("Label %s: %s", "saved" if name.strip() else "removed",
+                 "|".join(key.split("|")[:2]))  # not the rest: a web page chooses its identifiers
         return True
 
 

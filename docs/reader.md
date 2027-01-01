@@ -91,8 +91,11 @@ also has a short explanation, and you can change its key.
 **Grillo**
 
 - **1**: the commands window (with the reader alone, without an interface, it says them aloud)
-- **N**: the Grillo menu: settings, commands, dictionary, history, overlay, pause voice, diagnostics, guided
-  setup, update, going back to the previous version, exit
+- **N**: the Grillo menu: settings, commands, dictionary, history, overlay, pause voice, reporting
+  or recording a problem, diagnostics, guided setup, update, going back to the previous version, exit
+- **Shift + N**: reports a problem: saves on the Desktop a file to send, and puts it in the clipboard; pressed twice in a
+  row, it records until you press it again (see [How do I report a problem?](faq.md#how-do-i-report-a-problem)).
+  Windows only
 - **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
 - **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
   reader alone, once is enough)
@@ -449,12 +452,12 @@ touchpad](#the-rotor-on-the-touchpad))
     type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
-- **Apps the reader cannot read**: run `tools\diagnosi.bat`, in Grillo's folder, with Grillo open (it comes with the
-  installer from 0.2.12, not with an update; before, only with the source code). For
-  every window you move through it writes what the reader receives: process, element with focus, element tree,
-  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
-  shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
-  `.gitignore`).
+- **Apps the reader cannot read**: press Grillo+Shift+N there, and send the file it makes ([How do I report a
+  problem?](faq.md#how-do-i-report-a-problem)). For a longer look, run `tools\diagnosi.bat`, in Grillo's folder, with
+  Grillo open (it comes with the installer from 0.2.12, not with an update; before, only with the source code). For
+  every window you move through it writes what the reader receives: process, element with focus, element tree, what
+  Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts` shows them);
+  the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in `.gitignore`).
 
 ## Apps started as administrator
 

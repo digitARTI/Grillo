@@ -3,6 +3,19 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,
+  the logs and what the program in front gives to the reader, and puts it in the clipboard, ready for Control+V in a
+  chat. Pressed twice in a row it records, until you press it again or for five minutes. Also in the Grillo menu. The
+  file holds no texts of the screen (only their length), keys pressed, passwords, names of files, user name or PC
+  name; if you turned on «Write the texts in the logs», Grillo says so, and an error in the logs may quote a text. The
+  lines of the logs written by 0.2.21 and before are left out: those versions did not say whether they hold texts.
+- Diagnostics: «Copy the report» copies the same state, now with the versions, the errors and without names and email
+  addresses, in plain English.
+- The logs say whether the texts are written in them, and no longer hold the name of an audio device that is not found
+  or the identifier of an element with a label.
+
 ## 0.2.21 (2026-12-31)
 
 - Assistant, confirmations on Windows: OK now asks first in any dialog that blocks another window of its program,
