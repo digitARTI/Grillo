@@ -68,17 +68,19 @@ quello vecchio, vince il nuovo. `GRILLO_SETTINGS` e `GRILLO_POLICIES` (o `GRILLO
 
 ### Voci e assistente su Windows
 
-Su Windows il pacchetto non ha modelli, quindi tre predefiniti non sono quelli del Mac:
+Su Windows il pacchetto non ha modelli, quindi due predefiniti non sono quelli del Mac, e l'assistente è
+spento su entrambi:
 - `reader.engine`: `onecore` su Windows (le voci di Windows), `piper` sul Mac;
 - `assistant.voice_engine`: `reader` su Windows (motore e voce del lettore, anche una SAPI5 personalizzata),
   `kokoro` sul Mac;
-- `general.start_assistant`: spento su Windows, acceso sul Mac.
+- `general.start_assistant`: spento su Windows e sul Mac (sul Mac era acceso fino alla 0.2.22).
 
 Valgono anche per chi installa dallo zip e per gli altri account del PC. Al primo avvio le scelte dell'installatore
 diventano impostazioni dell'account che ha installato, e vincono sui valori rimasti da un'installazione precedente
 ([installatore.md](installatore.md#voci-e-modelli-a-richiesta)). Chi aveva già Grillo tiene i predefiniti di prima per
-quello che c'è sul disco: `general.old_defaults_kept` (avanzata) dice che è stato fatto, una volta per account. Il
-`.env` del pacchetto non nomina motori della voce (`TTS_BACKEND`, `READER_ENGINE` e i loro nomi vecchi): importati,
+quello che c'è sul disco: `general.old_defaults_kept` (avanzata) dice che è stato fatto, una volta per account. Sul
+Mac lo stesso segno riguarda solo l'assistente: resta acceso per chi, prima di questa versione, aveva finito la
+procedura guidata o avviato l'assistente senza scegliere. Il `.env` del pacchetto non nomina motori della voce (`TTS_BACKEND`, `READER_ENGINE` e i loro nomi vecchi): importati,
 diventerebbero scelte dell'utente.
 
 Un'impostazione che ha bisogno di un download (l'assistente, una voce Piper o Kokoro) è una richiesta solo quando la fa

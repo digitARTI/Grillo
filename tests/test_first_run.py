@@ -243,15 +243,66 @@ def test_a_file_that_cannot_be_deleted_is_still_applied_once(tmp_path, monkeypat
     assert "not deleted" in caplog.text
 
 
-def test_prepare_only_on_windows(tmp_path, disk, monkeypatch):
-    _everything(disk)
+@pytest.fixture
+def mac(tmp_path, disk, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: disk.data)
+    return disk
+
+
+MARK = {"general.old_defaults_kept": True}
+
+
+def test_a_new_user_of_the_mac_finds_the_assistant_off(tmp_path, mac):
+    """Also with the models on the disk, and with a settings file that the import of the .env has just written."""
+    _everything(mac)
+    spec = _settings(tmp_path, user={"reader.rate": 3})
+    assert first_run.prepare(spec) is False
+    assert spec.value("general.start_assistant") is False
+    assert _saved(tmp_path) == {"reader.rate": 3, **MARK}
+
+
+@pytest.mark.parametrize("trace", ["guide", "log"])
+def test_who_used_grillo_on_the_mac_keeps_the_assistant(tmp_path, mac, trace):
+    if trace == "log":
+        (mac.data / "logs").mkdir(parents=True)
+        (mac.data / "logs" / "assistant.log").touch()
+    user = {"general.first_start_done": True} if trace == "guide" else None
+    spec = _settings(tmp_path, user=user)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is True and spec.origin("general.start_assistant") == "utente"
+    assert _saved(tmp_path) == {**(user or {}), "general.start_assistant": True, **MARK}   # the voices are not touched
+
+
+def test_on_the_mac_it_is_kept_only_once(tmp_path, mac):
+    """A new user who finishes the guide without the assistant does not find it on at the next start, and neither does
+    who goes back to the default."""
+    first_run.prepare(_settings(tmp_path))
+    spec = _settings(tmp_path)
+    spec.set("general.first_start_done", True)
+    first_run.prepare(_settings(tmp_path))
+    assert _settings(tmp_path).value("general.start_assistant") is False
+
+
+@pytest.mark.parametrize("origin", ["utente", "criteri", "bloccata"])
+def test_on_the_mac_a_choice_or_a_policy_is_not_touched(tmp_path, mac, origin):
+    off, done = {"general.start_assistant": False}, {"general.first_start_done": True}
+    if origin == "utente":
+        spec = _settings(tmp_path, user={**done, **off})
+    else:
+        spec = _settings(tmp_path, user=done, policies={"defaults" if origin == "criteri" else "locked": off})
+    first_run.prepare(spec)
+    assert (spec.value("general.start_assistant"), spec.origin("general.start_assistant")) == (False, origin)
+
+
+def test_the_choices_of_the_installer_only_on_windows(tmp_path, mac, monkeypatch):
+    _everything(mac)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     (tmp_path / "Grillo").mkdir()
     f = _choices(tmp_path / "Grillo", True)
     spec = _settings(tmp_path)
-    monkeypatch.setattr(sys, "platform", "darwin")
     assert first_run.prepare(spec) is False
-    assert f.exists() and _saved(tmp_path) == {}
+    assert f.exists() and _saved(tmp_path) == MARK
 
 
 def test_prepare_keeps_the_old_defaults_then_the_boxes_win(tmp_path, disk, monkeypatch):

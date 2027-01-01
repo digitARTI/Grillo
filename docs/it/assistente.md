@@ -100,8 +100,10 @@ ad allora Grillo+V risponde che si sta preparando. Senza classificatore i comand
 senza decisore sceglie il cervello. Se manca un modello e nessuno l'ha chiesto, il menu di Grillo ha «Scarica i modelli
 mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impostazioni, le scarica faster-whisper come
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
-[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac non cambia niente: l'assistente è acceso, e la
-prima volta scarica Whisper e Kokoro.
+[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Anche sul Mac l'assistente è spento finché non lo
+accendi: nella procedura guidata (Grillo + N) scrivi la chiave del servizio e spunta «Usa anche l'assistente»,
+oppure accendi «Avvia l'assistente» nelle impostazioni, categoria Generale. La prima volta scarica da solo Whisper e
+Kokoro. Chi usava già Grillo sul Mac fino alla 0.2.22, e non ha mai toccato l'impostazione, lo ritrova acceso.
 
 ## La conversazione
 

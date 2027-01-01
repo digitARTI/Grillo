@@ -20,11 +20,11 @@ def _due(tmp_path, monkeypatch):
 
 def test_the_defaults_of_windows_and_of_the_mac():
     """On Windows the reader and the assistant speak with the Windows voices and the assistant waits for a request:
-    nothing is downloaded unless asked. On the Mac the defaults stay those of before."""
+    nothing is downloaded unless asked. On the Mac the voices stay those of before, and the assistant waits too."""
     keys = ("reader.engine", "assistant.voice_engine", "general.start_assistant", "general.old_defaults_kept")
     windows, mac = settings._schema("win32"), settings._schema("darwin")
     assert [windows[k].default for k in keys] == ["onecore", "reader", False, False]
-    assert [mac[k].default for k in keys] == ["piper", "kokoro", True, False]
+    assert [mac[k].default for k in keys] == ["piper", "kokoro", False, False]
     assert windows["general.old_defaults_kept"].advanced and windows["general.old_defaults_kept"].kind == "si_no"
     assert settings.SCHEMA["reader.engine"].default == ("onecore" if sys.platform == "win32" else "piper")
 

@@ -285,7 +285,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
         process="supervisore")
-    add("general.start_assistant", "si_no", not windows, N_("Start the assistant"), "generale",
+    add("general.start_assistant", "si_no", False, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
     add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",

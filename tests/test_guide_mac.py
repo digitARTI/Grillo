@@ -145,3 +145,18 @@ def test_apple_row_shown_without_piper_voices_is_saved_when_left_selected(guide,
     w.accept()
     assert settings_tmp.value("reader.engine") == "apple"
     assert settings_tmp.value("reader.voice_apple") == APPLE[0]["id"]
+
+
+def test_the_assistant_waits_to_be_asked(guide, settings_tmp):
+    """As on Windows: the box is off, and finishing the guide as it is leaves Grillo a screen reader."""
+    w = guide()
+    assert not w.assistant.isChecked()
+    w.accept()
+    assert settings_tmp.value("general.start_assistant") is False and "general.start_assistant" not in w.ui.changed
+
+
+def test_the_box_turns_the_assistant_on(guide, settings_tmp):
+    w = guide()
+    w.assistant.setChecked(True)
+    w.accept()
+    assert settings_tmp.value("general.start_assistant") is True and "general.start_assistant" in w.ui.changed

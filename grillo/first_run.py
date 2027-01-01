@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""The first start of this version on Windows, before the supervisor starts anything (supervisor.main).
+r"""The first start of this version, before the supervisor starts anything (supervisor.main).
 
-Since the light installer the Windows defaults are the Windows voices and no assistant (settings._schema): the
+On Windows: since the light installer the Windows defaults are the Windows voices and no assistant (settings._schema): the
 package has no models, and nothing is downloaded unless asked. Two steps, in this order:
 
 1. keep_old_defaults: whoever already has Grillo keeps the voices and the assistant of before. Once per account, only
@@ -14,6 +14,9 @@ package has no models, and nothing is downloaded unless asked. Two steps, in thi
    %LOCALAPPDATA%\Grillo\scelte-installazione.json (also with /DIR), read as data with a closed list of values, become
    settings of the user, also over an old value of the user, never over a locked policy. The file goes away before
    its values are used: a crash must not apply it at each start.
+
+On the Mac there is no installer: only the assistant was on by default, up to 0.2.22. Whoever already used Grillo there
+and never chose keeps it on (keep_mac_assistant), once per account, with the same mark; a new user finds it off.
 
 Nothing here downloads. Nothing here may stop Grillo from starting: an error is logged and the reader starts.
 """
@@ -58,14 +61,31 @@ def _piper_of_before() -> bool:
     return any(model_files.find(group) is not None for group in _OLD_PACKAGE)
 
 
+def _used_before(spec: settings.Settings) -> bool:
+    """Grillo was already used on this Mac: the guided setup was finished, or the assistant started at least once from
+    this folder (the guide can be closed without finishing it). The settings file alone says nothing: at a first start
+    the import of the .env has just written it."""
+    done = spec.origin("general.first_start_done") == "utente" and spec.value("general.first_start_done")
+    return bool(done) or (install_mode.data_dir() / "logs" / "assistant.log").is_file()
+
+
 def keep_old_defaults(spec: settings.Settings) -> list[str]:
     """The defaults of before for what is on the disk, where the schema's default applies; the keys written."""
+    return _keep(spec, (("reader.engine", "piper", _piper_of_before),
+                        ("assistant.voice_engine", "kokoro", lambda: model_files.find("kokoro") is not None),
+                        ("general.start_assistant", True, lambda: model_files.find("whisper") is not None)))
+
+
+def keep_mac_assistant(spec: settings.Settings) -> list[str]:
+    """On the Mac: the assistant stays on for whoever had it on without choosing; the keys written."""
+    return _keep(spec, (("general.start_assistant", True, lambda: _used_before(spec)),))
+
+
+def _keep(spec: settings.Settings, old: tuple) -> list[str]:
     if spec.value("general.old_defaults_kept"):
         return []
     written = []
-    for key, value, there in (("reader.engine", "piper", _piper_of_before),
-                              ("assistant.voice_engine", "kokoro", lambda: model_files.find("kokoro") is not None),
-                              ("general.start_assistant", True, lambda: model_files.find("whisper") is not None)):
+    for key, value, there in old:
         if spec.origin(key) == "predefinita" and there():
             spec.set(key, value)
             written.append(key)
@@ -144,14 +164,17 @@ def apply_choices(spec: settings.Settings, file: Path) -> bool:
 
 
 def prepare(spec: settings.Settings) -> bool:
-    """The two steps, in this order, on Windows only. True: the installer asked for downloads (supervisor.main keeps
-    it for them). Never raises."""
-    if sys.platform != "win32" or spec.user_file is None:
+    """The two steps, in this order; on the Mac only the assistant of before. True: the installer asked for downloads
+    (supervisor.main keeps it for them). Never raises."""
+    if sys.platform not in ("win32", "darwin") or spec.user_file is None:
         return False
+    mac = sys.platform == "darwin"
     try:
-        keep_old_defaults(spec)
+        keep_mac_assistant(spec) if mac else keep_old_defaults(spec)
     except Exception:
         log.exception("The defaults of the previous version were not kept")
+    if mac:
+        return False
     try:
         return apply_choices(spec, choices_file())
     except Exception:
