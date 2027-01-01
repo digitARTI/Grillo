@@ -245,9 +245,15 @@ def log_since(path: Path, mark: Mark) -> str:
     return "\n".join(lines)
 
 
+# settings.ORIGINS, as the file says them.
+_ORIGINS = {"bloccata": "fixed by the administrator", "ambiente": "environment variable", "utente": "set by the user",
+            "criteri": "default of the administrator", "predefinita": "default", "credenziali": "stored key",
+            "manca": "not there"}
+
+
 def state_sections(processes: list[dict], log_lines: int = 200) -> list[Section]:
     """Version, system, processes (Supervisor.state), settings and the last lines of the logs: (title, text)."""
-    lines = [f"{k} = {_setting(k)} ({settings.SETTINGS.origin(k)})" for k in settings.SCHEMA]
+    lines = [f"{k} = {_setting(k)} ({_ORIGINS[settings.SETTINGS.origin(k)]})" for k in settings.SCHEMA]
     lines += [f"Problem: {text}" for text in settings.SETTINGS.problems.values()]
     sections = [("Grillo", _about()),
                 ("Processes", "\n".join(map(_process, processes)) or "(the supervisor did not say)"),

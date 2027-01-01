@@ -297,11 +297,13 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> Non
     if not el:
         write("Focus: no element, Grillo would stay mute")
         return
+    from .app_modules import WRITABLE  # here: the supervisor, which reads this file, does not need it
+
     d = events.describe(el)
     write("Focus: " + element_line(d, reader, texts))
     trial(write, "focus framework",
           lambda: write(f"  framework: {el.GetCurrentPropertyValue(FRAMEWORK) or '-'}"))
-    writable = d.get("tipo") in reader._WRITABLE
+    writable = d.get("tipo") in WRITABLE
     write(f"  Grillo considers it a text to read with the arrows: {'yes' if writable else 'NO'}")
 
     def text() -> None:

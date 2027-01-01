@@ -262,3 +262,12 @@ def test_the_report_of_the_diagnostics_is_the_same_one(logs, monkeypatch):
                                                     ui=SimpleNamespace(say=said.append)))
     assert "=== Grillo ===" in copied[0] and "core: running, process 7" in copied[0]
     assert "for <email>" in copied[0] and len(said) == 1
+
+
+def test_where_a_setting_comes_from_is_in_english(settings_tmp):
+    from grillo import settings
+
+    assert set(report._ORIGINS) == set(settings.ORIGINS)
+    text = dict(report.state_sections([]))["Settings"]
+    assert "(default)" in text and "(not there)" in text
+    assert not [o for o in settings.ORIGINS if f"({o})" in text]

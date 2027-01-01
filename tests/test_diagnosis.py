@@ -92,7 +92,7 @@ def program(monkeypatch):
     """The fakes in place of Windows; returns a function that changes them."""
     labels = SimpleNamespace(name=lambda d: "Etichetta" if d.get("pid") else None)
     monkeypatch.setattr(reader_text, "LABELS", labels)
-    reader = SimpleNamespace(phrase=reader_text.phrase, _WRITABLE={50004}, _CONTAINERS=set(), LABELS=labels)
+    reader = SimpleNamespace(phrase=reader_text.phrase, _CONTAINERS=set(), LABELS=labels)
     monkeypatch.setattr(diagnosis, "WAIT_FIRST", 0.01)
     monkeypatch.setattr(diagnosis, "WAIT_SECOND", 0.01)
 
@@ -236,3 +236,19 @@ def photograph_real(hwnd):
             ctypes.windll.user32.DispatchMessageW(ctypes.byref(msg))
         time.sleep(0.01)
     return "\n".join(lines)
+
+
+def test_what_it_takes_from_the_reader_is_there():
+    """The fakes hid it: a name moved out of the reader stopped the part about the focus."""
+    import re
+    from pathlib import Path
+
+    from grillo import reader
+
+    source = Path(diagnosis.__file__).read_text(encoding="utf-8")
+    code = re.sub(r'"""[\s\S]*?"""', "", source)
+    assert [n for n in set(re.findall(r"\breader\.(\w+)", code)) if not hasattr(reader, n)] == []
+
+
+def test_the_part_about_the_focus_says_whether_it_is_a_text(program):
+    assert "a text to read with the arrows: yes" in photograph() and "ERROR in «focus»" not in photograph()

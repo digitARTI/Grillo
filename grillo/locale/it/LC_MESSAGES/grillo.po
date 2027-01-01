@@ -2855,8 +2855,8 @@ msgid ""
 " a problem, diagnostics, setup guide, update, going back to the previous version, exit."
 msgstr ""
 "Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa, "
-"segnalazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione "
-"precedente, uscita."
+"segnalazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione"
+" precedente, uscita."
 
 #: grillo/commands.py
 msgid "Opens this window, with all the commands divided by topic."
@@ -3408,9 +3408,9 @@ msgid ""
 " chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
 "press it once more. The file holds no texts, passwords or keys pressed."
 msgstr ""
-"Salva sul Desktop un file con ciò che Grillo sa del programma in cui sei, pronto da incollare in una "
-"chat con Control più V. Premuto due volte di seguito, registra: rifai quello che non funziona, poi "
-"premilo ancora una volta. Il file non contiene testi, password o tasti premuti."
+"Salva sul Desktop un file con ciò che Grillo sa del programma in cui sei, pronto da incollare in "
+"una chat con Control più V. Premuto due volte di seguito, registra: rifai quello che non "
+"funziona, poi premilo ancora una volta. Il file non contiene testi, password o tasti premuti."
 
 #: grillo/settings.py
 msgid "Say what changes in programs without their own support"
