@@ -26,6 +26,7 @@ PHOTO_TIME = 20.0  # seconds for the questions to the window
 RECORD_TIME = 310.0  # the supervisor stops it at 300 (reporting.py): this is for a supervisor that does not
 CLIPBOARD_TRIES, CLIPBOARD_WAIT = 5, 0.2
 _LONGEST = 1_000_000  # bytes of the request
+STDIN_EVERY = 0.1  # seconds between two looks at stdin
 
 _MASKED = re.compile(r"<\d+ characters>")
 
@@ -160,6 +161,32 @@ def to_clipboard(path: Path) -> bool:
 
 # --- the process ----------------------------------------------------------------------------------------
 
+class Pipe:
+    """stdin without a read that waits. On Windows, as long as one waits on a pipe, every other question about that pipe
+    waits too, and many libraries ask one when they are loaded (numpy does): the diagnosis would stay there until
+    Grillo writes again. So: first a look, then the read. Without a buffer, or a line already read would not be seen."""
+
+    def __init__(self, fd: int):
+        self._raw = open(fd, "rb", buffering=0, closefd=False)
+
+    def readline(self, size: int = -1) -> bytes:
+        while not self._ready():
+            time.sleep(STDIN_EVERY)
+        return self._raw.readline(size)
+
+    def _ready(self) -> bool:
+        if sys.platform != "win32":
+            return True
+        import msvcrt
+        from ctypes import wintypes
+
+        peek, count = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe, wintypes.DWORD()
+        peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+                         ctypes.c_void_p]
+        # Closed, or not a pipe: the read answers at once.
+        return not peek(msvcrt.get_osfhandle(self._raw.fileno()), None, 0, None, ctypes.byref(count), None) or count.value > 0
+
+
 def run(source, output) -> None:
     """Reads the request from source (bytes), writes the answer on output (text)."""
     stop = threading.Event()
@@ -181,7 +208,7 @@ def run(source, output) -> None:
 
 def main() -> None:
     output, sys.stdout = sys.stdout, sys.stderr  # only the answer goes there
-    run(sys.stdin.buffer, output)
+    run(Pipe(0), output)
     os._exit(0)  # without waiting for a thread stuck on an application
 
 

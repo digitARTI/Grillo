@@ -922,7 +922,7 @@ class Supervisor:
         self.exit.set()
         report = None
         if self.reporter is not None:   # together with the children: a recording in progress is saved
-            report = threading.Thread(target=self.reporter.close, name="chiudi-segnalazione", daemon=True)
+            report = threading.Thread(target=self.reporter.close, name="close-report", daemon=True)
             report.start()
         with self._secure_lock:
             if self.secure_notified:   # Windows stops the copy on the secure desktop

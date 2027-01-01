@@ -76,7 +76,7 @@ _NOT_TEXTS = ("Starting", "Start file", "%s from %s to %s", "Outcome for", "Cann
               "Reader command", "Found %s", "Cannot open %s", "The display %s", "Driver %s", "Copied the voice",
               "The voice %s", "Label %s", "Tool %s", "Result %s", "Error in %s", "Cannot see the effect of %s",
               "Notification %s of app", "Model list", "Gesture", "Command", "Piper %s", "Downloading %s",
-              "Finished", "Local decider", "Models", "Module %s", "Review", "Setting", "The settings for")
+              "Finished", "The report was not prepared", "Local decider", "Models", "Module %s", "Review", "Setting", "The settings for")
 
 
 def test_no_log_call_writes_a_text_as_it_is():
