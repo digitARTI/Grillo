@@ -92,7 +92,10 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 - **1**: la finestra dei comandi (con il solo lettore, senza interfaccia, li dice a voce)
 - **N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa,
-  diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita
+  segnalazione o registrazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione
+  precedente, uscita
+- **Maiuscolo + N**: segnala un problema: salva sul Desktop un file da inviare e lo mette negli appunti; premuto due volte
+  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo). Solo su Windows
 - **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
 - **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
   solo lettore basta una volta)
@@ -260,7 +263,7 @@ touchpad](#il-rotore-sul-touchpad))
     appena c'è.
   - Misure senza tasti: `tools\measure_page.py`.
   - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano, come sul Mac (sotto):
-    solo quello che si è aggiunto in fondo, e quelle urgenti interrompono la voce. Di un testo troppo lungo per
+    solo quello che è nuovo, e quelle urgenti interrompono la voce. Di un testo troppo lungo per
     essere detto intero (circa 600 caratteri) si sentono l'inizio, quanti elementi sono stati saltati («3 elementi
     saltati») e l'ultimo; un paragrafo lungo che non ci sta è detto in parte, poi «Testo interrotto». La prima volta che
     cambia un registro (`role="log"`) si sente solo l'ultima voce: niente dice che cosa c'era già.
@@ -274,9 +277,25 @@ touchpad](#il-rotore-sul-touchpad))
   preme Ctrl + Opzione + frecce al posto di Ctrl + Alt.
   - I primi tasti funzionano dopo circa 0,1 secondi su una pagina di GitHub, mezzo secondo su una pagina di
     Wikipedia da 27.000 elementi.
-  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
-    qualcosa in fondo, come in una chat, si sente solo quello; se è troppo lungo, anche quanti elementi sono stati
-    saltati. Quelle urgenti interrompono la voce.
+  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Si sente solo
+    quello che è nuovo, in cima, in mezzo o in fondo, nell'ordine della pagina; se è troppo lungo, anche quanti
+    elementi sono stati saltati. Quelle urgenti interrompono la voce.
+    - Un messaggio è nuovo se è nuovo il suo elemento: due «ok» di seguito si sentono tutti e due. Se la pagina
+      ridisegna tutto, si confrontano i testi.
+    - Un testo che cambia si sente, a meno che la pagina non chieda solo le aggiunte (`aria-relevant="additions"`).
+      Una parte molto breve si sente intera: «2 a 3», non «3»; in una più lunga un numero si sente con il testo che
+      lo precede. Di un testo lungo che cresce, come la risposta di un'IA, si sente solo quello che si è aggiunto,
+      anche se finisce con un cursore («testo|»).
+    - Se i testi scorrono nelle stesse righe (due righe di sottotitoli, le ultime chiamate), si sente solo quello che
+      entra.
+    - Quello che sparisce non si dice mai, nemmeno con `aria-relevant="removals"` o `"all"`.
+    - Una parte con `aria-atomic="true"` si sente sempre intera.
+    - Limiti. Un messaggio ridisegnato con lo stesso testo si sente di nuovo: niente lo distingue da uno nuovo. Se nello
+      stesso cambiamento un messaggio va via e ne arriva uno con lo stesso testo, quello nuovo può tacere. Su
+      Windows una chat ridisegnata con un messaggio in meno è riletta, come un modulo che ritrova gli stessi errori.
+      Con le sole aggiunte, un testo messo al posto di un altro in un paragrafo tutto suo tace, anche se è un messaggio
+      nuovo: è quello che chiede la pagina. In una parte di oltre 600 caratteri un avviso messo al posto di uno identico
+      tace. La prima volta che una parte cambia si sente tutta, anche se è stato solo tolto qualcosa.
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
@@ -446,11 +465,29 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
-  l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
-  processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
-  di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
-  tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (dalla versione
+  dopo la 0.2.21). Grillo salva sul Desktop un file di testo con ciò che sa di quel programma e lo mette negli
+  appunti: apri la chat e premi Control+V. Se il problema si vede solo mentre fai qualcosa, premi lo stesso tasto due
+  volte di seguito: Grillo registra, tu rifai quello che non funziona, e un'altra pressione finisce (dopo cinque
+  minuti finisce da sola). Le due voci sono anche nel menu di Grillo, e valgono per la finestra usata prima del menu.
+  Nel file ci sono, in inglese semplice, le versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi
+  dicono solo se ci sono, un dispositivo audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non
+  riconosce solo quanto è lungo), le ultime righe dei diari e gli elementi della finestra, con il tipo e solo la
+  lunghezza dei testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di
+  Grillo usati. Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo
+  nome utente, il nome del PC e i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione).
+  Due eccezioni. Se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari
+  delle versioni fino alla 0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari
+  può riportare un pezzo dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può
+  riconoscere ogni testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come
+  amministratore e il Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più
+  in alto, nel percorso del Desktop, Grillo non si accorge.
+- **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
+  l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni
+  finestra su cui ci si sposta scrive che cosa riceve il lettore: processo, elemento col focus, albero degli elementi,
+  che cosa troverebbe Grillo+B, e gli eventi di Windows e di UI Automation. I testi dello schermo sono mascherati
+  (`--texts` li mostra); la tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel
+  `.gitignore`).
 
 ## App avviate come amministratore
 
@@ -462,12 +499,18 @@ del PC**:
 - **Installazione per tutti gli utenti** (l'installatore chiede una volta la conferma di un amministratore): Grillo
   legge le finestre delle app avviate come amministratore e ne riceve i tasti, come in ogni altra app.
 - **Installazione per utente** (l'installatore non chiede niente, oppure hai rifiutato la conferma, oppure il tuo
-  account non è amministratore): come prima. Grillo non le legge, e mentre gira non dice niente (se rifiuti la
+  account non è amministratore): come prima. Grillo non le legge, e a parte il promemoria qui sotto non dice niente (se rifiuti la
   conferma, lo dice l'installatore, in una frase).
 - **Installazione per tutti gli utenti in cui il permesso non ha funzionato** (il lanciatore non è firmato, il
   certificato è stato tolto, un antivirus ha tolto la firma): Grillo avvia il lettore senza il permesso, come
   nell'installazione per utente, e dice «Non posso leggere le app avviate come amministratore.» una sola volta, finché
   resta aperto. Riprova al prossimo avvio, e scrive la causa nel diario.
+
+**Il promemoria all'avvio.** Su Windows, a ogni avvio, Grillo chiude il saluto con «Se hai problemi a leggere un
+programma, prova a riavviare Grillo come amministratore.»; un tasto qualsiasi lo ferma, come il resto. Non lo dice se è
+già avviato come amministratore, se riparte solo il lettore, né nella copia sul desktop protetto. Per farlo: chiudi
+Grillo (Grillo+Q due volte), cerca «Grillo» nel menu Start, premi il tasto Applicazioni (o Maiusc+F10) sulla voce e
+scegli «Esegui come amministratore»; Windows chiede il permesso.
 
 **Cosa Grillo non legge mai, in nessuna delle due.** La schermata di blocco e quella di accesso. Sono una parte
 protetta di Windows, che raggiunge solo un lettore registrato in Windows. È un progetto successivo. La richiesta di

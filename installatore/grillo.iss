@@ -174,11 +174,11 @@ en.VoicePreparing=Getting the installation ready.
 it.VoicePreparing=Preparo l'installazione.
 en.VoiceInstalling=Installing Grillo. It takes a few minutes: I will tell you how far along I am.
 it.VoiceInstalling=Sto installando Grillo. Ci vuole qualche minuto: ti dico a che punto sono.
-en.VoiceFinished=Grillo is installed. From now on you can start it whenever you want with Control, Alt and G. Press Enter to close. Grillo starts right away if the Start Grillo check box stays checked.
-it.VoiceFinished=Grillo è installato. Da adesso lo avvii quando vuoi con Control, Alt e G. Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.
+en.VoiceFinished=Grillo is installed. From now on you can start it whenever you want with Control, Alt and G. If you have trouble reading an app, try restarting Grillo as administrator. Press Enter to close. Grillo starts right away if the Start Grillo check box stays checked.
+it.VoiceFinished=Grillo è installato. Da adesso lo avvii quando vuoi con Control, Alt e G. Se hai problemi a leggere un programma, prova a riavviare Grillo come amministratore. Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.
 ; All users: %1 is a space and VoiceStartsNow when the installer that asked Windows starts Grillo after this one closes.
-en.VoiceFinishedAllUsers=Grillo is installed for all the users of this PC. From now on you can start it whenever you want with Control, Alt and G. Press Enter to close.%1
-it.VoiceFinishedAllUsers=Grillo è installato per tutti gli utenti del PC. Da adesso lo avvii quando vuoi con Control, Alt e G. Premi Invio per chiudere.%1
+en.VoiceFinishedAllUsers=Grillo is installed for all the users of this PC. From now on you can start it whenever you want with Control, Alt and G. If you have trouble reading an app, try restarting Grillo as administrator. Press Enter to close.%1
+it.VoiceFinishedAllUsers=Grillo è installato per tutti gli utenti del PC. Da adesso lo avvii quando vuoi con Control, Alt e G. Se hai problemi a leggere un programma, prova a riavviare Grillo come amministratore. Premi Invio per chiudere.%1
 en.VoiceStartsNow=Then Grillo starts.
 it.VoiceStartsNow=Poi Grillo parte.
 en.VoiceQuarter=A quarter.

@@ -154,7 +154,7 @@ class Core:
         elif t == "suono":
             if read("general.sounds"):
                 voice.sound(msg.get("nome", ""))
-        elif t in ("conferma", "conferma_chiusa", "contesto?", "comando"):
+        elif t in ("conferma", "conferma_chiusa", "contesto?", "comando", "segnala"):
             self.l._q.put(("canale", msg))  # they touch keys and screen: on the reader's thread
         elif t == "pid":
             pid = msg.get("pid") or {}

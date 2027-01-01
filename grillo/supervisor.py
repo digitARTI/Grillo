@@ -12,6 +12,7 @@ Why a process of its own and not the core: who would restart the core if it fell
 
 import _thread
 import ctypes
+import json
 import logging
 import os
 import signal
@@ -22,7 +23,7 @@ import time
 from pathlib import Path
 
 from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, instance, model_fetch,
-               secure_settings, settings, unexpected, updater, channel, versions)
+               reporting, secure_settings, settings, unexpected, updater, channel, versions)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -125,6 +126,7 @@ class Supervisor:
     _sigterm_before = None  # SIGTERM's, the same
     _terminated = False     # SIGTERM came: whatever else was pending, Grillo closes and does not ask to be restarted
     voiceover_at_start: bool | None = None  # the Mac: VoiceOver was on when Grillo started (None: not known)
+    reporter: reporting.Reporter | None = None
     _voiceover_looked = False  # the Mac: voiceover_at_start was looked for (once, even if it failed)
 
     def __init__(self, processes: list[str] | None = None, download_asked: bool = False,
@@ -163,6 +165,8 @@ class Supervisor:
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
+        # «Report a problem» (Windows only)
+        self.reporter = reporting.Reporter(self._say, self._start_report, time.monotonic)
         # The models and voices asked for, downloaded in the background (Windows only).
         self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
@@ -741,6 +745,36 @@ class Supervisor:
         elif t == "stato?":
             self.hub.send(since, {"t": "risposta", "id": msg.get("id"), "processi": self.state(),
                                      "pid": self.pid()})
+        elif t == "segnala":
+            self._report(since, msg)
+
+    def _report(self, since: str, msg: dict) -> None:
+        """«Report a problem». From the reader (the key, or its answer to the menu) with the window and the element; from
+        the menu without: the reader is asked, which knows the last window used before the menu."""
+        mode, hwnd, element, double = msg.get("modo"), msg.get("hwnd"), msg.get("elemento"), msg.get("doppio", False)
+        if sys.platform != "win32" or mode not in ("tasto", "foto", "registra"):
+            return
+        if since == "interfaccia" and mode != "tasto":
+            number = self.reporter.asked("record" if mode == "registra" else "photo")
+            self.hub.send("nucleo", {"t": "segnala", "modo": mode, "richiesta": number})
+        elif since == "nucleo" and type(hwnd) is int and hwnd >= 0 and isinstance(element, dict) and type(double) is bool:
+            if mode != "tasto" and not self.reporter.answered(msg.get("richiesta")):
+                return
+            if mode == "registra":
+                self.reporter.record(hwnd, element)
+            else:
+                self.reporter.press(hwnd, element, double)
+
+    def _start_report(self, request: dict) -> subprocess.Popen:
+        """The process that collects: Grillo's own Python, without the key of the channel and without uiAccess."""
+        command = [*self._command("nucleo")[:-2], "grillo.report_run"]
+        environment = {k: v for k, v in os.environ.items() if k != channel.ENVIRONMENT}
+        process = subprocess.Popen(command, cwd=ROOT, env=environment,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        process.stdin.write(json.dumps({**request, "processes": self.state()}).encode() + b"\n")
+        process.stdin.flush()
+        return process
 
     # --- secure desktop --------------------------------------------------------------------------
 
@@ -984,6 +1018,7 @@ class Supervisor:
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()
+                self.reporter.look()
         except KeyboardInterrupt:   # also in the middle of the start: whoever has started closes with the rest
             pass
         self.close()
@@ -1054,6 +1089,10 @@ class Supervisor:
     def close(self) -> None:
         log.info("Closing Grillo")
         self.exit.set()
+        report = None
+        if self.reporter is not None:   # together with the children: a recording in progress is saved
+            report = threading.Thread(target=self.reporter.close, name="close-report", daemon=True)
+            report.start()
         with self._secure_lock:
             if self.secure_notified:   # Windows stops the copy on the secure desktop
                 ease_of_access.notify(False)
@@ -1064,6 +1103,8 @@ class Supervisor:
             if f.process is None:
                 continue
             self._stop(f, max(0.1, end - time.monotonic()))
+        if report is not None:
+            report.join(reporting.CLOSE_WAIT + 1)
         reset_touchpad()  # a reader stopped by force has not restored the touchpad gestures
         if self._signal_before is not None:
             try:

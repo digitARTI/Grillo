@@ -65,7 +65,8 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 volta spesso non ha ancora un lettore di schermo. L'installatore e il disinstallatore dicono da soli, con una voce
 di Windows nella lingua dell'installatore (SAPI, nessun file in più), a che pagina si è e che cosa premere:
 - all'apertura la versione, con i punti a parole («zero punto 2 punto 19»: una voce può prendere 0.2 per una data), e «Invio per andare avanti, Esc per annullare»; poi ogni pagina (cartella, opzioni,
-  «tutto pronto»), l'avanzamento a quarti durante la copia, la preparazione di Python e la fine. La pagina delle
+  «tutto pronto»), l'avanzamento a quarti durante la copia, la preparazione di Python e la fine, con il promemoria di
+  provare Grillo come amministratore se un programma non si legge bene (c'è anche nella pagina di informazioni). La pagina delle
   opzioni dice quante caselle ha e ognuna con il suo stato; poi le frecce dicono ogni casella a cui arrivano, e Spazio
   dice il nuovo stato;
 - nella disinstallazione la conferma, la domanda sui dati («la risposta già scelta è No») e «Grillo è stato tolto»;

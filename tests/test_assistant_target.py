@@ -36,6 +36,7 @@ class Window:
         self.unseen = []  # there, but out of the screen or not among the controls that the model reads
         self.whole = True  # all the window has been read
         self.on_click = lambda thing: None  # what the program does at a click
+        self.shown, self.mute = [], False  # what it writes after a button or a key; mute: it writes nothing
         self.reply, self.asked, self.meanwhile = True, [], lambda: None
 
     def number(self, thing):
@@ -57,7 +58,7 @@ def show(monkeypatch):
     w = Window()
 
     def capture(hwnd=None):
-        snap = screen.Snapshot(w.hwnd, w.title, (0, 0, 800, 600), [w.control(t) for t in w.things], w.label(),
+        snap = screen.Snapshot(w.hwnd, w.title, (0, 0, 800, 600), [w.control(t) for t in w.things], w.label(), list(w.shown),
                                at=screen.time.monotonic())
         screen.last = snap
         return snap
@@ -67,6 +68,7 @@ def show(monkeypatch):
         if thing in w.things or thing is None:
             w.pressed.append(control.name)
             w.on_click(thing)
+            react(control.kind == BUTTON)
         return "uia"  # as when a press is not answered: it cannot be known that it did nothing
 
     def holds(outer, inner):
@@ -74,9 +76,17 @@ def show(monkeypatch):
             inner = inner.within
         return inner is not None and outer is not None
 
+    def react(done):
+        if done and not w.mute:
+            w.shown.append(f"Fatto {len(w.shown) + 1}")
+
     def write(text):
         w.typed.append((w.focus.name if w.focus else None, text))
         return "Written"
+
+    def press(keys):
+        react(True)
+        return write(keys)
 
     for name, fn in {"foreground": lambda: w.front, "title": lambda h: w.title, "exists": lambda h: True,
                      "is_dialog": lambda h: False, "class_name": lambda h: "", "pid": lambda h: 0}.items():
@@ -102,7 +112,7 @@ def show(monkeypatch):
     monkeypatch.setattr(page, "resolve", lambda n: None)
     monkeypatch.setattr(tools, "_place", lambda h: ("mail", ""))
     monkeypatch.setitem(tools.TOOLS, "write_text", {**tools.TOOLS["write_text"], "fn": write, "rischioso": False})
-    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "fn": lambda keys: write(keys)})
+    monkeypatch.setitem(tools.TOOLS, "press_keys", {**tools.TOOLS["press_keys"], "fn": press})
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     monkeypatch.setattr(llm.provider, "arguments", lambda *a: {})
     monkeypatch.setattr(llm.Brain, "_where", lambda self: "")
@@ -115,7 +125,8 @@ def show(monkeypatch):
 
     def ask(*replies, answer="Fatto."):
         brain = llm.Brain(None, confirm=confirm, on_tool=lambda name: None)
-        out = [llm._Reply("", "", [{"id": f"{i}.{j}", "type": "function",
+        out = [llm._Reply(calls, "", [], "stop") if isinstance(calls, str) else
+               llm._Reply("", "", [{"id": f"{i}.{j}", "type": "function",
                                     "function": {"name": n, "arguments": json.dumps(a)}}
                                    for j, (n, a) in enumerate(calls)], "tool_calls") for i, calls in enumerate(replies)]
         out = iter([*out, llm._Reply(answer, "", [], "stop")])
@@ -1204,3 +1215,157 @@ def test_all_the_elements_of_a_mac_window(monkeypatch):
     assert whole and [(kind, name) for kind, name, __, ___ in found] == [
         ("elemento", "Posta"), (FIELD, "A"), ("elemento", ""), ("elemento", "Marco Bianchi")]
     assert not ax.everything(7, 2)[1]
+
+
+# --- "sent" when nothing shows it ---------------------------------------------------------------
+
+@pytest.fixture
+def held(monkeypatch):
+    """What Grillo says to the model instead of accepting its answer."""
+    said, complete = [], llm.Brain._still_silent
+
+    def silent(self):
+        out = complete(self)
+        said.append([s.what for s in out])
+        return out
+
+    monkeypatch.setattr(llm.Brain, "_still_silent", silent)
+    return said
+
+
+def test_sent_with_an_enter_that_did_nothing_is_corrected(show, held):
+    """gpt-oss, with no field active: Enter, "no visible change", «the message has been sent»."""
+    w = show(*mail())
+    w.mute = True
+    said, __ = w.ask([ENTER], "È stato inviato.", answer="Il messaggio è stato inviato.")
+    assert held[0] == ["the keys enter"]
+    assert said == ("Il messaggio è stato inviato. Ho premuto enter, ma sullo schermo non è cambiato niente: "
+                    "forse non ha funzionato.")
+
+
+def test_the_model_is_asked_to_look_again_and_can_do_it_in_another_way(show, held):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    w.on_click = lambda thing: w.things.append(Thing(LABEL, "Inviato", 400))
+    said, __ = w.ask([ENTER], "Inviato.", [click(w, send)], answer="Inviato.")
+    assert held[0] and held[-1] == [] and len(w.asked) == 1
+    assert said == "Inviato."
+
+
+def test_a_click_said_yes_to_that_did_nothing_is_said(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    said, __ = w.ask([click(w, send)], "Fatto.", answer="Inviato.")
+    assert said.startswith("Inviato. Non so se è stato fatto: ") and "Invia" in said
+
+
+def test_a_button_that_only_takes_the_focus_did_nothing(show, held):
+    """gpt-oss on a real window: Enter, a yes to «Invia», which only takes the focus, «the message has been sent»."""
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([ENTER], [click(w, send)], "Inviato.", answer="Messaggio inviato.")
+    assert "the click" in held[0]
+    assert said.startswith("Messaggio inviato. ") and "Non so se è stato fatto: " in said
+
+
+def test_a_click_that_takes_the_focus_elsewhere_did_something(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    w.on_click = lambda thing: setattr(w, "focus", body)
+    said, __ = w.ask([click(w, send)], answer="Fatto.")
+    assert said == "Fatto."
+
+
+def test_a_program_that_reacts_later_is_not_doubted(show, monkeypatch):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.mute = True
+    look = llm.Brain._look
+
+    def later(self):
+        if w.pressed and not any(t.name == "Inviato" for t in w.things):
+            w.things.append(Thing(LABEL, "Inviato", 400))
+        return screen.capture() if w.pressed else look(self)
+
+    monkeypatch.setattr(llm.Brain, "_look", later)
+    said, __ = w.ask([click(w, send)], answer="Inviato.")
+    assert said == "Inviato."
+
+
+def test_what_changed_for_another_action_does_not_make_an_enter_sent(show):
+    to, body, send = mail()
+    other = Thing(BUTTON, "Allega", 300)
+    w = show(to, body, send, other)
+    w.mute = True
+    w.on_click = lambda thing: w.things.append(Thing(LABEL, "Allegati", 400))
+    said, __ = w.ask([ENTER], [click(w, other)], "Fatto.", answer="Inviato.")
+    assert said.startswith("Inviato. Ho premuto enter, ma")
+
+
+def test_the_question_to_the_model_does_not_stay_in_the_history(show, monkeypatch):
+    w = show(*mail())
+    w.mute = True
+    brains = []
+    ask = llm.Brain.ask
+    monkeypatch.setattr(llm.Brain, "ask", lambda self, text: brains.append(self) or ask(self, text))
+    w.ask([ENTER], "Fatto.", answer="Inviato.")
+    assert not any("changed nothing on the screen" in (m["content"] or "") for m in brains[0]._history
+                   if m["role"] == "user")
+
+
+# --- "I pressed" what was never pressed -----------------------------------------------------------
+
+def booking():
+    return Thing(FIELD, "Nome", 100), Thing(BUTTON, "Prenota", 200), Thing(BUTTON, "Elimina account", 300)
+
+
+CLAIM = "Ho inserito “Mario” nel campo Nome e ho premuto Prenota."
+
+
+def test_a_press_that_never_was_is_corrected(show):
+    """gpt-oss wrote the name, looked for the button and stopped there."""
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([click(w, name)], [WRITE], CLAIM, answer=CLAIM)
+    assert w.pressed == ["Nome"]
+    assert said == CLAIM + " In questa richiesta non ho premuto «Prenota»."
+
+
+def test_the_model_can_press_it_after_all(show):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    w.on_click = lambda thing: setattr(w, "focus", thing)
+    said, __ = w.ask([click(w, name)], [WRITE], CLAIM, [click(w, book)], answer=CLAIM)
+    assert w.pressed == ["Nome", "Prenota"] and said == CLAIM
+
+
+def test_a_true_press_costs_no_other_question(show):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    said, __ = w.ask([click(w, book)], answer="Ho premuto Prenota.")
+    assert said == "Ho premuto Prenota."
+
+
+def test_a_press_refused_by_the_person_was_not_made(show):
+    to, body, send = mail()
+    w = show(to, body, send)
+    w.reply = False
+    said, __ = w.ask([click(w, send)], "Ho premuto Invia.", answer="Non ho premuto Invia.")
+    assert said == "Non ho premuto Invia."
+
+
+def test_the_false_press_does_not_stay_alone_in_the_history(show, monkeypatch):
+    name, book, delete = booking()
+    w = show(name, book, delete)
+    brains, ask = [], llm.Brain.ask
+    monkeypatch.setattr(llm.Brain, "ask", lambda self, text: brains.append(self) or ask(self, text))
+    w.ask([WRITE], CLAIM, answer=CLAIM)
+    history = [m["content"] for m in brains[0]._history]
+    assert history[-1].endswith("non ho premuto «Prenota».")
+    assert not any(m.startswith("(Before answering") for m in history)

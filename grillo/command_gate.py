@@ -33,6 +33,7 @@ READING = frozenset({
     "find", "find_next", "find_previous", "change_mode", "where_am_i", "read_time", "faster", "slower", "louder",
     "quieter", "change_character_echo", "change_word_echo", "change_voice", "talk_to_assistant", "repeat_answer",
     "cancel", "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
+    "report_problem",
 })
 
 # The only commands the copy on the secure desktop (Windows prompts, SYSTEM) runs: they read what UI Automation shows
@@ -51,7 +52,7 @@ SECURE_REFUSED = frozenset({
     "object_activate", "rotor_up", "rotor_down", "read_ocr", "review", "describe_screen", "describe_image",
     "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "find", "find_next", "find_previous",
     "change_mode", "follow_element", "change_character_echo", "change_word_echo", "talk_to_assistant", "repeat_answer", "cancel",
-    "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
+    "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart", "report_problem",
 })
 
 

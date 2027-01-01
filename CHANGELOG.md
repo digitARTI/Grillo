@@ -3,7 +3,34 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.22 (2027-01-01)
+
+- Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,
+  the logs and what the program in front gives to the reader, and puts it in the clipboard, ready for Control+V in a
+  chat. Pressed twice in a row it records, until you press it again or for five minutes. Also in the Grillo menu. The
+  file holds no texts of the screen (only their length), keys pressed, passwords, names of files, user name or PC
+  name; if you turned on «Write the texts in the logs», Grillo says so, and an error in the logs may quote a text. The
+  lines of the logs written by 0.2.21 and before are left out: those versions did not say whether they hold texts.
+- Diagnostics: «Copy the report» copies the same state, now with the versions, the errors and without names and email
+  addresses, in plain English.
+- The logs say whether the texts are written in them, and no longer hold the name of an audio device that is not found
+  or the identifier of an element with a label.
+
+## 0.2.21 (2026-12-31)
+
+- Assistant, confirmations on Windows: OK now asks first in any dialog that blocks another window of its program,
+  whatever draws it, with the question of the dialog. Only the standard Windows dialogs were recognized.
+- Assistant: after keys that send, or an action you said yes to, that changed nothing on the screen, it looks again
+  before answering. If nothing shows even then, Grillo tells you that it does not know whether it was done, and to check.
+  A button that only takes the focus counts as no change.
+- Assistant: it no longer says that it pressed, sent or booked what it never pressed. If it insists, Grillo adds «In
+  this request I did not press «…»». An answer without «I» or «has been» («Message sent.») is not recognized, and
+  nothing is corrected if keys or commands were used in the request.
+- Windows: at every start, after the greeting, Grillo suggests restarting it as administrator if you have trouble
+  reading an app; the installer says it too, at the end and in the page of information. Grillo does not say it when it
+  is already running as administrator.
+
+## 0.2.20 (2026-12-26)
 
 - macOS (preview): Grillo can be installed as an app with one command in Terminal, without git or Python. The permissions
   are given to Grillo; Grillo plus U updates the code and, when the libraries change, the whole package. The app is not
@@ -15,6 +42,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
   notices of the updates. The dots of a version now reach every voice in words, «zero point 2 point 19», wherever it is
   written (Firefox 145.0.2, 10.0.19045, a network address, a file name), also in the installer. On the screen and in
   braille nothing changes; dates, times, amounts and decimal numbers are said as before.
+- Live regions (the parts of a page that change by themselves, such as a chat), on Windows and on the Mac: you hear only
+  what is new, at the top, in the middle or at the end. A short chat is no longer read again when «is typing» goes away,
+  a message is deleted or a time changes. Two equal messages in a row are both said. A page that asks for the additions
+  only (`aria-relevant="additions"`) no longer says the texts that change. What is removed is never said.
 
 ## 0.2.19 (2026-12-23)
 

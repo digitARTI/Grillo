@@ -15,12 +15,16 @@ import ctypes
 import functools
 import logging
 import queue
+import re
 import sys
 import threading
 import time
+from collections import Counter
 from ctypes import wintypes
-from dataclasses import dataclass
-from typing import Callable
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from os.path import commonprefix
+from typing import Callable, NamedTuple
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
 from .i18n import _, ngettext
@@ -1367,32 +1371,302 @@ _REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region, and read fr
 _REGIONS_MAX = 200  # regions remembered at most: the ones that have not changed for longest are forgotten
 
 
+class RegionPiece(NamedTuple):
+    """A text, or the name of a link, a button, a heading or an image, in a live region."""
+    text: str
+    path: tuple  # the identifiers of the elements from the region, left out, down to its own
+
+
+@dataclass
+class RegionReading:
+    """What is in a live region at one moment."""
+    pieces: list[RegionPiece]   # in the order of the page
+    start: str                  # what is said when all of it is new
+    listed: set                 # the identifiers of all the elements seen in it
+    visited: set                # and of those looked into: of a long region the Mac reads only the two ends
+    alone: set = field(default_factory=set)  # and of the texts that have an element (a paragraph) all for themselves
+    gap: int | None = None      # how many pieces come before the part not read; None: all was read
+
+    def text(self) -> str:
+        return " ".join(piece.text for piece in self.pieces)
+
+
+# How a piece is, compared with the reading before.
+_THERE, _NEW, _REPLACES, _DRAWN_AGAIN = "there", "new", "replaces", "drawn again"
+_TEXT_CHANGED, _GROWN, _UNSURE = "changed", "grown", "unsure"  # another text in the same element; unsure: perhaps moved
+_REGION_BRIEF = 60  # characters: a region as short as "2 a 3" is said whole when a part of it changes
+_CURSOR = re.compile(r"\s*([|_▏▎▍▌▋▊▉█▮]|\.+|…)$")
+_REGION_COMPARED = 250_000  # pairs of texts compared in their order at most
+
+
 class RegionText:
     """What the last reading of a live region found in it: the same on Windows and on the Mac."""
-    pieces: tuple[str, ...] | None = None  # at the last reading, also a silent one; None: never read
-    opening: str = ""
+    reading: RegionReading | None = None  # the last one, also if silent; None: never read
     text: str = ""             # the last one said
     said: float = float("-inf")
+    added: bool = False        # what is said now is new in the region: not a double, also if it is the text said before
+    # Whether the same texts in new elements are said also if they are too long to be said whole (see LiveRegions).
+    recheck = False
 
-    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool, everything: tuple[str, ...] = ()) -> str:
-        """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
-        one too long to be said whole, never again the opening already there. everything: all its pieces, if known
-        (pieces can be only those at its end): with them what is skipped is counted."""
-        start = _shortened(everything) if everything else opening
-        if not pieces or not self.pieces:
-            return start if pieces else ""
-        whole = atomic or " ".join(pieces) == opening
-        if whole and pieces == self.pieces and opening == self.opening:
-            return self.text
-        added = () if atomic else _added(self.pieces, pieces)
-        if not added:
-            if whole or opening != self.opening:
-                return start
-            # The new ones after the first known: before it there can be old ones that were not read last time.
-            known = set(self.pieces)
-            start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
-            added = [piece for piece in pieces[start:] if piece not in known]
-        return _shortened(added)
+    def news(self, now: RegionReading, atomic: bool, texts: bool = True) -> str:
+        """What to say of the region as it is now: what was added since the last reading, wherever it is, and, with
+        `texts`, the texts that changed; never what was removed. All of it if it is atomic, or all new."""
+        before, self.reading, self.added = self.reading, now, False
+        text = self._news(before, now, atomic, texts)
+        if now.pieces and not text:
+            self.text = ""  # it is no longer what it said
+        return text
+
+    def _news(self, before: RegionReading | None, now: RegionReading, atomic: bool, texts: bool) -> str:
+        if not now.pieces or before is None or not before.pieces:
+            return now.start if now.pieces else ""
+        whole = now.text()
+        same = before.gap == now.gap and before.text() == whole
+        if atomic:
+            return self.text if same else now.start
+        states, pairs = _compared(before, now)
+        again = states.count(_DRAWN_AGAIN)
+        silent = {_THERE, _DRAWN_AGAIN} if texts else {_THERE, _DRAWN_AGAIN, _TEXT_CHANGED}
+        news = [i for i, state in enumerate(states) if state not in silent]
+        fits = now.gap is None and len(whole) <= _REGION_CHARACTERS
+        if not news:
+            if again * 2 > len(states):
+                return (self.text if same and fits else "") or (now.start if fits or self.recheck else "")
+            if again and fits:  # a message drawn again, or another with the same text: nothing tells
+                return _shortened([p.text for p, state in zip(now.pieces, states) if state == _DRAWN_AGAIN])
+            return self.text if same and fits else ""
+        found = set(states)
+        if found <= {_NEW, _REPLACES}:
+            return now.start
+        # "2 a 2" that becomes "2 a 3": the 3 alone says little.
+        if fits and len(whole) <= _REGION_BRIEF and (not found & {_NEW, _REPLACES} or {_REPLACES, _DRAWN_AGAIN} <= found):
+            return now.start
+        self.added = bool(found & {_NEW, _REPLACES})
+        said = []
+        for i in news:
+            text = now.pieces[i].text
+            if states[i] == _GROWN:
+                text = text[_grown_from(before.pieces[pairs[i]].text, text):]
+            elif not self.added and i and i - 1 not in news and not any(c.isalpha() for c in text):
+                said.append(now.pieces[i - 1].text)  # "13" says little without its label
+            said.append(text)
+        return _shortened(said)
+
+
+def _compared(before: RegionReading, now: RegionReading) -> tuple[list[str], dict[int, int]]:
+    """How each piece of `now` is, by its element, and which of `before` it was. A page can draw again what was already
+    there: the new elements are compared, by their texts, with those gone from the same place, between two that stayed."""
+    pairs = _same_elements(before, now)
+    stayed, gone, place = set(pairs.values()), {}, None
+    for i, piece in enumerate(before.pieces):
+        if i in stayed:
+            place = i
+        elif _first_new(piece.path, now) is not None:
+            gone.setdefault(place, []).append(i)
+    states, new, place = [], {}, None
+    for i, piece in enumerate(now.pieces):
+        if i in pairs:
+            place = pairs[i]
+            was = before.pieces[place]
+            if was.text != piece.text:
+                states.append(_written(was.text, piece.text))
+            else:
+                states.append(_THERE if was.path[-1] == piece.path[-1] else _DRAWN_AGAIN)
+        elif _first_new(piece.path, before) is None:
+            states.append(_THERE)
+        else:
+            states.append(_NEW)
+            new.setdefault(place, []).append(i)
+    for place, those in new.items():
+        others = gone.get(place)
+        if others:
+            found = _drawn_again([before.pieces[i].text for i in others], [now.pieces[i].text for i in those],
+                                 _gap_among(others, before.gap), _gap_among(those, now.gap))
+            for i, state in zip(those, found):
+                states[i] = state
+    if _TEXT_CHANGED in states or _GROWN in states:
+        _look_at_rows(before, now, pairs, states)
+    return states, pairs
+
+
+def _same_elements(before: RegionReading, now: RegionReading) -> dict[int, int]:
+    """Which piece of `before` was in the element of each of `now`. A page that writes in a paragraph puts another text
+    in it, a new element: it is the same if it is alone there, before and now."""
+    own = {p.path[-1]: i for i, p in enumerate(before.pieces)}
+    boxes = {p.path[-2]: i for i, p in enumerate(before.pieces) if p.path[-1] in before.alone}
+    pairs = {}
+    for i, piece in enumerate(now.pieces):
+        was = own.get(piece.path[-1])
+        if was is None and piece.path[-1] in now.alone:
+            was = boxes.get(piece.path[-2])
+        if was is not None:
+            pairs[i] = was
+    return pairs
+
+
+def _written(before: str, now: str) -> str:
+    """How a text is that took the place of another in the same element. An answer that is being written can end with a
+    cursor ("text|") or with dots: they do not count."""
+    old, new = (_CURSOR.sub("", text) for text in (before, now))
+    if new == old:
+        return _THERE
+    return _GROWN if new.startswith(old) else _TEXT_CHANGED
+
+
+def _look_at_rows(before: RegionReading, now: RegionReading, pairs: dict[int, int], states: list[str]) -> None:
+    """Texts that roll through the same elements (two lines of subtitles, the last calls): only what comes in is new.
+    Looked for between two pieces that stayed as they were, with a text found nowhere else."""
+    texts, old = [p.text for p in now.pieces], [p.text for p in before.pieces]
+    times, old_times = Counter(texts), Counter(old)
+    fixed = {i: was for i, was in pairs.items() if texts[i] == old[was] and times[texts[i]] == old_times[texts[i]] == 1}
+    long = len(now.text()) > _REGION_CHARACTERS
+    rows, old_rows = _between(len(texts), fixed, now.gap), _between(len(old), {i: i for i in fixed.values()}, before.gap)
+    for key, those in rows.items():
+        changed = [i for i in those if states[i] in (_TEXT_CHANGED, _GROWN)]
+        if not changed:
+            continue
+        was, is_now = [old[i] for i in old_rows.get(key, ())], [texts[i] for i in those]
+        found, known = _rolled(was, is_now), set(was)
+        # Next to the part not read, what comes in can be an old one that was not read last time.
+        both_in_part = now.gap is not None and before.gap is not None
+        at_the_end, at_the_start = (both_in_part and those[-1] == now.gap - 1), (both_in_part and those[0] == now.gap)
+        if found is None:
+            if not any(texts[i] in known for i in changed):
+                continue
+            # Moved in some other way: said also if only the additions are. In a long region only what is new by the
+            # order of the texts, wherever it came: also in a row that had the same text.
+            if long:
+                in_order = _drawn_again(was, is_now, None, len(is_now) if at_the_end else 0 if at_the_start else None)
+                for i, state in zip(those, in_order):
+                    states[i] = _THERE if state == _DRAWN_AGAIN else state
+            else:
+                for i in changed:
+                    states[i] = _UNSURE
+            continue
+        start, end = found
+        unread = (at_the_end and end == len(those)) or (at_the_start and start == 0)
+        for n, i in enumerate(those):
+            states[i] = _NEW if start <= n < end and not unread else _THERE
+
+
+def _between(count: int, fixed: dict[int, int], gap: int | None) -> dict[tuple, list[int]]:
+    """The pieces between two fixed ones, by the one before them and by the side of the part not read."""
+    groups, place = {}, None
+    for i in range(count):
+        if i in fixed:
+            place = fixed[i]
+        else:
+            groups.setdefault((place, gap is not None and i >= gap), []).append(i)
+    return groups
+
+
+def _rolled(before: list[str], now: list[str]) -> tuple[int, int] | None:
+    """Where in `now` the texts that came in are (start, end), if the others are those of before moved up or down; None
+    if it changed otherwise."""
+    shortest = min(len(before), len(now))
+    first = next((i for i in range(shortest) if before[i] != now[i]), shortest)
+    last = next((i for i in range(shortest - first) if before[-1 - i] != now[-1 - i]), shortest - first)
+    old, new = before[first:len(before) - last], now[first:len(now) - last]
+    if not new:
+        return None
+    if not old:
+        return first, first + len(new)  # put among the others
+    up, down = _overlap(new, old), _overlap(old, new)  # how many texts of old are at the start, or at the end, of new
+    if down * 2 < len(old):
+        down = 0  # an "ok" that was the first and is now the last: another one, more than rows that rolled down
+    # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only. A shorter run than
+    # the longest is never in one place only: it is also at the other end of the longest.
+    for kept, run in sorted(((up, new[:up]), (down, old[:down])), key=lambda one: -one[0]):
+        if kept and _times(run, old) == _times(run, new) == 1:
+            return (first + kept, first + len(new)) if run == new[:kept] else (first, first + len(new) - kept)
+    return None
+
+
+def _overlap(run: list[str], pieces: list[str]) -> int:
+    """How many texts, at most, are both at the start of `run` and at the end of `pieces`."""
+    return _found(run, pieces)[0]
+
+
+def _times(run: list[str], pieces: list[str]) -> int:
+    return _found(run, pieces)[1]
+
+
+def _found(run: list[str], pieces: list[str]) -> tuple[int, int]:
+    """How many texts of the start of `run` are at the end of `pieces`, and how many times the whole of it is there.
+    Each text is looked at once or twice, also when they are all equal (Knuth, Morris and Pratt)."""
+    back, k = [0] * len(run), 0  # for each start of run, the longest shorter one that is also at its end
+    for i in range(1, len(run)):
+        while k and run[i] != run[k]:
+            k = back[k - 1]
+        k += run[i] == run[k]
+        back[i] = k
+    k = times = 0
+    for piece in pieces:
+        if k == len(run):
+            k = back[k - 1]
+        while k and piece != run[k]:
+            k = back[k - 1]
+        k += piece == run[k]
+        times += k == len(run)
+    return k, times
+
+
+def _grown_from(before: str, now: str) -> int:
+    """Where what was added to a long text starts, with the word that was not finished."""
+    if len(before) <= _REGION_BRIEF:
+        return 0
+    same = len(commonprefix((before, now)))
+    return same + 1 if now[same:same + 1] == " " else now.rfind(" ", 0, same) + 1
+
+
+def _first_new(path: tuple, reading: RegionReading) -> int | None:
+    """Where in the path the first element is that was not in that reading; None if all were, or if they were inside
+    one not looked into."""
+    for i, one in enumerate(path):
+        if one not in reading.listed:
+            return i if i == 0 or path[i - 1] in reading.visited else None
+    return len(path) - 1 if path[-1] in reading.visited else None  # there, but without a text
+
+
+def _gap_among(places: list[int], gap: int | None) -> int | None:
+    """How many of these pieces come before the part not read; None if they are all on one side of it."""
+    count = sum(i < gap for i in places) if gap is not None else 0
+    return count if 0 < count < len(places) else None
+
+
+def _drawn_again(before: list[str], now: list[str], before_gap: int | None, now_gap: int | None) -> list[str]:
+    """How the texts of `now` are, compared with those that were in their place, in their order. Those next to the
+    part not read are taken as there: they can be old ones that were not read last time."""
+    states = [_DRAWN_AGAIN] * len(now)
+    shortest = min(len(before), len(now))
+    first = next((i for i in range(shortest) if before[i] != now[i]), shortest)
+    last = next((i for i in range(shortest - first) if before[-1 - i] != now[-1 - i]), shortest - first)
+    old, new = before[first:len(before) - last], now[first:len(now) - last]
+    if len(old) * len(new) > _REGION_COMPARED:  # too many to look at their order
+        left = Counter(old)
+        for i, text in enumerate(new, first):
+            if left[text] > 0:
+                left[text] -= 1
+            else:
+                states[i] = _NEW
+        return states
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag in ("insert", "replace"):
+            unread = (before_gap is not None and i1 <= before_gap - first <= i2) or \
+                (now_gap is not None and j1 <= now_gap - first <= j2)
+            state = _THERE if unread else _NEW if tag == "insert" else _REPLACES
+            states[first + j1:first + j2] = [state] * (j2 - j1)
+    for part in (slice(0, now_gap), slice(now_gap or 0, None)):
+        if _DRAWN_AGAIN not in states[part]:  # nothing known in it: better said again than lost
+            states[part] = [_REPLACES] * len(states[part])
+    return states
+
+
+def texts_are_relevant(relevant: str | None) -> bool:
+    """Whether a text that changes is said, by the aria-relevant of the region: not if the page asks for the additions
+    without the texts. What is removed is never said, not even with "removals" or "all"."""
+    asked = (relevant or "").split()
+    return "additions" not in asked or "text" in asked
 
 
 def _shortened(pieces) -> str:
@@ -1423,26 +1697,12 @@ def _shortened(pieces) -> str:
     return " ".join([*start, *notes, last])
 
 
-def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
-    """The pieces added after those of before, all still there or without the first ones. () if it changed otherwise."""
-    for dropped in range(len(before)):
-        kept = before[dropped:]
-        if now[:len(kept)] == kept:
-            # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
-            if dropped and (_times(kept, before) > 1 or _times(kept, now) > 1):
-                return ()
-            return now[len(kept):]
-    return ()
-
-
-def _times(run: tuple[str, ...], pieces: tuple[str, ...]) -> int:
-    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
-
-
 # UI Automation: what a live region is read with. Its texts and the names of its links, buttons and images (and of its
 # headings) are its pieces, as on the Mac.
-_REGION_PROPERTIES = (30005, 30003, 30101, 30102, 30135)  # name, type, ARIA role, ARIA properties, LiveSetting
+# name, type, ARIA role, ARIA properties, LiveSetting, whether a screen reader is meant to see it
+_REGION_PROPERTIES = (30005, 30003, 30101, 30102, 30135, 30016)
 _SAY_THEIR_NAME = {50020, 50005, 50000, 50006}  # text, link, button, image
+_STATIC_TEXT = 50020
 _ASSERTIVE = 2  # LiveSetting
 
 
@@ -1461,35 +1721,65 @@ def _assertive(node) -> bool:
         (not live and _words(node, 30101) == "alert")
 
 
-def _region_pieces(node) -> tuple[list[str], list]:
-    """The pieces inside the element, in the order of the page, and their elements. What says its name is not opened."""
-    pieces, elements, todo = [], [], [node]
+def _identifier(node):
+    return tuple(node.GetRuntimeId() or ()) or id(node)
+
+
+def _region_reading(node, of_a_page: bool) -> RegionReading:
+    """What is inside the element, in the order of the page. What says its name is not opened. A region of a page says
+    what is in it (its name is only a label: "Chat"); one of a program, its name."""
+    pieces, listed, alone, own = [], set(), set(), _words(node)
+    todo = [(node, ())]
     while todo:
-        el = todo.pop()
-        name = _words(el)
-        if el is not node and name and (el.GetCachedPropertyValue(30003) in _SAY_THEIR_NAME
-                                        or _words(el, 30101) == "heading"):
-            pieces.append(name)
-            elements.append(el)
+        el, path = todo.pop()
+        # Of thousands of elements: these questions take a fraction of GetCachedPropertyValue.
+        name = " ".join((el.CachedName or "").split()) if path else ""
+        if name and (el.CachedControlType in _SAY_THEIR_NAME or _words(el, 30101) == "heading"):
+            pieces.append(RegionPiece(name, path))
+            continue
+        inside = _seen_inside(el, path, listed, alone)
+        if inside:
+            todo.extend(reversed(inside))
+        elif name:
+            pieces.append(RegionPiece(name, path))
+    if own and not (pieces and of_a_page):
+        pieces, listed = [RegionPiece(own, ("name",))], {"name"}
+    return RegionReading(pieces, _shortened([piece.text for piece in pieces]) if pieces else "", listed, listed, alone)
+
+
+def _seen_inside(node, path: tuple, listed: set, alone: set) -> list[tuple]:
+    """The elements inside it that a screen reader is meant to see, each with its path. The others (the paragraph
+    around a text) are only in the paths: they tell a new message from a text that changed."""
+    seen, todo = [], [(node, path)]
+    while todo:
+        el, its_path = todo.pop()
+        if el is not node and el.CachedIsControlElement:
+            seen.append((el, its_path))
             continue
         inside = el.GetCachedChildren()
-        if inside and inside.Length:
-            todo.extend(inside.GetElement(i) for i in reversed(range(inside.Length)))
-        elif el is not node and name:
-            pieces.append(name)
-            elements.append(el)
-    return pieces, elements
+        count = inside.Length if inside else 0
+        for i in reversed(range(count)):
+            child = inside.GetElement(i)
+            key = _identifier(child)
+            listed.add(key)
+            if count == 1 and its_path and child.CachedControlType == _STATIC_TEXT:
+                alone.add(key)
+            todo.append((child, (*its_path, key)))
+    return seen
 
 
 @dataclass
 class _LiveRegion(RegionText):
     """A live region that has changed, on Windows."""
     element: object = None
-    ids: frozenset = frozenset()  # of the elements of its pieces, at the last reading
+    key: tuple = ()
     pid: int = 0
     waiting: bool = False      # changed, and not read since
     first: float = 0.0         # the first and the last change that wait
     last: float = 0.0
+    # Edge says nothing when a region is emptied: a form that checks again and finds the same errors, or fewer, is
+    # known by its elements, which are new for the most part. In a chat they stay.
+    recheck = True
 
     def due(self) -> float:
         return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
@@ -1497,7 +1787,7 @@ class _LiveRegion(RegionText):
 
 class LiveRegions:
     """The live regions that changed: read once they settle (REGION_SETTLE), they speak at most every REGION_EVERY
-    and say only what was added at their end. Used by one thread only."""
+    and say only what is new in them. Used by one thread only."""
 
     def __init__(self, request, say: Callable[[str, int, float, dict], None], source: Callable[[object], dict]):
         self._request = request  # reads a whole region in one question (see _region_request)
@@ -1509,7 +1799,7 @@ class LiveRegions:
         region = self._regions[key] = self._regions.pop(key, None) or _LiveRegion()  # the last changed is the last
         if not region.waiting:
             region.waiting, region.first = True, t
-        region.element, region.pid, region.last = element, pid, t
+        region.element, region.key, region.pid, region.last = element, key, pid, t
         if len(self._regions) > _REGIONS_MAX:
             for old in [k for k, r in self._regions.items() if not r.waiting][:len(self._regions) - _REGIONS_MAX]:
                 del self._regions[old]
@@ -1531,30 +1821,24 @@ class LiveRegions:
         aria = _aria(el)
         if aria.get("live") == "off" or aria.get("busy") == "true":
             return
-        name, (inside, elements) = _words(el), _region_pieces(el)
-        # A region of a page says what is in it (its name is only a label: "Chat"); one of a program, its name.
-        of_a_page = bool(aria or _words(el, 30101))
-        everything = tuple(inside if inside and (of_a_page or not name) else [name] if name else [])
-        opening = " ".join(everything[:_REGION_ELEMENTS])[:_REGION_CHARACTERS].rstrip()
-        pieces = everything[-_REGION_ELEMENTS:]
-        atomic = aria.get("atomic") == "true"
-        text = region.news(pieces, opening, atomic, everything)
+        role, first = _words(el, 30101), region.reading is None
+        now_in_it = _region_reading(el, of_a_page=bool(aria or role))
+        # Edge says that an alert is atomic; one that says nothing is all the same.
+        atomic = aria.get("atomic") == "true" or (role == "alert" and not aria)
+        text = region.news(now_in_it, atomic, texts_are_relevant(aria.get("relevant")))
         # The first change of a region seen for the first time: nothing says what was there before. In a log what is
         # new is at its end; of another too long to be said whole _shortened says both ends.
-        if region.pieces is None and pieces and not atomic and _words(el, 30101) == "log":
-            text = pieces[-1][:_REGION_CHARACTERS]
-        # Edge says nothing when a region is emptied: a form that checks again and finds the same errors, or fewer, is
-        # known by its elements, which are new for the most part. In a chat only drawn again they stay.
-        ids = [tuple(e.GetRuntimeId() or ()) for e in elements[-_REGION_ELEMENTS:]]
-        if not text and sum(i not in region.ids for i in ids) * 2 > len(ids):
-            text = _shortened(everything)
-        region.pieces, region.opening, region.ids = pieces, opening, frozenset(ids)
-        if not text or (text == region.text and now - region.said < REGION_REPEATED):
+        if first and now_in_it.pieces and not atomic and role == "log":
+            text = now_in_it.pieces[-1].text[:_REGION_CHARACTERS]
+        if not text or (text == region.text and not region.added and now - region.said < REGION_REPEATED):
             return
         region.text, region.said = text, now
         source = self._source(el)
         if _assertive(el):
             source["assertive"] = True
+        source["region"] = region.key
+        if region.added:
+            source["added"] = True
         self._say(text, region.pid, region.last, source)
 
 
@@ -1564,7 +1848,7 @@ def _region_request(u):
     for pid in _REGION_PROPERTIES:
         request.AddProperty(pid)
     request.TreeScope = 7  # the element and all its descendants
-    request.TreeFilter = u.ControlViewCondition
+    request.TreeFilter = u.RawViewCondition  # see _seen_inside
     return request
 
 

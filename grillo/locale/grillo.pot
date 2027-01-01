@@ -1547,8 +1547,9 @@ msgid ""
 " to leave everything as it is."
 msgstr ""
 
-#: grillo/ui/windows.py
-msgid "Grillo report"
+#: grillo/report.py
+#, python-brace-format
+msgid "Grillo report {when}.txt"
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -1780,6 +1781,10 @@ msgstr ""
 msgid "I am restarting to update, I will be back in a few seconds."
 msgstr ""
 
+#: grillo/reporting.py
+msgid "I am still preparing the report."
+msgstr ""
+
 #: grillo/llm.py
 msgid "I am still working on the previous request: wait until I have finished."
 msgstr ""
@@ -1885,6 +1890,10 @@ msgstr ""
 msgid "I could not open the installer."
 msgstr ""
 
+#: grillo/reporting.py
+msgid "I could not prepare the report."
+msgstr ""
+
 #: grillo/updater.py
 msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
@@ -1959,6 +1968,11 @@ msgstr ""
 msgid "I need your confirmation"
 msgstr ""
 
+#: grillo/llm.py
+#, python-brace-format
+msgid "I pressed {keys}, but nothing changed on the screen: it may not have worked."
+msgstr ""
+
 #: grillo/aggiorna.py
 msgid "I put the previous version back."
 msgstr ""
@@ -2004,6 +2018,10 @@ msgid ""
 "If BRLTTY runs on the PC (the free program that knows almost every display) and Grillo does not "
 "find the display by itself, it uses it through BRLTTY: this way displays that Grillo cannot use "
 "directly work too. Experimental."
+msgstr ""
+
+#: grillo/reader_start.py
+msgid "If you have trouble reading an app, try restarting Grillo as administrator."
 msgstr ""
 
 #: grillo/settings.py
@@ -2100,6 +2118,15 @@ msgid ""
 "of each second, the highest and lowest, the trend. Grillo measures the values itself while Task "
 "Manager is open. Escape leaves. All its keys are in the topic \"Chart exploration, without the "
 "Grillo key\"."
+msgstr ""
+
+#: grillo/llm.py
+msgid "In this request I did not press any button."
+msgstr ""
+
+#: grillo/llm.py
+#, python-brace-format
+msgid "In this request I did not press «{name}»."
 msgstr ""
 
 #: grillo/keys.py grillo/settings.py
@@ -2703,8 +2730,8 @@ msgstr ""
 
 #: grillo/commands.py
 msgid ""
-"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
-"diagnostics, setup guide, update, going back to the previous version, exit."
+"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, reporting"
+" a problem, diagnostics, setup guide, update, going back to the previous version, exit."
 msgstr ""
 
 #: grillo/commands.py
@@ -2810,6 +2837,10 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
+#: grillo/reporting.py
+msgid "Preparing the report, stay in this window."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid ""
 "Press Finish to save. Grillo plus N opens the Grillo menu, with the settings and this guide; "
@@ -2871,16 +2902,7 @@ msgid "Problem: {problem}"
 msgstr ""
 
 #: grillo/ui/windows.py
-#, python-brace-format
-msgid "Problem: {text}"
-msgstr ""
-
-#: grillo/ui/windows.py
 msgid "Process"
-msgstr ""
-
-#: grillo/ui/windows.py
-msgid "Processes:"
 msgstr ""
 
 #: grillo/installa.py
@@ -3043,6 +3065,22 @@ msgid ""
 "program tells the reader nothing."
 msgstr ""
 
+#: grillo/ui/__init__.py
+msgid "Record a problem"
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Recording ended, I am preparing the report."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Recording started. Do again what does not work, then press Grillo plus Shift plus N again."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Recording stopped after five minutes."
+msgstr ""
+
 #: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Redone. Cursor at {time}"
@@ -3073,8 +3111,47 @@ msgstr ""
 msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
 msgstr ""
 
+#: grillo/ui/__init__.py
+msgid "Report a &problem"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Report copied to the clipboard"
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Documents. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Grillo's folder. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved on the Desktop. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reader.py
+msgid "Reporting a problem is not available on the Mac yet"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Reporting a problem only works when Grillo is started normally"
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -3185,6 +3262,14 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
 msgstr ""
 
 #: grillo/settings.py
@@ -3341,10 +3426,6 @@ msgstr ""
 msgid "Settings (*.json)"
 msgstr ""
 
-#: grillo/ui/windows.py
-msgid "Settings (keys only say whether they are there):"
-msgstr ""
-
 #: grillo/ui/settings_window.py
 msgid "Settings exported, without the keys"
 msgstr ""
@@ -3400,6 +3481,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Shift plus K"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Shift plus N"
 msgstr ""
 
 #: grillo/commands.py
@@ -3971,6 +4056,10 @@ msgstr ""
 
 #: grillo/aggiorna.py
 msgid "The library that checks updates is missing"
+msgstr ""
+
+#: grillo/reporting.py grillo/ui/windows.py
+msgid "The logs hold texts from the screen: read it all before you send it."
 msgstr ""
 
 #: grillo/aggiorna.py grillo/apply_pending.py
@@ -5827,6 +5916,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "repeats the assistant's last answer"
+msgstr ""
+
+#: grillo/commands.py
+msgid "reports a problem: saves a file to send; twice, it records"
 msgstr ""
 
 #: grillo/review.py

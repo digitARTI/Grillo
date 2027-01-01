@@ -119,3 +119,48 @@ def test_the_reading_knows_all_the_fields(screen, monkeypatch):
     with real_window(*MAIL) as (top, *__):
         snap = screen.capture(top)
         assert len(snap.controls) == 1 and snap.fields == ["Destinatario", "Messaggio"]
+
+
+@pytest.mark.parametrize("owned", [True, False])
+def test_a_dialog_is_the_window_that_blocks_another_whatever_draws_it(desktop, owned):
+    """Qt, WPF and WinForms do not use the class of the Windows dialogs, and WPF may give them no owner."""
+    import win32con
+    import win32gui
+
+    def make(owner):
+        return win32gui.CreateWindow("Static", "Prova", win32con.WS_POPUP | win32con.WS_VISIBLE, 0, 0, 50, 50, owner, 0, 0,
+                                     None)
+
+    top = make(0)
+    box = make(top if owned else 0)
+    try:
+        assert not desktop.is_dialog(top) and not desktop.is_dialog(box)  # a palette: its window still takes clicks
+        win32gui.EnableWindow(top, False)
+        assert desktop.is_dialog(box) and not desktop.is_dialog(top)
+    finally:
+        win32gui.DestroyWindow(box)
+        win32gui.DestroyWindow(top)
+
+
+@pytest.mark.parametrize("modal, asks", [(True, True), (False, False)])
+def test_a_qt_message_box_is_a_dialog(desktop, modal, asks):
+    import os
+    import subprocess
+
+    pytest.importorskip("PySide6")
+    script = """if 1:
+        import sys
+        from PySide6 import QtCore, QtWidgets as W
+        app = W.QApplication([]); f = W.QMainWindow(); f.show()
+        m = W.QMessageBox(W.QMessageBox.Question, "Domanda", "Eliminare?", W.QMessageBox.Ok | W.QMessageBox.Cancel, f)
+        m.setWindowModality(QtCore.Qt.WindowModal if sys.argv[1] == "1" else QtCore.Qt.NonModal); m.show()
+        QtCore.QTimer.singleShot(500, lambda: print(int(m.winId()), int(f.winId()), flush=True))
+        QtCore.QTimer.singleShot(20000, app.quit); app.exec()"""
+    p = subprocess.Popen([sys.executable, "-c", script, "1" if modal else "0"], stdout=subprocess.PIPE, text=True,
+                         env={**os.environ, "QT_QPA_PLATFORM": "windows"})  # the other tests set it to offscreen
+    try:
+        box, window = map(int, p.stdout.readline().split())
+        assert desktop.is_dialog(box) is asks and not desktop.is_dialog(window)
+    finally:
+        p.kill()
+        p.wait()

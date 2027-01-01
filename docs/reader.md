@@ -91,8 +91,11 @@ also has a short explanation, and you can change its key.
 **Grillo**
 
 - **1**: the commands window (with the reader alone, without an interface, it says them aloud)
-- **N**: the Grillo menu: settings, commands, dictionary, history, overlay, pause voice, diagnostics, guided
-  setup, update, going back to the previous version, exit
+- **N**: the Grillo menu: settings, commands, dictionary, history, overlay, pause voice, reporting
+  or recording a problem, diagnostics, guided setup, update, going back to the previous version, exit
+- **Shift + N**: reports a problem: saves on the Desktop a file to send, and puts it in the clipboard; pressed twice in a
+  row, it records until you press it again (see [How do I report a problem?](faq.md#how-do-i-report-a-problem)).
+  Windows only
 - **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
 - **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
   reader alone, once is enough)
@@ -254,7 +257,7 @@ touchpad](#the-rotor-on-the-touchpad))
     as it is there.
   - Measures without keys: `tools\measure_page.py`.
   - Live regions, the parts of a page that change by themselves, are read when they change, as on the Mac (below):
-    only what was added at the end, and the urgent ones interrupt the voice. Of a text too long to be said whole
+    only what is new, and the urgent ones interrupt the voice. Of a text too long to be said whole
     (about 600 characters) you hear the opening, how many items were skipped («3 items skipped») and the last one;
     a long paragraph that does not fit is said in part, then «Text cut short». The first time a log (`role="log"`)
     changes you hear only its last entry: nothing says what was already there.
@@ -268,9 +271,23 @@ touchpad](#the-rotor-on-the-touchpad))
   Ctrl + Option + arrows instead of Ctrl + Alt.
   - The first keys work after about 0.1 seconds on a GitHub page, half a second on a Wikipedia page of 27,000
     elements.
-  - Live regions, the parts of a page that change by themselves, are read when they change. If something was added at
-    the end, as in a chat, you hear only that; if it is too long, also how many items were skipped. The urgent ones
-    interrupt the voice.
+  - Live regions, the parts of a page that change by themselves, are read when they change. You hear only what is new,
+    at the top, in the middle or at the end, in the order of the page; if it is too long, also how many items were
+    skipped. The urgent ones interrupt the voice.
+    - A message is new if its element is new: two «ok» in a row are both said. If the page draws everything again, the
+      texts are compared.
+    - A text that changes is said, unless the page asks for the additions only (`aria-relevant="additions"`). A very
+      short part is said whole: «2 a 3», not «3»; in a longer one a number is said with the text before it. Of a long
+      text that grows, such as the answer of an AI, only what was added, also if it ends with a cursor («text|»).
+    - If the texts roll through the same rows (two lines of subtitles, the last calls), only the one that comes in.
+    - What is removed is never said, not even with `aria-relevant="removals"` or `"all"`.
+    - A part with `aria-atomic="true"` is always said whole.
+    - Limits. A message drawn again with the same text is said again: nothing tells it from a new one. If a message
+      goes and one with the same text comes in the same change, the new one can be silent. On Windows a
+      chat drawn again without one of its messages is read again, as a form that finds the same errors. With the
+      additions only, a text put in place of another in a paragraph of its own is silent, even if it is a new message:
+      it is what the page asks for. In a part of more than 600 characters a notice put in place of an identical one is
+      silent. The first time a part changes you hear all of it, even if something was only removed.
   - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus
@@ -435,12 +452,12 @@ touchpad](#the-rotor-on-the-touchpad))
     type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
-- **Apps the reader cannot read**: run `tools\diagnosi.bat`, in Grillo's folder, with Grillo open (it comes with the
-  installer from 0.2.12, not with an update; before, only with the source code). For
-  every window you move through it writes what the reader receives: process, element with focus, element tree,
-  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
-  shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
-  `.gitignore`).
+- **Apps the reader cannot read**: press Grillo+Shift+N there, and send the file it makes ([How do I report a
+  problem?](faq.md#how-do-i-report-a-problem)). For a longer look, run `tools\diagnosi.bat`, in Grillo's folder, with
+  Grillo open (it comes with the installer from 0.2.12, not with an update; before, only with the source code). For
+  every window you move through it writes what the reader receives: process, element with focus, element tree, what
+  Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts` shows them);
+  the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in `.gitignore`).
 
 ## Apps started as administrator
 
@@ -451,12 +468,18 @@ sees nothing inside them. Grillo has that permission when it is installed **for 
 - **All-users install** (the installer asks for the confirmation of an administrator, once): Grillo reads the windows of
   apps started as administrator and receives your keys there, like in every other app.
 - **Per-user install** (the installer does not ask for anything, or you refused the confirmation, or your account is
-  not an administrator): as before. Grillo does not read them, and says nothing about it while it runs (when you refuse
+  not an administrator): as before. Grillo does not read them, and apart from the reminder below says nothing about it (when you refuse
   the confirmation, the installer says it in one sentence).
 - **All-users install where the permission did not work** (the launcher is not signed, the certificate was removed,
   an antivirus took the signature away): Grillo starts the reader without the permission, as in the per-user install,
   and says «I can't read apps started as administrator.» once, until it is closed. It tries again at the next start,
   and writes the cause in the log.
+
+**The reminder at the start.** On Windows, at every start, Grillo ends its greeting with «If you have trouble reading
+an app, try restarting Grillo as administrator.»; any key stops it, like the rest. It does not say it when it is already
+running as administrator, when only the reader starts again, or in the copy on the secure desktop. To do it: close Grillo
+(Grillo+Q twice), look for «Grillo» in the Start menu, press the Applications key (or Shift+F10) on it and choose «Run as
+administrator»; Windows asks for permission.
 
 **What Grillo never reads, in either install.** The lock screen and the sign-in screen. They are a protected part of
 Windows that only a screen reader registered with Windows can reach. That is a later project. The Windows permission

@@ -1252,6 +1252,93 @@ def test_a_log_says_only_what_is_added(quick, regions):
     assert says(regions, el, *edited, "x" * 700) == ["x" * 600]
 
 
+def group(*texts):
+    return Node("AXGroup", children=[Node("AXStaticText", AXValue=t) for t in texts])
+
+
+def says_nodes(regions, el, *children):
+    el.children = list(children)
+    return says(regions, el)
+
+
+@pytest.mark.parametrize("relevant", (None, "additions text", "additions"))
+@pytest.mark.parametrize("length", (4, 300))
+def test_only_what_is_added_to_a_chat_is_said_wherever_it_is(quick, regions, length, relevant):
+    el = region(AXARIARelevant=relevant)
+    chat = [group(f"Messaggio numero {i}") for i in range(length)]
+    assert says_nodes(regions, el, *chat, group("sta scrivendo"))
+    assert says_nodes(regions, el, *chat, group("Ciao")) == ["Ciao"]
+    assert says_nodes(regions, el, *chat) == []  # deleted
+    assert says_nodes(regions, el, group("In cima"), *chat) == ["In cima"]
+    assert says_nodes(regions, el, *chat[:1], *chat[2:], group("ok")) == ["ok"]
+    chat = [*chat[:1], *chat[2:], el.children[-1]]
+    assert says_nodes(regions, el, *chat, group("ok")) == ["ok"]
+
+
+def test_a_long_chat_emptied_by_half_does_not_say_its_middle(quick, regions):
+    """Of a long region only the two ends are read: what was between them is not new when it comes into sight."""
+    el, chat = region(), [group(f"Messaggio numero {i}") for i in range(500)]
+    says_nodes(regions, el, *chat)
+    assert says_nodes(regions, el, *chat[:400]) == []
+    assert says_nodes(regions, el, *chat[100:400]) == []
+    assert says_nodes(regions, el, *chat[100:200], *chat[350:400], group("Ciao")) == ["Ciao"]
+
+
+def test_more_messages_than_are_read_at_the_end_are_not_lost(quick, regions):
+    el, chat = region(), [group(f"Messaggio numero {i}") for i in range(300)]
+    says_nodes(regions, el, *chat)
+    said = says_nodes(regions, el, *chat, *[group(f"Nuovo {i}") for i in range(300)])
+    assert len(said) == 1 and said[0].endswith("Nuovo 299")
+
+
+def test_a_text_that_changes_is_silent_if_only_the_additions_are_relevant(quick, regions):
+    chat = [group(f"Messaggio numero {i}") for i in range(6)]
+    for relevant, said in (("additions", []), ("additions text", ["2 minuti fa"])):
+        el, time_ = region(AXARIARelevant=relevant), group("1 minuto fa")
+        says_nodes(regions, el, *chat, time_)
+        time_.children = [Node("AXStaticText", AXValue="2 minuti fa")]
+        assert says(regions, el) == said
+
+
+@pytest.mark.parametrize("relevant", (None, "additions"))
+def test_a_message_right_in_a_box_that_loses_another_one_is_said(quick, regions, relevant):
+    el, box = region(AXARIARelevant=relevant), group("Ciao a tutti", "sta scrivendo")
+    says_nodes(regions, el, box)
+    box.children = [box.children[0], Node("AXStaticText", AXValue="Eccomi")]
+    assert says(regions, el) == ["Eccomi"]
+    box.children = [box.children[1], Node("AXLink", AXTitle="Una foto")]
+    assert says(regions, el) == ["Una foto"]
+
+
+def test_a_link_alone_in_a_box_put_in_place_of_another_is_said(quick, regions):
+    el, box = region(AXARIARelevant="additions"), Node("AXGroup", children=[Node("AXLink", AXTitle="Uno")])
+    says_nodes(regions, el, group("Le ultime notizie"), box)
+    box.children = [Node("AXLink", AXTitle="Due")]
+    assert says(regions, el) == ["Due"]
+
+
+def test_a_form_that_finds_the_same_error_is_heard(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 0.2)
+    el, title = region(), group("Controlla il modulo")
+    says_nodes(regions, el, title, group("Il nome manca"))
+    assert says_nodes(regions, el, title, group("Il nome manca")) == ["Il nome manca"]
+
+
+@pytest.mark.parametrize("relevant", (None, "additions"))
+@pytest.mark.parametrize("length", (2, 300))
+@pytest.mark.parametrize("same_text_element", (False, True))
+def test_texts_that_roll_through_the_same_rows_say_the_new_one(quick, regions, relevant, length, same_text_element):
+    el, lines = region(AXARIARelevant=relevant), [group(f"Riga {i}") for i in range(length)]
+    says_nodes(regions, el, *lines)
+    for turn in (1, 2):
+        for i, line in enumerate(lines, turn):
+            if same_text_element:
+                line.children[0].values["AXValue"] = f"Riga {i}"
+            else:
+                line.children = [Node("AXStaticText", AXValue=f"Riga {i}")]
+        assert says(regions, el) == [f"Riga {length + turn - 1}"]
+
+
 def test_the_opening_of_a_long_region_is_said_when_it_is_replaced(quick, regions):
     el = region()
     assert says(regions, el, *[f"Uno {i}" for i in range(300)])[0].startswith("Uno 0 Uno 1 ")

@@ -15,7 +15,7 @@ from typing import Callable
 
 from openai import OpenAI
 
-from . import desktop, memory, provider, screen, tools, unexpected
+from . import claims, desktop, memory, provider, screen, tools, unexpected
 from .i18n import _
 from .private_log import said
 from .settings import read
@@ -123,6 +123,15 @@ _NO_WAY = _ONLY_READS | {"reader_context", "find_file", "system_info", "ask_page
 
 # To the model, when it answers empty: it is removed from the history as soon as it answers.
 _ANSWER_NOW = "(Answer the user now, in one sentence.)"
+# To the model, when it answers after keys or a click that changed nothing on the screen: it said "sent" all the same.
+_CHECK_FIRST = ("(Before answering: {what} changed nothing on the screen, so nothing shows that it was done. Look at the "
+                "screen and do it in another way, or tell the user that it was not done. Do not say that it was.)")
+# To the model, when it says that it pressed what it did not (see claims.py).
+_NOT_PRESSED = ("(Before answering: you say that you pressed or did something, but in this request you did not press "
+                "{what}. If the user asked for it do it now, otherwise tell the user what was not done. Do not say that it was.)")
+# Tools that cannot have pressed anything (see Brain._pressed_by). Any other may have.
+_NO_PRESS = _ONLY_READS | {"reader_context", "find_file", "system_info", "ask_page", "browse_goal", "wait_for",
+                           "write_text", "write_clipboard"}
 # The log: a click requested by describing the control, not by number.
 _CLICK_BY_WORDS = "click describing the control in words"
 
@@ -230,6 +239,16 @@ class _Owed:
 
 
 @dataclass
+class _Silent:
+    """Keys that send, or an action the person said yes to, after which nothing changed on the screen."""
+    what: str  # for the model
+    text: str  # for the person
+    before: "screen.Snapshot"
+    asked: bool
+    others: bool = False  # something else was done after it: what changed later may be of that
+
+
+@dataclass
 class _Strayed:
     """A text that did not go where the last click was."""
     aim: tuple
@@ -280,6 +299,8 @@ class Brain:
         self._undone: dict[tuple, _Owed] = {}  # what the person has to know, by action (see _deed)
         self._done: set[tuple] = set()  # the actions done in this request
         self._elsewhere: list[_Strayed] = []
+        self._silent: dict[tuple, _Silent] = {}  # by action (see _deed)
+        self._presses = claims.Presses()  # of this request, and of the ones before it if a plan goes on
 
     def cancel(self) -> None:
         """Stops the request in progress (the display's Cancel key, Grillo+Esc): at once if the model is answering,
@@ -305,7 +326,9 @@ class Brain:
             answer = self._ask(text)
             # What was not done is said by Grillo itself: whether the model says it too cannot be known.
             notices = [o.in_doubt if o.doubt else o.text for o in self._undone.values()]
-            return " ".join([*dict.fromkeys(notices + [s.text() for s in self._elsewhere]), answer])
+            # What nothing showed comes after: if the model says it was done, the correction is the last word.
+            return " ".join([*dict.fromkeys(notices + [s.text() for s in self._elsewhere]), answer,
+                             *dict.fromkeys(s.text for s in self._still_silent()), *self._not_pressed(answer)])
         finally:
             if self._pending():
                 self._plan_at = time.monotonic()  # the plan's expiry starts from when it stopped
@@ -319,9 +342,11 @@ class Brain:
             self._plan = []  # completed in a request that ended without an answer: no longer needed
         if not self._pending():
             self._journal = []  # new request: the earlier attempts no longer count
+            self._presses = claims.Presses()
         gen, self._since = self._gen, time.time()
         self._seen = None  # between two requests the user may have moved: where they are now is where they work
         self._aim, self._astray, self._undone, self._done, self._elsewhere = None, None, {}, set(), []
+        self._silent = {}
         self._history.append({"role": "user", "content": text})
         tools.note_said(text)
         now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
@@ -331,6 +356,7 @@ class Brain:
         self._bad_streak = 0
         empty = 0
         step = 0
+        checked = ""  # the _CHECK_FIRST or _NOT_PRESSED said in this request
         started = time.monotonic()
         while self._more_steps(step):
             if gen != self._gen:
@@ -371,9 +397,21 @@ class Brain:
                     empty += 1
                     self._history.append({"role": "user", "content": _ANSWER_NOW})
                     continue
+                silent = [] if checked else self._still_silent()
+                false = [] if checked else claims.false_claims(answer, self._presses, profile().claims)
+                if silent or false:
+                    if self._on_text:
+                        self._on_text(None)  # the voice may have it ready: it is not the answer yet
+                    log.info("Answer held: %s", "an action before it changed nothing on the screen" if silent else
+                             "it says that something was pressed, and it was not")
+                    checked = (_CHECK_FIRST.format(what=" and ".join(dict.fromkeys(s.what for s in silent))) if silent else
+                               _NOT_PRESSED.format(what=" or ".join(f"«{n}»" if n else "any button" for n in false)))
+                    self._history.append({"role": "user", "content": checked})
+                    continue
                 answer = answer or _("Sorry, I got muddled. Can you say it again?")
-                self._history = [m for m in self._history if m.get("content") != _ANSWER_NOW]
-                self._history.append({"role": "assistant", "content": answer})
+                self._history = [m for m in self._history if m.get("content") not in (_ANSWER_NOW, checked or None)]
+                # The next requests must not believe it either.
+                self._history.append({"role": "assistant", "content": " ".join([answer, *self._not_pressed(answer)])})
                 if self._plan and not self._pending():
                     self._plan = []  # all done: the plan is no longer needed
                 self._trim()
@@ -784,10 +822,14 @@ class Brain:
 
             page.changed()
         self._saw(started)
+        if screen.last:
+            self._presses.seen |= {c.name for c in screen.last.controls if c.name and c.kind not in screen._FIELDS}
         result += self._took_aim(name, args, before)
         if broken or not result.startswith(_FAILED):
             self._did(name, args, deed, risky, broken)
             self._wrote_in(name, args, strayed)
+            self._pressed_by(name)
+        self._watch_silence(name, args, deed, question, result, before, broken)
         if question and (broken or result.startswith(_FAILED)):  # what refuses says so before doing anything
             unknown = _("I do not know whether this was done: {question}. Check the result.").format(
                 question=question.rstrip("."))
@@ -952,6 +994,57 @@ class Brain:
             elif not field:
                 o.doubt = True
         self._done.add(deed)
+
+    def _watch_silence(self, name: str, args: dict, deed: tuple, question: str, result: str, before, broken: bool) -> None:
+        """Remembers the keys that send, and what the person said yes to, that changed nothing on the screen: the model
+        may say that it was done all the same (see _still_silent)."""
+        if name in _NO_WAY or broken or result.startswith(_FAILED):
+            return
+        # A button that is clicked takes the focus even if it does nothing else.
+        nothing = _NO_CHANGE in result or bool(
+            name == "click" and screen.clicked and screen.clicked.kind not in screen._FIELDS
+            and f"Effect: active field: {screen.clicked.label()}" in result)
+        if name in ("press_keys", "click") and before and nothing and (question or deed[0] == "send"):
+            if name == "press_keys" and not question:
+                text = _("I pressed {keys}, but nothing changed on the screen: it may not have worked.").format(
+                    keys=args.get("keys", ""))
+            else:
+                text = _("I do not know whether this was done: {question}. Check the result.").format(
+                    question=(question or tools.describe_call(name, args)).rstrip("."))
+            what = f"the keys {args.get('keys', '')}" if name == "press_keys" else "the click"
+            self._silent[deed] = _Silent(what, text, before, bool(question))
+            return
+        self._silent.pop(deed, None)  # this time something changed
+        for s in self._silent.values():
+            s.others = True
+
+    def _pressed_by(self, name: str) -> None:
+        """Remembers what an action that was done, or may have been, has pressed."""
+        if name in _NO_PRESS:
+            self._presses.wrote = self._presses.wrote or name == "write_text"
+        elif name == "click" and screen.clicked and screen.clicked.name:
+            self._presses.names.add(screen.clicked.name)
+            self._presses.buttons = self._presses.buttons or screen.clicked.kind not in screen._FIELDS
+        else:
+            self._presses.others = True  # keys, a control without a name, a command: it may be what the answer says
+
+    def _not_pressed(self, answer: str) -> list[str]:
+        """What the answer says was pressed and was not, for the person."""
+        return [_("In this request I did not press «{name}».").format(name=n) if n else
+                _("In this request I did not press any button.")
+                for n in claims.false_claims(answer, self._presses, profile().claims)]
+
+    def _still_silent(self) -> list[_Silent]:
+        """The actions of _watch_silence of which nothing is seen even now: a slow program may have reacted later. If
+        something else was done in the meantime a change says nothing, where a message or a yes is at stake."""
+        if not self._silent:
+            return []
+        now = self._look()
+        for deed, s in list(self._silent.items()):
+            changed = now and (now.hwnd != s.before.hwnd or any(screen.delta(s.before, now)))
+            if changed and not (s.others and (s.asked or any(screen.sends(c) for c in s.before.controls))):
+                del self._silent[deed]
+        return list(self._silent.values())
 
     def _saw(self, since: float) -> None:
         """The model receives the reading made during the tool (the Effect, read_screen): what it saw."""

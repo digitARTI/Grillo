@@ -35,6 +35,8 @@ log = logging.getLogger("grillo.ui")
 
 HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(HINT) where it is shown
 
+# Windows only, like the command (reader.py, report_problem).
+REPORT_ITEMS = [("segnala", N_("Report a &problem")), ("registra", N_("Record a problem"))]
 # (key, text in the menu, to translate with _() when shown): the icon menu and the Grillo+N one are the same list.
 def menu_items() -> list[tuple[str, str]]:
     # The update and the way back: on Windows, and on a Mac installed as an app. From the source, git does both.
@@ -46,6 +48,7 @@ def menu_items() -> list[tuple[str, str]]:
         ("cronologia", N_("Conversation &history…")),
         ("overlay", N_("Show the &overlay")),
         ("voce", N_("Pause &voice")),
+        *(REPORT_ITEMS if sys.platform == "win32" else []),
         ("diagnostica", N_("Diagnosti&cs…")),
         ("guida", N_("&Guided setup…")),
         # Windows only: the Mac downloads its models as before.
@@ -264,6 +267,9 @@ class Interface(QObject):
             return
         if what in ("aggiorna", "indietro"):
             self.send("supervisore", {"t": "aggiorna" if what == "aggiorna" else "torna_indietro"})
+            return
+        if what in ("segnala", "registra"):  # the reader knows the window used before the menu
+            self.send("supervisore", {"t": "segnala", "modo": "foto" if what == "segnala" else "registra"})
             return
         if what == "voce":
             self.send("nucleo", {"t": "comando", "nome": "change_voice"})

@@ -7,14 +7,69 @@ import logging
 import sys
 import time
 import traceback
-from typing import Any
+from logging.handlers import RotatingFileHandler
+from typing import Any, TextIO
 
 from .settings import read
+
+log = logging.getLogger("grillo.private_log")
+
+# In every log, at the start of the process, when the setting changes and at the top of a log that starts again:
+# report.py takes only the lines of which these say whether there are texts in them.
+TEXTS_ON, TEXTS_OFF = "Texts are written in the logs", "No texts in the logs, only their length"
+_told: bool | None = None  # what this process wrote last
+errors: TextIO | None = None  # errors-*.log of this process, when it has one (__main__.py)
+_FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")  # of __main__.py
+
+
+def _line() -> logging.LogRecord:
+    return logging.LogRecord("grillo.private_log", logging.INFO, __file__, 0, "%s", (TEXTS_ON if _told else TEXTS_OFF,), None)
+
+
+class LogFile(RotatingFileHandler):
+    """A log that, when it starts again in a new file, first says whether there are texts in it."""
+
+    main = False  # the log of the whole process (__main__.py)
+
+    def doRollover(self) -> None:
+        super().doRollover()
+        if _told is not None and self.stream is not None:
+            line = _line()
+            self.stream.write(self.format(line) + self.terminator)
+            if self.main:  # its older lines of state go away with its old files: report.py compares the others with it
+                _tell_the_others(line)
+
+
+def _tell_the_others(line: logging.LogRecord) -> None:
+    """The same line, with the same time, in the logs without the line of the settings: braille.log has only the lines of
+    its logger, errors-*.log only what goes to stderr."""
+    for handler in logging.getLogger("grillo.barra").handlers:
+        handler.handle(line)
+    if errors is not None:
+        try:
+            errors.write(_FORMAT.format(line) + "\n")
+            errors.flush()
+        except (OSError, ValueError):
+            pass
+
+
+def tell() -> None:
+    """Writes in the log whether the texts are in it, if it is not what was written last."""
+    global _told
+    on = bool(read("security.log_texts"))
+    if on != _told:
+        _told = on
+        line = _line()
+        if log.isEnabledFor(line.levelno):
+            log.handle(line)
+        _tell_the_others(line)
 
 
 def said(text: Any, most: int = 200) -> str:
     """A text (or a list, or the arguments of a tool) for a log line: its length, or itself, at most `most` characters,
     if the user has turned security.log_texts on. The numbers of a tool's arguments are always written."""
+    if read("security.log_texts") or _told:
+        tell()  # turned on, or off, while Grillo is running: before the line this text is for
     if read("security.log_texts"):
         whole = ", ".join(map(str, text)) if isinstance(text, (list, tuple)) else str(text)
         return whole[:most]
