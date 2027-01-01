@@ -105,9 +105,9 @@ def program(monkeypatch):
     return use
 
 
-def photograph(**k):
+def photograph(hwnd=5, **k):
     lines = []
-    diagnosis.photograph(lines.append, 5, **k)
+    diagnosis.photograph(lines.append, hwnd, **k)
     return "\n".join(lines)
 
 
@@ -135,6 +135,10 @@ def test_a_window_no_longer_in_front_is_read_all_the_same(program):
     program(FakeWindows(front=9))
     out = photograph()
     assert "no longer in front" in out and "Tree: 1 elements" in out and "Focus:" not in out
+
+
+def test_without_a_window_the_one_in_front_is_read(program):
+    assert "Tree: 1 elements" in photograph(0) and "no longer in front" not in photograph(0)
 
 
 def run_recorder(stop_after=0.2, seconds=30.0, **k):

@@ -403,9 +403,9 @@ def load():
 
 
 def photograph(write: Write, hwnd: int, texts: bool = False) -> None:
-    """One window, as it is now. It may wait for an application that does not answer: whoever calls has a deadline."""
+    """One window (0: the one in front), as it is now. It may wait for an application that does not answer: whoever calls has a deadline."""
     w, events, reader, few = load()
-    diagnose_window(w, events, reader, few, write, hwnd, texts, stay=False)
+    diagnose_window(w, events, reader, few, write, hwnd or w.in_front(), texts, stay=False)
 
 
 def listen(w: Windows, events, write: Write, changes: Counter, texts: bool) -> list:

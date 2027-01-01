@@ -1750,6 +1750,10 @@ msgstr ""
 msgid "I am restarting to update, I will be back in a few seconds."
 msgstr ""
 
+#: grillo/reporting.py
+msgid "I am still preparing the report."
+msgstr ""
+
 #: grillo/llm.py
 msgid "I am still working on the previous request: wait until I have finished."
 msgstr ""
@@ -1846,6 +1850,10 @@ msgstr ""
 
 #: grillo/updater.py
 msgid "I could not open the installer."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "I could not prepare the report."
 msgstr ""
 
 #: grillo/updater.py
@@ -2791,6 +2799,10 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
+#: grillo/reporting.py
+msgid "Preparing the report, stay in this window."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid ""
 "Press Finish to save. Grillo plus N opens the Grillo menu, with the settings and this guide; "
@@ -3015,6 +3027,18 @@ msgid ""
 "program tells the reader nothing."
 msgstr ""
 
+#: grillo/reporting.py
+msgid "Recording ended, I am preparing the report."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Recording started. Do again what does not work, then press Grillo plus Shift plus N again."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Recording stopped after five minutes."
+msgstr ""
+
 #: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Redone. Cursor at {time}"
@@ -3047,6 +3071,33 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "Report copied to the clipboard"
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Documents. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Grillo's folder. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved on the Desktop. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -3939,6 +3990,10 @@ msgstr ""
 
 #: grillo/aggiorna.py
 msgid "The library that checks updates is missing"
+msgstr ""
+
+#: grillo/reporting.py
+msgid "The logs hold texts from the screen: read the file before you send it."
 msgstr ""
 
 #: grillo/aggiorna.py grillo/apply_pending.py

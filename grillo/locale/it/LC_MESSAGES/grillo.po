@@ -1859,6 +1859,10 @@ msgstr ""
 msgid "I am restarting to update, I will be back in a few seconds."
 msgstr "Mi riavvio per aggiornarmi, torno tra pochi secondi."
 
+#: grillo/reporting.py
+msgid "I am still preparing the report."
+msgstr "Sto ancora preparando la segnalazione."
+
 #: grillo/llm.py
 msgid "I am still working on the previous request: wait until I have finished."
 msgstr "Sto ancora lavorando alla richiesta di prima: aspetta che abbia finito."
@@ -1964,6 +1968,10 @@ msgstr "Non sono riuscito a tornare alla versione precedente."
 #: grillo/updater.py
 msgid "I could not open the installer."
 msgstr "Non sono riuscito ad aprire l'installatore."
+
+#: grillo/reporting.py
+msgid "I could not prepare the report."
+msgstr "Non sono riuscito a preparare la segnalazione."
 
 #: grillo/updater.py
 msgid "I could not restart Grillo. Close it and open it again yourself."
@@ -2956,6 +2964,10 @@ msgstr "Politici della Prima Repubblica"
 msgid "Position"
 msgstr "Posizione"
 
+#: grillo/reporting.py
+msgid "Preparing the report, stay in this window."
+msgstr "Preparo la segnalazione, resta in questa finestra."
+
 #: grillo/ui/guide.py
 msgid ""
 "Press Finish to save. Grillo plus N opens the Grillo menu, with the settings and this guide; "
@@ -3188,6 +3200,18 @@ msgstr ""
 "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
 "dice niente al lettore."
 
+#: grillo/reporting.py
+msgid "Recording ended, I am preparing the report."
+msgstr "Registrazione finita, preparo la segnalazione."
+
+#: grillo/reporting.py
+msgid "Recording started. Do again what does not work, then press Grillo plus Shift plus N again."
+msgstr "Registrazione avviata. Rifai quello che non funziona, poi premi di nuovo Grillo più Maiuscolo più N."
+
+#: grillo/reporting.py
+msgid "Recording stopped after five minutes."
+msgstr "Registrazione fermata dopo cinque minuti."
+
 #: grillo/app_modules/audacity.py
 #, python-brace-format
 msgid "Redone. Cursor at {time}"
@@ -3221,6 +3245,33 @@ msgstr "Ripete il nome, il tipo e lo stato dell'elemento su cui sei, per esempio
 #: grillo/ui/windows.py
 msgid "Report copied to the clipboard"
 msgstr "Rapporto copiato negli appunti"
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Documents. The file is called {name}."
+msgstr "Segnalazione salvata in Documenti. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
+msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Control più V."
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved in Grillo's folder. The file is called {name}."
+msgstr "Segnalazione salvata nella cartella di Grillo. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Control plus V."
+msgstr "Segnalazione salvata nella cartella di Grillo. Per inviarla, apri la chat e premi Control più V."
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid "Report saved on the Desktop. The file is called {name}."
+msgstr "Segnalazione salvata sul Desktop. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
+msgstr "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V."
 
 #: grillo/ui/windows.py
 msgid "Reset"
@@ -4147,6 +4198,10 @@ msgstr ""
 #: grillo/aggiorna.py
 msgid "The library that checks updates is missing"
 msgstr "Manca la libreria per controllare gli aggiornamenti"
+
+#: grillo/reporting.py
+msgid "The logs hold texts from the screen: read the file before you send it."
+msgstr "I log contengono testi dello schermo: leggi il file prima di inviarlo."
 
 #: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The manifest does not match the release"
