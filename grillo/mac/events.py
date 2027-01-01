@@ -12,8 +12,7 @@ and answers as grillo/events.py on Windows, so reader.py works the same on both 
   AXStringForRange), with AXValue when an app does not have them. macOS counts the characters in UTF-16 units,
   Python in code points: the positions given back are Python's.
 
-What macOS does not have here gives the empty answer of Windows: no formatting runs, no column header, no
-suggestion lists, no status bar.
+What macOS does not have here gives the empty answer of Windows: no formatting runs.
 
 - Signals and Announcements: an AXObserver on the app in front, on a thread with its own run loop (the callback only
   queues); the notifications are read on another thread, as events.Signals does. When another app comes in front
@@ -633,9 +632,36 @@ def document_text(limit: int = 12000) -> str | None:
     return _ask(lambda: _document_text_here(limit), None, asker=_background)  # asked behind the reader
 
 
+def _suggestion_here() -> dict | None:
+    el = _focused()
+    if el is None or ax.attr(el, "AXRole") not in _FIELD_ROLES:
+        return None
+    active = ax.answer(el, "AXActiveElement")  # the option of a page (aria-activedescendant)
+    if active is not None and not ax.same(active, el):
+        return describe(active)
+    lists = [x for name in ("AXSharedFocusElements", "AXLinkedUIElements") for x in ax.answer(el, name) or []]
+    chosen = next((c for c in map(_chosen, lists[:4]) if c is not None), None)
+    if chosen is None:  # the address bar of Safari: the list is in a small window of its own, not linked to the field
+        for window in ax.answer(ax.app(ax.pid_of(el)), "AXWindows") or []:
+            if ax.attr(window, "AXRole") not in _WINDOW_ROLES:
+                inside = [window, *(ax.attr(window, "AXChildren") or [])[:5]]
+                chosen = next((c for c in map(_chosen, inside) if c is not None), None)
+            if chosen is not None:
+                break
+    return describe(chosen) if chosen is not None else None
+
+
+def _chosen(el):
+    """The selected item of a list, or None."""
+    if ax.attr(el, "AXRole") not in _SELECTING:
+        return None
+    return next(iter(ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren") or []), None)
+
+
 def suggestion() -> dict | None:
-    """The selected result of a list a field controls (Windows Search): none on macOS yet."""
-    return None
+    """The item chosen with the arrows in the list of suggestions of the field with the focus, which keeps the focus
+    (System Settings, the address bar of Safari, the search boxes of the pages). None if there is none."""
+    return _ask(_suggestion_here, None)
 
 
 # --- object navigation: moving in the tree of elements without moving the focus ---

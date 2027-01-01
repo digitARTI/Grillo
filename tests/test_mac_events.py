@@ -410,6 +410,59 @@ def test_no_header_if_the_program_hangs(fake_ax, monkeypatch):
     assert events.column_header() == ""
 
 
+# --- the suggestion chosen with the arrows while the focus stays in the field (as seen on macOS 15) ---
+
+def field_with(monkeypatch, windows=(), role="AXTextField", **values):
+    field = Node(role, AXValue="wiki", **values)
+    window = Node("AXWindow", [field])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=field,
+                                                    AXWindows=[*windows, window]))
+    return field
+
+
+def option(name):
+    return Node("AXStaticText", AXTitle=name)
+
+
+def test_the_active_option_of_a_page_is_the_suggestion(fake_ax, monkeypatch):
+    field_with(monkeypatch, role="AXComboBox", AXActiveElement=option("Aosta"))
+    assert events.suggestion()["nome"] == "Aosta"
+
+
+@pytest.mark.parametrize("link", ["AXSharedFocusElements", "AXLinkedUIElements"])
+def test_the_selected_item_of_the_list_of_the_field_is_the_suggestion(fake_ax, monkeypatch, link):
+    chosen = option("Aosta")
+    field_with(monkeypatch, **{link: [Node("AXList", [option("Ancona"), chosen], AXSelectedChildren=[chosen])]})
+    assert events.suggestion()["nome"] == "Aosta"
+
+
+def test_the_selected_row_of_the_popup_under_the_field_is_the_suggestion(fake_ax, monkeypatch):
+    row = Node("AXRow", [Node("AXCell", [Node("AXStaticText", AXValue="wikipedia")])])
+    popup = Node("AXScrollArea", [Node("AXScrollBar"), Node("AXTable", [row], AXSelectedRows=[row])])
+    field_with(monkeypatch, [popup])
+    assert "wikipedia" in events.suggestion()["nome"]
+
+
+def test_no_suggestion_without_a_selected_item(fake_ax, monkeypatch):
+    other = Node("AXWindow", [Node("AXTable", AXSelectedRows=[option("of another window")])])
+    field_with(monkeypatch, [other, Node("AXScrollArea", [Node("AXTable", AXSelectedRows=[])])],
+               AXLinkedUIElements=[Node("AXList", AXSelectedChildren=[]), option("a label")])
+    assert events.suggestion() is None
+
+
+def test_no_suggestion_outside_a_field_or_if_the_program_hangs(fake_ax, monkeypatch):
+    chosen = option("x")
+    field_with(monkeypatch, role="AXButton", AXLinkedUIElements=[Node("AXList", AXSelectedChildren=[chosen])])
+    assert events.suggestion() is None
+    field_with(monkeypatch, AXActiveElement=chosen)
+
+    def hung(el, name):
+        raise ax.Hung
+
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.suggestion() is None
+
+
 # --- object navigation and windows ----------------------------------------------------
 
 def test_only_the_last_windows_met_are_remembered(monkeypatch):

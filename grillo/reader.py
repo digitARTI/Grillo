@@ -223,6 +223,12 @@ def _foreground() -> int:
     return user32.GetForegroundWindow()
 
 
+def _has_suggestions(d: dict) -> bool:
+    """True for a field that may have a list of suggestions below. On the Mac also a combo box: Safari keeps the focus
+    in it while the arrows walk its options; on Windows the browsers move the focus to them."""
+    return d.get("tipo") == _FIELD or platform.MAC and d.get("tipo") == _COMBO_BOX
+
+
 def _idle_ms() -> int:
     """Milliseconds since the last key, click or mouse movement of the user (anyone's: Windows keeps one)."""
     if not WINDOWS:
@@ -819,7 +825,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self._read:
             return
         unit, when = self._read
-        if (unit == events.LINE and self._vk in (0x26, 0x28) and (self._last_element or {}).get("tipo") == _FIELD
+        if (unit == events.LINE and self._vk in (0x26, 0x28) and _has_suggestions(self._last_element or {})
                 and not self._more_lines(when)):
             # Up or down arrow in a one-line field: if there is a list of suggestions below, in a
             # moment the chosen item arrives (see _choice), and the field's line, which has not changed, is not needed.
@@ -1375,7 +1381,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._focus(d, now)
             return
         self._deferred = None
-        if self._vk in (0x26, 0x28) and d.get("tipo") == _FIELD and self._say_suggestion(d):
+        if self._vk in (0x26, 0x28) and _has_suggestions(d) and self._say_suggestion(d):
             return
         # Even if the element is the same: a browser window comes to the front after its focus
         # has already been announced, and the page must be hooked all the same.
