@@ -63,8 +63,8 @@ also has a short explanation, and you can change its key.
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR; on the Mac the Apple one)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
   and click
-- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, the
-  chart point by point, with the values Grillo measures itself
+- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, and on
+  the Mac in Activity Monitor, the chart point by point, with the values Grillo measures itself
 - **E**: gives a name to the element you have reached, for example an icon with no name
 - **Shift + E**: like E, but the model suggests the name by looking at the element
 
@@ -433,6 +433,11 @@ touchpad](#the-rotor-on-the-touchpad))
     second». A chart of the page that Grillo does not measure is still
     reached with Tab, and says «Grillo does not measure this chart». You leave with Esc, or if the
     foreground window changes.
+  - On the Mac it is for Activity Monitor ([grillo/mac/meter.py](../grillo/mac/meter.py)), with the same keys: the chart
+    is the one of the open tab. CPU: total, user and system. Memory: the pressure (the part of the memory that macOS
+    does not count as free) and the memory used. Disk and Network: the data per second and, with Tab, the operations or
+    the packets per second. The energy impact cannot be measured, and Grillo says so. The window GPU History
+    (Command+4) has each graphics card. Tested with macOS 15.
 - **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
   topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
   at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,

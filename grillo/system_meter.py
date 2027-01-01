@@ -16,6 +16,8 @@ Keys of the history (stable strings, used by the chart explorer):
     "gpu:LUID:ENGTYPE"       percent of the busiest engine of a type, ENGTYPE as PDH names it ("3D", "VideoDecode"...)
     "gpu_shared:LUID"        bytes of shared GPU memory in use
 
+On macOS the quantities are those of Activity Monitor: their keys are in grillo/mac/meter.py.
+
 A key missing on this machine (no GPU counters, a vanished network card) is not an error: it does not
 appear, and a key that appears late has a history that starts when it appeared.
 
@@ -25,6 +27,7 @@ psutil_source() need Windows (pywin32) or psutil, imported lazily so that this m
 
 import logging
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -35,15 +38,24 @@ log = logging.getLogger("grillo.system_meter")
 HISTORY = 600
 INTERVAL = 1.0
 STOP_AFTER = 60.0  # seconds without Task Manager before the meter stops
+MONITORS = {"taskmgr", "activity monitor"}  # the programs whose charts it is for (app_modules/programs.name)
 
 Source = Callable[[], dict[str, float]]
+
+
+def _stock_sources() -> list[Source]:
+    if sys.platform == "darwin":
+        from .mac import meter
+
+        return [meter.source()]
+    return [pdh_source(), psutil_source()]
 
 
 class Meter:
     """Keeps a ring of HISTORY values per key, fed once a second by its sources."""
 
     def __init__(self, sources: list[Source] | None = None, clock=time.monotonic):
-        self._sources = sources if sources is not None else [pdh_source(), psutil_source()]
+        self._sources = sources if sources is not None else _stock_sources()
         self._clock = clock
         self._data: dict[str, deque[float | None]] = {}
         self._lock = threading.Lock()
@@ -147,7 +159,7 @@ class MeterControl:
             self._dead_since = None
         elif self._dead_since is None:
             self._dead_since = now
-        if always or foreground_program == "taskmgr":
+        if always or foreground_program in MONITORS:
             if not self._meter.running:
                 self._meter.start()
             return

@@ -269,6 +269,8 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
            "those messages. If JAWS is installed or running, Grillo steps aside."), process="lettore",
         windows_only=True)
     add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
+        N_("Grillo measures CPU, memory, disk, network and GPU only while Activity Monitor is open. "
+           "On: it measures always, so the history is there before you open it.") if platform == "darwin" else
         N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
            "On: it measures always, so the history is there before you open it."), process="lettore",
         immediately=True)

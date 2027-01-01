@@ -5,7 +5,7 @@ that keeps its last minute. What a chart says is in chart_mode.py."""
 
 import time
 
-from . import chart_mode
+from . import chart_mode, platform
 from .app_modules import programs
 from .i18n import _
 from .keys import SHIFT
@@ -20,11 +20,11 @@ class ChartKeys:
         if self._question_waiting():
             return
         window = self._front()
-        self._meter_tick()  # Task Manager in front: the meter starts now, not at the next look
+        self._meter_tick()  # the system's monitor in front: the meter starts now, not at the next look
         # The window decides the module: the last element may come from another program that claims by class.
         module = self.app_modules.for_device(None, window)
         found = module.charts_here(self._last_element or {}, window)
-        if not found or not found[0]:  # not the Performance tab, or a page without charts
+        if not found or not found[0]:  # not the tab with the charts, or a page without charts
             self.voice.say(_("I can't find a chart here"))
             return
         charts, long_charts, start = found
@@ -80,17 +80,21 @@ class ChartKeys:
             self._meter_tick()
 
     def _meter_tick(self) -> None:
-        from .app_modules import taskmgr
         from .system_meter import Meter, MeterControl
+
+        if platform.MAC:
+            from .app_modules import activity_monitor as monitor
+        else:
+            from .app_modules import taskmgr as monitor
 
         always = bool(read("reader.chart_meter_always"))
         foreground = programs.for_window(self._front())
         if self._meter_control is None:
-            if not always and foreground != "taskmgr":
+            if not always and foreground != monitor.PROGRAM:
                 return  # never needed yet: nothing is made
             self._meter = Meter()
             self._meter_control = MeterControl(self._meter)
             for m in self.app_modules.app_modules:
-                if isinstance(m, taskmgr.TaskManagerModule):
+                if isinstance(m, monitor.MonitorModule):
                     m.meter = self._meter
-        self._meter_control.tick(foreground, taskmgr.alive(), always, time.monotonic())
+        self._meter_control.tick(foreground, monitor.alive(), always, time.monotonic())

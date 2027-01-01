@@ -20,6 +20,13 @@ def _charts(values=(10.0, 20.0, 30.0)):
     return [cpu, memory]
 
 
+def _monitor():
+    """The module of the system's own monitor: Task Manager, or Activity Monitor on the Mac."""
+    from grillo.app_modules import activity_monitor, taskmgr
+
+    return activity_monitor if sys.platform == "darwin" else taskmgr
+
+
 class FakeModule:
     def __init__(self, found):
         self.found = found
@@ -192,15 +199,16 @@ def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     l = fake_reader
     window = [7]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    from grillo.app_modules import programs, taskmgr
+    from grillo.app_modules import programs
 
-    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
+    monitor = _monitor()
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: monitor.PROGRAM if hwnd == 7 else "notepad")
 
-    monkeypatch.setattr(taskmgr, "alive", lambda: True)
+    monkeypatch.setattr(monitor, "alive", lambda: True)
     ticks = []
     l._meter_control = SimpleNamespace(tick=lambda *a: ticks.append(a))
     l._meter_turn(100.0)
-    assert [t[:3] for t in ticks] == [("taskmgr", True, False)]
+    assert [t[:3] for t in ticks] == [(monitor.PROGRAM, True, False)]
     l._meter_turn(101.0)  # same window, before 10 seconds: nothing
     assert len(ticks) == 1
     window[0] = 9
@@ -297,17 +305,16 @@ class MadeMeter:
 @pytest.fixture
 def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     from grillo import system_meter
-    from grillo.app_modules import programs, taskmgr
+    from grillo.app_modules import programs
 
-    if sys.platform == "darwin":
-        pytest.skip("the Task Manager module is built only on Windows")
+    monitor = _monitor()
     MadeMeter.made = []
     monkeypatch.setattr(system_meter, "Meter", MadeMeter)
-    monkeypatch.setattr(taskmgr, "alive", lambda: True)
+    monkeypatch.setattr(monitor, "alive", lambda: True)
     window = [9]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
-    module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, taskmgr.TaskManagerModule))
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: monitor.PROGRAM if hwnd == 7 else "notepad")
+    module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, monitor.MonitorModule))
     return SimpleNamespace(l=fake_reader, window=window, module=module, settings=settings_tmp)
 
 

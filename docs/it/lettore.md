@@ -64,7 +64,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
   scorrere e cliccare
 - **Maiuscolo + G**: l'[esplorazione dei grafici](#tasti-senza-il-tasto-grillo): nella scheda Prestazioni di
-  Gestione attività, il grafico punto per punto, con i valori che Grillo misura da sé
+  Gestione attività, e sul Mac in Monitoraggio Attività, il grafico punto per punto, con i valori che Grillo misura
+  da sé
 - **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
 - **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
 
@@ -445,6 +446,11 @@ touchpad](#il-rotore-sul-touchpad))
     riprova tra un secondo». Un grafico della pagina che Grillo non misura
     si raggiunge comunque con Tab, e dice «Grillo non misura questo grafico». Si esce con Esc, o se cambia la
     finestra in primo piano.
+  - Sul Mac vale per Monitoraggio Attività ([grillo/mac/meter.py](../../grillo/mac/meter.py)), con gli stessi tasti:
+    il grafico è quello della scheda aperta. CPU: totale, utente e sistema. Memoria: la pressione (la parte di memoria
+    che macOS non considera libera) e la memoria utilizzata. Disco e Rete: i dati al secondo e, con Tab, le operazioni
+    o i pacchetti al secondo. L'impatto energetico non si può misurare, e Grillo lo dice. Nella finestra
+    Cronologia GPU (Comando+4) c'è ogni scheda grafica. Provato con macOS 15.
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):

@@ -3,6 +3,11 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
+  Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,
