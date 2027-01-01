@@ -88,6 +88,8 @@ browser, with the same keys.
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
   Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
+- **Long operations**: the percentages of a copy or an installation, how it ended and where the focus is, with the
+  sentences and the setting of [the reader's guide](reader.md).
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at

@@ -212,7 +212,7 @@ touchpad](#the-rotor-on-the-touchpad))
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen
   readers (the result in Calculator) and the areas of a window or page that update. From apps only when they
   are in the foreground, and after the sentence being said.
-- **Long operations (Windows)**: in a copy or an installation Grillo says by itself how far the progress bar is, every
+- **Long operations**: in a copy or an installation Grillo says by itself how far the progress bar is, every
   10% and at most every five seconds, then how it ended and where the focus is now («Completed. Finish, button»).
   - A bar without a percentage: «Operation in progress», repeated every 30 seconds. One that stops for 30 seconds:
     «Stalled at 40 percent», once.
@@ -227,7 +227,7 @@ touchpad](#the-rotor-on-the-touchpad))
     braille display as well.
   - Setting «Progress of operations» (`reader.progress`, General category): `voice`, the default, `end` for the end
     only, `off`.
-  - Limits: not on the Mac nor on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
+  - Limits: not on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
     Firefox; not those a program draws by itself without telling Windows. Operations shorter than three seconds
     are not announced. A player that shows the position of a song with a progress bar is taken for an operation.
     TeraCopy has its own announcements.
