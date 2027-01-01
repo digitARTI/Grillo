@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,
   the logs and what the program in front gives to the reader, and puts it in the clipboard, ready for Control+V in a
