@@ -205,7 +205,7 @@ clicking normally do not ask, but some cases do: each item says so.
   WinForms and the Store apps
 - **Pressing Enter, or writing several lines, where that can start a program (a terminal, the Run dialog, Start,
   Explorer, Finder, Spotlight, an editor with a terminal), and clicking there after typing**: **asks first**. With
-  «Allow PowerShell commands» turned off, Enter in a terminal is refused. Tab and Enter in the same call are always refused: the assistant
+  «Allow PowerShell commands» (on the Mac «Allow shell commands») turned off, Enter in a terminal is refused. Tab and Enter in the same call are always refused: the assistant
   has to see first where the focus ends up
 - **Writing the path of another computer (`\\server\...`)**: **asks first**
 - **Pressing Enter after typed or pasted text of at least 3 words (that is, sending a message) or after a web address
@@ -221,6 +221,8 @@ clicking normally do not ask, but some cases do: each item says so.
 - **Closing programs (in an orderly way: if there is something to save, the program asks)**: **asks first**
 - **Shutting down, restarting, sleeping**: **asks first**
 - **PowerShell commands**: **asks first** (you can turn them off in the settings, «Allow PowerShell commands»)
+- **Shell commands, on the Mac**: **asks first**, always, and runs them in a sandbox of macOS ([what it stops](macos.md#shell-commands));
+  you can turn them off in the settings, «Allow shell commands»
 
 To add a tool, a function with `@tool` in [grillo/tools.py](../grillo/tools.py) is enough.
 

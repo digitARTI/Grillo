@@ -75,13 +75,24 @@ def off(name: str) -> bool:
     reader is not there (the assistant alone, the model suite). The model does not see it and does not use it."""
     if name == "reader_context":
         return context is None
-    if MAC and name in _NOT_ON_MAC:
+    if name in (_NOT_ON_MAC if MAC else _ONLY_ON_MAC):
         return True
-    return name == "run_powershell" and not read("security.powershell")
+    return name in ("run_powershell", "run_shell") and not read("security.powershell")
 
 
-# Not on macOS: PowerShell is Windows's. The web pages are read there too (page.py, with mac/web.py).
+# The commands: PowerShell on Windows, the shell on the Mac (mac/shell.py), with the same setting. The web pages are read
+# on both (page.py, with mac/web.py).
 _NOT_ON_MAC = {"run_powershell"}
+_ONLY_ON_MAC = {"run_shell"}
+
+
+def refused(name: str, args: dict) -> str:
+    """Why a risky action is not even asked for, for the model; '' if it can be."""
+    if name != "run_shell":
+        return ""
+    from .mac import shell
+
+    return shell.refused(str(args.get("command", "")))
 
 
 # With the whole Grillo: asks the core for what the reader already knows (assistant.py sets it).
@@ -128,6 +139,11 @@ def describe_call(name: str, args: dict) -> str:
         return _('Write in "{window}": "{text}"').format(window=_where_typed(), text=_shortened(args.get("text", "")))
     if name == "run_powershell":
         return _("Run: {command}").format(command=args.get("command", ""))
+    if name == "run_shell":  # the warnings come before the command, which is always whole
+        from .mac import shell
+
+        command = str(args.get("command", ""))
+        return " ".join([*shell.warnings(command), _("Run: {command}").format(command=command)])
     if name == "close_program" and MAC:
         from .mac import system
 
@@ -1140,6 +1156,22 @@ def run_powershell(command: str) -> str:
     out = (r.stdout + r.stderr).strip()
     # What the command writes comes after: "Error log cleared" is not an error of Grillo's (llm._FAILED).
     return f"Done (code {r.returncode})" + (f"\n{out[-3000:]}" if out else "")
+
+
+@tool("Runs a command of the Mac's shell (zsh) and returns the output. Use it only if no other tool is enough. It runs in a "
+      "sandbox, in the user's home: no sudo, osascript, open, launchctl, ps or top, and nothing stays running "
+      "afterwards. At most 1000 characters.",
+      risky=True, command="Shell command")
+def run_shell(command: str) -> str:
+    from .mac import shell
+
+    try:
+        return shell.run(str(command))
+    except Exception as e:  # as for PowerShell: its text can hold the whole command
+        late = isinstance(e, subprocess.TimeoutExpired)
+        what = f"the command had not finished after {shell.SECONDS} seconds" if late else f"shell: {type(e).__name__}"
+        log.error("Shell: %s, %s", "not finished in time" if late else type(e).__name__, said(e))
+        raise RuntimeError(what) from None
 
 
 # --- Clipboard, web, time ---------------------------------------------------------

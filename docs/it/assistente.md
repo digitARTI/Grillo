@@ -202,7 +202,7 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
 - **Cliccare pulsanti o link come Invia, Elimina, Paga, Conferma ordine, Sposta nel cestino, Pubblica, Installa, Consenti, Esci, o la X che chiude una finestra, Apri in Esplora file, o un programma scaricato**: **sì**
 - **Cliccare un pulsante, un link o una voce di menu senza nome, che potrebbe essere qualsiasi cosa, o OK (Continua, Procedi) in un dialogo che chiede di eliminare, sostituire, perdere modifiche, inviare, pagare o disinstallare**: **sì**. Anche Invio e Spazio su di loro chiedono, e la conferma dice la domanda del dialogo. I dialoghi si riconoscono sul Mac e, su Windows, quelli standard: non ancora quelli di WPF, WinForms e delle app dello Store
-- **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» spento, Invio in un terminale è rifiutato. Tab e Invio nella stessa chiamata sono sempre rifiutati: l'assistente deve prima vedere dove finisce il focus
+- **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» (sul Mac «Permetti i comandi della shell») spento, Invio in un terminale è rifiutato. Tab e Invio nella stessa chiamata sono sempre rifiutati: l'assistente deve prima vedere dove finisce il focus
 - **Scrivere il percorso di un altro computer (`\\server\...`)**: **sì**
 - **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio) o dopo un indirizzo web che chiederebbe conferma, Invio o spazio su un pulsante o un link come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
 - **Cercare file nelle cartelle utente**: no (in una cartella su un altro computer: **sì**)
@@ -214,6 +214,28 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 - **Chiudere programmi (in modo ordinato: se c'è da salvare, il programma lo chiede)**: **sì**
 - **Spegnere, riavviare, sospendere**: **sì**
 - **Comandi PowerShell**: **sì** (si spengono dalle impostazioni, «Permetti i comandi PowerShell»)
+- **Comandi della shell, sul Mac**: **sì**, sempre, e girano in un recinto di macOS (si spengono dalle impostazioni,
+  «Permetti i comandi della shell»)
+
+### I comandi della shell sul Mac
+
+Sul Mac l'assistente può eseguire un comando della shell (zsh), come PowerShell su Windows. **Ogni comando chiede
+conferma**, e la domanda legge il comando intero. Prima del comando Grillo avvisa se può cancellare file, scaricare ed
+eseguire qualcosa, cambiare impostazioni, chiudere programmi o eseguire un file. L'avviso non riconosce tutto: ascolta il
+comando.
+
+Il comando gira in un recinto di macOS, che vale anche per i programmi che avvia. Dal recinto non può:
+- diventare amministratore (`sudo`), né usare `ps` e `top`;
+- comandare altre app, aprirle, leggere lo schermo, premere tasti o usare gli appunti;
+- leggere il portachiavi e il `.env` di Grillo;
+- cambiare Grillo, le sue impostazioni e il suo Python, o i file che partono da soli più tardi (`LaunchAgents`, `.zshrc`,
+  `.ssh`).
+
+Niente resta acceso dopo il comando, che dura al massimo 60 secondi. Comandi oltre 1000 caratteri o con caratteri
+invisibili sono rifiutati, perché a voce non si possono giudicare. Se macOS non avvia il recinto, nessun comando parte.
+
+**Il recinto non protegge i tuoi file e la rete**: dopo il tuo sì un comando può cancellare i tuoi documenti o mandarli
+in internet, come su Windows. Può anche lasciare un file che fa danni se poi lo apri tu.
 
 Per aggiungere uno strumento basta una funzione con `@tool` in [grillo/tools.py](../../grillo/tools.py).
 

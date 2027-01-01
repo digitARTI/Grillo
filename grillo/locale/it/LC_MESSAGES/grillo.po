@@ -344,6 +344,10 @@ msgstr "Va bene, mi fermo."
 msgid "Allow PowerShell commands"
 msgstr "Permetti i comandi PowerShell"
 
+#: grillo/settings.py
+msgid "Allow shell commands"
+msgstr "Permetti i comandi della shell"
+
 #: grillo/commands.py
 msgid "Alt"
 msgstr "Alt"
@@ -2279,13 +2283,29 @@ msgstr ""
 "Invece di tenere premuto Grillo+V mentre parli, lo premi una volta: Grillo ascolta, risponde e "
 "ascolta di nuovo, finché non lo premi ancora, dici «basta», o resti in silenzio."
 
+#: grillo/mac/shell.py
+msgid "It can delete or replace files."
+msgstr "Può cancellare o sostituire file."
+
 #: grillo/ui/settings_window.py
 msgid "It cannot be changed from here."
 msgstr "Non si può cambiare da qui."
 
+#: grillo/mac/shell.py
+msgid "It changes settings of the Mac or of an app."
+msgstr "Cambia le impostazioni del Mac o di un'app."
+
+#: grillo/mac/shell.py
+msgid "It closes programs, without saving."
+msgstr "Chiude programmi, senza salvare."
+
 #: grillo/installa.py
 msgid "It did not work"
 msgstr "Non ci sono riuscito"
+
+#: grillo/mac/shell.py
+msgid "It downloads something from the internet and runs it."
+msgstr "Scarica qualcosa da internet e lo esegue."
 
 #: grillo/ui/guide.py
 msgid ""
@@ -2299,6 +2319,14 @@ msgstr ""
 #, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
 msgstr "Sono le {hour} e {minute}, {weekday} {day} {month}"
+
+#: grillo/mac/shell.py
+msgid "It runs a file, or makes one able to run."
+msgstr "Esegue un file, o lo rende eseguibile."
+
+#: grillo/mac/shell.py
+msgid "It runs commands that are not all written here, or a small program."
+msgstr "Esegue comandi che qui non sono scritti per intero, o un piccolo programma."
 
 #: grillo/settings.py
 msgid "Italian 6 dot"
@@ -5049,6 +5077,10 @@ msgstr "Spento, Grillo è solo il lettore: niente modello, niente microfono, nie
 #: grillo/settings.py
 msgid "When off, the assistant cannot run PowerShell commands, not even with a confirmation."
 msgstr "Spento, l'assistente non può eseguire comandi PowerShell, neanche con la conferma."
+
+#: grillo/settings.py
+msgid "When off, the assistant cannot run shell commands, not even with a confirmation."
+msgstr "Spento, l'assistente non può eseguire comandi della shell, neanche con la conferma."
 
 #: grillo/settings.py
 msgid ""

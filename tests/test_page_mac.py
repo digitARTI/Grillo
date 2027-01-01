@@ -261,7 +261,7 @@ def test_a_window_control_still_clicks_its_own_rect(monkeypatch, mouse):
 
 
 def test_tools_on_mac():
-    assert tools._NOT_ON_MAC == {"run_powershell"}
+    assert tools._NOT_ON_MAC == {"run_powershell"} and tools._ONLY_ON_MAC == {"run_shell"}
     for name in ("read_page", "ask_page", "browse_goal"):
         assert not tools.off(name)
     assert tools.off("run_powershell")

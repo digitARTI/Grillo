@@ -61,9 +61,10 @@ You remember the apps you have already used: the «Where you are» section tells
 It is now {now}.{where}{plan}{journal}"""
 
 # On a Mac the same prompt, with the Mac and its shortcuts: the model would otherwise press ctrl+c and look for
-# PowerShell, which is turned off there (tools._NOT_ON_MAC).
+# PowerShell, which is not there (tools._NOT_ON_MAC).
 _MAC_NOTE = ("\n\nThis computer is a Mac: shortcuts use cmd where Windows uses ctrl (cmd+c, cmd+v, cmd+f, cmd+w), "
-             "and there is no PowerShell.")
+             "and there is no PowerShell: where these rules name it, they mean the shell commands (run_shell). What the "
+             "sandbox of run_shell does not allow cannot be had another way: tell the user.")
 
 
 def system_prompt() -> str:
@@ -96,7 +97,7 @@ MAX_HISTORY = 30
 MAX_TOKENS = 4096
 
 # Readings of texts that someone else may have written: a page, a mail, what was copied.
-_WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read_clipboard", "look_at_screen"}
+_WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read_clipboard", "look_at_screen", "run_shell"}
 
 # Actions after which Grillo rereads the window to see what changed,
 # with the maximum seconds to wait for the app to react.
@@ -742,6 +743,8 @@ class Brain:
             return self._note(name, args, moved)
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
         deed, question = _deed(name, args), ""
+        if risky and (refusal := tools.refused(name, args)):
+            return self._note(name, args, refusal)
         if risky:
             target, asked = desktop.foreground(), _acts_on(name, args)
             if asked == _UNKNOWN:

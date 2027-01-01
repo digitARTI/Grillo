@@ -589,8 +589,9 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("security.confirm_timeout", "intero", 30, N_("Confirmation wait (seconds)"), "sicurezza",
         N_("How long Grillo waits for your yes before cancelling a risky action. Confirmations cannot be "
            "turned off."), minimum=10, maximum=120)
-    add("security.powershell", "si_no", True, N_("Allow PowerShell commands"), "sicurezza",
-        N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation."))
+    add("security.powershell", "si_no", True, N_("Allow PowerShell commands") if windows else N_("Allow shell commands"), "sicurezza",
+        N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation.") if windows else
+        N_("When off, the assistant cannot run shell commands, not even with a confirmation."))
     add("security.app_memory", "si_no", True, N_("Remember app layouts"), "sicurezza",
         N_("The assistant notes the screens and the actions that worked in memoria\\ to be faster the next "
            "time."))

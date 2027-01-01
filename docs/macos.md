@@ -26,7 +26,26 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
   seconds, `browse_goal` about 10. A text field clicked with `click` takes the focus, also when it was read with
   `read_screen`: this too was checked only in Safari.
 
-Not on the Mac: PowerShell.
+### Shell commands
+
+Where Windows has PowerShell, the assistant on the Mac has the shell (zsh). **Every command asks first**, and the question
+reads the whole command. Before it, Grillo says if the command can delete files, download and run something, change
+settings, close programs or run a file. This warning does not recognize everything: listen to the command.
+
+The command runs in a sandbox of macOS, which also holds the programs it starts. From there it cannot:
+- become administrator (`sudo`), nor use `ps` and `top`;
+- command other apps, open them, read the screen, press keys or use the clipboard;
+- read the keychain and Grillo's `.env`;
+- change Grillo, its settings and its Python, or the files that run by themselves later (`LaunchAgents`, `.zshrc`, `.ssh`).
+
+Nothing stays running after a command, which lasts at most 60 seconds. Commands longer than 1000 characters, or with
+invisible characters, are refused: they cannot be judged by ear. If macOS does not start the sandbox, no command runs.
+«Allow shell commands» in the settings, Security and privacy, turns them off.
+
+**The sandbox does not protect your files and the network**: after your yes a command can delete your documents or send
+them to the internet, as on Windows. It can also leave a file that does harm if you open it later.
+
+The sandbox is `sandbox-exec`, which Apple calls deprecated; it was tried on macOS 15 with an Intel processor.
 
 ## What the reader does
 
