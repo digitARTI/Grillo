@@ -307,7 +307,10 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> Non
     write(f"  Grillo considers it a text to read with the arrows: {'yes' if writable else 'NO'}")
 
     def text() -> None:
-        _, here = events._focus_text()
+        _, here, classic = events._focus_text()
+        if classic:
+            write(f"  text at the cursor: a classic field, line «{mask(classic.at_cursor(events.LINE), texts)}»")
+            return
         if here is None:
             write("  text at the cursor: NOT exposed (no TextPattern or no cursor): arrows mute")
             return

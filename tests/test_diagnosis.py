@@ -81,7 +81,7 @@ class FakeEvents:
 
     def _focus_text(self):
         zone = SimpleNamespace(ExpandToEnclosingUnit=lambda unit: None, GetText=lambda n: "riga con il segreto")
-        return None, SimpleNamespace(Clone=lambda: zone)
+        return None, SimpleNamespace(Clone=lambda: zone), None
 
     def descendants(self, hwnd):
         return [dict(ELEMENT)]
@@ -251,4 +251,14 @@ def test_what_it_takes_from_the_reader_is_there():
 
 
 def test_the_part_about_the_focus_says_whether_it_is_a_text(program):
-    assert "a text to read with the arrows: yes" in photograph() and "ERROR in «focus»" not in photograph()
+    out = photograph()
+    assert "a text to read with the arrows: yes" in out and "at the cursor: exposed, line «<19 characters>»" in out
+    assert "ERROR in «focus»" not in out
+
+
+def test_the_line_of_a_classic_field_is_asked_as_the_reader_does(program):
+    """An Edit without TextPattern (Notepad of Windows 10): the reader reads it with its messages."""
+    events = FakeEvents()
+    events._focus_text = lambda: (None, None, SimpleNamespace(at_cursor=lambda unit: "riga con il segreto"))
+    program(events=events)
+    assert "at the cursor: a classic field, line «<19 characters>»" in photograph()
