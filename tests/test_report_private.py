@@ -71,13 +71,6 @@ def test_the_words_of_the_state_read_on_the_screen_do_not_count(logs):
     harmless(dict(report.state_sections([]))["reader.log"])
 
 
-def test_of_the_braille_log_only_what_follows_the_last_state(logs):
-    write(logs / "braille.log", OFF, f"{T}INFO grillo.barra: Luisa", OFF, f"{T}INFO grillo.barra: found")
-    text = dict(report.state_sections([]))["braille.log"]
-    harmless(text)
-    assert "found" in text
-
-
 def at(hour, text, name="grillo.private_log"):
     return f"2026-12-31 {hour}:00:00,000 INFO {name}: {text}"
 
@@ -137,16 +130,93 @@ def test_a_log_that_starts_again_says_the_state_first(tmp_path, settings_tmp, mo
     assert "left out" not in report.log_tail(f, 20)
 
 
-def test_the_file_of_the_errors_has_the_state_too(tmp_path, settings_tmp, monkeypatch):
-    monkeypatch.setattr(private_log, "_told", None)
-    with open(tmp_path / "errors-reader.log", "a", encoding="utf-8") as f:
-        f.write("ValueError: Luisa\n")
-        monkeypatch.setattr(private_log, "errors", f)
+@pytest.fixture
+def process(logs, settings_tmp, monkeypatch):
+    """The logs of a reader, as __main__.py makes them: process() starts it, and returns what stops it."""
+    format_ = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    main, braille = logging.getLogger("grillo"), logging.getLogger("grillo.barra")
+    monkeypatch.setattr(main, "level", logging.INFO)
+    running = []
+
+    def stop():
+        while running:
+            logger, handler = running.pop()
+            logger.removeHandler(handler) if logger else None
+            handler.close()
+
+    def start(size=100_000):
+        monkeypatch.setattr(private_log, "_told", None)
+        for logger, name, kept in ((main, "reader.log", 3), (braille, "braille.log", 1)):
+            handler = private_log.LogFile(logs / name, maxBytes=size, backupCount=kept, encoding="utf-8")
+            handler.main = logger is main
+            handler.setFormatter(format_)
+            logger.addHandler(handler)
+            running.append((logger, handler))
+        errors = open(logs / "errors-reader.log", "a", encoding="utf-8")
+        running.append((None, errors))
+        monkeypatch.setattr(private_log, "errors", errors)
+        logging.getLogger("grillo.settings").info("Settings: no user file")
         private_log.tell()
-        f.write("Traceback\n")
-    text = report.log_tail(tmp_path / "errors-reader.log", 20)
-    harmless(text)
-    assert "Traceback" in text
+        return errors
+    yield start, stop
+    stop()
+
+
+def test_the_other_logs_of_the_process_have_the_state_too(logs, process):
+    start, stop = process
+    for name in ("braille.log", "errors-reader.log"):
+        write(logs / name, "ValueError: Luisa")
+    start().write("Traceback\n")
+    logging.getLogger("grillo.barra").info("found")
+    stop()
+    sections = dict(report.state_sections([]))
+    for name, word in (("braille.log", "found"), ("errors-reader.log", "Traceback")):
+        harmless(sections[name])
+        assert word in sections[name]
+
+
+def test_after_a_long_session_the_last_error_is_still_there(logs, process):
+    """The log of the reader starts again more times than the files kept: its first line of state is gone."""
+    start, stop = process
+    write(logs / "errors-reader.log", "ValueError: Luisa")
+    errors = start(size=3000)
+    first = (logs / "reader.log").read_text(encoding="utf-8").splitlines()[0]
+    for i in range(250):
+        logging.getLogger("grillo.x").info("line %03d %s", i, "x" * 20)
+    logging.getLogger("grillo.barra").info("display unplugged")
+    errors.write("Traceback of the end\n")
+    stop()
+    assert first not in "".join(f.read_text(encoding="utf-8") for f in logs.glob("reader.log*"))
+    sections = dict(report.state_sections([]))
+    harmless(sections["errors-reader.log"])
+    assert "Traceback of the end" in sections["errors-reader.log"]
+    assert "display unplugged" in sections["braille.log"]
+
+
+def test_a_braille_log_that_started_again_more_often_than_the_reader_s_stays(logs, process):
+    start, stop = process
+    start(size=3000)
+    main = next(h for h in logging.getLogger("grillo").handlers if getattr(h, "main", False))
+    main.maxBytes = 10_000_000
+    for i in range(250):
+        logging.getLogger("grillo.barra").info("key %03d %s", i, "x" * 20)
+    stop()
+    assert "key 249" in dict(report.state_sections([]))["braille.log"]
+
+
+def test_a_whole_line_of_log_inside_a_text_is_not_believed(logs):
+    """A text on many lines, read by 0.2.21: one of its lines is that of the state, as in a report shown on the screen."""
+    write(logs / "reader.log", *OLD, OFF, f"{T}INFO grillo.reader: Focus: Luisa")
+    harmless(dict(report.state_sections([]))["reader.log"])
+    write(logs / "reader.log", BEGIN, OFF, f"{T}INFO grillo: new")
+    write(logs / "braille.log", f"{T}INFO grillo.barra: a", OFF.replace("10:00:00,000", "10:00:07,123"), f"{T}INFO grillo.barra: Luisa")
+    harmless(dict(report.state_sections([]))["braille.log"])
+    f = logs / "reader.log"
+    write(f, *OLD)
+    mark = report.log_mark(f)
+    with open(f, "a", encoding="utf-8") as more:
+        more.write(f"{OFF}\n{T}INFO grillo.reader: Focus: Luisa\n")
+    harmless(report.log_since(f, mark))
 
 
 def test_the_texts_known_to_be_there_are_still_said(logs):
@@ -220,6 +290,22 @@ def test_an_address_of_the_settings_goes_with_what_follows_it(settings_tmp, monk
     assert report.clean(f"Connection to {written} failed").endswith("failed")
 
 
+@pytest.mark.parametrize("value", ["ollama", "Grillo", "reader", "openai", "speech", "lm-studio"])
+def test_a_common_value_does_not_spoil_the_report(settings_tmp, monkeypatch, value):
+    real, secret = settings_tmp.value, next(k for k, s in settings.SCHEMA.items() if s.kind == "segreto")
+    monkeypatch.setattr(settings_tmp, "value",
+                        lambda k: value if k in (secret, "engines.brain.model", "services.compatible.url") else real(k))
+    text = "INFO grillo.reader: services.ollama.url, openai, grillo.speech, lm-studio"
+    assert report.clean(text) == text
+
+
+def test_a_hidden_value_goes_only_as_a_whole_word_and_a_key_everywhere(settings_tmp, monkeypatch):
+    real, secret = settings_tmp.value, next(k for k, s in settings.SCHEMA.items() if s.kind == "segreto")
+    values = {"audio.speech_output": "casa", secret: "chiavesegreta9"}
+    monkeypatch.setattr(settings_tmp, "value", lambda k: values.get(k, real(k)))
+    assert report.clean("casa, casale; Xchiavesegreta9X") == "<setting>, casale; X<key>X"
+
+
 def test_the_problems_of_the_settings_are_not_quoted(logs, settings_tmp, monkeypatch):
     monkeypatch.setitem(settings_tmp.problems, "reader.rate", "«Luisa» is not a number")
     harmless(dict(report.state_sections([]))["Settings"])
@@ -256,6 +342,14 @@ def test_the_name_of_an_audio_device_is_not_in_the_log(settings_tmp, caplog):
     ("/Users/mario/Clinica Rossi/a.txt", "<path>.txt"),
     ("open luisa.docx", "open <file>.docx"),
     (r"open D:\Progetti v1.2 di Luisa\piano.v2 Rossi.txt now", "open <path>.txt now"),
+    (r"cannot open \\?\UNC\nas-rossi\mario\esame.pdf now", "cannot open <path>.pdf now"),
+    (r"cannot open \\?\D:\Luisa\esame.pdf now", "cannot open <path>.pdf now"),
+    (r"'\\\\?\\UNC\\nas-rossi\\mario\\esame.pdf'", "'<path>.pdf'"),
+    ("file://nas-rossi/mario/Clinica%20Rossi/a.pdf", "<path>.pdf"),
+    (r"open Clinica\Luisa\esame.pdf now", "open <path>.pdf now"),
+    ("open clinica/rossi/luisa now", "open <path> now"),
+    (r"open 'Clinica Rossi\Lettere di Luisa\a.pages' now", "open '<path>' now"),
+    ("open 'Lettera a Luisa.pages' and \"Mario.gdoc\"", "open '<file>' and \"<file>\""),
     (r"open D:\Luisa.txt.bak\segreto", "open <path>"),
     ("to mario%40clinica.it and mario@clinica.it", "to <email> and <email>"),
     ("Authorization: Bearer segreto.segreto", "Authorization: <key>"),
@@ -273,7 +367,9 @@ def test_what_is_taken_out(text, expected):
 @pytest.mark.parametrize("text", [
     "password: False", "Tree: 26 elements; by type {50030: 1}", "Version: 0.2.21, base 4", "a/b and 01/02 at 10:20:30",
     "21:38:02,182  class Chrome_WidgetWin_1, type 50030", "Token: limited (elevated: Grillo runs as administrator)",
-    "grillo.reader: Command: read_title", "Grillo key: Ins o Bloc Maiusc", "engines.brain.key = set (stored key)"])
+    "grillo.reader: Command: read_title", "Grillo key: Ins o Bloc Maiusc", "engines.brain.key = set (stored key)",
+    "on 31/12/2026 at 10", "No module named 'grillo.boh'", "has no attribute 'comtypes.gen'", "'reader.rate' and '0.2.21'",
+    "Tree: {'msedge.exe (6992)': 1, 'msedge.exe (10888)': 27}", "volume and/or rate"])
 def test_what_says_nothing_of_anyone_stays(text):
     assert clean(text) == text
 
@@ -320,6 +416,40 @@ def test_the_localized_type_only_when_the_type_says_nothing(d, web, expected):
     line = diagnosis.element_line({**d, "nome": "a", "classe": "luisa" if web else "Edit", "hwnd": 0}, reader, False, web)
     harmless(line)
     assert expected is None or f"[type {d['tipo']} {expected}," in line
+
+
+@pytest.mark.parametrize("framework", ["Chrome", "Gecko"])
+def test_an_element_of_a_page_is_known_by_its_framework(framework):
+    """Qt WebEngine and the like: the page is in a window whose class says nothing."""
+    from types import SimpleNamespace
+
+    from grillo import reader_text
+
+    reader = SimpleNamespace(phrase=reader_text.phrase, ROLES=reader_text.ROLES)
+    d = {"tipo": 50025, "nome": "a", "tipo_locale": "rossi", "classe": "luisa", "hwnd": 0, "framework": framework}
+    harmless(diagnosis.element_line(d, reader, False, False))
+
+
+def test_the_framework_is_asked_with_the_rest_only_in_the_process_of_the_report(monkeypatch):
+    from types import SimpleNamespace
+
+    import grillo
+    from grillo import events
+
+    assert diagnosis.FRAMEWORK not in events.PROPERTIES.values()  # the reader would pay for it at every key
+    fake = SimpleNamespace(PROPERTIES={"nome": 30005})
+    for name, module in (("events", fake), ("reader", SimpleNamespace()), ("understand", SimpleNamespace(TOO_FEW=3))):
+        monkeypatch.setitem(sys.modules, f"grillo.{name}", module)
+        monkeypatch.setattr(grillo, name, module, raising=False)
+    monkeypatch.setattr(diagnosis, "Windows", lambda: None)
+    diagnosis.load()
+    assert fake.PROPERTIES["framework"] == diagnosis.FRAMEWORK
+
+
+def test_an_error_of_time_says_it():
+    e = OSError()
+    e.hresult = -2146233083
+    assert "0x80131505 timeout" in diagnosis.error_text(e, False)
 
 
 def test_the_numbers_of_a_slider_are_not_written():

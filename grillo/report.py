@@ -59,9 +59,12 @@ _PROGRAMS = "pyc?|pyd|dll|exe|msi|sys|bat|cmd|ps1|log|json|toml|ya?ml|ini|cfg|xm
 _END = r"(?![\w\\/]|\.\w)"
 _EXTENSION = re.compile(rf"\.(?:{_DOCUMENTS}|{_PROGRAMS}){_END}", re.IGNORECASE)
 # Where a path starts: a disk, a folder of the network, a variable of Windows, a folder of the Mac.
-_PATH = re.compile(r"(?:file:/+)?(?:(?<![^\W_])[a-z]:[\\/]|(?<![\w\\/>%])\\{2,}(?=[^\\\s])|%\w+%[\\/]"
-                   r"|(?<![\w/.:%>])/(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library)/)"
+_PATH = re.compile(r"(?:\\{2,}[?.]\\+(?:UNC\\+|[a-z]:[\\/]|(?=[^\\\s]))|(?:file:/+)?(?:(?<![^\W_])[a-z]:[\\/]|(?<![\w\\/>%])\\{2,}(?=[^\\\s])|%\w+%[\\/]"
+                   r"|(?<![\w/.:%>])/(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library)/)|file:/+(?=\S))"
                    r"(?P<rest>(?:(?!(?<![^\W_])[a-z]:[\\/])[^:*?\"<>|\r\n])*)", re.IGNORECASE)
+# Without a start: in quotes with spaces too, otherwise one word; two separators at least, and a letter (not a date).
+_RELATIVE_QUOTED = re.compile(r"(?<!\w)(['\"])(?=[^'\"\r\n]*[^\W\d_])(?![<])[^'\"<>\r\n]*(?:[\\/]+[^'\"<>\\/\r\n]+){2,}\1")
+_RELATIVE = re.compile(r"(?<![\w\\/>%.:()+-])(?=[\d_.()+\\/-]*[^\W\d_])[\w.()+-]+(?:[\\/]+[\w.()+-]+){2,}")
 _PATH_ENCODED = re.compile(r"(?<![^\W_])[a-z](?:%3a|:)(?:%5c|%2f)[^\s\"']*", re.IGNORECASE)
 # The files of Grillo and of Python: in their own folders, with names that have no spaces.
 _OUR_FILE = (r"(?=[\\/]+(?:grillo|nativo|python|libs?|dlls|logs|modelli|tools|tests|\.venv|scripts|bin)"
@@ -69,9 +72,17 @@ _OUR_FILE = (r"(?=[\\/]+(?:grillo|nativo|python|libs?|dlls|logs|modelli|tools|te
 _FILE_ERROR = re.compile(r"\[(?:Errno|WinError) -?\d+\]")
 _QUOTED = re.compile(r"'((?:\\.|[^'\\\r\n])*)'|\"((?:\\.|[^\"\\\r\n])*)\"")
 _QUOTED_FILE = re.compile(rf"(?<!\w)(['\"])[^'\"\\/<>\r\n]*(\.(?:{_DOCUMENTS}))\1", re.IGNORECASE)
+# In quotes with an extension that is not one of these: a file, unless it is a name of a program (grillo.reader).
+_QUOTED_OTHER = re.compile(r"(?<!\w)(['\"])([^'\"\\/<>\r\n:]*)\.[a-z][a-z0-9]{1,9}\1", re.IGNORECASE)
+_MODULES = {"grillo", "comtypes", "win32com", "numpy", "onnxruntime", "openai", "httpx", "sounddevice", "piper", "PySide6",
+            "kokoro_onnx", "faster_whisper", "ctranslate2", "huggingface_hub", "google", *sys.stdlib_module_names,
+            *(key.partition(".")[0] for key in settings.SCHEMA)}
 _BARE_FILE = re.compile(rf"(?<![\w.()+>-])[\w(+-][\w.()+-]*(\.(?:{_DOCUMENTS})){_END}", re.IGNORECASE)
 # Names that say nothing of anyone, and that the logs are full of.
 _COMMON = {"grillo", "windows", "reader", "user", "utente", "admin", "administrator", "desktop", "log"}
+# The same for a setting, and for the word put in place of a key where none is needed: services and parts of Grillo.
+_OWN_WORDS = _COMMON | {"none", "dummy", "local", "localhost", "lm-studio", "lm_studio", *settings.SERVICES,
+                        *(f.stem.lower() for f in Path(__file__).parent.glob("*.py"))}
 
 
 def address(url: str) -> str:
@@ -112,6 +123,20 @@ def _path(m: re.Match) -> str:
     return f"<path>{after}"
 
 
+def _relative(m: re.Match) -> str:
+    quote = m[0][0] if m[0][0] in "'\"" else ""
+    found = re.search(rf"\.(?:{_DOCUMENTS}|{_PROGRAMS})$", m[0].strip("'\""), re.IGNORECASE)
+    return f"{quote}<path>{found[0].lower() if found else ''}{quote}"
+
+
+def _other_file(m: re.Match) -> str:
+    name = m[2]
+    known = re.search(rf"\.(?:{_PROGRAMS})$", m[0][1:-1], re.IGNORECASE)
+    if " " not in name and (known or name.partition(".")[0] in _MODULES):
+        return m[0]
+    return f"{m[1]}<file>{known[0].lower() if known else ''}{m[1]}"
+
+
 def _files_of_error(line: str) -> str:
     """[Errno 2] No such file or directory: 'name': what is in quotes is the name of a file, whatever it looks like."""
     if not (error := _FILE_ERROR.search(line)):
@@ -138,11 +163,14 @@ def _ours(folder: str) -> re.Pattern | None:
 def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: Iterable[str],
             hidden: Iterable[str] = ()) -> str:
     # The longest first: a name inside another one would leave the rest of it.
-    for secret in sorted({v for v in secrets if len(v) >= 4}, key=len, reverse=True):
+    for secret in sorted({v for v in secrets if len(v) >= 4 and v.lower() not in _OWN_WORDS}, key=len, reverse=True):
         text = text.replace(secret, "<key>")
     text = _URL.sub(lambda m: address(m[0]), text)  # before the values below: part of an address would leave the rest
-    for value in sorted({v for v in hidden if len(v) >= 4}, key=len, reverse=True):
-        text = re.sub(re.escape(value) + r"[^\s\"'<>]*", "<setting>", text, flags=re.IGNORECASE)
+    for value in sorted({v for v in hidden if len(v) >= 4 and v.lower() not in _OWN_WORDS}, key=len, reverse=True):
+        # As a whole word, with what follows it in an address.
+        text = re.sub((r"(?<![^\W_])" if value[0].isalnum() else "") + re.escape(value)
+                      + (r"(?![^\W_])" if value[-1].isalnum() else "") + r"(?:[:/?][^\s\"'<>]*)?", "<setting>", text,
+                      flags=re.IGNORECASE)
     text = _KEYS.sub("<key>", text)
     text = _AUTHORIZATION.sub(r"\1<key>", text)
     text = _BEARER.sub(r"\1<key>", text)
@@ -155,9 +183,11 @@ def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: 
         if ours := _ours(folder):
             text = ours.sub(instead, text)
     text = _PATH.sub(_path, _PATH_ENCODED.sub("<path>", text))
+    text = _RELATIVE.sub(_relative, _RELATIVE_QUOTED.sub(_relative, text))
     if "[Errno" in text or "[WinError" in text:
         text = "\n".join(map(_files_of_error, text.split("\n")))
     text = _QUOTED_FILE.sub(lambda m: f"{m[1]}<file>{m[2].lower()}{m[1]}", text)
+    text = _QUOTED_OTHER.sub(_other_file, text)
     text = _BARE_FILE.sub(lambda m: f"<file>{m[1].lower()}", text)
     for names, instead in ((computers, "<computer>"), (users, "<user>")):
         for name in sorted(set(names), key=len, reverse=True):
@@ -314,34 +344,46 @@ _SETTING_WARNING = re.compile(r"(.{23} (?:WARNING|ERROR) grillo\.settings: )(Set
 _LEFT_OUT = "older lines left out: it is not known whether they hold texts of the screen"
 
 
-def _lines(path: Path) -> list[str]:
+def _lines(path: Path) -> tuple[list[str], bool]:
+    """The last lines of a log, and whether the first one is the first of the file."""
     with open(path, "rb") as f:
         size = f.seek(0, os.SEEK_END)
         f.seek(max(0, size - _LOG_BYTES))
         lines = f.read().decode("utf-8", "replace").splitlines()
-    return lines[1:] if size > _LOG_BYTES else lines
+    return (lines[1:], False) if size > _LOG_BYTES else (lines, True)
 
 
-def _history(path: Path) -> list[str]:
-    """The lines of a log with those of the rotated ones before, from the oldest. OSError if the log is not there."""
-    lines = _lines(path)
+def _history(path: Path) -> tuple[list[str], set[int]]:
+    """The lines of a log with those of the rotated ones before, from the oldest, and which ones are the first of a file.
+    OSError if the log is not there."""
+    pieces = [_lines(path)]
     for i in range(1, _ROTATED + 1):
         try:
-            lines = _lines(path.with_name(f"{path.name}.{i}")) + lines
+            pieces.insert(0, _lines(path.with_name(f"{path.name}.{i}")))
         except OSError:
             break
-    return lines
+    return _join(pieces)
 
 
-def _told(lines: list[str]) -> list[str | None]:
+def _join(pieces: list[tuple[list[str], bool]]) -> tuple[list[str], set[int]]:
+    lines, firsts = [], set()
+    for more, first in pieces:
+        if first:
+            firsts.add(len(lines))
+        lines += more
+    return lines, firsts
+
+
+def _told(lines: list[str], firsts: set[int]) -> list[str | None]:
     """For each line of a log whether the texts were on: TEXTS_ON, TEXTS_OFF, None if the log does not say.
 
     The versions up to 0.2.21 never said it. Every start of a process begins with the line of the settings: from there
-    nothing is known again, until the line of private_log, which this version writes right after the settings."""
+    nothing is known again, until the line of private_log, which this version writes right after the settings, and as the
+    first one of a file (firsts). Anywhere else, where nothing is known, it may be a piece of a text on many lines."""
     out: list[str | None] = []
     state, start = None, None  # start: where the lines of the settings began, as long as nothing else follows them
     for i, line in enumerate(lines):
-        if told := _TOLD.fullmatch(line):
+        if (told := _TOLD.fullmatch(line)) and (state or start is not None or i in firsts):
             state = told[2]
             if start is not None:
                 out[start:] = [state] * (i - start)
@@ -354,20 +396,27 @@ def _told(lines: list[str]) -> list[str | None]:
     return out
 
 
-def _since(path: Path) -> str | None:
-    """From when it is known whether the log of a process holds texts, up to now: the time of its first line after the
-    last one that is not known, "~" (after every time) if the last one is not. None: there is no log."""
+def _marks(path: Path) -> tuple[set[str], str]:
+    """Of the log of a whole process, after the last line of which it is not known whether it holds texts: the lines of
+    state, and the time of the first line ("~", after every time, if there is none)."""
     try:
-        lines = _history(path)
+        lines, firsts = _history(path)
     except OSError:
-        return None
-    since = None
-    for line, told in zip(lines, _told(lines), strict=True):
-        if told is None:
-            since = None
-        elif since is None and (time := _TIME.match(line)):
-            since = time[0]
-    return since or "~"
+        return set(), "~"
+    told = _told(lines, firsts)
+    known = lines[max((i for i, state in enumerate(told) if state is None), default=-1) + 1:]
+    return ({line for line in known if _TOLD.fullmatch(line)},
+            next((time[0] for line in known if (time := _TIME.match(line))), "~"))
+
+
+def _told_by(main: Path, lines: list[str], firsts: set[int]) -> list[str | None]:
+    """_told for a log without the line of the settings (braille.log, errors-*.log): it is known from a line of state that
+    is also, with the same time, in the log of the same process, or from the first one of a file that started later."""
+    marks, since = _marks(main)
+    for i, line in enumerate(lines):
+        if line in marks or (i in firsts and (m := _TOLD.fullmatch(line)) and m[1] >= since):
+            return [None] * i + _told(lines[i:], {0})
+    return [None] * len(lines)
 
 
 def _written(lines: list[str]) -> list[str]:
@@ -379,20 +428,14 @@ def log_tail(path: Path, n: int, main: Path | None = None) -> str:
     """The last n lines of a log, rotated ones included, without those of which it is not known whether they hold texts.
     If the texts had been turned on before these lines, the first line says so: texts_in_logs must not miss it.
 
-    main: for a log without the line of the settings (braille.log, errors-*.log), the log of the same process, which says
-    since when this version has been writing; without it only what follows the last line of private_log counts."""
+    main: for a log without the line of the settings (braille.log, errors-*.log), the log of the same process."""
     try:
-        lines = _history(path)
+        lines, firsts = _history(path)
     except FileNotFoundError:
         return "(no log)"
     except OSError as e:
         return f"(not readable: {type(e).__name__})"
-    told = _told(lines)
-    if main is not None:
-        since = _since(main)
-        marks = [i for i, line in enumerate(lines) if (m := _TOLD.fullmatch(line)) and (since is None or m[1] >= since)]
-        first = len(lines) if not marks else marks[-1] if since is None else marks[0]
-        told[:first] = [None] * first
+    told = _told_by(main, lines, firsts) if main else _told(lines, firsts)
     known = [i for i, state in enumerate(told) if state]
     tail = known[-n:]
     out = _written([lines[i] for i in tail])
@@ -418,7 +461,12 @@ def log_mark(path: Path) -> Mark:
 def log_since(path: Path, mark: Mark) -> str:
     """What was written in a log after mark, also if it has rotated in the meantime (the old file keeps its number),
     without the lines of which it is not known whether they hold texts."""
-    out, before = [], []
+    pieces: list[tuple[list[str], bool]] = []
+    before: list[str] = []
+
+    def lines_of(data: bytes) -> list[str]:
+        return data.decode("utf-8", "replace").splitlines()
+
     try:
         for i in range(_ROTATED + 1):
             f = path if i == 0 else path.with_name(f"{path.name}.{i}")
@@ -426,18 +474,19 @@ def log_since(path: Path, mark: Mark) -> str:
                 break  # a log born after the mark
             data = f.read_bytes()
             here = mark is not None and f.stat().st_ino == mark[0]
-            out.insert(0, data[mark[1]:] if here else data)
             if here:
-                before = data[:mark[1]].decode("utf-8", "replace").splitlines()
+                before = lines_of(data[:mark[1]])
+                pieces[:0] = [(before, True), (lines_of(data[mark[1]:]), False)]
                 break
+            pieces.insert(0, (lines_of(data), True))
     except FileNotFoundError:
-        if not out:
+        if not pieces:
             return "(no log)"
     except OSError as e:
         return f"(not readable: {type(e).__name__})"
-    after = b"".join(out).decode("utf-8", "replace").splitlines()
-    told = _told(before + after)[len(before):]
-    lines = _written([line for line, state in zip(after, told, strict=True) if state])
+    whole, firsts = _join(pieces)
+    told = _told(whole, firsts)[len(before):]
+    lines = _written([line for line, state in zip(whole[len(before):], told, strict=True) if state])
     if told and told[0] == private_log.TEXTS_ON:
         lines.insert(0, f"({private_log.TEXTS_ON}: turned on before these lines)")
     if unknown := told.count(None):
@@ -454,7 +503,7 @@ _ORIGINS = {"bloccata": "fixed by the administrator", "ambiente": "environment v
 def _start_log(path: Path, n: int) -> str:
     """avvio.log: avvio.py writes it before Grillo is there, and only its own sentences and the errors of a start."""
     try:
-        return "\n".join(_written(_lines(path)[-n:]))
+        return "\n".join(_written(_lines(path)[0][-n:]))
     except FileNotFoundError:
         return "(no log)"
     except OSError as e:

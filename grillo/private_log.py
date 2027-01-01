@@ -26,10 +26,28 @@ def _line() -> logging.LogRecord:
 class LogFile(RotatingFileHandler):
     """A log that, when it starts again in a new file, first says whether there are texts in it."""
 
+    main = False  # the log of the whole process (__main__.py)
+
     def doRollover(self) -> None:
         super().doRollover()
         if _told is not None and self.stream is not None:
-            self.stream.write(self.format(_line()) + self.terminator)
+            line = _line()
+            self.stream.write(self.format(line) + self.terminator)
+            if self.main:  # its older lines of state go away with its old files: report.py compares the others with it
+                _tell_the_others(line)
+
+
+def _tell_the_others(line: logging.LogRecord) -> None:
+    """The same line, with the same time, in the logs without the line of the settings: braille.log has only the lines of
+    its logger, errors-*.log only what goes to stderr."""
+    for handler in logging.getLogger("grillo.barra").handlers:
+        handler.handle(line)
+    if errors is not None:
+        try:
+            errors.write(_FORMAT.format(line) + "\n")
+            errors.flush()
+        except (OSError, ValueError):
+            pass
 
 
 def tell() -> None:
@@ -38,16 +56,10 @@ def tell() -> None:
     on = bool(read("security.log_texts"))
     if on != _told:
         _told = on
-        log.info("%s", TEXTS_ON if on else TEXTS_OFF)
-        # braille.log has only the lines of its logger, errors-*.log only what goes to stderr.
-        for handler in logging.getLogger("grillo.barra").handlers:
-            handler.handle(_line())
-        if errors is not None:
-            try:
-                errors.write(_FORMAT.format(_line()) + "\n")
-                errors.flush()
-            except (OSError, ValueError):
-                pass
+        line = _line()
+        if log.isEnabledFor(line.levelno):
+            log.handle(line)
+        _tell_the_others(line)
 
 
 def said(text: Any, most: int = 200) -> str:

@@ -932,6 +932,7 @@ def main() -> None:
     except PermissionError:  # another process with the same role keeps it open
         file_log = private_log.LogFile(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
+    file_log.main = True
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
     if start_problem:
