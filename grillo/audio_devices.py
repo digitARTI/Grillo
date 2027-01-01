@@ -122,7 +122,7 @@ def resolve(kind: str, saved: str, api: str = "auto", query=None) -> int | None:
         for match in (same, cut):
             if found := next((d for d in group if match(d)), None):
                 return found.index
-    log.warning("Audio device '%s' not found: using the Windows default", saved)
+    log.warning("The %s chosen in the settings was not found: using the Windows default", kind)
     return None
 
 

@@ -17,6 +17,7 @@ applications (Chromium-based ones) turn accessibility on precisely when someone 
 
 import ctypes
 import os
+import re
 import threading
 import time
 import traceback
@@ -39,12 +40,29 @@ Write = Callable[[str], None]
 
 def mask(text, texts: bool) -> str:
     """A text read from the screen: as it is with --texts, otherwise only how long it is."""
-    text = " ".join(str(text or "").split())
-    if not text:
+    text = str(text or "")
+    if not text or text.isspace():
         return ""
     if texts:
-        return text[:200]
-    return f"<{len(text)} characters>"
+        return " ".join(text[:2000].split())[:200]
+    return f"<{len(text)} characters>"  # as it is, in no time: a field may hold megabytes, and a key waits for this
+
+
+# A class or an identifier as programmers write them: one word, and not a long one.
+_NAME = re.compile(r"[#\w][\w.:#@$-]{0,59}", re.ASCII)
+_NAMES_WITH_SPACES = ("Internet Explorer_Server",)
+# The classes of the windows that show web pages: there the names of the elements are chosen by the page.
+_WEB = re.compile(r"Chrome_|Mozilla|CefBrowser|Internet Explorer_Server|WebView", re.IGNORECASE)
+
+
+def name_of(value, native: bool) -> str:
+    """A class or an identifier, if a program chose it (native) and it looks like one: otherwise only its length."""
+    value = str(value or "")
+    if native and value.startswith("HwndWrapper["):  # WPF: inside there is the name of the program, and a number
+        return "HwndWrapper[...]"
+    if not value or native and (_NAME.fullmatch(value) or value in _NAMES_WITH_SPACES):
+        return value
+    return f"<{len(value)} characters>"
 
 
 def masked_copy(d: dict, texts: bool) -> dict:
@@ -56,6 +74,9 @@ def masked_copy(d: dict, texts: bool) -> dict:
             out[key] = mask(out[key], texts)
     if not texts:
         out["pid"] = None  # without it the label the user gave (labels.py) is not found: it is a text too
+        out["ha_intervallo"], out["intervallo"] = False, None  # the number of a slider says as much as a text
+        out["tipo_locale"] = mask(out.get("tipo_locale"), texts)
+        out["di_menu"] = [mask(text, texts) for text in out.get("di_menu") or []]
         if out.get("colonne"):
             out["colonne"] = [mask(text, texts) for text in out["colonne"]]
     return out
@@ -65,14 +86,15 @@ def masked_copy(d: dict, texts: bool) -> dict:
 CARD_TEXTS = ("nome", "valore", "aiuto")
 CARD_NUMBERS = ("tipo", "hwnd", "pid", "abilitato", "password", "ha_valore", "sola_lettura", "ha_spunta", "spunta",
                 "ha_espansione", "espansione", "ha_selezione", "selezionato", "ha_intervallo", "posizione", "quanti")
-CARD_NAMES = ("tipo_locale", "classe", "id_auto")
+CARD_NAMES = ("classe", "id_auto")
 
 
 def element_card(d: dict) -> dict:
     """An element as the reader has it, without its texts: only simple values, for a message of the channel."""
     card = {k: mask(d[k], False) for k in CARD_TEXTS if d.get(k)}
     card.update({k: d[k] for k in CARD_NUMBERS if isinstance(d.get(k), (int, float))})
-    card.update({k: d[k][:100] for k in CARD_NAMES if isinstance(d.get(k), str) and d[k]})
+    # Only the elements that are a window of their own: of the others the reader does not know whether they are of a page.
+    card.update({k: name_of(d[k], bool(d.get("hwnd"))) for k in CARD_NAMES if isinstance(d.get(k), str) and d[k]})
     return card
 
 
@@ -237,7 +259,7 @@ def listen_winevent(w: Windows, write, changes: Counter) -> None:
             try:
                 if kind in _EVENTS:
                     pid = w.pid(hwnd)
-                    write(f"[WinEvent] {_EVENTS[kind]}: {w.program(pid)} ({pid}), class {w.class_name(hwnd)}")
+                    write(f"[WinEvent] {_EVENTS[kind]}: {w.program(pid)} ({pid}), class {name_of(w.class_name(hwnd), True)}")
                 elif kind in _CHANGES:
                     changes[(w.program(w.pid(hwnd)), _CHANGES[kind])] += 1
             except Exception as e:
@@ -270,7 +292,7 @@ def listen_focus_uia(w: Windows, events, write):
             try:
                 pid = int(sender.CachedProcessId or 0)
                 write(f"[focus UIA] {w.program(pid)} ({pid}), type {sender.CachedControlType}, "
-                       f"class {sender.CachedClassName}")
+                       f"class {name_of(sender.CachedClassName, bool(sender.CachedNativeWindowHandle))}")
             except Exception as e:
                 write(f"[focus UIA] not read: {error_text(e, False)}")
             return 0
@@ -280,14 +302,22 @@ def listen_focus_uia(w: Windows, events, write):
     return handler  # va tenuto in vita da chi chiama
 
 
-def element_line(d: dict, reader, texts: bool) -> str:
-    """An element in a row: Grillo's sentence and the data that explain why it is that one."""
-    return (f"«{reader.phrase(masked_copy(d, texts))}»  [type {d.get('tipo')} {d.get('tipo_locale') or ''}, "
-            f"class {d.get('classe') or '-'}, process {d.get('pid')}"
+def element_line(d: dict, reader, texts: bool, web: bool = False) -> str:
+    """An element in a row: Grillo's sentence and the data that explain why it is that one. web: in a window that shows
+    web pages, where the page chooses the names of its elements."""
+    native = texts or not web or bool(d.get("hwnd"))
+    kind = name_of(d.get("tipo_locale"), native) if texts or d.get("tipo") not in reader.ROLES else ""
+    return (f"«{reader.phrase(masked_copy(d, texts))}»  [type {d.get('tipo')} {kind}, "
+            f"class {name_of(d.get('classe'), native) or '-'}, process {d.get('pid')}"
             + (f", help «{mask(d.get('aiuto'), texts)}»" if d.get("aiuto") else "") + "]")
 
 
-def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> None:
+def web_window(w: Windows, hwnd: int) -> bool:
+    """Whether the window, or a part of it, shows web pages (a browser, an Electron or WebView2 program)."""
+    return any(_WEB.match(w.class_name(h)) for h in (hwnd, *w.children(hwnd)))
+
+
+def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool, web: bool) -> None:
     # Not events.focus_now(): that one swallows the error, which here is exactly what is needed.
     try:
         el = events.uia().GetFocusedElementBuildCache(events.cache())
@@ -300,9 +330,9 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> Non
     from .app_modules import WRITABLE  # here: the supervisor, which reads this file, does not need it
 
     d = events.describe(el)
-    write("Focus: " + element_line(d, reader, texts))
+    write("Focus: " + element_line(d, reader, texts, web))
     trial(write, "focus framework",
-          lambda: write(f"  framework: {el.GetCurrentPropertyValue(FRAMEWORK) or '-'}"))
+          lambda: write(f"  framework: {name_of(el.GetCurrentPropertyValue(FRAMEWORK), True) or '-'}"))
     writable = d.get("tipo") in WRITABLE
     write(f"  Grillo considers it a text to read with the arrows: {'yes' if writable else 'NO'}")
 
@@ -329,7 +359,7 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> Non
             here = events.walk(here, "su")
             if here is None:
                 break
-            chain.append(element_line(events.describe(here), reader, texts))
+            chain.append(element_line(events.describe(here), reader, texts, web))
         write(f"  containers, from the nearest ({len(chain)}):")
         for c in chain:
             write("    " + c)
@@ -337,7 +367,7 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool) -> Non
     trial(write, "focus containers", containers, texts)
 
 
-def diagnose_tree(w: Windows, events, reader, write: Write, hwnd: int, texts: bool, whole: bool) -> int:
+def diagnose_tree(w: Windows, events, reader, write: Write, hwnd: int, texts: bool, whole: bool, web: bool) -> int:
     """Walks the tree of the window's elements. Returns how many it found."""
     u = events.uia()
     root = u.ElementFromHandle(hwnd)
@@ -353,7 +383,7 @@ def diagnose_tree(w: Windows, events, reader, write: Write, hwnd: int, texts: bo
         types[d.get("tipo")] += 1
         processes[d.get("pid")] += 1
         if whole:
-            write("  " * min(level, 20) + element_line(d, reader, texts))
+            write("  " * min(level, 20) + element_line(d, reader, texts, web))
         # First the sibling and then the child: the stack returns the child first.
         stack.append((walker.GetNextSiblingElementBuildCache(el, cache), level))
         stack.append((walker.GetFirstChildElementBuildCache(el, cache), level + 1))
@@ -363,7 +393,7 @@ def diagnose_tree(w: Windows, events, reader, write: Write, hwnd: int, texts: bo
     return amount
 
 
-def diagnose_grillo_b(events, reader, few: int, write: Write, hwnd: int, texts: bool) -> None:
+def diagnose_grillo_b(events, reader, few: int, write: Write, hwnd: int, texts: bool, web: bool) -> None:
     spoken = spoken_by_grillo_b(events.descendants(hwnd), reader._CONTAINERS,
                               lambda d: d.get("nome") or reader.LABELS.name(d))
     # read_window does not repeat two equal sentences in a row
@@ -372,7 +402,7 @@ def diagnose_grillo_b(events, reader, few: int, write: Write, hwnd: int, texts: 
     write(f"Grillo+B would say {how_many} elements; reading from the pixels would start by itself: "
            f"{'yes' if how_many < few else 'NO'} (threshold: fewer than {few})")
     for d in spoken[:15]:
-        write("    " + element_line(d, reader, texts))
+        write("    " + element_line(d, reader, texts, web))
 
 
 def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: int, texts: bool, stay: bool = True) -> bool:
@@ -382,7 +412,7 @@ def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: in
     pid = w.pid(hwnd)
     write("")
     write("=" * 70)
-    write(f"WINDOW: {w.program(pid)} (process {pid}), class {w.class_name(hwnd)}, title «{mask(w.title(hwnd), texts)}»")
+    write(f"WINDOW: {w.program(pid)} (process {pid}), class {name_of(w.class_name(hwnd), True)}, title «{mask(w.title(hwnd), texts)}»")
     trial(write, "version", lambda: write(f"Program version: version {w.version(pid)}"), texts)
     write(f"Started as administrator: {w.elevated(pid)}")
 
@@ -391,9 +421,10 @@ def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: in
                          for f in w.children(hwnd))
         write(f"Child windows ({sum(groups.values())}):")
         for (class_name, program, p, visible), n in groups.items():
-            write(f"    {n} x {class_name}, {program} ({p}){'' if visible else ', hidden'}")
+            write(f"    {n} x {name_of(class_name, True)}, {program} ({p}){'' if visible else ', hidden'}")
 
     trial(write, "child windows", children, texts)
+    web = web_window(w, hwnd)
     counts = []
     for pass_no in (1, 2):
         time.sleep(WAIT_FIRST if pass_no == 1 else WAIT_SECOND)
@@ -403,12 +434,12 @@ def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: in
             return False
         write(f"--- reading {pass_no} ---")
         if in_front:
-            trial(write, "focus", lambda: diagnose_focus(w, events, reader, write, texts), texts)
+            trial(write, "focus", lambda: diagnose_focus(w, events, reader, write, texts, web), texts)
         else:
             write("The window is no longer in front: the element with focus is of another one, not read")
         trial(write, "tree", lambda: counts.append(
-            diagnose_tree(w, events, reader, write, hwnd, texts, whole=pass_no == 2 or not stay)), texts)
-        trial(write, "Grillo+B", lambda: diagnose_grillo_b(events, reader, few, write, hwnd, texts), texts)
+            diagnose_tree(w, events, reader, write, hwnd, texts, pass_no == 2 or not stay, web)), texts)
+        trial(write, "Grillo+B", lambda: diagnose_grillo_b(events, reader, few, write, hwnd, texts, web), texts)
     if len(counts) == 2 and counts[1] > counts[0]:
         write(f"The tree GREW between the two readings ({counts[0]} -> {counts[1]}): content exposed late")
     return True

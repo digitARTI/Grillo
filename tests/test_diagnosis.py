@@ -92,7 +92,7 @@ def program(monkeypatch):
     """The fakes in place of Windows; returns a function that changes them."""
     labels = SimpleNamespace(name=lambda d: "Etichetta" if d.get("pid") else None)
     monkeypatch.setattr(reader_text, "LABELS", labels)
-    reader = SimpleNamespace(phrase=reader_text.phrase, _CONTAINERS=set(), LABELS=labels)
+    reader = SimpleNamespace(phrase=reader_text.phrase, ROLES=reader_text.ROLES, _CONTAINERS=set(), LABELS=labels)
     monkeypatch.setattr(diagnosis, "WAIT_FIRST", 0.01)
     monkeypatch.setattr(diagnosis, "WAIT_SECOND", 0.01)
 
