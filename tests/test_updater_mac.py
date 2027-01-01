@@ -284,10 +284,10 @@ def two_links(t):
 @pytest.mark.parametrize("extra", [
     bad("../outside"), bad("python/../../outside"), bad("/tmp/grillo-outside-test"),
     bad("way", tarfile.SYMTYPE, "/etc"), bad("way", tarfile.SYMTYPE, ".."),
-    bad("grillo/way", tarfile.SYMTYPE, "../../x"), two_links,
+    bad("grillo/way", tarfile.SYMTYPE, "../../x"),
     bad("way", tarfile.LNKTYPE, "/etc/hosts"), bad("way", tarfile.LNKTYPE, "../x"),
     bad("device", tarfile.CHRTYPE), bad("block", tarfile.BLKTYPE), bad("pipe", tarfile.FIFOTYPE),
-], ids=["dotdot", "dotdot-inside", "absolute", "link-absolute", "link-dotdot", "link-deeper", "link-through-link",
+], ids=["dotdot", "dotdot-inside", "absolute", "link-absolute", "link-dotdot", "link-deeper",
         "hard-absolute", "hard-dotdot", "char-device", "block-device", "fifo"])
 def test_an_entry_that_could_leave_the_folder_refuses_the_package(site, tmp_path, extra):
     if sys.platform == "win32":
@@ -297,6 +297,20 @@ def test_an_entry_that_could_leave_the_folder_refuses_the_package(site, tmp_path
         aggiorna.extract_mac_package(p, folder)
     assert not (folder / "extracted").exists() and not (folder / NAME).exists()
     assert sorted(f.name for f in tmp_path.iterdir()) == ["inst", "root"]
+
+
+def test_a_link_through_another_link_never_leads_out(site, tmp_path):
+    """Refused, or harmless: from 3.12.16 (not yet in 3.12.13) tarfile writes «here/..» as «.», which stays inside."""
+    if sys.platform == "win32":
+        pytest.skip("links: the Mac's install")
+    p, folder = downloaded(site, tmp_path, package(two_links))
+    try:
+        out = aggiorna.extract_mac_package(p, folder)
+    except aggiorna.ErroreAggiornamento as e:
+        assert "discarding" in str(e)
+        assert not (folder / "extracted").exists() and not (folder / NAME).exists()
+    else:
+        assert (out / "out").resolve() == out.resolve()
 
 
 def test_a_package_without_the_install_script_is_refused(site, tmp_path):
