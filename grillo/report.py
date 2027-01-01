@@ -208,6 +208,43 @@ def log_tail(path: Path, n: int) -> str:
     return "\n".join(tail)
 
 
+Mark = tuple[int, int] | None  # the file (its number on the disk) and the position in it; None: there was no log
+
+
+def log_mark(path: Path) -> Mark:
+    """Where a log ends now, for log_since."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_ino, st.st_size
+
+
+def log_since(path: Path, mark: Mark) -> str:
+    """What was written in a log after mark, also if it has rotated in the meantime (the old file keeps its number)."""
+    out, before = [], []
+    try:
+        for i in range(_ROTATED + 1):
+            f = path if i == 0 else path.with_name(f"{path.name}.{i}")
+            if mark is None and i:
+                break  # a log born after the mark
+            data = f.read_bytes()
+            here = mark is not None and f.stat().st_ino == mark[0]
+            out.insert(0, data[mark[1]:] if here else data)
+            if here:
+                before = data[:mark[1]].decode("utf-8", "replace").splitlines()
+                break
+    except FileNotFoundError:
+        if not out:
+            return "(no log)"
+    except OSError as e:
+        out.append(f"\n(not readable: {type(e).__name__})".encode())
+    lines = [line[:_LINE] for line in b"".join(out).decode("utf-8", "replace").splitlines()]
+    if _last_told(before) == private_log.TEXTS_ON:
+        lines.insert(0, f"({private_log.TEXTS_ON}: turned on before these lines)")
+    return "\n".join(lines)
+
+
 def state_sections(processes: list[dict], log_lines: int = 200) -> list[Section]:
     """Version, system, processes (Supervisor.state), settings and the last lines of the logs: (title, text)."""
     lines = [f"{k} = {_setting(k)} ({settings.SETTINGS.origin(k)})" for k in settings.SCHEMA]
