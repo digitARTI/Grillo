@@ -2692,8 +2692,8 @@ msgstr ""
 
 #: grillo/commands.py
 msgid ""
-"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
-"diagnostics, setup guide, update, going back to the previous version, exit."
+"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, reporting"
+" a problem, diagnostics, setup guide, update, going back to the previous version, exit."
 msgstr ""
 
 #: grillo/commands.py
@@ -3027,6 +3027,10 @@ msgid ""
 "program tells the reader nothing."
 msgstr ""
 
+#: grillo/ui/__init__.py
+msgid "Record a problem"
+msgstr ""
+
 #: grillo/reporting.py
 msgid "Recording ended, I am preparing the report."
 msgstr ""
@@ -3069,6 +3073,10 @@ msgstr ""
 msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
 msgstr ""
 
+#: grillo/ui/__init__.py
+msgid "Report a &problem"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Report copied to the clipboard"
 msgstr ""
@@ -3098,6 +3106,14 @@ msgstr ""
 
 #: grillo/reporting.py
 msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
+msgstr ""
+
+#: grillo/reader.py
+msgid "Reporting a problem is not available on the Mac yet"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Reporting a problem only works when Grillo is started normally"
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -3208,6 +3224,13 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. The file holds no texts, passwords or keys pressed."
 msgstr ""
 
 #: grillo/settings.py
@@ -3419,6 +3442,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Shift plus K"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Shift plus N"
 msgstr ""
 
 #: grillo/commands.py
@@ -5836,6 +5863,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "repeats the assistant's last answer"
+msgstr ""
+
+#: grillo/commands.py
+msgid "reports a problem: saves a file to send; twice, it records"
 msgstr ""
 
 #: grillo/review.py

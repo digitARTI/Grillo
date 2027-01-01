@@ -92,7 +92,11 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 - **1**: la finestra dei comandi (con il solo lettore, senza interfaccia, li dice a voce)
 - **N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa,
-  diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita
+  segnalazione o registrazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione
+  precedente, uscita
+- **Maiuscolo + N**: segnala un problema: salva sul Desktop un file da inviare e lo mette negli appunti; premuto due volte
+  di seguito, registra finché non lo premi di nuovo (vedi
+  [Come segnalo un problema?](faq.md#come-segnalo-un-problema)). Solo su Windows
 - **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
 - **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
   solo lettore basta una volta)

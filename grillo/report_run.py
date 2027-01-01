@@ -27,11 +27,6 @@ RECORD_TIME = 310.0  # the supervisor stops it at 300 (reporting.py): this is fo
 CLIPBOARD_TRIES, CLIPBOARD_WAIT = 5, 0.2
 _LONGEST = 1_000_000  # bytes of the request
 
-# What of the reader's element goes in the file (events.PROPERTIES): the texts only as their length.
-_TEXTS = ("nome", "valore", "aiuto")
-_NUMBERS = ("tipo", "hwnd", "pid", "abilitato", "password", "ha_valore", "sola_lettura", "ha_spunta", "spunta",
-            "ha_espansione", "espansione", "ha_selezione", "selezionato", "ha_intervallo", "posizione", "quanti")
-_NAMES = ("tipo_locale", "classe", "id_auto")
 _MASKED = re.compile(r"<\d+ characters>")
 
 
@@ -51,12 +46,8 @@ def _request(line: bytes) -> dict:
 
 def _element(d: dict) -> str:
     """The element as the reader had it when the key was pressed."""
-    lines = []
-    for key in _TEXTS:
-        if text := d.get(key):
-            lines.append(f"{key}: {text if _MASKED.fullmatch(str(text)) else diagnosis.mask(text, False)}")
-    lines += [f"{key}: {d[key]}" for key in _NUMBERS if isinstance(d.get(key), (int, float))]
-    lines += [f"{key}: {d[key][:100]}" for key in _NAMES if isinstance(d.get(key), str) and d[key]]
+    masked = {k: d[k] for k in diagnosis.CARD_TEXTS if _MASKED.fullmatch(str(d.get(k)))}  # by the reader
+    lines = [f"{k}: {v}" for k, v in (diagnosis.element_card(d) | masked).items()]
     return "\n".join(lines) or "(none)"
 
 

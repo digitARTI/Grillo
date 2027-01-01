@@ -2851,11 +2851,12 @@ msgstr "Apro {site}. L'indirizzo può comunicare a quel sito quello che ho letto
 
 #: grillo/commands.py
 msgid ""
-"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
-"diagnostics, setup guide, update, going back to the previous version, exit."
+"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, reporting"
+" a problem, diagnostics, setup guide, update, going back to the previous version, exit."
 msgstr ""
 "Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa, "
-"diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita."
+"segnalazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione "
+"precedente, uscita."
 
 #: grillo/commands.py
 msgid "Opens this window, with all the commands divided by topic."
@@ -3200,13 +3201,19 @@ msgstr ""
 "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
 "dice niente al lettore."
 
+#: grillo/ui/__init__.py
+msgid "Record a problem"
+msgstr "Registra un problema"
+
 #: grillo/reporting.py
 msgid "Recording ended, I am preparing the report."
 msgstr "Registrazione finita, preparo la segnalazione."
 
 #: grillo/reporting.py
 msgid "Recording started. Do again what does not work, then press Grillo plus Shift plus N again."
-msgstr "Registrazione avviata. Rifai quello che non funziona, poi premi di nuovo Grillo più Maiuscolo più N."
+msgstr ""
+"Registrazione avviata. Rifai quello che non funziona, poi premi di nuovo Grillo più Maiuscolo più"
+" N."
 
 #: grillo/reporting.py
 msgid "Recording stopped after five minutes."
@@ -3242,6 +3249,10 @@ msgstr "Toglie la parola selezionata"
 msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
 msgstr "Ripete il nome, il tipo e lo stato dell'elemento su cui sei, per esempio un pulsante o un campo."
 
+#: grillo/ui/__init__.py
+msgid "Report a &problem"
+msgstr "&Segnala un problema"
+
 #: grillo/ui/windows.py
 msgid "Report copied to the clipboard"
 msgstr "Rapporto copiato negli appunti"
@@ -3272,6 +3283,14 @@ msgstr "Segnalazione salvata sul Desktop. Il file si chiama {name}."
 #: grillo/reporting.py
 msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
 msgstr "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V."
+
+#: grillo/reader.py
+msgid "Reporting a problem is not available on the Mac yet"
+msgstr "Sul Mac la segnalazione di un problema non è ancora disponibile"
+
+#: grillo/reader.py
+msgid "Reporting a problem only works when Grillo is started normally"
+msgstr "La segnalazione di un problema funziona solo quando Grillo è avviato normalmente"
 
 #: grillo/ui/windows.py
 msgid "Reset"
@@ -3382,6 +3401,16 @@ msgstr "Salva la cronologia delle conversazioni"
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
 msgstr "Salva un file con le impostazioni, senza le chiavi"
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. The file holds no texts, passwords or keys pressed."
+msgstr ""
+"Salva sul Desktop un file con ciò che Grillo sa del programma in cui sei, pronto da incollare in una "
+"chat con Control più V. Premuto due volte di seguito, registra: rifai quello che non funziona, poi "
+"premilo ancora una volta. Il file non contiene testi, password o tasti premuti."
 
 #: grillo/settings.py
 msgid "Say what changes in programs without their own support"
@@ -3593,6 +3622,10 @@ msgstr "Maiuscolo più G"
 #: grillo/commands.py
 msgid "Shift plus K"
 msgstr "Maiuscolo più K"
+
+#: grillo/commands.py
+msgid "Shift plus N"
+msgstr "Maiuscolo più N"
 
 #: grillo/commands.py
 msgid "Shift plus O"
@@ -6122,6 +6155,10 @@ msgstr "marchio registrato"
 #: grillo/commands.py
 msgid "repeats the assistant's last answer"
 msgstr "ridice l'ultima risposta dell'assistente"
+
+#: grillo/commands.py
+msgid "reports a problem: saves a file to send; twice, it records"
+msgstr "segnala un problema: salva un file da inviare; due volte, registra"
 
 #: grillo/review.py
 msgctxt "place in the window"

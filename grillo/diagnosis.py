@@ -61,6 +61,21 @@ def masked_copy(d: dict, texts: bool) -> dict:
     return out
 
 
+# What of an element goes in a report (events.PROPERTIES): the texts only as their length.
+CARD_TEXTS = ("nome", "valore", "aiuto")
+CARD_NUMBERS = ("tipo", "hwnd", "pid", "abilitato", "password", "ha_valore", "sola_lettura", "ha_spunta", "spunta",
+                "ha_espansione", "espansione", "ha_selezione", "selezionato", "ha_intervallo", "posizione", "quanti")
+CARD_NAMES = ("tipo_locale", "classe", "id_auto")
+
+
+def element_card(d: dict) -> dict:
+    """An element as the reader has it, without its texts: only simple values, for a message of the channel."""
+    card = {k: mask(d[k], False) for k in CARD_TEXTS if d.get(k)}
+    card.update({k: d[k] for k in CARD_NUMBERS if isinstance(d.get(k), (int, float))})
+    card.update({k: d[k][:100] for k in CARD_NAMES if isinstance(d.get(k), str) and d[k]})
+    return card
+
+
 def error_text(e: BaseException, texts: bool) -> str:
     """An error, and where it came from. Its words may hold a text of the screen: only the kind, with the texts masked."""
     frames = " < ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}"

@@ -119,6 +119,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, False, VK["h"]): ("repeat_answer", "H", _("repeats the assistant's last answer")),
         (False, False, VK["esc"]): ("cancel", "Esc", _("stops the assistant's work")),
         (False, False, VK["n"]): ("menu", "N", _("the Grillo menu: settings, history, exit")),
+        (False, True, VK["n"]): ("report_problem", _("Shift plus N"),
+                                 _("reports a problem: saves a file to send; twice, it records")),
         (False, False, VK["1"]): ("help", "1", _("the commands window")),
         (False, False, VK["q"]): ("close", "Q", _("closes Grillo")),
         (False, False, VK["destra"], True): ("rotor_right", _("Alt plus right arrow"), _("turns the rotor forward")),
@@ -159,7 +161,7 @@ def _categories() -> list[tuple[str, list[str]]]:
                                "change_character_echo", "change_word_echo"]),
         (_("Assistant and model"), ["talk_to_assistant", "ask", "repeat_answer", "cancel", "describe_screen",
                                     "describe_image", "summarize"]),
-        (_("Grillo"), ["help", "menu", "update", "close"]
+        (_("Grillo"), ["help", "menu", "report_problem", "update", "close"]
                       + (["hand_to_voiceover"] if sys.platform == "darwin" else [])),
     ]
 
@@ -241,7 +243,11 @@ def _explanations() -> dict[str, str]:
         "summarize": _("Has the model summarize the page or document in front of you."),
         "help": _("Opens this window, with all the commands divided by topic."),
         "menu": _("Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
-                  "diagnostics, setup guide, update, going back to the previous version, exit."),
+                  "reporting a problem, diagnostics, setup guide, update, going back to the previous version, exit."),
+        "report_problem": _("Saves on the Desktop a file with what Grillo knows of the program you are in, ready to "
+                            "paste in a chat with Control plus V. Pressed twice in a row, it records: do again what "
+                            "does not work, then press it once more. The file holds no texts, passwords or keys "
+                            "pressed."),
         "update": _("Checks for a new version of Grillo and, if there is one, installs it."),
         "close": _("Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."),
         "rotor_right": _("Turns the rotor to the next mode, for example from Headings to Links, and says the name "
