@@ -246,8 +246,8 @@ def _explanations() -> dict[str, str]:
                   "reporting a problem, diagnostics, setup guide, update, going back to the previous version, exit."),
         "report_problem": _("Saves on the Desktop a file with what Grillo knows of the program you are in, ready to "
                             "paste in a chat with Control plus V. Pressed twice in a row, it records: do again what "
-                            "does not work, then press it once more. The file holds no texts, passwords or keys "
-                            "pressed."),
+                            "does not work, then press it once more. Normally the file does not hold "
+                            "what is on the screen or the keys you press, but have a look at it before you send it."),
         "update": _("Checks for a new version of Grillo and, if there is one, installs it."),
         "close": _("Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."),
         "rotor_right": _("Turns the rotor to the next mode, for example from Headings to Links, and says the name "

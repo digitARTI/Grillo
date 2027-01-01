@@ -3230,7 +3230,8 @@ msgstr ""
 msgid ""
 "Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
 " chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
-"press it once more. The file holds no texts, passwords or keys pressed."
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
 msgstr ""
 
 #: grillo/settings.py
@@ -4019,8 +4020,8 @@ msgstr ""
 msgid "The library that checks updates is missing"
 msgstr ""
 
-#: grillo/reporting.py
-msgid "The logs hold texts from the screen: read the file before you send it."
+#: grillo/reporting.py grillo/ui/windows.py
+msgid "The logs hold texts from the screen: read it all before you send it."
 msgstr ""
 
 #: grillo/aggiorna.py grillo/apply_pending.py

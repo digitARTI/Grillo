@@ -11,11 +11,12 @@ import pytest
 from grillo import private_log, report, settings
 
 WHEN = datetime(2027, 1, 1, 15, 30)
-HOME = r"C:\Users\Mario Rossi"
+TIME = "2027-01-01 10:00:00,000 INFO grillo.private_log: "
+ON, OFF = TIME + private_log.TEXTS_ON, TIME + private_log.TEXTS_OFF
 
 
-def redact(text, user="Mario Rossi", home=HOME, computer="DESKTOP-AB12", secrets=()):
-    return report.redact(text, user, home, computer, secrets)
+def redact(text, user="Mario Rossi", computer="DESKTOP-AB12", secrets=()):
+    return report.redact(text, user, computer, secrets)
 
 
 # --- what is taken out ------------------------------------------------------------------------
@@ -24,22 +25,12 @@ def redact(text, user="Mario Rossi", home=HOME, computer="DESKTOP-AB12", secrets
     r"C:\Users\Mario Rossi\x.log", r"C:\\Users\\Mario Rossi\\x.log", "C:/Users/Mario Rossi/x.log",
     r"c:\users\MARIO ROSSI\x.log", "file:///C:/Users/Mario%20Rossi/x.log"])
 def test_the_home_folder_goes(path):
-    out = redact(f"open {path} failed")
-    assert "%USERPROFILE%" in out and "mario" not in out.lower() and "x.log" in out
+    assert redact(f"open {path} failed") == "open <path>.log failed"
 
 
-def test_a_folder_that_starts_like_the_home_is_not_the_home():
-    assert redact(r"C:\Users\Mario\x", user="", home=r"C:\Users\Mar") == r"C:\Users\<user>\x"
-
-
-@pytest.mark.parametrize("path", [r"C:\Users\MARIOR~1\AppData\x", r"D:\Users\anna\x"])
-def test_the_other_folders_of_people_go(path):
-    out = redact(path)
-    assert "<user>" in out and "MARIOR" not in out and "anna" not in out
-
-
-def test_the_shared_folders_stay():
-    assert redact(r"C:\Users\Public\x") == r"C:\Users\Public\x"
+@pytest.mark.parametrize("path", [r"C:\Users\MARIOR~1\AppData\x", r"D:\Users\anna\x", r"C:\Users\Public\x", r"C:\Windows\x"])
+def test_the_other_folders_go(path):
+    assert redact(path) == "<path>"
 
 
 def test_the_name_alone_goes_only_as_a_whole_word():
@@ -61,15 +52,11 @@ def test_the_computer_the_keys_and_the_addresses_go():
 
 def test_a_key_that_is_not_in_the_settings_goes_too():
     out = redact("sk-proj-abcdefghijklmnop1234 and https://x.it/v1?key=qwerty99&model=a")
-    assert out == "<key> and https://x.it/v1?key=<key>&model=a"
-
-
-def test_an_unknown_home_takes_nothing_out():
-    assert redact(r"C:\Windows\x", user="", home="C:\\", computer="") == r"C:\Windows\x"
+    assert out == "<key> and https://x.it"
 
 
 def test_clean_uses_this_computer_and_the_keys_of_the_settings(settings_tmp, monkeypatch):
-    monkeypatch.setattr(report, "identity", lambda: (["Mario"], HOME, ["PC-DI-MARIO"]))
+    monkeypatch.setattr(report, "identity", lambda: (["Mario"], ["PC-DI-MARIO"]))
     monkeypatch.setattr(report, "_secrets", lambda: ["chiave-segreta"])
     assert report.clean("PC-DI-MARIO mario chiave-segreta") == "<computer> <user> <key>"
 
@@ -85,8 +72,8 @@ def logs(tmp_path, settings_tmp, monkeypatch):
 
 
 def test_the_state_says_versions_and_logs(logs, monkeypatch):
-    (logs / "reader.log").write_text("\n".join(f"line {i}" for i in range(500)), encoding="utf-8")
-    (logs / "errors-reader.log").write_text("Traceback", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{OFF}\n" + "\n".join(f"line {i}" for i in range(500)), encoding="utf-8")
+    (logs / "errors-reader.log").write_text(f"{OFF}\nTraceback", encoding="utf-8")
     (logs / "avvio.log").write_text("does not start", encoding="utf-8")
     sections = dict(report.state_sections([{"chi": "nucleo", "vivo": True, "pid": 7, "avvii": 2, "ui_access": "yes"}]))
     about = sections["Grillo"]
@@ -95,14 +82,14 @@ def test_the_state_says_versions_and_logs(logs, monkeypatch):
     assert "core: running, process 7, starts 2" in sections["Processes"]
     assert "line 499" in sections["reader.log"] and "line 300" in sections["reader.log"]
     assert "line 299" not in sections["reader.log"]
-    assert sections["errors-reader.log"] == "Traceback" and sections["avvio.log"] == "does not start"
+    assert sections["errors-reader.log"].endswith("Traceback") and sections["avvio.log"] == "does not start"
     for name in ("supervisor.log", "braille.log", "assistant.log", "interface.log"):
         assert sections[name] == "(no log)"
 
 
 def test_a_log_just_rotated_continues_from_the_one_before(logs):
     (logs / "reader.log").write_text("new", encoding="utf-8")
-    (logs / "reader.log.1").write_text("older\nold", encoding="utf-8")
+    (logs / "reader.log.1").write_text(f"{OFF}\nolder\nold", encoding="utf-8")
     assert dict(report.state_sections([], 2))["reader.log"] == "old\nnew"
 
 
@@ -144,11 +131,11 @@ def test_the_log_says_when_the_texts_are_turned_on_and_off(settings_tmp, caplog,
 
 
 def test_texts_in_the_logs_are_found_in_the_lines_and_in_the_setting(logs, settings_tmp):
-    (logs / "reader.log").write_text("a\n", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{OFF}\na\n", encoding="utf-8")
     assert not report.texts_in_logs(report.state_sections([]))
-    (logs / "reader.log").write_text(f"{private_log.TEXTS_ON}\nFocus: hello\n{private_log.TEXTS_OFF}", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{ON}\nFocus: hello\n{OFF}", encoding="utf-8")
     assert report.texts_in_logs(report.state_sections([]))
-    (logs / "reader.log").write_text(f"{private_log.TEXTS_OFF}\na", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{OFF}\na", encoding="utf-8")
     assert not report.texts_in_logs(report.state_sections([]))
     settings_tmp.set("security.log_texts", True)
     assert report.texts_in_logs(report.state_sections([]))
@@ -160,7 +147,7 @@ def test_texts_turned_on_before_the_lines_included_are_found(logs, where):
     if where != "reader.log":
         (logs / "reader.log.1").write_text("Focus: a\n" * 50, encoding="utf-8")
     old = (logs / where).read_text(encoding="utf-8") if (logs / where).exists() else ""
-    (logs / where).write_text(f"{private_log.TEXTS_ON}\n{old}", encoding="utf-8")
+    (logs / where).write_text(f"{ON}\n{old}", encoding="utf-8")
     sections = report.state_sections([], 10)
     assert report.texts_in_logs(sections)
     assert len(dict(sections)["reader.log"].splitlines()) == 11
@@ -254,7 +241,7 @@ def test_the_report_of_the_diagnostics_is_the_same_one(logs, monkeypatch):
     from conftest import import_or_skip
 
     windows = import_or_skip("grillo.ui.windows")
-    (logs / "reader.log").write_text("for mario@example.com", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{OFF}\nfor mario@example.com", encoding="utf-8")
     copied, said = [], []
     monkeypatch.setattr(windows, "QApplication",
                         SimpleNamespace(clipboard=lambda: SimpleNamespace(setText=copied.append)))
@@ -262,6 +249,21 @@ def test_the_report_of_the_diagnostics_is_the_same_one(logs, monkeypatch):
                                                     ui=SimpleNamespace(say=said.append)))
     assert "=== Grillo ===" in copied[0] and "core: running, process 7" in copied[0]
     assert "for <email>" in copied[0] and len(said) == 1
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_report_of_the_diagnostics_warns_of_the_texts(logs, settings_tmp, monkeypatch, on):
+    from types import SimpleNamespace
+
+    from conftest import import_or_skip
+
+    windows = import_or_skip("grillo.ui.windows")
+    (logs / "reader.log").write_text(f"{ON if on else OFF}\na", encoding="utf-8")
+    copied, said = [], []
+    monkeypatch.setattr(windows, "QApplication",
+                        SimpleNamespace(clipboard=lambda: SimpleNamespace(setText=copied.append)))
+    windows.DiagnosticsWindow._copy(SimpleNamespace(_processes=[], ui=SimpleNamespace(say=said.append)))
+    assert ("HOLD TEXTS" in copied[0]) is on and ("rileggi tutto" in said[0]) is on
 
 
 def test_where_a_setting_comes_from_is_in_english(settings_tmp):

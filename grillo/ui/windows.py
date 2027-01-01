@@ -521,7 +521,10 @@ class DiagnosticsWindow(QDialog):
 
     def _copy(self) -> None:
         """The same state as in the file of «Report a problem» (report.py), without the keys and the names."""
-        sections = [(title, report.clean(text)) for title, text in report.state_sections(self._processes, 40)]
-        notes = [time.strftime("%Y-%m-%d %H:%M:%S")]
-        QApplication.clipboard().setText(report.compose(sections, notes))
-        self.ui.say(_("Report copied to the clipboard"))
+        sections = report.state_sections(self._processes, 40)
+        notes = [time.strftime("%Y-%m-%d %H:%M:%S"), *report.warnings(sections)]
+        QApplication.clipboard().setText(report.compose([(title, report.clean(text)) for title, text in sections], notes))
+        said = _("Report copied to the clipboard")
+        if report.texts_in_logs(sections):
+            said += ". " + _("The logs hold texts from the screen: read it all before you send it.")
+        self.ui.say(said)

@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import diagnosis, report
+from . import diagnosis, elevation, report
 
 PHOTO_TIME = 20.0  # seconds for the questions to the window
 RECORD_TIME = 310.0  # the supervisor stops it at 300 (reporting.py): this is for a supervisor that does not
@@ -103,19 +103,17 @@ def prepare(request: dict, stop: threading.Event) -> dict:
     when, write, recording = datetime.now(), _Lines(), request["mode"] == "record"
     reader_log = report.log_folders()[0] / "reader.log"
     mark = report.log_mark(reader_log)
-    notes = [f"{when:%Y-%m-%d %H:%M:%S}, {'recording' if recording else 'photograph'}",
-             "The texts of the screen are not here, only their length. The keys pressed are not recorded."]
+    notes = [f"{when:%Y-%m-%d %H:%M:%S}, {'recording' if recording else 'photograph'}"]
     notes += (_record if recording else _photograph)(request, write, stop)
     sections = [("Element with the focus, as the reader had it", _element(request["element"])),
                 ("Events and windows" if recording else "Window", write.text())]
     if recording:
         sections.append(("During the recording: reader.log", report.log_since(reader_log, mark)))
     sections += report.state_sections(request["processes"])
-    texts = report.texts_in_logs(sections)
-    if texts:
-        notes[1] = "THE LOGS HOLD TEXTS FROM THE SCREEN: read this file before you send it."
+    notes[1:1] = report.warnings(sections)
     path, where = report.save(report.compose([(title, report.clean(text)) for title, text in sections], notes), when)
-    return {"ok": True, "where": where, "name": path.name, "clipboard": to_clipboard(path), "texts": texts}
+    return {"ok": True, "where": where, "name": path.name, "clipboard": to_clipboard(path),
+            "texts": report.texts_in_logs(sections)}
 
 
 # --- clipboard ----------------------------------------------------------------------------------------
@@ -208,6 +206,7 @@ def run(source, output) -> None:
 
 def main() -> None:
     output, sys.stdout = sys.stdout, sys.stderr  # only the answer goes there
+    elevation.prepare_comtypes()  # as the core and the assistant do: the folder of comtypes may be read-only
     run(Pipe(0), output)
     os._exit(0)  # without waiting for a thread stuck on an application
 

@@ -231,8 +231,8 @@ def test_closing_with_nothing_to_do(r):
     ({"where": "documents"}, "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Control più V."),
     ({"where": "grillo"}, "Segnalazione salvata nella cartella di Grillo. Per inviarla, apri la chat e premi Control più V."),
     ({"clipboard": False}, "Segnalazione salvata sul Desktop. Il file si chiama Segnalazione.txt."),
-    ({"texts": True}, "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V. I log contengono "
-                      "testi dello schermo: leggi il file prima di inviarlo.")])
+    ({"texts": True}, "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V. I diari contengono "
+                      "testi dello schermo: rileggi tutto prima di inviare.")])
 def test_what_is_said_at_the_end(change, expected):
     assert reporting.outcome({**ANSWER, **change}) == expected
 
@@ -279,7 +279,8 @@ def sup(monkeypatch):
     class Fake:
         press = staticmethod(lambda *a: calls.append(("press", *a)))
         record = staticmethod(lambda *a: calls.append(("record", *a)))
-        asked = staticmethod(lambda *a: calls.append(("asked", *a)))
+        asked = staticmethod(lambda *a: calls.append(("asked", *a)) or 7)
+        answered = staticmethod(lambda number: number == 7)
 
     s.reporter = Fake
     monkeypatch.setattr(supervisor.sys, "platform", "win32")
@@ -293,8 +294,8 @@ def message(mode, **more):
 def test_the_message_of_the_reader(sup):
     sup._message("nucleo", message("tasto"), b"")
     sup._message("nucleo", message("tasto", doppio=True), b"")
-    sup._message("nucleo", message("foto"), b"")
-    sup._message("nucleo", message("registra"), b"")
+    sup._message("nucleo", message("foto", richiesta=7), b"")
+    sup._message("nucleo", message("registra", richiesta=7), b"")
     assert sup.calls == [("press", 5, ELEMENT, False), ("press", 5, ELEMENT, True), ("press", 5, ELEMENT, False),
                          ("record", 5, ELEMENT)]
 
@@ -309,7 +310,13 @@ def test_a_wrong_message_starts_nothing(sup, wrong):
 def test_the_menu_asks_the_reader_for_the_window(sup):
     sup._message("interfaccia", {"t": "segnala", "modo": "registra"}, b"")
     assert sup.calls == [("asked", "record")]
-    assert sup.hub.sent == [("nucleo", {"t": "segnala", "modo": "registra"})]
+    assert sup.hub.sent == [("nucleo", {"t": "segnala", "modo": "registra", "richiesta": 7})]
+
+
+@pytest.mark.parametrize("number", [6, None, "7"])
+def test_an_expired_answer_of_the_reader_is_thrown_away(sup, number):
+    sup._message("nucleo", message("registra", richiesta=number), b"")
+    assert sup.calls == []
 
 
 def test_nobody_else_can_ask(sup):
@@ -354,4 +361,4 @@ def test_threads_do_not_stay(r):
     before = threading.active_count()
     r.press(5, ELEMENT, False)
     r.started[0].answer(ANSWER)
-    until(lambda: threading.active_count() == before)
+    until(lambda: threading.active_count() <= before)

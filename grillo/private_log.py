@@ -4,16 +4,32 @@
 they are: the logs are files that get attached to a report. security.log_texts writes them whole, to look for a fault."""
 
 import logging
-from typing import Any
+from logging.handlers import RotatingFileHandler
+from typing import Any, TextIO
 
 from .settings import read
 
 log = logging.getLogger("grillo.private_log")
 
-# In every log, at the start of the process and when the setting changes: report.py looks for them, to warn whoever sends
-# a report that there are texts in it.
+# In every log, at the start of the process, when the setting changes and at the top of a log that starts again:
+# report.py takes only the lines of which these say whether there are texts in them.
 TEXTS_ON, TEXTS_OFF = "Texts are written in the logs", "No texts in the logs, only their length"
 _told: bool | None = None  # what this process wrote last
+errors: TextIO | None = None  # errors-*.log of this process, when it has one (__main__.py)
+_FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")  # of __main__.py
+
+
+def _line() -> logging.LogRecord:
+    return logging.LogRecord("grillo.private_log", logging.INFO, __file__, 0, "%s", (TEXTS_ON if _told else TEXTS_OFF,), None)
+
+
+class LogFile(RotatingFileHandler):
+    """A log that, when it starts again in a new file, first says whether there are texts in it."""
+
+    def doRollover(self) -> None:
+        super().doRollover()
+        if _told is not None and self.stream is not None:
+            self.stream.write(self.format(_line()) + self.terminator)
 
 
 def tell() -> None:
@@ -23,6 +39,15 @@ def tell() -> None:
     if on != _told:
         _told = on
         log.info("%s", TEXTS_ON if on else TEXTS_OFF)
+        # braille.log has only the lines of its logger, errors-*.log only what goes to stderr.
+        for handler in logging.getLogger("grillo.barra").handlers:
+            handler.handle(_line())
+        if errors is not None:
+            try:
+                errors.write(_FORMAT.format(_line()) + "\n")
+                errors.flush()
+            except (OSError, ValueError):
+                pass
 
 
 def said(text: Any, most: int = 200) -> str:

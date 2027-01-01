@@ -37,7 +37,6 @@ import queue
 import threading
 import time
 from pathlib import Path
-from logging.handlers import RotatingFileHandler
 
 import psutil
 
@@ -922,15 +921,16 @@ def main() -> None:
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
+        private_log.errors = sys.stderr
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")
     try:
-        file_log = RotatingFileHandler(logs / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
+        file_log = private_log.LogFile(logs / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
                                        encoding="utf-8")
     except PermissionError:  # another process with the same role keeps it open
-        file_log = RotatingFileHandler(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
+        file_log = private_log.LogFile(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
@@ -940,14 +940,14 @@ def main() -> None:
         # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
         # found, cells, keys. The same lines also stay in the reader's log.
         try:
-            file_braille = RotatingFileHandler(logs / "braille.log", maxBytes=300_000, backupCount=1,
+            file_braille = private_log.LogFile(logs / "braille.log", maxBytes=300_000, backupCount=1,
                                                encoding="utf-8")
             file_braille.setFormatter(file_log.formatter)
             logging.getLogger("grillo.barra").addHandler(file_braille)
         except PermissionError:
             pass
     settings.tell()  # where the settings come from and what was wrong, now that the log exists
-    private_log.tell()
+    private_log.tell()  # right after: report.py knows a start of this version by it
     threading.excepthook = lambda a: log.error("Unhandled error in thread %s", getattr(a.thread, "name", "?"),
                                                exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     for noisy in ("httpx", "openai", "faster_whisper"):

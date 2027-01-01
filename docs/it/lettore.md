@@ -471,12 +471,17 @@ touchpad](#il-rotore-sul-touchpad))
   volte di seguito: Grillo registra, tu rifai quello che non funziona, e un'altra pressione finisce (dopo cinque
   minuti finisce da sola). Le due voci sono anche nel menu di Grillo, e valgono per la finestra usata prima del menu.
   Nel file ci sono, in inglese semplice, le versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi
-  dicono solo se ci sono), le ultime righe dei log e gli elementi della finestra, con il tipo e solo la lunghezza dei
-  testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di Grillo usati.
-  Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo nome utente e il
-  nome del PC. Due eccezioni: se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa;
-  e un errore nei log può riportare un pezzo dei dati che lo hanno causato. Niente parte da solo: puoi leggere il file
-  prima di inviarlo.
+  dicono solo se ci sono, un dispositivo audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non
+  riconosce solo quanto è lungo), le ultime righe dei diari e gli elementi della finestra, con il tipo e solo la
+  lunghezza dei testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di
+  Grillo usati. Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo
+  nome utente, il nome del PC e i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione).
+  Due eccezioni. Se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari
+  delle versioni fino alla 0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari
+  può riportare un pezzo dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può
+  riconoscere ogni testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come
+  amministratore e il Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più
+  in alto, nel percorso del Desktop, Grillo non si accorge.
 - **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
   l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni
   finestra su cui ci si sposta scrive che cosa riceve il lettore: processo, elemento col focus, albero degli elementi,

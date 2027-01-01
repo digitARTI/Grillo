@@ -3406,11 +3406,13 @@ msgstr "Salva un file con le impostazioni, senza le chiavi"
 msgid ""
 "Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
 " chat with Control plus V. Pressed twice in a row, it records: do again what does not work, then "
-"press it once more. The file holds no texts, passwords or keys pressed."
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
 msgstr ""
 "Salva sul Desktop un file con ciò che Grillo sa del programma in cui sei, pronto da incollare in "
 "una chat con Control più V. Premuto due volte di seguito, registra: rifai quello che non "
-"funziona, poi premilo ancora una volta. Il file non contiene testi, password o tasti premuti."
+"funziona, poi premilo ancora una volta. Di norma il file non contiene ciò che è sullo schermo né "
+"i tasti che premi, ma dagli un'occhiata prima di inviarlo."
 
 #: grillo/settings.py
 msgid "Say what changes in programs without their own support"
@@ -4232,9 +4234,9 @@ msgstr ""
 msgid "The library that checks updates is missing"
 msgstr "Manca la libreria per controllare gli aggiornamenti"
 
-#: grillo/reporting.py
-msgid "The logs hold texts from the screen: read the file before you send it."
-msgstr "I log contengono testi dello schermo: leggi il file prima di inviarlo."
+#: grillo/reporting.py grillo/ui/windows.py
+msgid "The logs hold texts from the screen: read it all before you send it."
+msgstr "I diari contengono testi dello schermo: rileggi tutto prima di inviare."
 
 #: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The manifest does not match the release"

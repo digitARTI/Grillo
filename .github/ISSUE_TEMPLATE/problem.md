@@ -21,5 +21,5 @@ the Desktop (docs/faq.md#how-do-i-report-a-problem). Everyone can read an issue:
 sul Desktop. Una segnalazione qui la leggono tutti: guarda prima il file. -->
 <!-- Logs help (docs/configuration.md#logs). From 0.2.9 they do not hold your texts unless you asked for it; older ones
 do: read them before attaching them. -->
-<!-- I log aiutano. Dalla 0.2.9 non contengono i tuoi testi, se non l'hai chiesto tu; quelli più vecchi sì: leggili
+<!-- I diari aiutano. Dalla 0.2.9 non contengono i tuoi testi, se non l'hai chiesto tu; quelli più vecchi sì: leggili
 prima di allegarli. -->

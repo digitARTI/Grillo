@@ -9,13 +9,14 @@ import subprocess
 import sys
 import threading
 import time
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import pytest
 
 from grillo import diagnosis, private_log, report, report_run
 
+OFF = f"2027-01-01 10:00:00,000 INFO grillo.private_log: {private_log.TEXTS_OFF}"
+ON = OFF.replace(private_log.TEXTS_OFF, private_log.TEXTS_ON)
 ROOT = Path(__file__).resolve().parent.parent
 ELEMENT = {"nome": "<14 characters>", "tipo": 50004, "classe": "Edit", "pid": 70}
 
@@ -29,7 +30,7 @@ def place(tmp_path, settings_tmp, monkeypatch):
     monkeypatch.setattr(report, "log_folders", lambda: [logs])
     monkeypatch.setattr(report_run, "to_clipboard", lambda path: True)
     monkeypatch.setattr(diagnosis, "photograph", lambda write, hwnd, texts=False: write(f"WINDOW {hwnd}"))
-    (logs / "reader.log").write_text("line of the log\n", encoding="utf-8")
+    (logs / "reader.log").write_text(f"{OFF}\nline of the log\n", encoding="utf-8")
     return tmp_path
 
 
@@ -143,7 +144,7 @@ def test_the_clipboard_that_does_not_work_is_said(place, monkeypatch):
 
 
 def test_the_texts_in_the_logs_are_said_at_the_top(place, settings_tmp):
-    (place / "logs" / "reader.log").write_text(f"{private_log.TEXTS_ON}\nFocus: hello\n", encoding="utf-8")
+    (place / "logs" / "reader.log").write_text(f"{ON}\nFocus: hello\n", encoding="utf-8")
     assert run(PHOTO)["texts"] is True
     assert saved(place).index("HOLD TEXTS FROM THE SCREEN") < saved(place).index("===")
 
@@ -205,46 +206,61 @@ def test_a_recorder_that_cannot_start_gives_a_file_all_the_same(place, monkeypat
 
 
 def _logger(path, rotated=3):
-    handler = RotatingFileHandler(path, maxBytes=2000, backupCount=rotated, encoding="utf-8")
+    handler = private_log.LogFile(path, maxBytes=2000, backupCount=rotated, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    handler.format = lambda record: OFF if record.name == "grillo.private_log" else record.getMessage()
     logger = logging.Logger("test")
     logger.addHandler(handler)
     return logger, handler
 
 
-def test_the_log_is_followed_through_its_rotation(tmp_path):
+def test_the_log_is_followed_through_its_rotation(tmp_path, monkeypatch):
+    monkeypatch.setattr(private_log, "_told", False)
     logger, handler = _logger(tmp_path / "reader.log")
-    logger.info("before")
+    logger.info(OFF)
     mark = report.log_mark(tmp_path / "reader.log")
     for i in range(50):
         logger.info("line %03d %s", i, "x" * 60)
     handler.close()
     assert (tmp_path / "reader.log.1").exists()
     out = report.log_since(tmp_path / "reader.log", mark)
-    assert [line[:8] for line in out.splitlines()] == [f"line {i:03d}" for i in range(50)]
+    assert [line[:8] for line in out.splitlines() if line != OFF] == [f"line {i:03d}" for i in range(50)]
 
 
-def test_a_log_rotated_away_gives_what_is_left(tmp_path):
+def test_a_log_rotated_away_gives_what_is_left(tmp_path, monkeypatch):
+    monkeypatch.setattr(private_log, "_told", False)
     logger, handler = _logger(tmp_path / "reader.log", rotated=1)
-    logger.info("before")
+    logger.info(OFF)
     mark = report.log_mark(tmp_path / "reader.log")
     for i in range(200):
         logger.info("line %03d %s", i, "x" * 60)
     handler.close()
     out = report.log_since(tmp_path / "reader.log", mark)
-    assert "line 199" in out and "before" not in out
+    assert "line 199" in out and "line 000" not in out
 
 
 def test_a_log_born_during_the_recording(tmp_path):
     mark = report.log_mark(tmp_path / "reader.log")
     assert report.log_since(tmp_path / "reader.log", mark) == "(no log)"
-    (tmp_path / "reader.log").write_text("a\n", encoding="utf-8")
-    assert report.log_since(tmp_path / "reader.log", mark) == "a"
+    (tmp_path / "reader.log").write_text(f"{OFF}\na\n", encoding="utf-8")
+    assert report.log_since(tmp_path / "reader.log", mark) == f"{OFF}\na"
 
 
 def test_texts_already_on_when_the_recording_starts_are_found(tmp_path):
     f = tmp_path / "reader.log"
-    f.write_text(f"{private_log.TEXTS_ON}\n", encoding="utf-8")
+    f.write_text(f"{ON}\n", encoding="utf-8")
     mark = report.log_mark(f)
     with open(f, "a", encoding="utf-8") as more:
-        more.write(f"Focus: hello\n{private_log.TEXTS_OFF}\n")
+        more.write(f"Focus: hello\n{OFF}\n")
     assert private_log.TEXTS_ON in report.log_since(f, mark)
+
+
+def test_comtypes_is_prepared_before_any_question(monkeypatch):
+    done = []
+    monkeypatch.setattr(report_run.elevation, "prepare_comtypes", lambda: done.append("comtypes"))
+    monkeypatch.setattr(report_run, "Pipe", lambda fd: None)
+    monkeypatch.setattr(report_run, "run", lambda *a: done.append("run"))
+    monkeypatch.setattr(report_run.os, "_exit", lambda code: None)
+    monkeypatch.setattr(sys, "stdout", sys.stdout)
+    report_run.main()
+    assert done == ["comtypes", "run"]
