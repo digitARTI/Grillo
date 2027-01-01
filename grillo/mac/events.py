@@ -41,9 +41,11 @@ from .. import command_gate, unexpected
 from ..app_modules import programs
 from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
+from ..events import (BARS_MAX, PROGRESS_TEXTS, PROGRESS_WAIT, SEARCH_AGAIN, VALUE_CHANGED, percent)
 from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReading, RegionText, _REGION_CHARACTERS,
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
+from ..progress import Bar
 from . import ax, load_now
 
 log = logging.getLogger("grillo.mac")
@@ -748,6 +750,99 @@ def _status_bar_here(window: int) -> str:
 
 
 
+# --- the progress bars (progress_probe.py) ------------------------------------------------
+
+_progress = _PooledAsker("grillo-progress")  # its own questions: they never hold the reader's
+_BAR_ROLE = "AXProgressIndicator"  # not AXBusyIndicator: the small wheel that turns is no operation
+# Not looked into for a bar or the texts of an operation: a page, a menu, a document.
+_NO_BARS = {"AXWebArea", "AXMenuBar", "AXMenu", "AXTextArea", "AXScrollBar"}
+_BAR_FIELDS = ["AXRole", "AXValue", "AXMinValue", "AXMaxValue", "AXTitle", "AXDescription", "AXPosition", "AXSize"]
+_BAR_ELEMENTS, _BAR_TIME = 3000, 1.5  # elements looked at, and seconds, at most: the app answers nobody else meanwhile
+_bars_known: dict[int, tuple[list, float]] = {}  # window -> the elements of its bars, and until when only they are read
+
+
+def _shown(window: int):
+    """(element, role) of what a window shows, in its order: of the lists only the visible rows. Raises ax.Hung."""
+    root = ax.element(window)
+    if ax.answer(root, "AXRole") is None:
+        return
+    bounds = ax.frame(*ax.attrs(root, ["AXPosition", "AXSize"]))
+    end = time.monotonic() + _BAR_TIME
+    stack, seen = [root], 0
+    while stack and seen < _BAR_ELEMENTS and time.monotonic() < end:
+        el = stack.pop()
+        seen += 1
+        role, position, extent, rows, children = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXVisibleRows",
+                                                               "AXChildren"])
+        if role in _NO_BARS:
+            continue
+        place = ax.frame(position, extent)
+        if el is not root and place is not None:
+            if bounds and (place[2] <= bounds[0] or place[0] >= bounds[2] or place[3] <= bounds[1] or place[1] >= bounds[3]):
+                continue
+            if place[2] > place[0] and place[3] > place[1]:
+                yield el, role
+        stack += reversed(list(rows or children or []))
+
+
+def _bar(el) -> Bar | None:
+    """None if it has gone."""
+    role, value, low, high, title, description, position, extent = ax.attrs(el, _BAR_FIELDS)
+    if role != _BAR_ROLE:
+        return None
+    place = _rect(position, extent)
+    return Bar((ax.identity(el),), " ".join((ax.text(title) or ax.text(description)).split()),
+               percent(_number(value), _number(low), _number(high)), place[2] * place[3] if place else 0)
+
+
+def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
+    """The bars already found are only read again, as on Windows; now and then the window is searched all the same."""
+    began = time.perf_counter()
+    known, again = _bars_known.pop(window, (None, 0.0))
+    if known and (hidden or began < again):
+        ax.answer(known[0], "AXRole")  # raises if the app hangs
+        bars = [_bar(el) for el in known]
+        if all(bars):
+            _bars_known[window] = known, again
+            return bars
+    if hidden:
+        return None
+    elements = [el for el, role in _shown(window) if role == _BAR_ROLE][:BARS_MAX]
+    bars = [bar for bar in map(_bar, elements) if bar]
+    if bars:
+        while len(_bars_known) >= BARS_MAX:
+            _bars_known.pop(next(iter(_bars_known)))
+        now = time.perf_counter()
+        _bars_known[window] = elements, now + max(SEARCH_AGAIN, 50 * (now - began))
+    return bars
+
+
+def progress_bars(window: int, hidden: bool = False) -> list[Bar] | None:
+    """The visible progress bars of a window; None if the app does not answer. hidden: the window is minimised, and
+    only the bars already known are read (None if there are none)."""
+    return _ask(lambda: _bars_here(window, hidden), None, PROGRESS_WAIT, _progress)
+
+
+def window_texts(window: int) -> tuple[str, ...]:
+    """The texts a window shows, in order."""
+    def read_them() -> tuple[str, ...]:
+        texts: list[str] = []
+        for el, role in _shown(window):
+            if role in ax.TEXT_ROLES:
+                value, title = ax.attrs(el, ["AXValue", "AXTitle"])
+                texts += [" ".join((ax.text(value) or ax.text(title)).split())]
+                if len(texts) >= PROGRESS_TEXTS:
+                    break
+        return tuple(t for t in texts if t)
+
+    return _ask(read_them, (), PROGRESS_WAIT, _progress)
+
+
+def focus_probed() -> dict | None:
+    """Like focus_now, for the thread of the progress bars: it does not hold the reader's own questions."""
+    return _ask(_focus_now_here, None, PROGRESS_WAIT, _progress)
+
+
 # --- signals and announcements: the notifications of the app in front -------------------
 
 POLL = 0.25  # seconds between two looks at the app in front, for when NSWorkspace does not say it
@@ -979,6 +1074,8 @@ class Signals(_Notifications):
     on_window(window), if set: that window (0: one of another app) has come in front. It is called at once, before
     the new app is asked anything, and the "focus" signal follows.
 
+    on_change(VALUE_CHANGED, window), if set: a progress bar of that window has moved (reader_progress.py).
+
     on_field(identity), if set: the focus has gone to that text field; the "focus" signal follows.
 
     on_menu_open(open), if set: a menu has opened (the focus can stay where it was), or the last one has closed. One
@@ -986,6 +1083,7 @@ class Signals(_Notifications):
 
     on_window: Callable[[int], None] | None = None
     on_field: Callable[[int], None] | None = None
+    on_change: Callable[[int, int], None] | None = None
     on_menu_open: Callable[[bool], None] | None = None
     _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
@@ -1096,6 +1194,8 @@ class Signals(_Notifications):
                 self.on_signal("cursore", t)
         elif name == "AXValueChanged":
             self.on_signal("cambio", t)
+            if self.on_change and ax.attr(element, "AXRole") == _BAR_ROLE:
+                self.on_change(VALUE_CHANGED, ax.number(ax.pid_of(element), ax.attr(element, "AXWindow")))
 
 
 def menu_open() -> bool:

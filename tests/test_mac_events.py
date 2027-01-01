@@ -344,6 +344,94 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
 
 
+# --- the progress bars ------------------------------------------------------------------
+
+def bar(value=30.0, low=0.0, high=100.0, **values):
+    return Node("AXProgressIndicator", AXValue=value, AXMinValue=low, AXMaxValue=high,
+                **{"AXPosition": (10, 40), "AXSize": (300, 20), **values})
+
+
+@pytest.fixture
+def bar_window(fake_ax, monkeypatch):
+    """bar_window(children...): window 7, with them inside."""
+    monkeypatch.setattr(events, "_bars_known", {})
+    monkeypatch.setattr(ax, "identity", id)
+    here = Node("AXWindow", AXPosition=(0, 0), AXSize=(400, 300))
+    monkeypatch.setattr(ax, "element", lambda w: here if w == 7 else None)
+
+    def fill(*children):
+        here.children = list(children)
+        for c in children:
+            c.parent = here
+        return here
+    return fill
+
+
+def test_the_bars_of_a_window(bar_window):
+    first = bar(0.3, 0.0, 1.0, AXDescription="Copying")
+    bar_window(Node("AXGroup", [first]), bar(None, None, None, AXPosition=(10, 80)))
+    found = events.progress_bars(7)
+    assert [(b.name, b.percent, b.area) for b in found] == [("Copying", 30.0, 6000), ("", None, 6000)]
+    assert found[0].key == (id(first),)
+
+
+def test_the_bars_of_a_page_or_out_of_the_window_are_not_followed(bar_window):
+    bar_window(Node("AXWebArea", [bar()], AXPosition=(0, 0), AXSize=(400, 300)), bar(AXPosition=(10, 900)),
+           bar(AXSize=(0, 0)), Node("AXBusyIndicator", AXPosition=(10, 10), AXSize=(16, 16)))
+    assert events.progress_bars(7) == []
+
+
+def test_a_bar_found_is_only_read_again(bar_window, monkeypatch):
+    one, here = bar(40.0), None
+    here = bar_window(Node("AXGroup", [one]))
+    events.progress_bars(7)
+    here.children = []   # not searched
+    one.values["AXValue"] = 50.0
+    assert [b.percent for b in events.progress_bars(7)] == [50.0]
+    assert [b.percent for b in events.progress_bars(7, hidden=True)] == [50.0]
+    one.values.clear()   # gone: searched again
+    assert events.progress_bars(7) == []
+
+
+def test_of_a_minimised_window_nothing_is_concluded(bar_window):
+    bar_window(bar())
+    assert events.progress_bars(7, hidden=True) is None
+
+
+def test_a_program_that_hangs_gives_no_answer(bar_window, monkeypatch):
+    bar_window(bar())
+
+    def hung(el, name):
+        raise ax.Hung
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.progress_bars(7) is None
+
+
+def test_the_texts_of_a_window(bar_window):
+    bar_window(Node("AXStaticText", AXValue="Copying 3 files", AXPosition=(10, 10), AXSize=(300, 20)),
+           Node("AXGroup", [Node("AXStaticText", AXTitle="2 minutes", AXPosition=(10, 60), AXSize=(300, 20))]),
+           Node("AXStaticText", AXValue="far", AXPosition=(10, 900), AXSize=(300, 20)),
+           Node("AXWebArea", [Node("AXStaticText", AXValue="page", AXPosition=(10, 60), AXSize=(300, 20))]))
+    assert events.window_texts(7) == ("Copying 3 files", "2 minutes")
+
+
+def test_the_focus_for_the_bars_does_not_hold_the_reader_s_questions(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Done")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button))
+    monkeypatch.setattr(events._asker, "ask", lambda *a: pytest.fail("the reader's own"))
+    assert events.focus_probed()["nome"] == "Done"
+
+
+def test_a_bar_that_moves_is_told_with_its_window(fake_ax):
+    got = []
+    s = events.Signals.__new__(events.Signals)
+    s.on_signal, s.on_menu, s._open_menus = lambda kind, t: None, None, {}
+    s.on_change = lambda kind, window: got.append((kind, window))
+    s._one("AXValueChanged", bar(AXWindow=Node("AXWindow")), None, 1.0)
+    s._one("AXValueChanged", Node("AXTextField", AXWindow=Node("AXWindow")), None, 1.0)
+    assert got == [(0x800E, 7)]
+
+
 # --- object navigation and windows ----------------------------------------------------
 
 def test_only_the_last_windows_met_are_remembered(monkeypatch):
