@@ -1525,8 +1525,9 @@ msgid ""
 " to leave everything as it is."
 msgstr ""
 
-#: grillo/ui/windows.py
-msgid "Grillo report"
+#: grillo/report.py
+#, python-brace-format
+msgid "Grillo report {when}.txt"
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -2851,16 +2852,7 @@ msgid "Problem: {problem}"
 msgstr ""
 
 #: grillo/ui/windows.py
-#, python-brace-format
-msgid "Problem: {text}"
-msgstr ""
-
-#: grillo/ui/windows.py
 msgid "Process"
-msgstr ""
-
-#: grillo/ui/windows.py
-msgid "Processes:"
 msgstr ""
 
 #: grillo/installa.py
@@ -3319,10 +3311,6 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Settings (*.json)"
-msgstr ""
-
-#: grillo/ui/windows.py
-msgid "Settings (keys only say whether they are there):"
 msgstr ""
 
 #: grillo/ui/settings_window.py

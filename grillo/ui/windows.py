@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
-from .. import dictionary, migrate, settings
+from .. import dictionary, migrate, report, settings
 from ..i18n import _, ngettext
 from ..install_mode import data_dir
 from ..settings import read
@@ -432,6 +432,7 @@ class DiagnosticsWindow(QDialog):
         name_widget(self, _("Grillo diagnostics"))
         self._state = _State()
         self._state.arrived.connect(self._show_state)
+        self._processes: list[dict] = []  # as the supervisor gave them
         v = QVBoxLayout(self)
         self.processes = QTableWidget(0, 6)
         name_widget(self.processes, _("Grillo processes"))
@@ -479,7 +480,7 @@ class DiagnosticsWindow(QDialog):
         self._show_log(self.log_name.currentText())
 
     def _show_state(self, r) -> None:
-        processes = (r or {}).get("processi") or []
+        processes = self._processes = (r or {}).get("processi") or []
         self.processes.setRowCount(len(processes))
         for i, p in enumerate(processes):
             state = _("stopped, too many crashes") if p.get("rinuncia") else (
@@ -519,17 +520,8 @@ class DiagnosticsWindow(QDialog):
         self.ui.say(_("Restarting the assistant") if who == "assistente" else _("Restarting the reader"))
 
     def _copy(self) -> None:
-        I = settings
-        lines = [_("Grillo report"), time.strftime("%Y-%m-%d %H:%M:%S"), "", _("Processes:")]
-        for i in range(self.processes.rowCount()):
-            lines.append("  " + " | ".join((self.processes.item(i, j).text() if self.processes.item(i, j) else "")
-                                           for j in range(self.processes.columnCount())))
-        lines += ["", _("Settings (keys only say whether they are there):")]
-        for k in I.SCHEMA:
-            lines.append(f"  {k} = {I._show(I.SETTINGS, k)} ({I.SETTINGS.origin(k)})")
-        for text in I.SETTINGS.problems.values():
-            lines.append("  " + _("Problem: {text}").format(text=text))
-        for name in self.LOGS:
-            lines += ["", f"--- {name} ---", self._queue(name, 40)]
-        QApplication.clipboard().setText("\n".join(lines))
+        """The same state as in the file of «Report a problem» (report.py), without the keys and the names."""
+        sections = [(title, report.clean(text)) for title, text in report.state_sections(self._processes, 40)]
+        notes = [time.strftime("%Y-%m-%d %H:%M:%S")]
+        QApplication.clipboard().setText(report.compose(sections, notes))
         self.ui.say(_("Report copied to the clipboard"))

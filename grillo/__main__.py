@@ -41,7 +41,7 @@ from logging.handlers import RotatingFileHandler
 
 import psutil
 
-from . import instance, settings
+from . import instance, private_log, settings
 from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
 from .install_mode import data_dir
@@ -947,6 +947,7 @@ def main() -> None:
         except PermissionError:
             pass
     settings.tell()  # where the settings come from and what was wrong, now that the log exists
+    private_log.tell()
     threading.excepthook = lambda a: log.error("Unhandled error in thread %s", getattr(a.thread, "name", "?"),
                                                exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     for noisy in ("httpx", "openai", "faster_whisper"):

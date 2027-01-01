@@ -1597,9 +1597,10 @@ msgstr ""
 "quando glielo chiedi a voce. Qui scegli le poche cose che servono per cominciare: Avanti per "
 "andare avanti, Esc per lasciare tutto com'è."
 
-#: grillo/ui/windows.py
-msgid "Grillo report"
-msgstr "Rapporto di Grillo"
+#: grillo/report.py
+#, python-brace-format
+msgid "Grillo report {when}.txt"
+msgstr "Segnalazione Grillo {when}.txt"
 
 #: grillo/ui/settings_window.py
 msgid "Grillo settings"
@@ -3020,17 +3021,8 @@ msgid "Problem: {problem}"
 msgstr "Problema: {problem}"
 
 #: grillo/ui/windows.py
-#, python-brace-format
-msgid "Problem: {text}"
-msgstr "Problema: {text}"
-
-#: grillo/ui/windows.py
 msgid "Process"
 msgstr "Processo"
-
-#: grillo/ui/windows.py
-msgid "Processes:"
-msgstr "Processi:"
 
 #: grillo/installa.py
 msgid "Progress"
@@ -3493,10 +3485,6 @@ msgstr "Chiave del servizio"
 #: grillo/ui/settings_window.py
 msgid "Settings (*.json)"
 msgstr "Impostazioni (*.json)"
-
-#: grillo/ui/windows.py
-msgid "Settings (keys only say whether they are there):"
-msgstr "Impostazioni (le chiavi dicono solo se ci sono):"
 
 #: grillo/ui/settings_window.py
 msgid "Settings exported, without the keys"
