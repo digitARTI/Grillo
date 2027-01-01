@@ -138,10 +138,11 @@ def _ours(folder: str) -> re.Pattern | None:
 def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: Iterable[str],
             hidden: Iterable[str] = ()) -> str:
     # The longest first: a name inside another one would leave the rest of it.
-    for values, instead in ((secrets, "<key>"), (hidden, "<setting>")):
-        for value in sorted({v for v in values if len(v) >= 4}, key=len, reverse=True):
-            text = text.replace(value, instead)
-    text = _URL.sub(lambda m: address(m[0]), text)
+    for secret in sorted({v for v in secrets if len(v) >= 4}, key=len, reverse=True):
+        text = text.replace(secret, "<key>")
+    text = _URL.sub(lambda m: address(m[0]), text)  # before the values below: part of an address would leave the rest
+    for value in sorted({v for v in hidden if len(v) >= 4}, key=len, reverse=True):
+        text = re.sub(re.escape(value) + r"[^\s\"'<>]*", "<setting>", text, flags=re.IGNORECASE)
     text = _KEYS.sub("<key>", text)
     text = _AUTHORIZATION.sub(r"\1<key>", text)
     text = _BEARER.sub(r"\1<key>", text)

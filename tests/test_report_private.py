@@ -210,6 +210,16 @@ def test_a_value_left_out_of_the_settings_goes_from_the_logs_too(settings_tmp, m
     harmless(report.clean("Audio device 'Cuffie di Luisa' not found"))
 
 
+@pytest.mark.parametrize("address", ["http://mario:segreto@pcluisa:1234/v1", "pcluisa:1234/v1", "pcluisa"])
+@pytest.mark.parametrize("written", ["http://mario:segreto@pcluisa:1234/v1/clinica?a=rossi", "pcluisa:1234/v1/clinica",
+                                     "host='pcluisa', port=1234"])
+def test_an_address_of_the_settings_goes_with_what_follows_it(settings_tmp, monkeypatch, address, written):
+    real = settings_tmp.value
+    monkeypatch.setattr(settings_tmp, "value", lambda k: address if k == "services.compatible.url" else real(k))
+    harmless(report.clean(f"Connection to {written} failed"))
+    assert report.clean(f"Connection to {written} failed").endswith("failed")
+
+
 def test_the_problems_of_the_settings_are_not_quoted(logs, settings_tmp, monkeypatch):
     monkeypatch.setitem(settings_tmp.problems, "reader.rate", "«Luisa» is not a number")
     harmless(dict(report.state_sections([]))["Settings"])
