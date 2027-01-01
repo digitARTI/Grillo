@@ -95,7 +95,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
   segnalazione o registrazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione
   precedente, uscita
 - **Maiuscolo + N**: segnala un problema: salva sul Desktop un file da inviare e lo mette negli appunti; premuto due volte
-  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo). Solo su Windows
+  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo)
 - **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
 - **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
   solo lettore basta una volta)
@@ -465,23 +465,29 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (dalla versione
-  dopo la 0.2.21). Grillo salva sul Desktop un file di testo con ciò che sa di quel programma e lo mette negli
-  appunti: apri la chat e premi Control+V. Se il problema si vede solo mentre fai qualcosa, premi lo stesso tasto due
-  volte di seguito: Grillo registra, tu rifai quello che non funziona, e un'altra pressione finisce (dopo cinque
-  minuti finisce da sola). Le due voci sono anche nel menu di Grillo, e valgono per la finestra usata prima del menu.
-  Nel file ci sono, in inglese semplice, le versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi
-  dicono solo se ci sono, un dispositivo audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non
-  riconosce solo quanto è lungo), le ultime righe dei diari e gli elementi della finestra, con il tipo e solo la
-  lunghezza dei testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di
-  Grillo usati. Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo
-  nome utente, il nome del PC e i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione).
-  Due eccezioni. Se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari
-  delle versioni fino alla 0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari
-  può riportare un pezzo dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può
-  riconoscere ogni testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come
-  amministratore e il Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più
-  in alto, nel percorso del Desktop, Grillo non si accorge.
+- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (su Windows
+  dalla versione dopo la 0.2.21, sul Mac da quella dopo la 0.2.22). Grillo salva sul Desktop un file di testo con ciò
+  che sa di quel programma e lo mette negli appunti: apri la chat e premi Control+V (sul Mac Comando+V). Se il
+  problema si vede solo mentre fai qualcosa, premi lo stesso tasto due volte di seguito: Grillo registra, tu rifai
+  quello che non funziona, e un'altra pressione finisce (dopo cinque minuti finisce da sola). Le due voci sono anche
+  nel menu di Grillo, e valgono per la finestra usata prima del menu. Nel file ci sono, in inglese semplice, le
+  versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi dicono solo se ci sono, un dispositivo
+  audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non riconosce solo quanto è lungo), le
+  ultime righe dei diari e gli elementi della finestra, con il tipo e solo la lunghezza dei testi; in una
+  registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di Grillo usati. Non ci sono
+  ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo nome utente, il nome del PC e
+  i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione). Due eccezioni. Se hai acceso
+  «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari delle versioni fino alla
+  0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari può riportare un pezzo
+  dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può riconoscere ogni
+  testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come amministratore e il
+  Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più in alto, nel percorso
+  del Desktop, Grillo non si accorge. Sul Mac il file va sulla Scrivania e dice anche il processore, quali permessi di
+  macOS ci sono o mancano e se VoiceOver è acceso; una registrazione contiene le notifiche di accessibilità dell'app
+  in primo piano. Restano fuori anche il nome del Mac («MacBook di Anna») e il tuo nome in quelli dei dispositivi. La
+  prima volta macOS può chiedere se il programma da cui avvii Grillo può usare la Scrivania: Grillo non aspetta la
+  risposta. Dopo tre secondi salva in Documenti e, se non può nemmeno lì, nella cartella `segnalazioni` di Grillo, e
+  dice dove.
 - **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
   l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni
   finestra su cui ci si sposta scrive che cosa riceve il lettore: processo, elemento col focus, albero degli elementi,

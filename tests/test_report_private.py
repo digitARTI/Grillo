@@ -442,6 +442,7 @@ def test_the_framework_is_asked_with_the_rest_only_in_the_process_of_the_report(
         monkeypatch.setitem(sys.modules, f"grillo.{name}", module)
         monkeypatch.setattr(grillo, name, module, raising=False)
     monkeypatch.setattr(diagnosis, "Windows", lambda: None)
+    monkeypatch.setattr(diagnosis.platform, "MAC", False)
     diagnosis.load()
     assert fake.PROPERTIES["framework"] == diagnosis.FRAMEWORK
 

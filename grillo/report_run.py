@@ -4,7 +4,8 @@
 (reporting.py), never by the core. It asks the application everything the reader never could (an application that does
 not answer holds only this process), and it writes in the user's folders without uiAccess.
 
-On stdin a line of JSON, {"mode": "photo" | "record", "hwnd": int, "element": {...}, "processes": [...]}. The line "stop",
+On stdin a line of JSON, {"mode": "photo" | "record", "hwnd": int, "element": {...}, "processes": [...]}. On the Mac hwnd is
+the process of the app, whose windows have no number that another process knows. The line "stop",
 or stdin closed (Grillo is closing), ends it at once with what there is. On stdout a single line of JSON:
 {"ok": bool, "where": "desktop" | "documents" | "grillo", "name": str, "clipboard": bool, "texts": bool}; when ok is
 false only "error", the kind of error.
@@ -12,6 +13,7 @@ false only "error", the kind of error.
 
 import ctypes
 import json
+import logging
 import os
 import re
 import sys
@@ -21,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import diagnosis, elevation, report
+
+log = logging.getLogger("grillo.report")
 
 PHOTO_TIME = 20.0  # seconds for the questions to the window
 RECORD_TIME = 310.0  # the supervisor stops it at 300 (reporting.py): this is for a supervisor that does not
@@ -124,7 +128,15 @@ def _open_clipboard() -> bool:
 
 def to_clipboard(path: Path) -> bool:
     """The file itself (CF_HDROP), as the File Explorer copies it: Control+V attaches it to a chat. False if the
-    clipboard stays taken by another program."""
+    clipboard stays taken by another program. On the Mac Command+V does the same."""
+    if sys.platform == "darwin":
+        from .mac import report as mac_report
+
+        try:
+            return mac_report.to_clipboard(path)
+        except Exception:  # the file is saved all the same, and its name is said
+            log.exception("The report is not in the clipboard")
+            return False
     if sys.platform != "win32":
         return False
     from ctypes import wintypes

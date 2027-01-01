@@ -106,18 +106,18 @@ the foreground, some touchpad features do not work there either ([docs/reader.md
 
 ## How do I report a problem?
 
-On Windows, go where the problem is and press Grillo+Shift+N (from the version after 0.2.21). Grillo saves on the
-Desktop a text file with what it knows of that program, and puts it in the clipboard: open the chat and press
-Control+V. If the problem shows only while you do something, press the same key twice in a row: Grillo records, you do
+Go where the problem is and press Grillo+Shift+N (on Windows from the version after 0.2.21, on the Mac from the one
+after 0.2.22). Grillo saves on the Desktop a text file with what it knows of that program, and puts it in the clipboard:
+open the chat and press Control+V (Command+V on the Mac). If the problem shows only while you do something, press the same key twice in a row: Grillo records, you do
 again what does not work, and another press ends it (it ends by itself after five minutes). Both are also in the Grillo
 menu (Grillo+N), for the window you were using before the menu.
 
-What is in the file, in plain English: the versions of Grillo, Windows and the program, the settings (the keys only
+What is in the file, in plain English: the versions of Grillo, Windows or macOS and the program, the settings (the keys only
 say whether they are set, an audio device only whether you chose one, an address only its site, and what Grillo does
 not recognize only how long it is), the state of Grillo's processes, the last lines of the logs, the element with
 focus and the list of the elements of the window, with their type and only the length of their texts; in a recording
-also the windows you went through, the events Windows sent and the names of the Grillo commands you used. What is not
-in it: what is on the screen, what Grillo said, the keys you press, passwords, your user name, the name of the PC, and
+also the windows you went through, the events the system sent and the names of the Grillo commands you used. What is not
+in it: what is on the screen, what Grillo said, the keys you press, passwords, your user name, the name of the computer, and
 the names of your files and folders (of a path only the extension stays).
 
 Two exceptions. If you turned on «Write the texts in the logs» ([docs/configuration.md](configuration.md#logs)),
@@ -127,8 +127,13 @@ takes out paths, addresses, keys and emails, but it cannot recognize every text.
 look at the file before sending it. If Grillo runs as administrator and your Desktop is a link to another folder, the
 file goes to Documents; a link higher up, in the path of the Desktop, is not noticed.
 
+On the Mac the file also says the processor, which permissions of macOS are given or missing and whether VoiceOver is on.
+The name of the Mac («Anna's MacBook») and your name in those of your devices are taken out too. The first time, macOS
+may ask whether the program you start Grillo from can use the Desktop: Grillo does not wait for the answer. After three
+seconds it saves in Documents and, if it cannot even there, in Grillo's `segnalazioni` folder, and says where.
+
 Send it with an issue on <https://github.com/digitARTI/Grillo/issues>, which everyone can read, describing what you
-did, what you heard and what you expected ([CONTRIBUTING.md](../CONTRIBUTING.md#how-to-propose-a-change)). On the Mac,
-or if Grillo does not start, the logs are in the `logs\` folder of the installation, in plain English. For a longer
+did, what you heard and what you expected ([CONTRIBUTING.md](../CONTRIBUTING.md#how-to-propose-a-change)). If
+Grillo does not start, the logs are in the `logs\` folder of the installation, in plain English. For a longer
 look at an app Grillo cannot read there is also `tools\diagnosi.bat` ([docs/reader.md](reader.md#start-and-commands)).
 Reports from people who use a screen reader every day are the most useful ([README](../README.md#project-status)).

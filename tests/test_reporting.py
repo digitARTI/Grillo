@@ -78,6 +78,12 @@ FAILED = _("I could not prepare the report.")
 SAVED = _("Report saved on the Desktop. To send it, open the chat and press Control plus V.")
 
 
+@pytest.fixture(autouse=True)
+def windows(monkeypatch):
+    """The sentences are those of Windows, unless a test says otherwise."""
+    monkeypatch.setattr(reporting, "MAC", False)
+
+
 def test_the_phrases_are_in_italian():
     assert PREPARING == "Preparo la segnalazione, resta in questa finestra."
     assert STARTED == ("Registrazione avviata. Rifai quello che non funziona, poi premi di nuovo Grillo più Maiuscolo "
@@ -324,10 +330,30 @@ def test_nobody_else_can_ask(sup):
     assert sup.calls == []
 
 
-def test_only_on_windows(sup, monkeypatch):
-    monkeypatch.setattr(supervisor.sys, "platform", "darwin")
+@pytest.mark.parametrize("system, works", [("darwin", True), ("linux", False)])
+def test_on_the_mac_too(sup, monkeypatch, system, works):
+    monkeypatch.setattr(supervisor.sys, "platform", system)
     sup._message("nucleo", message("tasto"), b"")
-    assert sup.calls == []
+    assert bool(sup.calls) is works
+
+
+@pytest.mark.parametrize("where, place", [("desktop", "on the Desktop"), ("documents", "in Documents"),
+                                          ("grillo", "in Grillo's folder")])
+def test_on_the_mac_the_keys_are_those_of_the_mac(monkeypatch, where, place):
+    monkeypatch.setattr(reporting, "MAC", True)
+    monkeypatch.setattr(reporting, "_", lambda text: text)
+    monkeypatch.setattr(reporting, "pgettext", lambda context, text: text)
+    said = reporting.outcome({"where": where, "name": "a.txt", "clipboard": True})
+    assert said == f"Report saved {place}. To send it, open the chat and press Command plus V."
+    assert reporting.outcome({"where": where, "name": "a.txt"}) == f"Report saved {place}. The file is called a.txt."
+
+
+def test_on_the_mac_in_italian_the_desktop_is_the_scrivania(monkeypatch):
+    monkeypatch.setattr(reporting, "MAC", True)
+    for answer in ({"clipboard": True}, {"clipboard": False}):
+        assert reporting.outcome({"where": "desktop", "name": "a.txt", **answer}).startswith(
+            "Segnalazione salvata sulla Scrivania.")
+    assert "premi Comando più V" in reporting.outcome({"where": "desktop", "clipboard": True})
 
 
 def test_the_process_is_grillo_s_own_python(sup, monkeypatch):

@@ -3,6 +3,13 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Mac: «Report a problem», Grillo+Shift+N, as on Windows: the same file on the Desktop and in the clipboard, ready for
+  Command+V in a chat, the recording with two presses, and the same two items in the Grillo menu. It also says the
+  processor, the permissions of macOS given or missing and whether VoiceOver is on. The name of the Mac and its owner's
+  name are taken out like those of a PC.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

@@ -823,6 +823,11 @@ class _Notifications:
         self._thread = threading.Thread(target=self._run, name=self._THREAD, daemon=True)
         self._thread.start()
 
+    @property
+    def front(self) -> int:
+        """The process of the app in front, as last heard, or 0: nothing is asked."""
+        return self._pid
+
     def notification(self, element, name: str, info) -> None:
         """From the AXObserver callback: it must return at once. No calls to the applications."""
         try:

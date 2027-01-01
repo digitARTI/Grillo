@@ -265,6 +265,10 @@ def _explanations() -> dict[str, str]:
                            "touchpad."),
     }
     if sys.platform == "darwin":
+        table["report_problem"] = _("Saves on the Desktop a file with what Grillo knows of the program you are in, ready to "
+                                    "paste in a chat with Command plus V. Pressed twice in a row, it records: do again what "
+                                    "does not work, then press it once more. Normally the file does not hold "
+                                    "what is on the screen or the keys you press, but have a look at it before you send it.")
         table["touchpad_mode"] = _("Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the "
                                    'gestures are in the topic "Rotor on the touchpad, gestures". While it is on, the '
                                    "trackpad and the mouse do not move the pointer: Escape to leave. It needs a "

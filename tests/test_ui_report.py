@@ -21,9 +21,9 @@ def test_the_items_ask_the_supervisor(what, mode):
     assert sent == [("supervisore", {"t": "segnala", "modo": mode})]
 
 
-def test_the_items_are_before_the_diagnostics_only_on_windows():
+def test_the_items_are_before_the_diagnostics_on_windows_and_on_the_mac():
     keys = [k for k, __ in ui.MENU_ITEMS]
-    if ui.sys.platform == "win32":
+    if ui.sys.platform in ("win32", "darwin"):
         i = keys.index("diagnostica")
         assert keys[i - 2:i] == ["segnala", "registra"]
     else:

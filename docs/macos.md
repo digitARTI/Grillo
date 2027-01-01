@@ -88,6 +88,10 @@ browser, with the same keys.
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
   Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
+- **Reporting a problem** (Grillo + Shift + N, twice in a row to record; also in the Grillo menu), as on Windows: see
+  [How do I report a problem?](faq.md#how-do-i-report-a-problem). The file goes on the Desktop and in the clipboard, and
+  Command + V attaches it to a chat. It is prepared by a process of its own, which has the permissions of the program you
+  start Grillo from: without Accessibility the file says so, and the window is not read.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
@@ -96,7 +100,7 @@ browser, with the same keys.
 ### Not yet in the Mac reader
 
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
-  N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
+  N, Shift + N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
 - Braille displays.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
@@ -173,7 +177,7 @@ Grillo says at start which one is missing and opens its page. After turning it o
 Mac only: `ax.py` (windows and controls with AXUIElement, the same kinds of control as UI Automation),
 `keyboard.py` (keys, text and clicks with Quartz events), `system.py` (apps, volume, lock, shutdown, Spotlight)
 and `permissions.py`. For the reader: `events.py` (the focus, the text and the notifications of the app in front),
-`keys.py` (the Grillo key and the keys heard), `web.py` (the web pages) and `vision_ocr.py` (the Apple OCR, which
+`keys.py` (the Grillo key and the keys heard), `diagnosis.py` and `report.py` (the Mac side of «Report a problem»), `web.py` (the web pages) and `vision_ocr.py` (the Apple OCR, which
 reads the picture at full Retina resolution and answers in points). On Windows nothing changes: the tools
 and the reader still call the same Windows functions.
 

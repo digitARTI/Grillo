@@ -10,7 +10,8 @@ import subprocess
 import threading
 from collections.abc import Callable
 
-from .i18n import _
+from .i18n import _, pgettext
+from .platform import MAC
 from .report_run import PHOTO_TIME
 
 log = logging.getLogger("grillo.reporting")
@@ -30,10 +31,23 @@ class _Job:
         self.done = threading.Event()
 
 
+def _on_the_mac(where, name: str, clipboard: bool) -> str:
+    """The same sentences with the keys of the Mac, where the Desktop has another name in some languages."""
+    if clipboard:
+        return {"desktop": _("Report saved on the Desktop. To send it, open the chat and press Command plus V."),
+                "documents": _("Report saved in Documents. To send it, open the chat and press Command plus V.")}.get(
+                    where, _("Report saved in Grillo's folder. To send it, open the chat and press Command plus V."))
+    return {"desktop": pgettext("Mac", "Report saved on the Desktop. The file is called {name}."),
+            "documents": _("Report saved in Documents. The file is called {name}.")}.get(
+                where, _("Report saved in Grillo's folder. The file is called {name}.")).format(name=name)
+
+
 def outcome(answer: dict) -> str:
     """What is said of a report saved."""
     name, clipboard = str(answer.get("name", "")), answer.get("clipboard") is True
-    if clipboard:
+    if MAC:
+        text = _on_the_mac(answer.get("where"), name, clipboard)
+    elif clipboard:
         text = {"desktop": _("Report saved on the Desktop. To send it, open the chat and press Control plus V."),
                 "documents": _("Report saved in Documents. To send it, open the chat and press Control plus V.")}.get(
                     answer.get("where"),
