@@ -6,7 +6,8 @@ as an app with one command, which is what this page explains first. Developers c
 [run it from the source code](#from-the-source-code-for-developers).
 
 The app is **not signed by Apple**: it is signed with a certificate of our own. There is no disk image to download and
-open, and Grillo does not start by itself when you log in. The steps on this page have not been tried with VoiceOver by a
+open. Once the first-start guide is done, Grillo starts when you log in to the Mac, and
+[you can turn that off](#grillo-goes-on-by-itself). The steps on this page have not been tried with VoiceOver by a
 new user yet.
 
 ## Install Grillo as an app

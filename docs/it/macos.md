@@ -7,9 +7,10 @@ vocale e l'icona nella barra dei menu, con il menu di Grillo, le impostazioni e 
 può installare come app con un solo comando, ed è la prima cosa che questa pagina spiega. Chi sviluppa può anche
 [avviarlo dal codice sorgente](#dal-codice-sorgente-per-chi-sviluppa).
 
-L'app **non è firmata da Apple**: è firmata con un certificato nostro. Non c'è un'immagine disco da scaricare e aprire, e
-Grillo non parte da solo quando accedi al Mac. I passi di questa pagina non sono ancora stati provati con VoiceOver da una
-persona nuova.
+L'app **non è firmata da Apple**: è firmata con un certificato nostro. Non c'è un'immagine disco da scaricare e aprire.
+Finita la procedura guidata del primo avvio, Grillo parte quando accedi al Mac, e
+[puoi spegnere l'avvio automatico](#grillo-prosegue-da-solo). I passi di questa pagina non sono ancora stati provati con
+VoiceOver da una persona nuova.
 
 ## Installare Grillo come app
 
