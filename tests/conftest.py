@@ -5,6 +5,7 @@
 The fixtures that touch reader.py need Windows: elsewhere, whoever uses them is skipped along with its file.
 """
 
+import contextlib
 import importlib
 import json
 import os
@@ -61,6 +62,13 @@ def import_or_skip(name: str, minversion: str | None = None, reason: str | None 
 
 
 if sys.platform == "win32":
+    # comtypes chooses how this thread uses COM when it is loaded, and it does not load if another library has already
+    # chosen otherwise (the sound one, with the assistant). First, and as grillo/events.py wants it: so it does not
+    # depend on which tests run before.
+    sys.coinit_flags = 0
+    with contextlib.suppress(ImportError):
+        import comtypes  # noqa: F401
+
     # The tests use pytest.importorskip in many places: on Windows the rule above applies. Elsewhere the
     # Windows modules do not load at all, and the Windows tests already skip by themselves.
     pytest.importorskip = import_or_skip
@@ -100,6 +108,38 @@ def stop_speakers(monkeypatch):
         if s._stream is None:
             s._stream = "closed"  # anything that is not None ends the loop
         s._consumer.join(10)
+
+
+@pytest.fixture
+def stop_consoles(monkeypatch):
+    """Ends, after the test, the threads of the consoles it started: in Grillo they last as long as the reader."""
+    from grillo.app_modules import console
+
+    class Over(Exception):
+        pass
+
+    started, over = [], threading.Event()
+    start, run = console.ConsoleModule._start, console.ConsoleModule._run
+
+    def noted(self):
+        start(self)
+        started.append(self._thread)
+
+    def sleep(seconds):
+        if over.wait(seconds):
+            raise Over   # between one turn and the next
+
+    def until_over(self):
+        with contextlib.suppress(Over):
+            run(self)
+
+    monkeypatch.setattr(console.ConsoleModule, "_start", noted)
+    monkeypatch.setattr(console.ConsoleModule, "_run", until_over)
+    monkeypatch.setattr(console, "time", SimpleNamespace(sleep=sleep, perf_counter=time.perf_counter))
+    yield
+    over.set()
+    for t in started:
+        t.join(10)
 
 
 @pytest.fixture
