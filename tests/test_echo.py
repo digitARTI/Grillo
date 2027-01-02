@@ -241,3 +241,57 @@ def test_whatever_the_moments_without_an_echo_nothing_is_told(seed):
             s.text += "\nAncora.\nDomanda: "
         assert [k for k in s.look(chance.choice([0.001, 0.02, 0.1])) if k[0] != "end"] == []
     assert [k for k in s.wait() if k[0] != "end"] == [] and empty(s.echo)
+
+
+@pytest.mark.parametrize("length", [40, 70, 130])
+def test_a_long_line_redrawn_half_way(length):
+    """PSReadLine and zsh write the line again at each letter: the cursor is for a moment before what is compared."""
+    line = "casa$ " + "x" * (length - 6)
+    s = Screen(line)
+    for c in "pq":
+        s.type(c)
+        s.text = "casa$ "
+        assert s.look(0.004) == []
+        line += c
+        s.text = line
+        assert s.look(0.004) == letters(c)
+    s.type("z")
+    s.text = "casa$ "
+    assert s.wait(0.1) == [] and not s.echo.waiting and "z" not in repr(vars(s.echo))   # it stays so: not a redraw
+
+
+def test_a_return_that_nobody_looks_for_does_not_wait_for_ever():
+    """A console that is not followed: whoever looks does so all the time while something is waiting."""
+    import time
+
+    e = echo.Echo()
+    now = time.perf_counter()
+    e.look(0, "casa$ ", now)
+    e.press(echo.LETTER, "p", now)
+    e.press(echo.RETURN, "", now)
+    time.sleep(echo.LIMIT + 0.3)
+    assert empty(e)
+    assert e.look(0, "casa$ ", time.perf_counter()) == [(echo.END, "", now)]   # known all the same, once
+    assert e.look(0, "casa$ ", time.perf_counter()) == []
+    for _i in range(100):
+        e.press(echo.RETURN, "", now)
+    e.forget()
+    assert e.look(0, "casa$ ", time.perf_counter()) == []
+
+
+def test_a_letter_with_an_accent_made_with_two_keys():
+    """On Windows the key after the accent is heard as the letter alone."""
+    s = Screen("casa$ perch")
+    s.echo.other()
+    s.type("e")
+    assert s.write("é") == letters("é")
+    s.echo.other()
+    s.type("er")
+    assert s.write("ér") == letters("ér")
+
+
+@pytest.mark.parametrize("typed, shown", [("p", "é"), ("e", "É"), ("e", "éa"), ("é", "e"), ("pe", "é"), ("\b", "é")])
+def test_another_letter_with_an_accent_is_not_the_one_typed(typed, shown):
+    s = Screen("Domanda: ")
+    s.type(typed)
+    assert s.write(shown) == [] and s.wait() == [] and empty(s.echo)

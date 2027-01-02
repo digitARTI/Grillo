@@ -820,7 +820,8 @@ parole e righe.
   `ssh`, di `sudo`, di un programma dentro `screen`) non si sente, neanche come parola intera, non va in
   braille, e dopo mezzo secondo è dimenticato. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento molto
   lento), se il Terminale non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
-  programmi come vim.
+  programmi come vim. Resta un caso: se in quel mezzo secondo un programma scrive da solo, dove sta il cursore, lo stesso
+  carattere che hai digitato, quel carattere può essere detto.
 
 ## LibreOffice
 
