@@ -33,7 +33,7 @@ def writer(fake_ax, monkeypatch):  # noqa: F811
     """A document: given(paragraph) is what the app says has the focus, cursor(paragraph, start, length) where the
     cursor really is; asked counts the questions to the app."""
     app, asked, clock = Node("AXApplication"), [], [0.0]
-    monkeypatch.setattr(libreoffice, "_last", None)
+    libreoffice.forget()
     monkeypatch.setattr(libreoffice, "_now", lambda: clock[0])
     monkeypatch.setattr(events, "_last_focus", None)
     monkeypatch.setattr(ax, "app", lambda pid: app)
@@ -65,7 +65,7 @@ def writer(fake_ax, monkeypatch):  # noqa: F811
         if el is not None:
             el.values.update(AXFocused=True, AXSelectedTextRange=(start, length))
 
-    return SimpleNamespace(given=given, cursor=cursor, asked=asked, cost=cost)
+    return SimpleNamespace(given=given, cursor=cursor, asked=asked, cost=cost, clock=clock)
 
 
 def test_the_text_is_of_the_paragraph_with_the_cursor(writer):
@@ -132,10 +132,97 @@ def test_the_search_stops_in_time(writer):
     long = [par(f"Paragrafo {i}") for i in range(3000)]
     Node("AXGroup", long)
     writer.given(long[0])
-    writer.cursor(long[-1])
+    writer.cursor(long[1500])
     writer.cost[0] = 0.001
     assert events._focused() is None
     assert len(writer.asked) < 1000 * libreoffice.SEARCH + 10
+
+
+def test_command_end_and_the_arrows_in_a_long_document(writer):
+    long = [par(f"Paragrafo {i}") for i in range(3000)]
+    Node("AXGroup", long)
+    writer.given(long[0])
+    writer.cursor(long[0])
+    assert events._focused() is long[0]
+    writer.cost[0] = 0.001
+    for i in range(1, 8):   # Command+Down, then the arrow up
+        writer.cursor(long[-i])
+        assert events._focused() is long[-i]
+    writer.cursor(long[0])   # Command+Up
+    assert events._focused() is long[0]
+
+
+def test_a_search_that_runs_out_of_time_goes_on_where_it_was(writer):
+    """In the middle of a long document, after a click: the next looks find it, each in its time."""
+    long = [par(f"Paragrafo {i}") for i in range(3000)]
+    Node("AXGroup", long)
+    writer.given(long[0])
+    writer.cursor(long[1500])
+    writer.cost[0] = 0.0004
+    looks = 0
+    while events._focused() is None:
+        looks += 1
+        writer.clock[0] += 0.1   # the reader looks again after 0.1 seconds
+        assert looks < 30
+    assert events._focused() is long[1500]
+    writer.cursor(long[1501])
+    assert events._focused() is long[1501]
+
+
+def test_looking_again_does_not_hold_the_reader(writer):
+    """Not found: the reader looks every 0.1 seconds for 3 seconds, and the keys wait for it."""
+    long = [par(f"Paragrafo {i}") for i in range(3000)]
+    Node("AXGroup", long)
+    writer.given(long[0])
+    writer.cost[0] = 0.001
+    held = 0.0
+    for _look in range(25):
+        before = writer.clock[0]
+        assert events._focused() is None
+        held += writer.clock[0] - before
+        writer.clock[0] += 0.1
+    assert held < 0.4 * writer.clock[0]
+
+
+def test_the_time_of_a_search_counts_every_question(writer):
+    """An app that answers, but after a second."""
+    first, second, third = par("Prima"), par("Seconda"), par("Terza")
+    Node("AXGroup", [first, second, third])
+    writer.given(first)
+    writer.cursor(second)
+    assert events._focused() is second
+    writer.cursor(third)
+    writer.cost[0] = 1.0
+    before = writer.clock[0]
+    libreoffice.paragraph(first)
+    assert writer.clock[0] - before <= 1.0
+
+
+def test_an_impossible_cursor_is_not_the_right_paragraph(writer):
+    """It says it has the focus, but not where the cursor is."""
+    first, second = par("Prima"), par("Seconda")
+    Node("AXGroup", [first, second])
+    writer.given(first)
+    writer.cursor(second)
+    first.values["AXFocused"] = True
+    assert events._focused() is second
+    second.values.update(AXFocused=True, AXSelectedTextRange=NOWHERE)   # nobody has a cursor: what the app says
+    assert events._focused() is first
+    assert events._text_at_cursor_here(events.LINE) is None
+
+
+def test_another_document_has_its_own_last_paragraph(writer):
+    """The other window goes on saying that its paragraph has the focus."""
+    a, b = [par("A uno"), par("A due")], [par("B uno"), par("B due")]
+    Node("AXGroup", a), Node("AXGroup", b)
+    writer.given(a[0])
+    writer.cursor(a[1])
+    assert events._focused() is a[1]
+    writer.given(b[0])
+    b[1].values.update(AXFocused=True, AXSelectedTextRange=(0, 0))
+    assert events._focused() is b[1]
+    writer.given(a[0])
+    assert events._focused() is a[1]
 
 
 def test_continuous_reading_has_a_limit_inside_a_table_too(writer):
@@ -207,7 +294,7 @@ def module(monkeypatch):
     now = [100.0]
     monkeypatch.setattr(libreoffice_mac.time, "perf_counter", lambda: now[0])
     reads = []
-    l = SimpleNamespace(_last_element=paragraph(1), read_again=lambda unit, t: reads.append(unit))
+    l = SimpleNamespace(_last_element=paragraph(1), _word="", read_again=lambda unit, t: reads.append(unit))
     m = libreoffice_mac.MacLibreOfficeModule(l)
     m.reads, m.now = reads, now
     return m
@@ -253,6 +340,13 @@ def test_what_was_already_read_there_is_not_read_twice(module, monkeypatch):
 def test_return_says_the_line_where_it_takes(module):
     module.key(0x0D)
     assert module.on_focus(paragraph(2), 7) and module.reads == [events.LINE]
+
+
+def test_return_and_a_letter_right_after_read_nothing_over_the_writing(module):
+    module.key(0x0D)
+    module.key(0x41)
+    module.l._word = "a"
+    assert module.on_focus(paragraph(2), 7) and module.reads == []
 
 
 def test_a_paragraph_not_reached_with_a_key_is_said_as_an_element(module):

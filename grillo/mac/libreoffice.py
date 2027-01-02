@@ -6,90 +6,140 @@ Seen live (LibreOffice 26.8.4, macOS 15): the app goes on giving as its focused 
 came in, whatever the arrows do. That one answers AXFocused false and a cursor at an impossible place
 (kCFNotFound); the right one is another paragraph, with AXFocused true, whose text, cursor and selection are right.
 
-The one of the last time is asked first, then the paragraphs around it, then the rest of the document (a table, a
-header or a note have their paragraphs elsewhere). All of it within SEARCH seconds: the reader waits for it at every
-key. Not found: None, which is silence, rather than the text of a paragraph where the cursor is not.
+The one of the last time is asked first, then the paragraphs around it, the two ends of the text, the others, and the
+rest of the document (a table, a header or a note have their paragraphs elsewhere). The reader waits for it at every
+key, and looks again every 0.1 seconds when it is not found: so a search has SEARCH seconds, then AGAIN seconds for each
+look that follows, and goes on from where it was. Not found: None, which is silence, rather than the text of a
+paragraph where the cursor is not.
 """
 
 import logging
 import time
+from collections import deque
 
 from . import ax
 
 PROGRAM = "soffice"
 SEARCH = 0.25   # seconds for looking for the paragraph, at most
+AGAIN = 0.04    # and for each look after one that did not find it,
+RETRYING = 1.0  # within these seconds
+NEAR = 60       # paragraphs on each side looked at before the two ends of the text
+NOT_FOUND = 2 ** 62  # kCFNotFound comes as 2^63-1: no text has so many characters
 _LEVELS = 6     # containers climbed from the paragraph given: cell, row, table, document...
 _CONTAINERS = {"AXGroup", "AXCell", "AXRow", "AXTable", "AXScrollArea", "AXTextArea", "AXLayoutArea", "AXUnknown"}
 _now = time.perf_counter
 log = logging.getLogger("grillo.mac")
 
-_last = None   # the paragraph found last
+_lasts: dict[int, object] = {}   # for each paragraph given by the app (a document has its own), the right one found last
+_found = None      # the paragraph found last
+_search = None     # the search not finished: (the paragraph given, _places)
+_failed = -1e9     # when a search last ran out of time, or found nothing
+
+
+def forget() -> None:
+    global _found, _search, _failed
+    _lasts.clear()
+    _found, _search, _failed = None, None, -1e9
 
 
 def paragraph(el):
     """The paragraph that has the cursor, from the one the app gives as focused (el); None if it is not found."""
-    global _last
-    if ax.answer(el, "AXFocused") is not False:
-        _last = el
-        return el   # the right one, or an app that does not say it
-    if _last is not None and ax.answer(_last, "AXFocused") is True:
-        return _last
-    end = _now() + SEARCH
-    found = _beside(_last, end) if _last is not None else None
-    if found is None:
-        found = _around(el, end)
-    if found is None:
-        log.debug("LibreOffice: no paragraph with the focus was found")
-    else:
-        _last = found
+    global _search, _failed
+    start = _now()
+    focused, place = ax.attrs(el, ["AXFocused", "AXSelectedTextRange"], strict=True)
+    if focused is not False and not _nowhere(place):
+        return _keep(el, el)   # the right one, or an app that does not say it
+    end = start + (AGAIN if start - _failed < RETRYING else SEARCH)
+    given = ax.identity(el)
+    last = _lasts.get(given)
+    if last is not None and not ax.same(last, el) and _now() < end and _has_cursor(last):
+        return _keep(el, last)
+    if _search is None or _search[0] != given:
+        _search = (given, _places(last if last is not None else el))
+    places, _search = _search[1], None   # one that fails with Hung is not gone on with
+    while _now() < end:
+        found = next(places, el)
+        if found is el:     # everywhere: the next look starts again
+            _failed = _now()
+            log.debug("LibreOffice: no paragraph with the focus was found")
+            return el if focused is True else None
+        if found is not None:
+            _failed = -1e9
+            return _keep(el, found)
+    _search, _failed = (given, places), _now()
+    return None
+
+
+def _keep(given, found):
+    global _found, _search
+    if len(_lasts) > 20:
+        _lasts.clear()
+    _lasts[ax.identity(given)] = _found = found
+    _search = None
     return found
 
 
 def current() -> int:
     """The identity of the paragraph found last (ax.identity), 0 if none."""
-    return ax.identity(_last) if _last is not None else 0
+    return ax.identity(_found) if _found is not None else 0
+
+
+def _nowhere(place) -> bool:
+    found = ax.text_range(place)
+    return found is not None and found[0] >= NOT_FOUND
+
+
+def _has_cursor(el) -> bool:
+    focused, place = ax.attrs(el, ["AXFocused", "AXSelectedTextRange"], strict=True)
+    return focused is True and not _nowhere(place)
 
 
 def _index(brothers: list, el) -> int | None:
     return next((i for i, b in enumerate(brothers) if ax.same(b, el)), None)
 
 
-def _beside(el, end: float):
-    """Among the brothers of el, the nearest first: an arrow goes to the next one."""
-    brothers = list(ax.answer(ax.answer(el, "AXParent"), "AXChildren") or [])
-    at = _index(brothers, el)
-    if at is None:
-        return None
-    for distance in range(1, len(brothers)):
-        for i in (at + distance, at - distance):
-            if 0 <= i < len(brothers):
-                if ax.answer(brothers[i], "AXFocused") is True and ax.attr(brothers[i], "AXRole") == "AXTextArea":
-                    return brothers[i]
-                if _now() > end:
-                    return None
-    return None
+def _order(at: int, many: int):
+    """The places of the brothers of the one at `at`: the nearest (an arrow, a page), the two ends (Command+Down, Up),
+    then the others, always from the nearest."""
+    near = [i for d in range(1, NEAR + 1) for i in (at + d, at - d) if 0 <= i < many]
+    yield from near
+    seen = {at, *near}
+    for i in (many - 1, 0):
+        if 0 <= i < many and i not in seen:
+            seen.add(i)
+            yield i
+    for d in range(NEAR + 1, many):
+        for i in (at + d, at - d):
+            if 0 <= i < many and i not in seen:
+                yield i
 
 
-def _around(el, end: float):
-    """Everywhere in the containers of el, one level up at a time, without going twice into the same one."""
+def _places(el):
+    """Looks for the paragraph with the cursor in the containers of el, one level up at a time, without going twice
+    into the same one. Gives it when it finds it, and None after each question: who asks may stop there, and go on
+    later."""
     done = el
     for _level in range(_LEVELS):
         container = ax.answer(done, "AXParent")
+        yield None
         if container is None or ax.attr(container, "AXRole") not in _CONTAINERS:
-            return None
-        waiting = [c for c in ax.answer(container, "AXChildren") or [] if not ax.same(c, done)]
+            return
+        yield None
+        brothers = list(ax.answer(container, "AXChildren") or [])
+        yield None
+        at = _index(brothers, done)
+        waiting = deque(brothers[i] for i in _order(-NEAR - 1 if at is None else at, len(brothers)))
         while waiting:
-            if _now() > end:
-                return None
-            one = waiting.pop(0)
-            role, focused, children = ax.attrs(one, ["AXRole", "AXFocused", "AXChildren"], strict=True)
+            one = waiting.popleft()
+            role, focused, children, place = ax.attrs(
+                one, ["AXRole", "AXFocused", "AXChildren", "AXSelectedTextRange"], strict=True)
             if role == "AXTextArea":
-                if focused is True:
-                    return one
-            elif role in _CONTAINERS:
-                waiting += list(children or [])
+                yield one if focused is True and not _nowhere(place) else None
+            else:
+                if role in _CONTAINERS:
+                    waiting.extend(children or [])
+                yield None
         done = container
-    return None
 
 
 def after(el, limit: int) -> str:

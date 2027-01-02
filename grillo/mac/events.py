@@ -78,7 +78,6 @@ _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are l
 # and a data table is read in browse mode, so a grid is too.
 _FOCUS_MODE_ROLES = frozenset({("AXGroup", "AXWebApplication"), ("AXList", None), ("AXOutline", None),
                                ("AXTabGroup", None), ("AXMenu", None), ("AXMenuBar", None), ("AXToolbar", None)})
-_NOT_FOUND = 2 ** 62  # kCFNotFound comes as 2^63-1: no text has so many characters
 _PLACE_LEVELS = 80  # how far up from the focus its web area is looked for
 
 
@@ -400,7 +399,7 @@ def _focus_text():
     el = _focused()
     selection = ax.text_range(ax.attr(el, "AXSelectedTextRange")) if el is not None else None
     # A cursor at kCFNotFound is no cursor: a cell of LibreOffice Calc, which says it is a text field.
-    return (el, selection) if selection is not None and selection[0] < _NOT_FOUND else (None, (0, 0))
+    return (el, selection) if selection is not None and selection[0] < libreoffice.NOT_FOUND else (None, (0, 0))
 
 
 def _value(el) -> str:

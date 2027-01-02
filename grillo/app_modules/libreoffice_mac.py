@@ -15,7 +15,7 @@ from . import Module
 _PARAGRAPH, _FIELD = "AXTextArea", "AXTextField"
 _CELL_TYPE = 50029
 _CELL_NAME = re.compile(r"[A-Z]{1,3}[1-9][0-9]*")
-_F2 = 0x71
+_F2, _SPACE = 0x71, 0x20
 AFTER_THE_KEY = 1.0  # seconds in which the new paragraph is where a key took the cursor
 
 
@@ -48,6 +48,8 @@ class MacLibreOfficeModule(Module):
             return vk != _F2 and now - when < AFTER_THE_KEY   # typing in a cell opens its text: the letters are heard
         if before.get("classe") != _PARAGRAPH or before.get("rid") == d.get("rid") or now - when > AFTER_THE_KEY:
             return False
+        if unit is None and (self.l._word or vk == _SPACE):
+            return True   # Return and then a letter at once: a line read now would cover what is being typed
         if self._read_from != (d.get("rid"), when):
             from ..platform import events
 
