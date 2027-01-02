@@ -45,6 +45,7 @@ from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
 from .install_mode import data_dir
 from .languages import profile
+from .mac import app_install
 from .private_log import said
 
 log = logging.getLogger("grillo")
@@ -105,6 +106,8 @@ class Grillo:
         self._confirm_q: queue.Queue[bool | None] = queue.Queue()  # None: the question has been read aloud
         self._confirm_n = 0  # the number of the question: an answer to an earlier one does not count
         self._awaiting_confirm = False
+        self._confirm_what = self._confirm_aloud = ""  # the question, and how it is said if it must be heard whole
+        self._confirm_heard = False
         self._console_only = False  # confirmation too long for the display: only the one in the console counts
         self._reminders: list[str] = []  # reminders that arrived while Grillo was busy
         # The hands-free conversation (Grillo+V with assistant.conversation on): a new one each time it opens.
@@ -138,13 +141,19 @@ class Grillo:
         as it will be in say(): otherwise the sentences prepared in advance are not the ones that get spoken."""
         self.speaker.prefetch(self.pronunciation(partial) if self.pronunciation and partial else partial)
 
+    installing = False   # with the whole of Grillo, on a Mac: an install script is about to close it (assistant.py)
+
     def handle(self, ev: dict) -> None:
         t = ev.get("t")
+        if self.installing and (t in ("typed", "nuova") or (t == "talk" and ev.get("s") == "down")):
+            self._notice(_("Grillo is installing an update: try again when it has opened again."))
+            return
         if t in ("confirm", "conferma_letta") and ev.get("n", self._confirm_n) != self._confirm_n:
             log.info("An answer to an earlier confirmation: ignored")
         elif t == "conferma_letta":
             if self._awaiting_confirm:
-                self._confirm_q.put(None)
+                self._confirm_heard = self._confirm_heard or not ev.get("ancora")
+                self._confirm_q.put("again" if ev.get("ancora") else None)
         elif t == "confirm":
             if self._awaiting_confirm:
                 # console and overlay show the whole text and the core says all of it; the display
@@ -152,6 +161,10 @@ class Grillo:
                 if ev.get("v") and self._console_only and ev.get("src") not in ("console", "overlay", "nucleo"):
                     self._notice(_("The text is long: read it and confirm it here") if self.overlay else
                                  _("The text is long: read it and confirm it in the console (y/n)"))
+                    return
+                if ev.get("v") and self._confirm_aloud and not self._confirm_heard and self._core_reads():
+                    log.info("A yes before the question was read to the end: it does not count")
+                    self.overlay.confirm_read(self._confirm_what, CONFIG.confirm_wait)  # its buttons come back
                     return
                 self._confirm_q.put(bool(ev.get("v")))
         elif t == "talk" and ev.get("s") == "down":
@@ -441,8 +454,16 @@ class Grillo:
 
     # --- brain callbacks -------------------------------------------------
 
-    def _confirm(self, what: str) -> bool:
+    def _core_reads(self) -> bool:
+        """The core is there, and reads the questions aloud."""
+        reads = getattr(self.overlay, "core_reads", None)
+        return bool(reads and reads())
+
+    def _confirm(self, what: str, aloud: str = "") -> bool:
+        """aloud: the question as it is said, when it is not the same as what is written (tools.describe_aloud). Its yes
+        counts only once it has been read to the end, wherever it comes from."""
         self._confirm_n += 1
+        self._confirm_what, self._confirm_aloud, self._confirm_heard = what, aloud, False
         while not self._confirm_q.empty():
             self._confirm_q.get_nowait()
         # The display shows about 100 characters: beyond that, the risky part might not be visible,
@@ -454,7 +475,7 @@ class Grillo:
         self._awaiting_confirm = True
         self._state("confirm", shown)
         if self.overlay:
-            self.overlay.confirm(what, CONFIG.confirm_wait, self._confirm_n)
+            self.overlay.confirm(what, CONFIG.confirm_wait, self._confirm_n, **({"aloud": aloud} if aloud else {}))
         print("\n" + _(">>> Do you confirm? {what}  [y/n]").format(what=what))
         with self._confirm_lock:  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
             conv = self.conversation
@@ -484,9 +505,12 @@ class Grillo:
         aloud, the time to answer starts when it has finished: a long question would eat it all."""
         deadline = time.monotonic() + CONFIG.confirm_wait
         if hasattr(self.overlay, "confirm_done"):
-            deadline += READING_SPARE + len(what) / SLOW_READING
+            deadline += READING_SPARE + len(self._confirm_aloud or what) / SLOW_READING
         while True:
             ok = self._confirm_q.get(timeout=max(0.0, deadline - time.monotonic()))
+            if ok == "again":  # the core reads it from the start again
+                deadline = time.monotonic() + CONFIG.confirm_wait + READING_SPARE + len(self._confirm_aloud or what) / SLOW_READING
+                continue
             if ok is not None:
                 return ok
             deadline = time.monotonic() + CONFIG.confirm_wait
@@ -787,22 +811,32 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def mac_permissions() -> None:
-    """On macOS: says which permissions of Privacy and security are missing and opens their page. Grillo starts
-    anyway: without them it talks, but it does not read the windows or press keys."""
+def mac_permissions(reader: bool = False) -> list[str]:
+    """On macOS: says which permission of Privacy and security is missing (the first one) and opens its page, and
+    returns the missing ones (the supervisor follows them until they are given, mac/permission_wait.py). Grillo
+    starts anyway: without them it talks, but it does not read the windows or press keys. Installed as an app nobody
+    reads what is printed: the sentence is spoken too, and it names Grillo, not the program that started it.
+    reader: the screen reader starts too. It says by itself, with its own voice, that Accessibility or Input monitoring
+    is missing, and opens the page (mac/startup.py): here they are left to it, or they would be said twice."""
     from .mac import permissions
 
-    missing = permissions.missing(ask=True)
-    if "accessibility" in missing:
-        print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
-                "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
-        permissions.open_pane("accessibility")
-    elif "screen" in missing:
-        print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
-                "turn on the program you started Grillo from (Terminal), then start Grillo again."))
-        permissions.open_pane("screen")
+    missing = permissions.missing(ask=True, keys=reader)   # asked all the same: macOS then lists Grillo
+    if missing and not (reader and missing[0] in ("accessibility", "input")):
+        which = missing[0]
+        if app_install.is_app():
+            from .supervisor import say_without_core   # prints it too
+
+            say_without_core(permissions.app_message(which))
+        elif which == "accessibility":
+            print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+                    "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        else:
+            print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+                    "turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        permissions.open_pane(which)
     for which in missing:
         log.warning("macOS permission missing: %s", which)
+    return missing
 
 
 def _end(code: int, at_once: bool = False) -> None:
@@ -918,11 +952,19 @@ def main() -> None:
     # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
     log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
                 "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
+    in_app = False   # the Mac app, started by its launcher
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
         sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         private_log.errors = sys.stderr
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
+    elif app_install.is_app() and not sys.stderr.isatty():
+        # stderr is logs/avvio.log (mac/launcher.c), for the errors nobody caught. What is printed, the conversation too,
+        # goes nowhere: the first launcher (APP_MAC 1), which an update of the code leaves there, kept it in that file.
+        in_app = True
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        private_log.bare_errors()
+        logging.getLogger().setLevel(logging.INFO)
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")
@@ -933,7 +975,8 @@ def main() -> None:
         file_log = private_log.LogFile(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
     file_log.main = True
-    file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    file_log.setFormatter((private_log.Formatter if in_app else logging.Formatter)(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
     if start_problem:
         log.error("Start file %s not used: %s", args.start_file, start_problem)

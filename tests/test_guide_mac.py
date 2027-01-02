@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The first-start wizard on the Mac (Qt offscreen): the voice page with Piper and Apple voices, no Grillo key page
-when only one key works, no "Start with Windows" page, and the assistant text without Windows. Skipped on Windows
+when only one key works, no "Start with Windows" page but that of the app, and the assistant text without Windows. Skipped on Windows
 (test_guide_windows.py covers it there)."""
 
 import os
@@ -129,6 +129,24 @@ def test_no_start_with_windows_page_on_mac(guide, settings_tmp):
     assert settings_tmp.value("updates.mode") == before
 
 
+@pytest.mark.parametrize("start", [True, False])
+def test_the_app_has_the_page_of_the_start_and_applies_it(guide, settings_tmp, monkeypatch, start):
+    """The same page as on Windows. Applied even where nothing was changed: no installer has done it before."""
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
+    w = guide()
+    assert "Start with the Mac" in _titles(w) and "Start with Windows" not in _titles(w)
+    assert w.avvio.isChecked() and w.aggiorna.isChecked()
+    w.avvio.setChecked(start)
+    w.aggiorna.setChecked(False)
+    told = []
+    monkeypatch.setattr(w.ui, "settings_changed", lambda keys: told.extend(keys) or [])
+    w.accept()
+    assert "general.start_with_windows" in told
+    assert settings_tmp.value("general.start_with_windows") is start and settings_tmp.value("updates.mode") == "off"
+
+
 def test_assistant_text_does_not_name_windows_on_mac(guide):
     w = guide()
     page = next(w.page(i) for i in w.pageIds() if w.page(i).title() == "The assistant")
@@ -145,3 +163,171 @@ def test_apple_row_shown_without_piper_voices_is_saved_when_left_selected(guide,
     w.accept()
     assert settings_tmp.value("reader.engine") == "apple"
     assert settings_tmp.value("reader.voice_apple") == APPLE[0]["id"]
+
+
+@pytest.fixture
+def downloads(monkeypatch):
+    """The models that are missing, and what the guide sends to the supervisor when it ends."""
+    from grillo import model_fetch
+
+    lacking = {"whisper", "kokoro"}
+    monkeypatch.setattr(model_fetch, "missing", lambda items: [i for i in items if i in lacking])
+    return lacking
+
+
+def _finish(w, monkeypatch):
+    sent = []
+    monkeypatch.setattr(w.ui, "send", lambda to, message: sent.append((to, message["t"])))
+    w.accept()
+    return sent
+
+
+@pytest.fixture
+def on_from_the_start(monkeypatch):
+    """The assistant on by default, whatever the default of this version is."""
+    import dataclasses
+
+    from grillo import settings
+
+    key = "general.start_assistant"
+    monkeypatch.setitem(settings.SCHEMA, key, dataclasses.replace(settings.SCHEMA[key], default=True))
+
+
+def test_the_first_guide_asks_for_the_models_of_the_assistant(guide, settings_tmp, monkeypatch, downloads, on_from_the_start):
+    """With the assistant on from the start, leaving the box ticked is the request, and it says how much."""
+    from grillo import model_fetch
+    from grillo.i18n import _
+
+    w = guide()
+    mb = model_fetch.megabytes(["whisper", "kokoro"])
+    assert w.assistant.isChecked()
+    assert w.assistant.text() == _("Use the &assistant too (it downloads about {mb} megabytes)").format(mb=mb)
+    assert _finish(w, monkeypatch) == [("supervisore", "scarica_modelli")]
+
+
+def test_no_models_asked_with_the_box_cleared(guide, settings_tmp, monkeypatch, downloads):
+    w = guide()
+    w.assistant.setChecked(False)
+    assert _finish(w, monkeypatch) == []
+
+
+def test_the_guide_opened_again_asks_for_nothing(guide, settings_tmp, monkeypatch, downloads, on_from_the_start):
+    from grillo.i18n import _
+
+    settings_tmp.set("general.first_start_done", True)
+    w = guide()
+    assert w.assistant.text() == _("Use the &assistant too")
+    assert _finish(w, monkeypatch) == []
+
+
+def test_with_the_models_there_the_guide_says_no_megabytes(guide, settings_tmp, monkeypatch, downloads):
+    from grillo.i18n import _
+
+    downloads.clear()
+    w = guide()
+    assert w.assistant.text() == _("Use the &assistant too") and _finish(w, monkeypatch) == []
+def test_the_assistant_waits_to_be_asked(guide, settings_tmp):
+    """As on Windows: the box is off, and finishing the guide as it is leaves Grillo a screen reader."""
+    w = guide()
+    assert not w.assistant.isChecked()
+    w.accept()
+    assert settings_tmp.value("general.start_assistant") is False and "general.start_assistant" not in w.ui.changed
+
+
+def test_the_box_turns_the_assistant_on(guide, settings_tmp):
+    w = guide()
+    w.assistant.setChecked(True)
+    w.accept()
+    assert settings_tmp.value("general.start_assistant") is True and "general.start_assistant" in w.ui.changed
+
+
+def test_going_back_to_the_defaults_does_not_turn_the_assistant_on(qapp, settings_tmp, monkeypatch, tmp_path):
+    """«Restore the defaults», then the next start: who had used the assistant before does not find it on again."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import first_run, install_mode, settings
+    from grillo.ui.settings_window import SettingsWindow
+
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "assistant.log").touch()
+    first_run.prepare(settings_tmp)
+    assert settings_tmp.value("general.start_assistant") is True
+    settings_tmp.set("reader.rate", 3)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    SettingsWindow._restore_everything(SimpleNamespace(ui=SimpleNamespace(settings_changed=lambda keys: []),
+                                                       close=lambda: None, _can_save=lambda: True))
+    assert settings_tmp.origin("reader.rate") == "predefinita"
+    again = settings._open()
+    first_run.prepare(again)
+    assert again.value("general.start_assistant") is False
+
+
+@pytest.fixture
+def not_read(qapp, settings_tmp, busy, monkeypatch):
+    """The settings file does not open; the warnings shown to the person."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import settings
+
+    settings_tmp.user_file.write_text('{"version": 2, "values": {"reader.volume": 50}}', encoding="utf-8")
+    busy(settings_tmp.user_file)
+    monkeypatch.setattr(settings, "SETTINGS", settings._open())
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *a: warnings.append(text))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    return SimpleNamespace(warnings=warnings, file=settings_tmp.user_file, text=lambda: str(settings.Unreadable()))
+
+
+def test_the_guide_says_that_it_did_not_save_and_stays_open(guide, not_read, busy):
+    w = guide()
+    w.show()
+    w.accept()
+    assert not_read.warnings == [not_read.text()] and w.isVisible()
+    busy(None)
+    assert "first_start_done" not in not_read.file.read_text(encoding="utf-8")
+    w.accept()
+    saved = not_read.file.read_text(encoding="utf-8")
+    assert not w.isVisible() and "first_start_done" in saved and '"reader.volume": 50' in saved
+
+
+@pytest.mark.parametrize("what", ["impostazioni", "guida"])
+def test_no_window_with_the_defaults_in_place_of_the_choices(not_read, busy, monkeypatch, what):
+    """Opened then, its Apply would save the defaults it shows once the file can be read again."""
+    import grillo.ui as ui
+    from grillo.ui import guide as guide_module, settings_window
+
+    said, opened = [], []
+    monkeypatch.setattr(ui, "ask", lambda title, text, question=True: said.append(text))
+    monkeypatch.setattr(ui, "bring_to_front", lambda w: None)
+    monkeypatch.setattr(settings_window, "SettingsWindow", lambda u: opened.append(u))
+    monkeypatch.setattr(guide_module, "Guide", lambda u: opened.append(u))
+    self = SimpleNamespace(_windows={})
+    ui.Interface.open_(self, what)
+    assert said == [not_read.text()] and not opened
+    busy(None)
+    ui.Interface.open_(self, what)
+    assert opened == [self]
+
+
+def test_the_settings_window_says_once_that_it_did_not_save(not_read, busy, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from grillo.ui.settings_window import SettingsWindow
+
+    closed = []
+    ui = SimpleNamespace(settings_changed=lambda keys: [], say=lambda *a, **k: None)
+    window = SimpleNamespace(ui=ui, close=lambda: closed.append(1), delete=set(), _models_to_download=set, restarted=[],
+                             _can_save=lambda: SettingsWindow._can_save(window),
+                             controls={k: SimpleNamespace(property=lambda name: False) for k in ("reader.rate", "reader.volume")},
+                             _value=lambda key: 7 if key == "reader.rate" else 70)
+    assert SettingsWindow.applica(window) is False
+    assert not_read.warnings == [not_read.text()]
+    other = tmp_path / "other.json"
+    other.write_text('{"version": 2, "values": {"reader.rate": 4, "reader.volume": 60}}', encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(other), ""))
+    SettingsWindow._import(window)
+    SettingsWindow._restore_everything(window)
+    assert not_read.warnings == [not_read.text()] * 3 and not closed
+    busy(None)
+    assert '"reader.volume": 50' in not_read.file.read_text(encoding="utf-8")

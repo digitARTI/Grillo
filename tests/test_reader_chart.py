@@ -20,6 +20,13 @@ def _charts(values=(10.0, 20.0, 30.0)):
     return [cpu, memory]
 
 
+def _monitor():
+    """The module of the system's own monitor: Task Manager, or Activity Monitor on the Mac."""
+    from grillo.app_modules import activity_monitor, taskmgr
+
+    return activity_monitor if sys.platform == "darwin" else taskmgr
+
+
 class FakeModule:
     def __init__(self, found):
         self.found = found
@@ -192,15 +199,16 @@ def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     l = fake_reader
     window = [7]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    from grillo.app_modules import programs, taskmgr
+    from grillo.app_modules import programs
 
-    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
+    monitor = _monitor()
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: monitor.PROGRAM if hwnd == 7 else "notepad")
 
-    monkeypatch.setattr(taskmgr, "alive", lambda: True)
+    monkeypatch.setattr(monitor, "alive", lambda: True)
     ticks = []
     l._meter_control = SimpleNamespace(tick=lambda *a: ticks.append(a))
     l._meter_turn(100.0)
-    assert [t[:3] for t in ticks] == [("taskmgr", True, False)]
+    assert [t[:3] for t in ticks] == [(monitor.PROGRAM, True, False)]
     l._meter_turn(101.0)  # same window, before 10 seconds: nothing
     assert len(ticks) == 1
     window[0] = 9
@@ -297,17 +305,16 @@ class MadeMeter:
 @pytest.fixture
 def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     from grillo import system_meter
-    from grillo.app_modules import programs, taskmgr
+    from grillo.app_modules import programs
 
-    if sys.platform == "darwin":
-        pytest.skip("the Task Manager module is built only on Windows")
+    monitor = _monitor()
     MadeMeter.made = []
     monkeypatch.setattr(system_meter, "Meter", MadeMeter)
-    monkeypatch.setattr(taskmgr, "alive", lambda: True)
+    monkeypatch.setattr(monitor, "alive", lambda: True)
     window = [9]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
-    module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, taskmgr.TaskManagerModule))
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: monitor.PROGRAM if hwnd == 7 else "notepad")
+    module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, monitor.MonitorModule))
     return SimpleNamespace(l=fake_reader, window=window, module=module, settings=settings_tmp)
 
 
@@ -434,3 +441,83 @@ def test_the_core_says_when_the_question_has_been_read(asked, monkeypatch):
     c.l._confirm_asked -= 1.0
     c.press(VK_Y)
     assert c.l.sent[-1] == {"t": "confirm", "a": "assistente", "v": True, "src": "nucleo", "n": 4}
+
+
+# --- a question that must be heard whole --------------------------------------------------------
+
+@pytest.fixture
+def whole_question(asked, monkeypatch):
+    """A command to confirm, with a voice that says when it has finished: w.reading, w.generation."""
+    c = asked
+    w = SimpleNamespace(reading=True, generation=5, c=c, n=8, press=c.press)
+    monkeypatch.setattr(c.l.voice, "speak", lambda: w.reading, raising=False)
+    monkeypatch.setattr(c.l.voice, "assistant_speaks", lambda: False, raising=False)
+    monkeypatch.setattr(c.l.voice, "generation", lambda: w.generation)
+    c.l._channel({"t": "conferma", "testo": "Esegui: a > b\nc", "detto": "Esegui: a maggiore b", "n": w.n})
+    c.l._confirm_asked -= 1.0
+    w.yes = {"t": "confirm", "a": "assistente", "v": True, "src": "nucleo", "n": w.n}
+    w.read = {"t": "conferma_letta", "a": "assistente", "n": w.n}
+    return w
+
+
+def test_a_yes_counts_only_after_the_whole_question(whole_question):
+    w = whole_question
+    assert "a maggiore b" in w.c.l.voice.spoken[-1] and "a > b" not in w.c.l.voice.spoken[-1]
+    assert w.press(VK_Y) == [] and w.press(ord("S")) == []   # the reading goes on
+    assert w.c.l.sent == [] and w.c.l._confirm_asked is not None
+    w.reading = False
+    w.press(VK_Y)
+    assert w.c.l.sent[-2:] == [w.read, w.yes]
+
+
+def test_a_yes_pressed_during_the_reading_does_not_count_later(whole_question):
+    """The reader was busy, and takes the key from the queue when the question has already ended."""
+    w = whole_question
+    pressed = time.perf_counter()
+    time.sleep(0.5)
+    w.reading = False
+    time.sleep(0.2)
+    w.c.l._confirm_key(VK_Y, pressed)
+    assert w.yes not in w.c.l.sent and w.c.l._confirm_asked is not None
+    w.press(VK_Y)
+    assert w.c.l.sent[-1] == w.yes
+
+
+@pytest.mark.parametrize("vk", [VK_N, VK_ESC])
+def test_a_no_counts_at_once(whole_question, vk):
+    whole_question.press(vk)
+    assert whole_question.c.l.sent == [{**whole_question.yes, "v": False}]
+
+
+@pytest.mark.parametrize("cut", ["silenced", "failed"])
+def test_a_question_cut_short_is_read_again_from_the_start(whole_question, cut, language):
+    w = whole_question
+    w.reading = False
+    if cut == "silenced":
+        w.generation += 1
+    else:
+        w.c.l.voice.failed = w.generation
+    said = w.press(VK_Y)
+    assert len(said) == 1 and "a maggiore b" in said[0]
+    assert w.c.l.sent == [{**w.read, "ancora": True}]
+    w.c.l.voice.failed = None
+    w.press(VK_Y)
+    assert w.c.l.sent[-1] == w.yes
+
+
+def test_the_assistant_knows_when_it_was_read_whole(whole_question):
+    w = whole_question
+    time.sleep(0.5)
+    assert w.c.l.sent == []
+    w.reading = False
+    deadline = time.monotonic() + 3
+    while w.read not in w.c.l.sent and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert w.c.l.sent == [w.read]
+
+
+def test_the_bar_shows_the_command_as_it_is(whole_question):
+    from grillo.i18n import _
+
+    shown = whole_question.c.l.braille._message.text
+    assert f"Esegui: a > b [{_('new line')}] c" in shown

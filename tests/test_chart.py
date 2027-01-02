@@ -53,6 +53,8 @@ def test_units_like_task_manager():
     assert chart.format_value(33_280, "B/s") == "32,5 KB/s"
     assert chart.format_value(1_572_864, "B/s") == "1,5 MB/s"
     assert chart.format_value(4.31, "GB") == "4,3 GB"
+    assert chart.format_value(3_300_000, "bytes/s") == "3,3 MB/s"  # thousands, as Activity Monitor
+    assert chart.format_value(1184, "/s") == "1184 al secondo"
     assert chart.format_value(None, "%") == "nessun dato"
 
 

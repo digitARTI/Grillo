@@ -17,7 +17,8 @@ from grillo.model_download import DownloadError, NoRoom
 PAOLA, SERENA, UGO = "it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium"
 DEFAULTS = {"general.start_assistant": False, "listening.whisper": "small", "decider.engine": "local",
             "smart.classifier": True, "assistant.voice_engine": "reader", "assistant.voice_piper": "",
-            "reader.engine": "onecore", "reader.voice_piper": "", "reader.voice_by_language": False, "reader.voice_by_language_download": True, "updates.mode": "ask", "general.start_reader": True}
+            "reader.engine": "onecore", "reader.voice_piper": "", "reader.voice_by_language": False, "reader.voice_by_language_download": True, "updates.mode": "ask", "general.start_reader": True,
+            "general.first_start_done": True}
 MENU = _("Download the missing models")
 
 
@@ -511,7 +512,7 @@ def supervisor_(monkeypatch, disk):
                                 limit=lambda items: s.fetcher.kept.append(items), told=[],
                                 tell_what_is_missing=lambda: s.fetcher.told.append(True),
                                 wanted=lambda: model_fetch.wanted(values.__getitem__, PAOLA))
-    s.restart = s.restarted.append
+    s.restart = lambda who, **k: s.restarted.append(who)
     s.values = values
     return s
 
@@ -563,19 +564,88 @@ def test_a_request_kept_from_before_keeps_what_the_settings_use(supervisor_, dis
     assert f.pending() == ["whisper", "decisore", "classificatore"] == model_fetch.requested()
 
 
-def test_nothing_of_this_runs_on_the_mac(supervisor_, monkeypatch):
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_a_change_of_the_settings_asks_on_both_systems(supervisor_, monkeypatch, platform):
+    from grillo import supervisor
+
+    monkeypatch.setattr(supervisor.sys, "platform", platform)
+    s = supervisor_
+    s.secure_notified = False
+    started = threading.Event()
+    s._models_wanted = lambda keys: started.set()
+    s._settings_changed({"general.start_assistant"})
+    assert started.wait(5)
+
+
+def test_on_the_mac_the_loop_starts_too(supervisor_, monkeypatch):
     from grillo import supervisor
 
     monkeypatch.setattr(supervisor.sys, "platform", "darwin")
-    s = supervisor_
-    s.download_asked = True
-    s.fetcher.loop = lambda: pytest.fail("no loop on the Mac")
-    s.secure_notified = False
-    s._models_wanted = lambda keys: pytest.fail("no request on the Mac")
+    s, started = supervisor_, threading.Event()
+    s.download_asked = False
+    s.fetcher.loop = started.set
     s._start_models()
-    s._settings_changed({"general.start_assistant"})
-    time.sleep(0.1)
-    assert s.fetcher.asked == []
+    assert started.wait(5) and s.fetcher.asked == []
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_on_the_mac_nothing_is_said_missing_before_the_guide(disk, monkeypatch, done):
+    """There the assistant is on from the start, and the guide asks for its models: until it is done the sentence
+    would only talk over it."""
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    f = fetcher(disk, read=settings(general__start_assistant=True, general__first_start_done=done))
+    looked = []
+    f._next = lambda: looked.append(True) or (None, None, "")
+    run(f, lambda: looked)
+    assert bool(f.spoken) is done and disk.downloads == []
+
+
+def _starts(disk, times, **values):
+    """What is said by a Grillo that starts times times with these settings."""
+    spoken = []
+    for _n in range(times):
+        f = fetcher(disk, read=settings(**values))
+        f.tell_what_is_missing()
+        spoken += f.spoken
+    return spoken
+
+
+def test_on_the_mac_what_is_missing_is_said_once(disk, monkeypatch):
+    """There the defaults want a Piper voice and models that whoever already has Grillo may never have had."""
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    everything = dict(general__start_assistant=True, reader__engine="piper")
+    assert len(_starts(disk, 3, **everything)) == 1
+    disk.present |= {"whisper"}   # one less: nothing new to say
+    assert _starts(disk, 2, **everything) == []
+    assert len(_starts(disk, 2, **everything, assistant__voice_engine="kokoro")) == 1   # one more: another set
+
+
+def test_on_the_mac_what_comes_to_miss_again_is_said_again(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+    disk.present |= {"piper:" + PAOLA}
+    assert _starts(disk, 1, reader__engine="piper") == []
+    disk.present.clear()
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+
+
+def test_on_the_mac_the_models_of_an_assistant_that_is_off_are_not_named(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    assert _starts(disk, 1, reader__engine="apple", assistant__voice_engine="kokoro") == []
+
+
+@pytest.mark.parametrize("content", [b"", b"[1, 2]", b"{}", b"\xff", b'{"versione": 1, "elementi": 3}'])
+def test_on_the_mac_a_broken_memory_of_what_was_said_says_it_again(disk, monkeypatch, content):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    (disk.data / "modelli").mkdir(exist_ok=True)
+    (disk.data / "modelli" / model_fetch.TOLD).write_bytes(content)
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+
+
+def test_on_windows_what_is_missing_is_said_at_every_start(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    assert len(_starts(disk, 3, reader__engine="piper")) == 3
+    assert not (disk.data / "modelli").exists()
 
 
 def test_the_daily_check_hears_the_voices_of_the_settings(supervisor_):
@@ -676,14 +746,22 @@ def test_the_menu_item_asks_for_everything_missing(supervisor_, disk):
     assert s.fetcher.asked == [["whisper", "classificatore", "piper:" + PAOLA]]
 
 
-def test_the_menu_item_does_nothing_on_the_mac(supervisor_, monkeypatch):
+def test_the_menu_item_works_on_the_mac(supervisor_, monkeypatch):
     from grillo import supervisor
 
     monkeypatch.setattr(supervisor.sys, "platform", "darwin")
-    s = supervisor_
-    s._models_asked = lambda: pytest.fail("not on the Mac")
+    s, asked = supervisor_, threading.Event()
+    s._models_asked = asked.set
     s._message("interfaccia", {"t": "scarica_modelli"}, b"")
-    time.sleep(0.1)
+    assert asked.wait(5)
+
+
+def test_on_the_mac_the_voice_of_the_other_language_counts(monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    read = settings(reader__engine="piper", reader__voice_by_language=True)
+    other = model_fetch.other_voices(read, PAOLA)
+    assert len(other) == 1 and other[0].startswith("piper:en_")
+    assert model_fetch.other_voices(settings(reader__engine="apple", reader__voice_by_language=True), PAOLA) == []
 
 
 def test_other_keys_ask_for_nothing(supervisor_):

@@ -63,8 +63,8 @@ also has a short explanation, and you can change its key.
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR; on the Mac the Apple one)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
   and click
-- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, the
-  chart point by point, with the values Grillo measures itself
+- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, and on
+  the Mac in Activity Monitor, the chart point by point, with the values Grillo measures itself
 - **E**: gives a name to the element you have reached, for example an icon with no name
 - **Shift + E**: like E, but the model suggests the name by looking at the element
 
@@ -95,7 +95,6 @@ also has a short explanation, and you can change its key.
   or recording a problem, diagnostics, guided setup, update, going back to the previous version, exit
 - **Shift + N**: reports a problem: saves on the Desktop a file to send, and puts it in the clipboard; pressed twice in a
   row, it records until you press it again (see [How do I report a problem?](faq.md#how-do-i-report-a-problem)).
-  Windows only
 - **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
 - **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
   reader alone, once is enough)
@@ -212,7 +211,7 @@ touchpad](#the-rotor-on-the-touchpad))
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen
   readers (the result in Calculator) and the areas of a window or page that update. From apps only when they
   are in the foreground, and after the sentence being said.
-- **Long operations (Windows)**: in a copy or an installation Grillo says by itself how far the progress bar is, every
+- **Long operations**: in a copy or an installation Grillo says by itself how far the progress bar is, every
   10% and at most every five seconds, then how it ended and where the focus is now («Completed. Finish, button»).
   - A bar without a percentage: «Operation in progress», repeated every 30 seconds. One that stops for 30 seconds:
     «Stalled at 40 percent», once.
@@ -227,7 +226,7 @@ touchpad](#the-rotor-on-the-touchpad))
     braille display as well.
   - Setting «Progress of operations» (`reader.progress`, General category): `voice`, the default, `end` for the end
     only, `off`.
-  - Limits: not on the Mac nor on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
+  - Limits: not on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
     Firefox; not those a program draws by itself without telling Windows. Operations shorter than three seconds
     are not announced. A player that shows the position of a song with a progress bar is taken for an operation.
     TeraCopy has its own announcements.
@@ -264,7 +263,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - With «Change voice according to the language of the page» in the settings (off by default), a text the page marks
     in another language (the `lang` attribute) is read by a voice of that language, with the arrows, the quick keys
     and «read from here»; its role stays in Grillo's language. Dates and times in that text
-    are left as written. With Piper it takes a Piper voice of that language (on Windows Grillo offers to download the
+    are left as written. With Piper it takes a Piper voice of that language (Grillo offers to download the
     Italian or English one), otherwise a system voice of that language. Without one the voice does not change. Not yet with Tab, in table cells, in fields and documents.
 - **Web pages on the Mac** (Safari, Chrome and Firefox; Edge has not been tried,
   [grillo/mac/web.py](../grillo/mac/web.py)): the same keys and the same two steps. In tables you press
@@ -433,6 +432,11 @@ touchpad](#the-rotor-on-the-touchpad))
     second». A chart of the page that Grillo does not measure is still
     reached with Tab, and says «Grillo does not measure this chart». You leave with Esc, or if the
     foreground window changes.
+  - On the Mac it is for Activity Monitor ([grillo/mac/meter.py](../grillo/mac/meter.py)), with the same keys: the chart
+    is the one of the open tab. CPU: total, user and system. Memory: the pressure (the part of the memory that macOS
+    does not count as free) and the memory used. Disk and Network: the data per second and, with Tab, the operations or
+    the packets per second. The energy impact cannot be measured, and Grillo says so. The window GPU History
+    (Command+4) has each graphics card. Tested with macOS 15.
 - **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
   topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
   at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,
@@ -813,6 +817,8 @@ the length of the selection («Selection 0.02 seconds»). A small move is said w
 to sound different from the one before: hundredths, or milliseconds for the smallest. Grillo takes these
 numbers from the Start and End fields of the selection toolbar, so keep that toolbar visible. If a key changes
 nothing you can hear, Grillo stays silent. The length of the whole track is not available.
+On the Mac it is the same with Command instead of Control, and Command + Shift + Z to redo; Grillo finds the two
+fields only if Audacity is in English or Italian.
 
 **Grillo + P** says where you are in the program: «Cursor at 0:03.0, selection 2.0 seconds». Press it twice
 quickly for the start, the end and the length of the selection. It works in the programs that have a module for
@@ -851,9 +857,10 @@ about them. In the text fields, such as the name of a track, the letters you typ
 ## Programs without their own support
 
 Many classic Windows programs keep the focus on a control they draw themselves, a graph, a grid or a panel, and
-write what changes in a field or a label next to it. Windows does not say it, so for Grillo nothing happened.
+write what changes in a field or a label next to it. Windows does not say it, so for Grillo nothing happened. Some
+Mac apps do the same.
 
-**By itself.** On Windows, in a program that has no module of its own, after a key Grillo reads the text
+**By itself.** In a program that has no module of its own, after a key Grillo reads the text
 fields and the short labels of the window and says the part that changed: in a program that writes «Total: 0'23.01
 Current: 0'02.24 (9%)», after an arrow you hear «Current: 0'03.26, (14%)». It does so only when the focus says
 nothing by itself (a window, a pane, a control drawn by the program) and you are not in a field where you write: in
@@ -865,9 +872,10 @@ support» (`reader.watch_fields`, General category), on by default.
 **Grillo + Shift + P: follow an element.** Reach a field with object navigation (Grillo + Shift + the arrows), or
 stay on the focus, and press Grillo + Shift + P: Grillo says «Following …» and remembers it for that program. From
 then on, after each key, if that element changed Grillo says it, also where the focus speaks; and Grillo + P reads
-the elements you follow. Press Grillo + Shift + P on it again to stop. The element needs an identifier (an
-AutomationId): the classic Windows fields have it, other programs often; without it Grillo says «This element cannot
-be followed». In programs with their own support, like Audacity or mp3DirectCut, Grillo already knows what to say,
+the elements you follow. Press Grillo + Shift + P on it again to stop. On Windows the element needs an
+identifier (an AutomationId): the classic Windows fields have it, other programs often; without it Grillo says «This
+element cannot be followed». On the Mac an element without an identifier is found again by its place in the window: if
+the app moves it, follow it again. In programs with their own support, like Audacity or mp3DirectCut, Grillo already knows what to say,
 and it tells you so. The elements you follow are in `followed.json`, next to the settings.
 
 ## Braille display

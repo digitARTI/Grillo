@@ -48,8 +48,8 @@ causato: rileggi un diario prima di mandarlo a qualcuno ([configurazione.md](con
 
 ## Che cosa può fare l'assistente
 
-L'assistente è facoltativo. Può aprire programmi, scrivere, cliccare e, dopo una conferma, eseguire comandi PowerShell, che
-si possono spegnere nelle impostazioni. Chiede prima di inviare, eliminare, pagare, installare, chiudere programmi o
+L'assistente è facoltativo. Può aprire programmi, scrivere, cliccare e, dopo una conferma, eseguire comandi PowerShell (sul
+Mac comandi della shell, in un [recinto](assistente.md#i-comandi-della-shell-sul-mac)), che si possono spegnere nelle impostazioni. Chiede prima di inviare, eliminare, pagare, installare, chiudere programmi o
 spegnere il PC.
 
 **Le conferme non prendono tutto.** Un pulsante il cui nome dice una cosa innocua non chiede, e un testo in una pagina o in un'email può ingannare

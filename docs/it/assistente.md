@@ -100,8 +100,13 @@ ad allora Grillo+V risponde che si sta preparando. Senza classificatore i comand
 senza decisore sceglie il cervello. Se manca un modello e nessuno l'ha chiesto, il menu di Grillo ha «Scarica i modelli
 mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impostazioni, le scarica faster-whisper come
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
-[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac non cambia niente: l'assistente è acceso, e la
-prima volta scarica Whisper e Kokoro.
+[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac è lo stesso, con la
+stessa voce nel menu. Anche lì l'assistente è spento finché non lo accendi: nella procedura guidata (Grillo + N) scrivi
+la chiave del servizio e spunta «Usa anche l'assistente», oppure accendi «Avvia l'assistente» nelle impostazioni,
+categoria Generale. Non serve riavviare Grillo, ma la prima volta l'assistente non parte subito: prima va scaricato
+Whisper, il modello che capisce la voce. Se alla fine della procedura guidata la casella è selezionata, Grillo dice
+quanti megabyte servono e li scarica. Che cosa manca lo dice una volta sola, non a ogni avvio. Chi usava già Grillo sul
+Mac fino alla 0.2.22, e non ha mai toccato l'impostazione, lo ritrova acceso.
 
 ## La conversazione
 
@@ -145,7 +150,7 @@ Le parole che chiudono e fermano sono nella lingua di Grillo ([grillo/languages]
 avvia.bat
 ```
 
-Su Windows usa i modelli già sul PC e non scarica Whisper o Kokoro da solo: avvia una volta Grillo intero e accendi
+Usa i modelli già sul computer e non scarica Whisper o Kokoro da solo: avvia una volta Grillo intero e accendi
 l'assistente.
 
 Si usa così:
@@ -202,7 +207,7 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
 - **Cliccare pulsanti o link come Invia, Elimina, Paga, Conferma ordine, Sposta nel cestino, Pubblica, Installa, Consenti, Esci, o la X che chiude una finestra, Apri in Esplora file, o un programma scaricato**: **sì**
 - **Cliccare un pulsante, un link o una voce di menu senza nome, che potrebbe essere qualsiasi cosa, o OK (Continua, Procedi) in un dialogo che chiede di eliminare, sostituire, perdere modifiche, inviare, pagare o disinstallare**: **sì**. Anche Invio e Spazio su di loro chiedono, e la conferma dice la domanda del dialogo. I dialoghi si riconoscono sul Mac e, su Windows, quelli standard: non ancora quelli di WPF, WinForms e delle app dello Store
-- **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» spento, Invio in un terminale è rifiutato. Tab e Invio nella stessa chiamata sono sempre rifiutati: l'assistente deve prima vedere dove finisce il focus
+- **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» (sul Mac «Permetti i comandi della shell») spento, Invio in un terminale è rifiutato. Tab e Invio nella stessa chiamata sono sempre rifiutati: l'assistente deve prima vedere dove finisce il focus
 - **Scrivere il percorso di un altro computer (`\\server\...`)**: **sì**
 - **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio) o dopo un indirizzo web che chiederebbe conferma, Invio o spazio su un pulsante o un link come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
 - **Cercare file nelle cartelle utente**: no (in una cartella su un altro computer: **sì**)
@@ -214,6 +219,37 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 - **Chiudere programmi (in modo ordinato: se c'è da salvare, il programma lo chiede)**: **sì**
 - **Spegnere, riavviare, sospendere**: **sì**
 - **Comandi PowerShell**: **sì** (si spengono dalle impostazioni, «Permetti i comandi PowerShell»)
+- **Comandi della shell, sul Mac**: **sì**, sempre, e girano in un recinto di macOS (si spengono dalle impostazioni,
+  «Permetti i comandi della shell»)
+
+### I comandi della shell sul Mac
+
+Sul Mac l'assistente può eseguire un comando della shell (zsh), come PowerShell su Windows. **Ogni comando chiede
+conferma**, e la domanda legge il comando intero, con i segni a parole: `a > b` è «a spazio maggiore spazio b». Una
+lettera fuori dall'alfabeto della lingua di Grillo viene nominata, come in un indirizzo che somiglia soltanto a quello
+vero; le lettere accentate italiane sono nominate dopo la loro parola: «perché con e accento acuto». **Il sì vale solo
+quando la domanda è stata letta fino in fondo**; il no, o Esc, vale subito. Se zittisci la voce a metà, premendo S la
+domanda si rilegge dall'inizio. La barra braille mostra il comando com'è scritto. Prima del comando Grillo avvisa se può
+cancellare file, scaricare ed eseguire qualcosa, cambiare impostazioni, chiudere programmi o eseguire un file. L'avviso
+non riconosce tutto: ascolta il comando.
+
+Il comando gira in un recinto di macOS, che vale anche per i programmi che avvia. Dal recinto non può:
+- diventare amministratore (`sudo`), né usare `ps` e `top`;
+- comandare altre app, aprirle, leggere lo schermo, premere tasti o usare gli appunti;
+- leggere il portachiavi e il `.env` di Grillo;
+- cambiare Grillo, le sue impostazioni, il suo Python e le librerie che carica, o i file che partono da soli più tardi
+  (`LaunchAgents`, `.zshrc` e gli altri file delle shell, `.ssh`), anche passando per i collegamenti che ci portano.
+  Questo elenco non può essere completo: se il tuo `.zshrc` carica un tuo file da un altro posto, un comando può
+  cambiarlo.
+
+Un comando dura al massimo 60 secondi, poi quello che ha avviato viene chiuso, anche se intanto Grillo è caduto. Se
+qualcosa non si lascia chiudere, Grillo dice che il comando non è finito. Comandi oltre 1000 caratteri o con caratteri
+invisibili sono rifiutati, perché a voce non si possono giudicare. Se macOS non avvia il recinto, nessun comando parte.
+
+**Il recinto non protegge i tuoi file e la rete**: dopo il tuo sì un comando può cancellare i tuoi documenti o mandarli
+in internet, come su Windows. Può anche lasciare un file che fa danni se poi lo apri tu. Le chiavi dei servizi restano
+fuori dall'ambiente dei processi di Grillo, dove un comando potrebbe leggerle; una chiave che esporti nella tua shell
+resta invece nell'ambiente degli altri programmi avviati da lì.
 
 Per aggiungere uno strumento basta una funzione con `@tool` in [grillo/tools.py](../../grillo/tools.py).
 
