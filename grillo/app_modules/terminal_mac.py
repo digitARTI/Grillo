@@ -18,6 +18,7 @@ log = logging.getLogger("grillo.console")
 _TEXT_AREA = "AXTextArea"
 _LINE = 1000     # characters of the line of the cursor shown in braille, on each side of it
 OPEN_CALM = 0.4  # seconds without changes after which a line without its line break is said: a question
+QUICK = 0.3      # seconds after a key such as Tab in which it looks as often: what the key does must be seen before the letter
 ECHO_TURN = 0.004  # seconds between two looks while a letter typed is awaited (one takes 0.3 ms)
 NO_ANSWER = 2.0  # seconds without asking the Terminal anything, after it did not answer
 
@@ -35,6 +36,7 @@ class MacTerminalModule(ConsoleModule):
         self._ask_from = 0.0
         self._typed = Typed()
         self._echo = echo.Echo()
+        self._quick_until = 0.0
         self._in_text = False              # the focus is in a text area of the Terminal
         self._wake = threading.Event()     # a letter to look for
         self._read_at = self._changed_at = 0.0   # the last reading, the last change
@@ -66,6 +68,8 @@ class MacTerminalModule(ConsoleModule):
             self._echo.press(echo.RETURN, "", t)
         else:
             self._echo.other()
+            self._quick_until = t + QUICK
+            self._wake.set()
             return False
         self._wake.set()
         if vk == 0x0D:
@@ -80,7 +84,7 @@ class MacTerminalModule(ConsoleModule):
 
         at = 0.0
         while True:
-            if self._echo.waiting:
+            if self._echo.waiting or time.perf_counter() < self._quick_until:
                 time.sleep(ECHO_TURN)
             else:
                 self._wake.wait(TURN)
