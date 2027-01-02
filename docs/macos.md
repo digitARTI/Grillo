@@ -86,8 +86,18 @@ browser, with the same keys.
 
 - **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
+- **The charts of Activity Monitor** (Grillo + Shift + G): point by point, as those of Task Manager on Windows; see
+  [chart exploration](reader.md#keys-without-the-grillo-key).
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
   Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
+- **Reporting a problem** (Grillo + Shift + N, twice in a row to record; also in the Grillo menu), as on Windows: see
+  [How do I report a problem?](faq.md#how-do-i-report-a-problem). The file goes on the Desktop and in the clipboard, and
+  Command + V attaches it to a chat. It is prepared by a process of its own, which has the permissions of the program you
+  start Grillo from: without Accessibility the file says so, and the window is not read.
+- **Suggestions under a field**: in the address bar of Safari and in the search boxes of the pages, the up and down
+  arrows say the chosen suggestion while the focus stays in the field. Where the arrows move the focus out of the
+  field, as in System Settings, you hear where it went. The lists a
+  page makes with `<datalist>` say nothing in Safari: it does not tell which one is chosen.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
@@ -96,12 +106,12 @@ browser, with the same keys.
 ### Not yet in the Mac reader
 
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
-  N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
+  N, Shift + N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
 - Braille displays.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in
-Audacity (Grillo + P), LibreOffice through IAccessible2, and Java programs through their bridge.
+a screen reader, are Windows only. These are the position in Audacity (Grillo + P), LibreOffice through IAccessible2,
+and Java programs through their bridge.
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary
@@ -139,6 +149,10 @@ leave the Mac silent.
   the microphone. Grillo + N, "Guided setup", opens it again.
 - **The voice**: Piper, if its voice is on the disk, or one of the **Apple voices** of Grillo's language (Alice,
   Federica, Luca…). It is chosen in the guide or in the settings, Reader voice.
+- **Voices and models**: Grillo downloads what your settings need only when you ask, as on Windows: at the end of the
+  first guide if the assistant's box is ticked, after a change in the settings that needs it (it says how many
+  megabytes first), or with «Download the missing models…» in the Grillo menu. It works in the background and says when
+  it is ready. If something is missing and you did not ask for it, Grillo says so once. The details are in [assistant.md](assistant.md#the-assistants-models).
 - `python -m grillo --settings` opens the settings: in the Grillo that is running, or alone if Grillo is closed.
 - Grillo + N opens the Grillo menu, Grillo + 1 the window with the commands, Grillo + U says that on the Mac Grillo is
   updated from its source code.
@@ -173,7 +187,7 @@ Grillo says at start which one is missing and opens its page. After turning it o
 Mac only: `ax.py` (windows and controls with AXUIElement, the same kinds of control as UI Automation),
 `keyboard.py` (keys, text and clicks with Quartz events), `system.py` (apps, volume, lock, shutdown, Spotlight)
 and `permissions.py`. For the reader: `events.py` (the focus, the text and the notifications of the app in front),
-`keys.py` (the Grillo key and the keys heard), `web.py` (the web pages) and `vision_ocr.py` (the Apple OCR, which
+`keys.py` (the Grillo key and the keys heard), `diagnosis.py` and `report.py` (the Mac side of «Report a problem»), `web.py` (the web pages) and `vision_ocr.py` (the Apple OCR, which
 reads the picture at full Retina resolution and answers in points). On Windows nothing changes: the tools
 and the reader still call the same Windows functions.
 

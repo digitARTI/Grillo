@@ -4,6 +4,7 @@
 front is a fake, so these tests run everywhere."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,17 +75,44 @@ def test_the_first_press_is_never_double(r):
     assert r.channel.sent[0]["doppio"] is False
 
 
-def test_alone_or_on_the_mac_it_says_that_it_cannot(r, monkeypatch):
-    from grillo import reader
-
-    channel, r.channel = r.channel, None
+def test_alone_it_says_that_it_cannot(r):
+    r.channel = None
     r.report_problem()
     assert r.voice.spoken[-1] == "La segnalazione di un problema funziona solo quando Grillo è avviato normalmente"
-    r.channel = channel
+
+
+@pytest.fixture
+def mac(r, monkeypatch):
+    """The reader on the Mac, with the process 70 in front (r.signals.front changes it)."""
+    from grillo import reader
+
     monkeypatch.setattr(reader.platform, "MAC", True)
-    r.report_problem()
-    assert r.voice.spoken[-1] == "Sul Mac la segnalazione di un problema non è ancora disponibile"
-    assert channel.sent == []
+    for name in ("_foreground", "_window_pid"):
+        monkeypatch.setattr(reader, name, lambda *a: pytest.fail("a question to the app"))
+    r.signals = SimpleNamespace(front=70)
+    return r
+
+
+def test_on_the_mac_the_message_has_the_process_and_nothing_is_asked(mac):
+    """The number of a window means nothing in the process that collects, and asking it may wait for the app."""
+    mac.report_problem()
+    assert (mac.channel.sent[0]["modo"], mac.channel.sent[0]["hwnd"]) == ("tasto", 70)
+    assert mac.channel.sent[0]["elemento"]["nome"] == "<15 characters>"
+
+
+def test_on_the_mac_the_menu_reports_the_app_used_before_it(mac):
+    mac._note_window()
+    mac.signals.front, mac._last_element = 77, {"nome": "Segnala un problema", "tipo": 50011, "pid": 77}
+    mac._note_window()
+    mac._channel({"t": "segnala", "modo": "foto", "da": "supervisore", "richiesta": 3})
+    (msg,) = mac.channel.sent
+    assert (msg["hwnd"], msg["richiesta"], msg["elemento"]["classe"]) == (70, 3, "Edit")
+
+
+def test_on_the_mac_without_notifications_it_goes_all_the_same(mac):
+    mac.signals = None
+    mac.report_problem()
+    assert mac.channel.sent[0]["hwnd"] == 0
 
 
 def test_it_is_a_command_that_only_reads_and_not_on_the_secure_desktop():

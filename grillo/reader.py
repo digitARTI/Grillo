@@ -223,6 +223,12 @@ def _foreground() -> int:
     return user32.GetForegroundWindow()
 
 
+def _has_suggestions(d: dict) -> bool:
+    """True for a field that may have a list of suggestions below. On the Mac also a combo box: Safari keeps the focus
+    in it while the arrows walk its options; on Windows the browsers move the focus to them."""
+    return d.get("tipo") == _FIELD or platform.MAC and d.get("tipo") == _COMBO_BOX
+
+
 def _idle_ms() -> int:
     """Milliseconds since the last key, click or mouse movement of the user (anyone's: Windows keeps one)."""
     if not WINDOWS:
@@ -651,8 +657,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             except Exception:
                 log.exception("System meter")
             self._watch_turn(now)
-            if not platform.MAC:
-                self._note_window()
+            self._note_window()
             try:
                 ev = self._q.get(timeout=self._sleep(now))
             except queue.Empty:
@@ -819,7 +824,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self._read:
             return
         unit, when = self._read
-        if (unit == events.LINE and self._vk in (0x26, 0x28) and (self._last_element or {}).get("tipo") == _FIELD
+        if (unit == events.LINE and self._vk in (0x26, 0x28) and _has_suggestions(self._last_element or {})
                 and not self._more_lines(when)):
             # Up or down arrow in a one-line field: if there is a list of suggestions below, in a
             # moment the chosen item arrives (see _choice), and the field's line, which has not changed, is not needed.
@@ -1375,7 +1380,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._focus(d, now)
             return
         self._deferred = None
-        if self._vk in (0x26, 0x28) and d.get("tipo") == _FIELD and self._say_suggestion(d):
+        if self._vk in (0x26, 0x28) and _has_suggestions(d) and self._say_suggestion(d):
             return
         # Even if the element is the same: a browser window comes to the front after its focus
         # has already been announced, and the page must be hooked all the same.
@@ -2085,30 +2090,34 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
 
     def report_problem(self) -> None:
         """Only a message, with what is already known: the supervisor starts the process that asks the program."""
-        if platform.MAC:
-            self.voice.say(_("Reporting a problem is not available on the Mac yet"))
-            return
         if not self.channel:
             self.voice.say(_("Reporting a problem only works when Grillo is started normally"))
             return
         now = self.voice.origin or time.perf_counter()  # when the key was pressed: this may run late, and two presses would seem far apart
         double = now - self._report_asked < DOUBLE_PRESS
         self._report_asked = now
-        self._send_report("tasto", _foreground(), self._last_element, double)
+        self._send_report("tasto", self._in_front(), self._last_element, double)
 
     def _send_report(self, mode: str, hwnd: int, element: dict | None, double: bool = False,
                      **more) -> None:
         self.channel.send({"t": "segnala", "a": "supervisore", "modo": mode, "doppio": double, "hwnd": int(hwnd or 0),
                            "elemento": element_card(element or {}), **more})
 
+    def _in_front(self) -> int:
+        """The window in front, for a report: nothing is asked of its program, which may be the problem to report. On the
+        Mac its process, from the notifications: a window has no number that the process that collects would know."""
+        if platform.MAC:
+            return self.signals.front if self.signals else 0
+        return _foreground()
+
     def _note_window(self) -> None:
         """At every turn of the loop, two calls that ask nothing to the program: the last window used that is not
         Grillo's own, for the menu («Report a problem» is about the window from before)."""
-        window = _foreground()
+        window = self._in_front()
         if window != self._front_seen:
             self._front_seen = window
             try:
-                self._in_use = bool(window and _window_pid(window) not in self.grillo_pids
+                self._in_use = bool(window and (window if platform.MAC else _window_pid(window)) not in self.grillo_pids
                                     and desktop.class_name(window) not in TRAY)
             except Exception:  # it has just closed
                 unexpected.note()

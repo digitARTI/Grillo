@@ -1541,6 +1541,14 @@ msgstr "Lingua di Grillo"
 
 #: grillo/settings.py
 msgid ""
+"Grillo measures CPU, memory, disk, network and GPU only while Activity Monitor is open. On: it "
+"measures always, so the history is there before you open it."
+msgstr ""
+"Grillo misura CPU, memoria, disco, rete e GPU solo mentre Monitoraggio Attività è aperto. Acceso:"
+" misura sempre, così la cronologia c'è già prima di aprirlo."
+
+#: grillo/settings.py
+msgid ""
 "Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. On: it "
 "measures always, so the history is there before you open it."
 msgstr ""
@@ -1941,6 +1949,14 @@ msgstr ""
 "Non riesco a scrivere in {folder}. Chiudi Grillo e gli altri programmi che usano quella cartella,"
 " poi riprova."
 
+#: grillo/aggiorna.py
+msgid ""
+"I cannot write on the disk, maybe it is full: if the update does not work, I may not go back to "
+"the previous version by myself. Free some space and restart Grillo."
+msgstr ""
+"Non riesco a scrivere sul disco, forse è pieno: se l'aggiornamento non funziona, potrei non "
+"tornare da solo alla versione precedente. Libera un po' di spazio e riavvia Grillo."
+
 #: grillo/model_download.py
 msgid "I cannot write the models on the disk."
 msgstr "Non riesco a scrivere i modelli sul disco."
@@ -1964,6 +1980,14 @@ msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
 msgstr "Non sono riuscito a tornare alla versione precedente."
+
+#: grillo/aggiorna.py grillo/updater.py
+msgid ""
+"I could not go back to the previous version. If the disk is full, free some space and restart "
+"Grillo."
+msgstr ""
+"Non sono riuscito a tornare alla versione precedente. Se il disco è pieno, libera un po' di "
+"spazio e riavvia Grillo."
 
 #: grillo/updater.py
 msgid "I could not open the installer."
@@ -2133,6 +2157,17 @@ msgstr[1] "Importate {n} impostazioni"
 msgid "Imported: {names}"
 msgstr "Importate: {names}"
 
+#: grillo/commands.py
+msgid ""
+"In Activity Monitor, explores the chart of the open tab point by point: the value of each second,"
+" the highest and lowest, the trend. Grillo measures the values itself while Activity Monitor is "
+"open. Escape leaves. All its keys are in the topic \"Chart exploration, without the Grillo key\"."
+msgstr ""
+"In Monitoraggio Attività, esplora punto per punto il grafico della scheda aperta: il valore di "
+"ogni secondo, il più alto e il più basso, l'andamento. Grillo misura i valori da sé mentre "
+"Monitoraggio Attività è aperto. Esc esce. Tutti i suoi tasti sono nell'argomento \"Esplorazione "
+"dei grafici, senza tasto Grillo\"."
+
 #: grillo/settings.py
 msgid ""
 "In a conversation, without headphones the microphone does not listen while Grillo speaks, so that"
@@ -2180,14 +2215,6 @@ msgid ""
 msgstr ""
 "In un programma che disegna da sé i suoi controlli, dopo un tasto Grillo dice cosa è cambiato nei"
 " testi accanto (una posizione, un totale, uno stato), quando il focus da solo non dice nulla."
-
-#: grillo/settings.py
-msgid ""
-"In a web page, a text marked in another language is read by a voice of that language, if there is"
-" one."
-msgstr ""
-"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
-"c'è."
 
 #: grillo/settings.py
 msgid ""
@@ -2518,6 +2545,14 @@ msgstr "Intanto nella finestra è cambiato qualcosa."
 #: grillo/settings.py
 msgid "Measure the system charts always"
 msgstr "Misura sempre i grafici di sistema"
+
+#: grillo/app_modules/activity_monitor.py
+msgid "Memory pressure"
+msgstr "Pressione sulla memoria"
+
+#: grillo/app_modules/activity_monitor.py
+msgid "Memory used"
+msgstr "Memoria utilizzata"
 
 #: grillo/settings.py
 msgid "Message timeout (seconds)"
@@ -3130,7 +3165,7 @@ msgstr "Comandi del lettore, con il tasto Grillo premuto."
 msgid "Reader voice"
 msgstr "Voce del lettore"
 
-#: grillo/app_modules/taskmgr.py grillo/commands.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py grillo/commands.py
 msgid "Reading"
 msgstr "Lettura"
 
@@ -3189,7 +3224,7 @@ msgstr "Ricevi i messaggi destinati a JAWS"
 msgid "Receive the messages meant for NVDA"
 msgstr "Ricevi i messaggi destinati a NVDA"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Receiving"
 msgstr "Ricezione"
 
@@ -3263,6 +3298,10 @@ msgid "Report saved in Documents. The file is called {name}."
 msgstr "Segnalazione salvata in Documenti. Il file si chiama {name}."
 
 #: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Comando più V."
+
+#: grillo/reporting.py
 msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
 msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Control più V."
 
@@ -3270,6 +3309,10 @@ msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Co
 #, python-brace-format
 msgid "Report saved in Grillo's folder. The file is called {name}."
 msgstr "Segnalazione salvata nella cartella di Grillo. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata nella cartella di Grillo. Per inviarla, apri la chat e premi Comando più V."
 
 #: grillo/reporting.py
 msgid "Report saved in Grillo's folder. To send it, open the chat and press Control plus V."
@@ -3281,12 +3324,18 @@ msgid "Report saved on the Desktop. The file is called {name}."
 msgstr "Segnalazione salvata sul Desktop. Il file si chiama {name}."
 
 #: grillo/reporting.py
+#, python-brace-format
+msgctxt "Mac"
+msgid "Report saved on the Desktop. The file is called {name}."
+msgstr "Segnalazione salvata sulla Scrivania. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata sulla Scrivania. Per inviarla, apri la chat e premi Comando più V."
+
+#: grillo/reporting.py
 msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
 msgstr "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V."
-
-#: grillo/reader.py
-msgid "Reporting a problem is not available on the Mac yet"
-msgstr "Sul Mac la segnalazione di un problema non è ancora disponibile"
 
 #: grillo/reader.py
 msgid "Reporting a problem only works when Grillo is started normally"
@@ -3401,6 +3450,18 @@ msgstr "Salva la cronologia delle conversazioni"
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
 msgstr "Salva un file con le impostazioni, senza le chiavi"
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Command plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
+msgstr ""
+"Salva sulla Scrivania un file con ciò che Grillo sa del programma in cui sei, pronto da incollare"
+" in una chat con Comando più V. Premuto due volte di seguito, registra: rifai quello che non "
+"funziona, poi premilo ancora una volta. Di norma il file non contiene ciò che è sullo schermo né "
+"i tasti che premi, ma dagli un'occhiata prima di inviarlo."
 
 #: grillo/commands.py
 msgid ""
@@ -3540,7 +3601,7 @@ msgstr "Invia"
 msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Sending"
 msgstr "Invio"
 
@@ -3890,6 +3951,10 @@ msgstr "Riassumo"
 msgid "Sunday"
 msgstr "domenica"
 
+#: grillo/app_modules/activity_monitor.py
+msgid "System"
+msgstr "Sistema"
+
 #: grillo/commands.py
 msgid "Tab, Shift plus Tab"
 msgstr "Tab, Maiuscolo più Tab"
@@ -4170,6 +4235,14 @@ msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
 #, python-brace-format
 msgid "The file cannot be read: {error}"
 msgstr "Il file non si legge: {error}"
+
+#: grillo/certificates.py
+msgid ""
+"The identity of the site could not be verified: the certificates of this computer are missing or "
+"out of date, or something on the network is in the middle."
+msgstr ""
+"Non riesco a verificare l'identità del sito: i certificati di questo computer mancano o sono vecchi, oppure qualcosa "
+"nella rete si è messo in mezzo."
 
 #: grillo/apply_pending.py
 msgid "The installed version cannot be read"
@@ -4703,6 +4776,10 @@ msgstr ""
 msgid "Too long to spell"
 msgstr "Troppo lungo da compitare"
 
+#: grillo/app_modules/activity_monitor.py
+msgid "Total"
+msgstr "Totale"
+
 #: grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Total {duration}"
@@ -4908,6 +4985,10 @@ msgstr ""
 "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più"
 " veloce (misurato il 18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con pochi, il "
 "resto del processore resta all'app che si sta leggendo."
+
+#: grillo/app_modules/activity_monitor.py
+msgid "User"
+msgstr "Utente"
 
 #: grillo/settings.py
 #, python-brace-format
@@ -5116,6 +5197,15 @@ msgstr ""
 "Dove parlano il lettore e l'assistente: per esempio le cuffie, mentre gli altri suoni restano "
 "sulle casse. Predefinita: quella di Windows. Se è staccata, si usa quella predefinita di Windows."
 
+#: grillo/reporting.py
+#, python-brace-format
+msgid ""
+"While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is "
+"called {name}."
+msgstr ""
+"Mentre Grillo si chiudeva ho salvato la segnalazione nella cartella {folder}, dentro quella di Grillo. Il file si chiama "
+"{name}."
+
 #: grillo/settings.py
 msgid "Whisper model"
 msgstr "Modello Whisper"
@@ -5196,7 +5286,7 @@ msgstr "Scrivi a Grillo"
 msgid "Write to Grillo and press Enter"
 msgstr "Scrivi a Grillo e premi Invio"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Writing"
 msgstr "Scrittura"
 
@@ -5590,6 +5680,10 @@ msgstr "punto esclamativo"
 #: grillo/braille_presentation.py grillo/reader_text.py
 msgid "expanded"
 msgstr "espanso"
+
+#: grillo/commands.py
+msgid "explores the Activity Monitor chart point by point"
+msgstr "esplora punto per punto il grafico di Monitoraggio Attività"
 
 #: grillo/commands.py
 msgid "explores the Task Manager chart point by point"
@@ -6925,6 +7019,16 @@ msgstr "{name}, titolo"
 msgid "{name}, heading level {level}"
 msgstr "{name}, titolo di livello {level}"
 
+#: grillo/app_modules/activity_monitor.py
+#, python-brace-format
+msgid "{name}, operations"
+msgstr "{name}, operazioni"
+
+#: grillo/app_modules/activity_monitor.py
+#, python-brace-format
+msgid "{name}, packets"
+msgstr "{name}, pacchetti"
+
 #: grillo/web.py
 #, python-brace-format
 msgid "{name}, table, {n} row, 1 column"
@@ -6994,6 +7098,11 @@ msgid "{n} more line above"
 msgid_plural "{n} more lines above"
 msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
+
+#: grillo/chart.py
+#, python-brace-format
+msgid "{n} per second"
+msgstr "{n} al secondo"
 
 #: grillo/chart.py
 #, python-brace-format

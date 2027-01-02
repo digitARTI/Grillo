@@ -70,6 +70,7 @@ def reset_touchpad() -> None:
 class Child:
     guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
     handed_over = False
+    turned_off = False   # give_up because the person turned it off (stop()), and it had not fallen before
 
     def __init__(self, who: str):
         self.who = who
@@ -126,20 +127,39 @@ class Supervisor:
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
-        # «Report a problem» (Windows only)
+        # «Report a problem»
         self.reporter = reporting.Reporter(self._say, self._start_report, time.monotonic)
         # The models and voices asked for, downloaded in the background (Windows only).
         self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
             open_installer=self._open_installer, may_install=self._may_install,
-            wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
+            wanted_voices=self._wanted_voices)
 
     def _healthy(self) -> bool:
-        # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
-        # is not a broken update.
-        return not any(f.give_up for who, f in self.children.items() if who != "assistente") and (
-            "nucleo" not in self.processes or self.core_ready.is_set())
+        if self._gave_up():
+            return False
+        if "nucleo" not in self.processes or self.core_ready.is_set():
+            return True
+        # Never ready: a broken update, unless it was turned off while it was starting.
+        f = self.children.get("nucleo")
+        return f is not None and f.turned_off
+
+    def _gave_up(self) -> bool:
+        """A process that an update must not break kept falling. Not the assistant: it may fall for its own reasons
+        (microphone, service off). Nor what the person turned off."""
+        return any(f.give_up and not f.turned_off for who, f in self.children.items() if who != "assistente")
+
+    def _notice_holds(self) -> bool:
+        """Whether what avvio.py gave to say is still true: «Grillo is updated» is not, when the reader or the interface
+        gave up or the previous version is about to come back. grillo.vecchia tells that notice from «I put the previous
+        version back», after which there is none."""
+        root = aggiorna._root()
+        if not (root / "grillo.vecchia").is_dir():
+            return True
+        # A mark from before this start: what there is to say is that it could not go back.
+        going_back = aggiorna.marked_failed(root) and not self.updater.failed_before_start
+        return not (self._gave_up() or going_back)
 
     @staticmethod
     def restart_environment(environment=None) -> dict:
@@ -570,7 +590,7 @@ class Supervisor:
                 self.children[who] = Child(who)
                 self.start(who)
             return
-        f.give_up = False
+        f.give_up = f.turned_off = False
         f.starts.clear()
         if f.process and f.process.poll() is None:
             if sys.platform == "darwin":
@@ -585,7 +605,9 @@ class Supervisor:
             f = self.children.get(who)
             if f is None or f.process is None:
                 return
-            f.give_up, f.restart_pending = True, False
+            # One that had fallen, also if the check round has not seen it yet, counts as one that gave up (_healthy).
+            fell = len(f.starts) > 1 or (f.process.poll() is not None and not f.restart_pending)
+            f.give_up, f.turned_off, f.restart_pending = True, not fell, False
             self._stop(f)
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
@@ -644,8 +666,7 @@ class Supervisor:
         elif t == "aggiorna":
             threading.Thread(target=self.updater.request, name="aggiorna", daemon=True).start()
         elif t == "scarica_modelli":
-            if sys.platform == "win32":
-                threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
+            threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
         elif t == "torna_indietro":
             threading.Thread(target=self.updater.back, name="indietro", daemon=True).start()
         elif t == "ferma":
@@ -660,7 +681,7 @@ class Supervisor:
         """«Report a problem». From the reader (the key, or its answer to the menu) with the window and the element; from
         the menu without: the reader is asked, which knows the last window used before the menu."""
         mode, hwnd, element, double = msg.get("modo"), msg.get("hwnd"), msg.get("elemento"), msg.get("doppio", False)
-        if sys.platform != "win32" or mode not in ("tasto", "foto", "registra"):
+        if sys.platform not in ("win32", "darwin") or mode not in ("tasto", "foto", "registra"):
             return
         if since == "interfaccia" and mode != "tasto":
             number = self.reporter.asked("record" if mode == "registra" else "photo")
@@ -679,6 +700,7 @@ class Supervisor:
         environment = {k: v for k, v in os.environ.items() if k != channel.ENVIRONMENT}
         process = subprocess.Popen(command, cwd=ROOT, env=environment,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   start_new_session=sys.platform != "win32",  # Control+C in Terminal: it must save
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         process.stdin.write(json.dumps({**request, "processes": self.state()}).encode() + b"\n")
         process.stdin.flush()
@@ -738,7 +760,7 @@ class Supervisor:
         return True
 
     def _settings_changed(self, keys: set[str]) -> None:
-        if sys.platform == "win32" and keys & MODEL_KEYS:
+        if keys & MODEL_KEYS:
             threading.Thread(target=self._models_wanted, args=(keys,), name="modelli-richiesti", daemon=True).start()
         if "reader.secure_desktop" in keys:
             settings.SETTINGS.reload()
@@ -777,7 +799,7 @@ class Supervisor:
         which would otherwise say the models are missing). The request kept from before is first cut to what the
         settings use now: they may have changed while Grillo was closed (the assistant turned off, a reinstall
         without boxes, a policy), and nobody wants those megabytes any more."""
-        if sys.platform != "win32" or self.exit.is_set():
+        if self.exit.is_set():
             return
         try:
             self.fetcher.limit(self.fetcher.wanted())
@@ -809,7 +831,8 @@ class Supervisor:
             self.fetcher.tell_what_is_missing()
 
     def _models_asked(self) -> None:
-        """From the Grillo menu, "Download the missing models" (confirmed there): everything the settings use."""
+        """From the Grillo menu, "Download the missing models" (confirmed there), or the first-run guide:
+        everything the settings use."""
         settings.SETTINGS.reload()
         self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
 
@@ -895,8 +918,12 @@ class Supervisor:
                 self._settings_from_signal()
             self._start_models()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
-            if self._notice:
+            if self._notice and self._notice_holds():
                 self._say(self._notice)
+                if self.updater.failed_before_start and self.core_ready.is_set():
+                    self.updater.not_back_said = True   # it was this notice, and the reader was there to say it
+            if saved := reporting.saved_while_closing():
+                self._say(saved)
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()

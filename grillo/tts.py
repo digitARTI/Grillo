@@ -7,7 +7,6 @@ import queue
 import re
 import threading
 import time
-import urllib.request
 
 import numpy as np
 import sounddevice as sd
@@ -21,7 +20,6 @@ from .languages import is_voice_language, profile
 log = logging.getLogger("grillo.tts")
 
 from .model_urls import KOKORO_MODEL as _KOKORO_MODEL  # noqa: E402
-from .model_urls import KOKORO_URL as _KOKORO_URL  # noqa: E402
 from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
 
 def _sentences(text: str) -> list[str]:
@@ -175,21 +173,13 @@ class Speaker:
         # phonemizer warns at every English word that it removes the language markers: this is intended (see below)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
         found = model_files.find("kokoro")   # in the install, or in the user's data
-        if found is None and model_files.downloaded_on_request():
+        if found is None:
             # No downloading here, as for Piper: the supervisor downloads it, checked, when the person asks for it.
             log.warning("Kokoro is missing in %s: download it with Download the missing models, in the Grillo menu",
                         ", ".join(map(str, model_files.folders())))
             return
-        folder = found / "kokoro" if found is not None else CONFIG.models_dir / "kokoro"
+        folder = found / "kokoro"
         try:
-            folder.mkdir(parents=True, exist_ok=True)
-            for name in (_KOKORO_MODEL, _KOKORO_VOICES):
-                path = folder / name
-                if not path.exists():
-                    log.info("Downloading %s...", name)
-                    part = path.with_name(name + ".part")  # an interrupted download does not leave a broken file
-                    urllib.request.urlretrieve(_KOKORO_URL.format(name=name), part)
-                    part.replace(path)
             self._kokoro = Kokoro(str(folder / _KOKORO_MODEL), str(folder / _KOKORO_VOICES))
             self._kokoro_audio("Pronto.")  # the first run is slow: better at startup than at the first answer
         except Exception as e:

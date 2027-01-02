@@ -37,3 +37,5 @@ grillo.lock
 reader.lock
 reader.heartbeat
 reader.heartbeat.*
+# The reports saved there when the Desktop and Documents are denied (macOS)
+/segnalazioni/

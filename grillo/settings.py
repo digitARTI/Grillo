@@ -269,6 +269,8 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
            "those messages. If JAWS is installed or running, Grillo steps aside."), process="lettore",
         windows_only=True)
     add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
+        N_("Grillo measures CPU, memory, disk, network and GPU only while Activity Monitor is open. "
+           "On: it measures always, so the history is there before you open it.") if platform == "darwin" else
         N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
            "On: it measures always, so the history is there before you open it."), process="lettore",
         immediately=True)
@@ -331,12 +333,11 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.voice_by_language", "si_no", False, N_("Change voice according to the language of the page"),
         "voce_lettore",
         N_("In a web page, a text marked in another language is read by a voice of that language, if there is one. "
-           "With Piper, Grillo offers to download the voice of the other language.") if windows else
-        N_("In a web page, a text marked in another language is read by a voice of that language, if there is one."),
+           "With Piper, Grillo offers to download the voice of the other language."),
         process="lettore", immediately=True)
     add("reader.voice_by_language_download", "si_no", True, N_("Download the Piper voice of the other language"),
         "voce_lettore", N_("With Piper, for the pages in Italian or English. Without it, a voice of the system is used, "
-                           "if there is one."), process="lettore", immediately=True, advanced=True, windows_only=True)
+                           "if there is one."), process="lettore", immediately=True, advanced=True)
     add("reader.english_words", "si_no", True, N_("Pronounce common English words correctly"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "

@@ -34,7 +34,6 @@ log = logging.getLogger("grillo.ui")
 
 HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(HINT) where it is shown
 
-# Windows only, like the command (reader.py, report_problem).
 REPORT_ITEMS = [("segnala", N_("Report a &problem")), ("registra", N_("Record a problem"))]
 # (key, text in the menu, to translate with _() when shown): the icon menu and the Grillo+N one are the same list.
 MENU_ITEMS = [
@@ -44,11 +43,10 @@ MENU_ITEMS = [
     ("cronologia", N_("Conversation &history…")),
     ("overlay", N_("Show the &overlay")),
     ("voce", N_("Pause &voice")),
-    *(REPORT_ITEMS if sys.platform == "win32" else []),
+    *(REPORT_ITEMS if sys.platform in ("win32", "darwin") else []),
     ("diagnostica", N_("Diagnosti&cs…")),
     ("guida", N_("&Guided setup…")),
-    # Windows only: the Mac downloads its models as before.
-    *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
+    ("modelli", N_("Download the &missing models…")),
     # Windows only: on the Mac the update and the way back are not there yet.
     *([("aggiorna", N_("&Update Grillo")),
        ("indietro", N_("Go &back to the previous version"))] if sys.platform == "win32" else []),
