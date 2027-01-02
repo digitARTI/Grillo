@@ -92,6 +92,10 @@ browser, with the same keys.
   [How do I report a problem?](faq.md#how-do-i-report-a-problem). The file goes on the Desktop and in the clipboard, and
   Command + V attaches it to a chat. It is prepared by a process of its own, which has the permissions of the program you
   start Grillo from: without Accessibility the file says so, and the window is not read.
+- **Suggestions under a field**: in the address bar of Safari and in the search boxes of the pages, the up and down
+  arrows say the chosen suggestion while the focus stays in the field. Where the arrows move the focus out of the
+  field, as in System Settings, you hear where it went. The lists a
+  page makes with `<datalist>` say nothing in Safari: it does not tell which one is chosen.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at

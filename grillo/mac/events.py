@@ -12,8 +12,7 @@ and answers as grillo/events.py on Windows, so reader.py works the same on both 
   AXStringForRange), with AXValue when an app does not have them. macOS counts the characters in UTF-16 units,
   Python in code points: the positions given back are Python's.
 
-What macOS does not have here gives the empty answer of Windows: no formatting runs, no column header, no
-suggestion lists, no status bar.
+What macOS does not have here gives the empty answer of Windows: no formatting runs.
 
 - Signals and Announcements: an AXObserver on the app in front, on a thread with its own run loop (the callback only
   queues); the notifications are read on another thread, as events.Signals does. When another app comes in front
@@ -515,9 +514,54 @@ def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
     return []
 
 
+_TABLE_ROLES = {"AXTable", "AXOutline", "AXGrid"}
+_CELL_LEVELS = 15  # how far up from the focus its cell and its table are looked for
+
+
+def _column_header_here() -> str:
+    el, cell, table = _focused(), None, None
+    for _level in range(_CELL_LEVELS):
+        role, parent = ax.attrs(el, ["AXRole", "AXParent"]) if el is not None else (None, None)
+        if role is None or role in _WINDOW_ROLES:
+            return ""
+        if cell is not None and role in _TABLE_ROLES:
+            table = el
+            break
+        if cell is None and role == "AXCell":
+            cell = el
+        el = parent
+    if table is None:
+        return ""
+    heads = ax.answer(table, "AXColumnHeaderUIElements") or ax.attr(ax.attr(table, "AXHeader"), "AXChildren") or []
+    column, place = _column(cell)
+    above = None
+    for head in heads:
+        if ax.same(head, cell):
+            return ""
+        columns, frame = _column(head)
+        if column and columns:
+            if columns[0] <= column[0] < sum(columns):
+                return _header_text(head)
+        elif above is None and place and frame and frame[0] <= (place[0] + place[2]) / 2 < frame[2]:
+            above = head  # AppKit's headers do not say their column: the one above the cell
+    return _header_text(above) if above is not None else ""
+
+
+def _column(el) -> tuple[tuple[int, int] | None, tuple[int, int, int, int] | None]:
+    """The columns an element covers (the first, how many), if it says them, and its frame."""
+    columns, position, extent = ax.attrs(el, ["AXColumnIndexRange", "AXPosition", "AXSize"])
+    return ax.text_range(columns), ax.frame(position, extent)
+
+
+def _header_text(head) -> str:
+    title, description, value = ax.attrs(head, ["AXTitle", "AXDescription", "AXValue"])
+    name = ax.text(title) or ax.text(description) or ax.text(value) or " ".join(_texts_inside(head, _ROW_DEPTH))
+    return " ".join(name.split())
+
+
 def column_header() -> str:
-    """The column header of the cell with the focus: not read on macOS yet."""
-    return ""
+    """The column header of the cell with the focus; "" if it is not a cell of a table or has none."""
+    return _ask(_column_header_here, "")
 
 
 def _from_cursor_here(limit: int = 30000) -> str | None:
@@ -588,9 +632,38 @@ def document_text(limit: int = 12000) -> str | None:
     return _ask(lambda: _document_text_here(limit), None, asker=_background)  # asked behind the reader
 
 
+def _suggestion_here() -> dict | None:
+    el = _focused()
+    if el is None or ax.attr(el, "AXRole") not in _FIELD_ROLES:
+        return None
+    active = ax.answer(el, "AXActiveElement")  # the option of a page (aria-activedescendant)
+    if active is not None and not ax.same(active, el):
+        return describe(active)
+    # Linked to a field there can also be the table that it filters, with a selected row of its own: only a list counts.
+    lists = [*(ax.answer(el, "AXSharedFocusElements") or []),
+             *(x for x in ax.answer(el, "AXLinkedUIElements") or [] if ax.attr(x, "AXRole") == "AXList")]
+    chosen = next((c for c in map(_chosen, lists[:4]) if c is not None), None)
+    if chosen is None:  # the address bar of Safari: the list is in a small window of its own, not linked to the field
+        for window in ax.answer(ax.app(ax.pid_of(el)), "AXWindows") or []:
+            if ax.attr(window, "AXRole") not in _WINDOW_ROLES:
+                inside = [window, *(ax.attr(window, "AXChildren") or [])[:5]]
+                chosen = next((c for c in map(_chosen, inside) if c is not None), None)
+            if chosen is not None:
+                break
+    return describe(chosen) if chosen is not None else None
+
+
+def _chosen(el):
+    """The selected item of a list, or None."""
+    if ax.attr(el, "AXRole") not in _SELECTING:
+        return None
+    return next(iter(ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren") or []), None)
+
+
 def suggestion() -> dict | None:
-    """The selected result of a list a field controls (Windows Search): none on macOS yet."""
-    return None
+    """The item chosen with the arrows in the list of suggestions of the field with the focus, which keeps the focus
+    (the address bar of Safari, the search boxes of the pages). None if there is none."""
+    return _ask(_suggestion_here, None)
 
 
 # --- object navigation: moving in the tree of elements without moving the focus ---
