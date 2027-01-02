@@ -10,7 +10,7 @@ import time
 from . import Module
 from .. import echo
 from ..mac.terminal import MODIFIERS, Typed
-from .console import CALM, ECHO_TURN, LAST_ONES, MAX_WAIT, NO_ANSWER, TURN, ConsoleModule, overflow
+from .console import CALM, ECHO_TURN, LAST_ONES, MAX_WAIT, NO_ANSWER, QUICK, TURN, ConsoleModule, overflow
 
 log = logging.getLogger("grillo.console")
 
@@ -60,6 +60,8 @@ class MacTerminalModule(ConsoleModule):
             self._echo.press(echo.RETURN, "", t)
         else:
             self._echo.other()
+            self._quick_until = t + QUICK
+            self._wake.set()
             return False
         self._wake.set()
         if vk == 0x0D:
@@ -74,7 +76,7 @@ class MacTerminalModule(ConsoleModule):
 
         at = 0.0
         while True:
-            if self._echo.waiting:
+            if self._soon():
                 time.sleep(ECHO_TURN)
             else:
                 self._wake.wait(TURN)

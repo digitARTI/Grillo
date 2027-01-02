@@ -681,6 +681,19 @@ def test_the_thread_looks_often_only_while_a_letter_is_awaited(monkeypatch):
         assert jobs.get(timeout=1)[2][0][1] == c
         delays.append(time.perf_counter() - at)
     assert sorted(delays)[4] < 0.03
+    for _i in range(6):   # what Tab completes comes just before the next letter: it is seen before it all the same
+        time.sleep(0.07)
+        m.typed(0x09, "", time.perf_counter())
+        time.sleep(0.03)
+        t.text += "completato "
+        time.sleep(0.012)
+        m.typed(0x5A, "z", time.perf_counter())
+        t.text += "z"
+        assert jobs.get(timeout=1)[2][0][1] == "z"
+    time.sleep(terminal_mac.QUICK + 0.1)
+    looks.clear()
+    time.sleep(0.3)
+    assert len(looks) < 20
     m._element = None
 
 

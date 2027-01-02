@@ -484,3 +484,83 @@ def test_a_return_in_a_console_not_followed_lets_the_thread_rest(typing):
     assert typing.m._echo.waiting
     time.sleep(echo.LIMIT + 0.3)
     assert not typing.m._echo.waiting
+
+
+def test_what_tab_does_is_seen_before_the_letter_that_follows():
+    """The real thread. With a look every 50 ms the two came together, and the letter was not said."""
+    import time
+
+    jobs = queue.Queue()
+    m, c = console.ConsoleModule(SimpleNamespace(_q=jobs)), Conhost("C:\\> ", 200)
+    m._text_pattern = lambda element: c
+    m.on_focus(TERMINAL, 7)
+    time.sleep(0.15)
+    for _i in range(6):
+        m.typed(0x09, "", time.perf_counter())
+        time.sleep(0.03)
+        c.write("dir ")
+        time.sleep(0.012)
+        m.typed(0x5A, "z", time.perf_counter())
+        c.write("z")
+        assert [ch for _d, ch, _t in jobs.get(timeout=1)[2]] == ["z"]
+        time.sleep(0.03)
+    time.sleep(console.QUICK + 0.1)
+    asked = c.questions
+    time.sleep(0.3)
+    assert c.questions - asked < 20
+    m.released()
+
+
+class Element:
+    def __init__(self, rid=(), window=0, parent=None):
+        self.rid, self.CurrentNativeWindowHandle, self.parent = rid, window, parent
+
+    def GetRuntimeId(self):
+        return self.rid
+
+
+@pytest.mark.parametrize("request_, right, wrong", [
+    (("cursore", (42, 7)), Element((42, 7)), Element((42, 8))),
+    (("finestra", 7), Element(window=0, parent=Element(window=70)), Element(window=0, parent=Element(window=90))),
+])
+def test_only_the_console_that_was_asked_for_is_followed(monkeypatch, request_, right, wrong):
+    """The focus may have gone to another text before it is tried again."""
+    import grillo
+
+    focus = [None]
+    uia = SimpleNamespace(GetFocusedElement=lambda: focus[0],
+                          RawViewWalker=SimpleNamespace(GetParentElement=lambda e: e.parent))
+    fake = SimpleNamespace(uia=lambda: uia)
+    monkeypatch.setitem(__import__("sys").modules, "grillo.events", fake)
+    monkeypatch.setattr(grillo, "events", fake, raising=False)
+    roots = {70: 7, 90: 9}
+    monkeypatch.setattr(console.ctypes, "windll",
+                        SimpleNamespace(user32=SimpleNamespace(GetAncestor=lambda h, what: roots[h])), raising=False)
+    m = console.ConsoleModule(SimpleNamespace(_q=queue.Queue()))
+    m._wanted = request_
+    for focus[0] in (None, wrong):
+        with pytest.raises(LookupError):
+            m._focused_element()
+    focus[0] = right
+    assert m._focused_element() is right
+
+
+def test_the_wrong_element_is_a_failed_attempt(typing, monkeypatch):
+    m, c, other = typing.m, typing.c, Conhost("altro")
+    focus = [other]
+    m.released()
+    m.turn(typing.now[0])
+
+    def text_pattern(element):
+        if focus[0] is not c:
+            raise LookupError("the focus is elsewhere")
+        return c
+
+    monkeypatch.setattr(m, "_text_pattern", text_pattern)
+    typing.focus()
+    assert m._before is None and m._followed is None
+    focus[0] = c
+    typing.focus()
+    typing.press("p")
+    c.write("p")
+    assert typing.look() == ["p"]

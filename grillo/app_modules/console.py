@@ -13,6 +13,7 @@ what is typed (the password of ssh, of getpass), and it was read aloud.
 Above is the part that does not depend on Windows; the real module is ConsoleModule, further down.
 """
 
+import ctypes
 import logging
 import queue
 import threading
@@ -211,6 +212,18 @@ class BeforeCursor:
         return before + rest.GetText(echo.MOST).partition("\r\n")[0], len(before)
 
 
+def window_of(u, element) -> int:
+    """The top window of a UI Automation element, 0 if it is not known: an element may have no window of its own."""
+    for _level in range(20):
+        if not element:
+            break
+        hwnd = element.CurrentNativeWindowHandle
+        if hwnd:
+            return ctypes.windll.user32.GetAncestor(hwnd, 2)   # GA_ROOT
+        element = u.RawViewWalker.GetParentElement(element)
+    return 0
+
+
 def to_say(lines: list[str]) -> list[str]:
     """The lines to say, without the empty ones; over THRESHOLD only the last LAST_ONES, after how many remain."""
     full = [r for r in lines if r.strip()]
@@ -272,6 +285,7 @@ from . import Module  # noqa: E402  (after the pure part, which does not need th
 TERMINAL = "TermControl"  # the class of Windows Terminal's text area
 OUTPUT_ACTIVITY = "TerminalTextOutput"  # the activity of Windows Terminal notifications with command output
 TURN = 0.05  # seconds between one turn and the next of the console thread
+QUICK = 0.3         # seconds after a key such as Tab in which it looks as often: what it does must be seen before the letter
 ECHO_TURN = 0.004   # seconds between two looks while a letter typed is awaited (it takes 1-2 ms to appear)
 MOVING = 1.0        # seconds after a key or a change in which the cursor is looked at, at each turn
 NO_ANSWER = 2.0     # seconds without asking for the cursor, after an error
@@ -316,6 +330,7 @@ class ConsoleModule(Module):
         self._wake = threading.Event()   # a letter to look for
         self._moved_at = 0.0          # the last key or change
         self._ask_from = 0.0
+        self._quick_until = 0.0
 
     # --- the console thread: starts the first time it is needed ----------------------------------
 
@@ -328,10 +343,10 @@ class ConsoleModule(Module):
     def _run(self) -> None:
         at = 0.0
         while True:
-            if not self._echo.waiting:
+            if not self._soon():
                 self._wake.wait(TURN)
             self._wake.clear()
-            time.sleep(ECHO_TURN if self._echo.waiting else 0)   # at every turn: the tests end the thread here
+            time.sleep(ECHO_TURN if self._soon() else 0)   # at every turn: the tests end the thread here
             try:
                 now = time.perf_counter()
                 if now - at >= TURN:
@@ -341,6 +356,10 @@ class ConsoleModule(Module):
                     self._look_for_letters(now)
             except Exception:
                 log.exception("Error in the console loop")
+
+    def _soon(self) -> bool:
+        """True while it must look often: a letter is awaited, or a key such as Tab has just been pressed."""
+        return self._echo.waiting or time.perf_counter() < self._quick_until
 
     def _look_for_letters(self, now: float) -> None:
         """What has been typed, if it has appeared: to the reader, which echoes it."""
@@ -455,6 +474,18 @@ class ConsoleModule(Module):
 
     # --- UI Automation (replaced in the tests) ----------------------------------------------------
 
+    def _focused_element(self):
+        """The element with the focus, if it is in the console or the terminal that is wanted: when it is tried again the
+        focus may be on another text, and what is typed would be looked for there. LookupError if it is not."""
+        from .. import events
+
+        u = events.uia()
+        element, (kind, which) = u.GetFocusedElement(), self._wanted
+        here = (window_of(u, element) if kind == "finestra" else tuple(element.GetRuntimeId() or ())) if element else None
+        if here is None or which and here != which:
+            raise LookupError("the focus is elsewhere")
+        return element
+
     def _subscribe(self, hwnd: int):
         """Subscribes to TextChanged of the element with the focus (the console's text area)."""
         import comtypes
@@ -463,7 +494,7 @@ class ConsoleModule(Module):
         from comtypes.gen import UIAutomationClient as U
 
         u = events.uia()
-        element = u.GetFocusedElement()
+        element = self._focused_element()
         module = self
 
         class Changed(comtypes.COMObject):
@@ -490,10 +521,8 @@ class ConsoleModule(Module):
         """The text pattern of element, or (None) of the one with the focus."""
         from comtypes.gen import UIAutomationClient as U
 
-        from .. import events
-
         if element is None:
-            element = events.uia().GetFocusedElement()
+            element = self._focused_element()
         return element.GetCurrentPattern(_TEXT).QueryInterface(U.IUIAutomationTextPattern)
 
     def _read_screen(self, element) -> tuple[list[str], int | None]:
@@ -564,6 +593,8 @@ class ConsoleModule(Module):
             self._echo.press(echo.RETURN, "", t)
         else:
             self._echo.other()
+            self._quick_until = t + QUICK
+            self._wake.set()
             return False
         self._wake.set()
         if vk == 0x0D:
