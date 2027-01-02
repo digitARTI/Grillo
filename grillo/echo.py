@@ -77,9 +77,9 @@ class Echo:
         with self._lock:
             self._waiting, self._base, self._states, self._other, self._ended = [], None, [], None, []
 
-    def _arm(self) -> None:
+    def _arm(self, wait: float = LIMIT) -> None:
         if self._timer is None:
-            self._timer = threading.Timer(LIMIT, self._expire)
+            self._timer = threading.Timer(wait, self._expire)
             self._timer.daemon = True
             self._timer.start()
 
@@ -91,8 +91,8 @@ class Echo:
             self._waiting = [w for w in self._waiting if now - w[2] < LIMIT]
             # A Return is no secret: the next look tells it. It does not wait, or who looks would never rest.
             self._ended = (self._ended + self._ends(old))[-_RETURNS:]
-            if self._waiting:
-                self._arm()
+            if self._waiting:  # only for what is left of the oldest one, or it would be kept for up to twice the limit
+                self._arm(max(LIMIT - (now - self._waiting[0][2]), 0.001))
 
     # --- the screen -------------------------------------------------------------------------------
 

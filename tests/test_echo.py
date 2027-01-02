@@ -295,3 +295,17 @@ def test_another_letter_with_an_accent_is_not_the_one_typed(typed, shown):
     s = Screen("Domanda: ")
     s.type(typed)
     assert s.write(shown) == [] and s.wait() == [] and empty(s.echo)
+
+
+def test_a_letter_is_forgotten_after_the_limit_and_not_after_twice_it():
+    """The timer of the first letter found the second one still young, and started again for the whole limit."""
+    import time
+
+    e = echo.Echo()
+    now = time.perf_counter()
+    e.press(echo.LETTER, "a", now - echo.LIMIT)
+    e.press(echo.LETTER, "b", now + 0.05)
+    end = now + echo.LIMIT + 0.3
+    while e.waiting and time.perf_counter() < end:
+        time.sleep(0.01)
+    assert not e.waiting
