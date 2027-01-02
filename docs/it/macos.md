@@ -330,11 +330,34 @@ in un browser, con gli stessi tasti.
   trackpad. Mentre è acceso il puntatore sta fermo e non clicca; Esc o Grillo + Maiuscolo + T lo liberano subito, e se
   Grillo cade lo libera macOS. I gesti con tre e quattro dita restano a macOS.
 
+### Le barre braille sul Mac
+
+Funzionano come nella [guida del lettore](lettore.md#barra-braille): gli stessi tasti, le stesse tabelle e le stesse
+impostazioni, e niente da configurare per una barra dello standard HID. **Nessuna barra vera è stata ancora provata su un
+Mac**: le prove sono automatiche, con barre finte. Che cosa cambia rispetto a Windows:
+
+- **Con il Bluetooth** abbina la barra una volta in Impostazioni di Sistema › Bluetooth. Una barra con il protocollo del
+  produttore si riconosce dal nome della sua porta, che macOS ricava dal nome della barra. Se Grillo non la trova, scegli
+  «Tipo di barra» e scrivi la porta in «Porta della barra»: comincia con `/dev/cu.`, per esempio `/dev/cu.OrbitReader20`.
+- **VoiceOver** prende la barra per sé. Grillo + F5 la lascia a VoiceOver insieme alla voce, e la riprende quando torni. Se
+  VoiceOver la tiene in un altro momento, Grillo dice che la barra è usata da un altro programma e la prende appena è
+  libera.
+- **Una barra con una tastiera** per macOS è un dispositivo solo. Grillo scrive e legge soltanto la parte braille: quello
+  che si scrive sulla sua tastiera va alle app, e mai nei diari di Grillo.
+- **Se macOS non lascia aprire la barra a Grillo**, Grillo lo dice una volta, con il posto del permesso: Impostazioni di
+  Sistema › Privacy e sicurezza › Monitoraggio input.
+- **BRLTTY**: Grillo cerca il suo socket locale (`BrlAPI`) nelle cartelle di una compilazione a mano, di MacPorts e di
+  Homebrew, poi sulla porta 4101. BRLTTY non ha un installatore per il Mac, e Grillo non è stato provato con uno vero.
+- **Grassetto, corsivo e sottolineato** sui punti 7 e 8 («Formattazione sui punti 7 e 8») sono stati letti da TextEdit e
+  Safari; un'app che non li dichiara mostra testo semplice.
+- La libreria liblouis è in `nativo/liblouis/liblouis.dylib`, per chip Apple e Intel, ed è nel pacchetto dell'app con le
+  tabelle; la metà per chip Apple non è ancora stata eseguita.
+
 ### Non ancora nel lettore del Mac
 
 - Con il solo `--reader` (non Grillo intero): i tasti che hanno bisogno dell'assistente o dell'icona (Grillo + V, H, Esc,
-  N, D, Maiuscolo + D, R, G), e Grillo + 1 dice i comandi a voce invece di aprire la finestra.
-- Le barre braille.
+  N, Maiuscolo + N, D, Maiuscolo + D, R, G), e Grillo + 1 dice i comandi a voce invece di aprire la finestra.
+- Gli avvisi che un programma manda alla barra di NVDA o JAWS: quei lettori ci sono solo su Windows.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
 parlano a un lettore di schermo, sono solo di Windows. Sono la posizione in Audacity (Grillo + P), LibreOffice

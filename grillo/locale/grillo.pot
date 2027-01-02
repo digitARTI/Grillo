@@ -1250,6 +1250,13 @@ msgid ""
 msgstr ""
 
 #: grillo/settings.py
+msgid ""
+"For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a "
+"serial cable: the port that macOS gives it, which starts with /dev/cu. and goes on with the name "
+"of the display. auto: Grillo looks for it by itself."
+msgstr ""
+
+#: grillo/settings.py
 msgid "For the network engines."
 msgstr ""
 
@@ -4928,9 +4935,9 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB "
-"and over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and"
-" Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are"
-" ported from NVDA but not yet tested with a real display: if your display is one of these and "
+"and over Bluetooth (if they are already paired): Help Tech (Handy Tech), Eurobraille, Baum and "
+"Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are "
+"ported from NVDA but not yet tested with a real display: if your display is one of these and "
 "something goes wrong, send the log from Diagnostics."
 msgstr ""
 
@@ -5183,7 +5190,7 @@ msgstr ""
 msgid "box"
 msgstr ""
 
-#: grillo/braille_hid.py
+#: grillo/braille_hid.py grillo/mac/hid.py
 msgid "braille display"
 msgstr ""
 
@@ -5664,6 +5671,13 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "lower volume"
+msgstr ""
+
+#: grillo/braille_hid.py
+#, python-brace-format
+msgid ""
+"macOS does not let Grillo use the braille display {name}. In System Settings, Privacy and "
+"security, Input monitoring, turn on Grillo or the program you started it from"
 msgstr ""
 
 #: grillo/web.py

@@ -7,6 +7,7 @@ The fixtures that touch reader.py need Windows: elsewhere, whoever uses them is 
 
 import importlib
 import json
+import logging
 import os
 import sys
 import threading
@@ -210,3 +211,10 @@ def fake_reader(settings_tmp):
     l.sent = []
     l.web = SimpleNamespace(index=None, typing=False, inside=False)  # no web page in front
     return l
+
+
+@pytest.fixture(autouse=True)
+def _levels_of_the_logs_asked_again():
+    """A logger remembers whether a level is on, and forgets it only with setLevel(): a test that sets `level` by hand
+    would get the answer of the tests before."""
+    logging.getLogger().manager._clear_cache()

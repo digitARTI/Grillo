@@ -174,6 +174,7 @@ def _serve(with_channel: bool, notes: list[str], session=None, handed_over: bool
     reader = Reader(also_injected=platform.MAC and os.environ.get("GRILLO_ALSO_INJECTED") == "1")
     if handed_over:
         reader.with_voiceover = True
+        reader._release_bar()   # the display too is VoiceOver's
     if platform.MAC:
         warm_vision()
     if session is not None:

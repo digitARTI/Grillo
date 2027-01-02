@@ -294,8 +294,7 @@ class BrailleBar:
             keys = keys | {"braille.enabled"}
         if "braille.enabled" in keys:
             # released: taken back on return
-            if (read("braille.enabled") and self.bars is None and not self._bar_released
-                    and not platform.MAC):
+            if read("braille.enabled") and self.bars is None and not self._bar_released:
                 self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),

@@ -33,6 +33,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the site cannot be verified Grillo says that, and no longer tells you to check the connection.
 - Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
   Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
+- macOS: braille displays, with the same keys, tables and settings as on Windows. Displays of the HID standard, those with
+  the protocols of their manufacturers and those BRLTTY drives. Tried only with fake displays: no real one yet
+  ([what is different](docs/macos.md#braille-displays-on-the-mac)).
 
 ## 0.2.22 (2027-01-01)
 

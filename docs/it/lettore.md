@@ -301,8 +301,8 @@ touchpad](#il-rotore-sul-touchpad))
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
     in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](macos.md#pagine-web-nelle-app).
-  - Sul Mac non funzionano tutti i comandi di questa guida: manca la barra braille, e con il solo `--reader` anche le
-    domande al modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
+  - Sul Mac non funzionano tutti i comandi di questa guida: con il solo `--reader` mancano le domande al
+    modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
@@ -958,7 +958,8 @@ se la riattacchi la riprende.
   modalità Baum), HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS eReader) nel
   protocollo HumanWare.
 - **Via Bluetooth** basta abbinarla una volta in Windows (Impostazioni, Bluetooth e dispositivi, Aggiungi
-  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Se è spenta o lontana riprova ogni
+  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Sul Mac si
+  abbina in Impostazioni di Sistema, Bluetooth ([macos.md](macos.md#le-barre-braille-sul-mac)). Se è spenta o lontana riprova ogni
   mezzo minuto, così si collega da sola quando la accendi.
 - **Con BRLTTY.** Se sul PC è installato e acceso [BRLTTY](https://brltty.app), il programma libero che conosce
   quasi tutte le barre, e Grillo non trova la barra da solo, la usa attraverso BRLTTY: così funzionano anche
