@@ -26,7 +26,7 @@ Manager, under the entry "Grillo:<0.1.x key>" (for example "Grillo:servizi.opena
 variables count for them too.
 
 In development (there is a .git next to the code) the .env is loaded into the environment variables as before, and
-wins over the user's file. Installed, the package's .env is imported at the first start (and again
+wins over the user's file (on the Mac its keys do not stay there: private_env.py). Installed, the package's .env is imported at the first start (and again
 if it changes): the values into the user's file, the keys into the credentials. After that it is not read any more.
 
 Light on purpose: the reader imports it at startup. No Qt or openai; win32cred only when
@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from . import machine_policies, migrate, secure_mode
+from . import machine_policies, migrate, private_env, secure_mode
 from .credentials import Credentials
 from .i18n import N_, _
 from .languages import all_profiles
@@ -126,6 +126,14 @@ def category_name(category: str) -> str:
 
 class Locked(Exception):
     """The setting is fixed by the IT policies: the user cannot change it."""
+
+
+class Unreadable(Exception):
+    """The user's file is there but has not been read: saving would put a nearly empty one in its place."""
+
+    def __init__(self):
+        super().__init__(_("The settings file cannot be read now. Grillo changes nothing, so as not to lose your "
+                           "settings: try again in a moment."))
 
 
 @dataclass(frozen=True, eq=False)
@@ -287,12 +295,12 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         "generale",
         N_("In a program that draws its own controls, after a key Grillo says what changed in the texts next "
            "to them (a position, a total, a status), when the focus says nothing by itself."),
-        process="lettore", immediately=True, windows_only=True)
+        process="lettore", immediately=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
         process="supervisore")
-    add("general.start_assistant", "si_no", not windows, N_("Start the assistant"), "generale",
+    add("general.start_assistant", "si_no", False, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
     add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
@@ -600,8 +608,9 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("security.confirm_timeout", "intero", 30, N_("Confirmation wait (seconds)"), "sicurezza",
         N_("How long Grillo waits for your yes before cancelling a risky action. Confirmations cannot be "
            "turned off."), minimum=10, maximum=120)
-    add("security.powershell", "si_no", True, N_("Allow PowerShell commands"), "sicurezza",
-        N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation."))
+    add("security.powershell", "si_no", True, N_("Allow PowerShell commands") if windows else N_("Allow shell commands"), "sicurezza",
+        N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation.") if windows else
+        N_("When off, the assistant cannot run shell commands, not even with a confirmation."))
     add("security.app_memory", "si_no", True, N_("Remember app layouts"), "sicurezza",
         N_("The assistant notes the screens and the actions that worked in memoria\\ to be faster the next "
            "time."))
@@ -650,11 +659,13 @@ class Settings:
         self.user_file = None if fixed is not None else user_file
         self.policy_files = list(policy_files)
         self.machine_files = set(machine)
-        self.environment = os.environ if environment is None else environment
+        self.environment = private_env.everything() if environment is None else environment
         self.credentials = credentials or Credentials()
         self.problems: dict[str, str] = {}   # key (or "_file", "_criteri") -> what is wrong
         self.note: list[str] = []            # things to write in the journal when there is one (in English, like the journal)
         self._lock = threading.RLock()
+        self._known = False                # the user's file has been read, or there is none: it can be written
+        self._busy = self._damaged = False   # how the last reading went: it did not open, or it was damaged
         self._user: dict[str, Any] = {}    # as they are in the file: checked at every read
         self._other: dict[str, Any] = {}     # the rest of the file (the import), not to be lost
         self._defaults: dict[str, Any] = {}
@@ -737,7 +748,7 @@ class Settings:
 
     def set(self, key: str, value: Any) -> Any:
         """Writes to the user's file (the keys to the credentials) and returns the value as it was
-        saved. ValueError if it is not acceptable, Locked if the policies fix it."""
+        saved. ValueError if it is not acceptable, Locked if the policies fix it, Unreadable."""
         spec = SCHEMA[key]
         if spec.kind == "segreto":
             self.credentials.write(key, str(value or "").strip())
@@ -776,12 +787,37 @@ class Settings:
         except OSError as e:
             # It does not open now (is the other process replacing it?): better what is known than an empty file.
             log.warning("Settings file not read again before saving (%s)", e)
+            if not self._known:
+                raise Unreadable() from e
             return
-        self._user, self._other = self._read_user()
+        self._take_user()
+        if not self._known:
+            raise Unreadable()
+
+    def _take_user(self) -> None:
+        """Reads the user's file. If it does not open now, what was already read stays."""
+        user, other = self._read_user()
+        if self._busy and self._known:
+            return
+        if not (self._busy or self._known or self._damaged):
+            self.problems.pop("_file", None)   # of when it did not open
+        self._user, self._other, self._known = user, other, not self._busy
+
+    def readable(self) -> bool:
+        """False: the user's file is there and does not let itself be read, so nothing can be saved. Tries again."""
+        with self._lock:
+            try:
+                if not self._known:
+                    self._reread_user()
+            except Unreadable:
+                return False
+            return True
 
     def _save(self) -> None:
         if self.user_file is None:
             raise RuntimeError("No user file: the settings cannot be saved")  # never said
+        if not self._known:
+            raise Unreadable()
         data = {"version": VERSION, **self._other, "values": dict(sorted(self._user.items()))}
         self.user_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.user_file.with_name(self.user_file.name + ".tmp")
@@ -794,7 +830,7 @@ class Settings:
         with self._lock:
             self.problems.clear()
             self._spoken_texts.clear()
-            self._user, self._other = self._read_user()
+            self._take_user()
             self._defaults, self._locked = {}, {}
             # The last one wins. At the same level (the same folder) there can be policies.json and criteri.json
             # together: both count, and where they say different things criteri.json wins, which comes later (the file
@@ -837,6 +873,8 @@ class Settings:
             self.problems["_" + what] = _("{file} cannot be read ({kind}: {error})").format(
                 file=f, kind=type(e).__name__, error=e)
             log.warning("%s cannot be read (%s: %s)", f, type(e).__name__, e)
+            if what == "file":
+                self._busy, self._damaged = isinstance(e, OSError), isinstance(e, ValueError)
             if isinstance(e, ValueError) and what == "file":
                 # Damaged: it is set aside (not lost) and we start again from the defaults.
                 broken = f.with_name(f"{f.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}")
@@ -848,10 +886,12 @@ class Settings:
             return None
         if not isinstance(data, dict):
             self.problems["_" + what] = _("{file}: not a JSON object").format(file=f)
+            self._damaged = self._damaged or what == "file"
             return None
         return data
 
     def _read_user(self) -> tuple[dict, dict]:
+        self._busy = self._damaged = False
         if self.fixed is not None:
             return dict(self.fixed), {}
         if self.user_file is None:
@@ -865,7 +905,12 @@ class Settings:
             values = {}
         if not isinstance(values, dict):
             self.problems["_file"] = _('{file}: "{part}" is not an object').format(file=self.user_file, part="values")
-            values = {}
+            values, self._damaged = {}, True
+        if self._damaged and sys.platform == "darwin":
+            # What the person had chosen is lost: first_run.py must not turn the assistant on in their place, also if
+            # the next file is written by a process that did not see the damage.
+            values["general.old_defaults_kept"] = True
+            self._new_file(values)
         for k in list(values):
             if k in SCHEMA and SCHEMA[k].kind == "segreto":
                 self.problems[k] = _("{key}: keys do not go in the file, I ignored it (use the credentials)").format(
@@ -874,6 +919,17 @@ class Settings:
             elif k not in SCHEMA:
                 log.info("Unknown setting in the user's file, left as it is: %s", k)
         return values, data
+
+    def _new_file(self, values: dict) -> None:
+        """A file with these values, only if there is none: another process may have written its own."""
+        new = self.user_file.with_name(f"{self.user_file.name}.new-{os.getpid()}")
+        try:
+            new.write_text(json.dumps({"version": VERSION, "values": values}, indent=2) + "\n", encoding="utf-8")
+            os.link(new, self.user_file)
+        except OSError:   # FileExistsError too: it is there
+            pass
+        finally:
+            new.unlink(missing_ok=True)
 
     def _read_policies(self, f: Path) -> tuple[dict, dict]:
         # Italian and English sections and keys, forever: one policies file may serve PCs with Grillo 0.1.x,
@@ -911,6 +967,8 @@ class Settings:
         overwrite=True (--import-env, asked by hand) replaces them. An empty variable is not imported."""
         from dotenv import dotenv_values
 
+        if not self.readable():
+            raise Unreadable()
         outcome: dict[str, list[str]] = {"importate": [], "chiavi": [], "ignorate": [], "scartate": [],
                                          "tenute": []}
         # What the user has, as it was before the import: a setting the import writes can still take the
@@ -1081,9 +1139,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
     env = ROOT / ".env"
     if DEVELOPMENT or user is None or not env.exists():
         if env.exists():
-            from dotenv import load_dotenv
-
-            load_dotenv(env)  # as before: does not replace the variables already set
+            private_env.load(env)  # does not replace the variables already set
         spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
                         machine == machine_default else ())
         spec.note[:0] = notes + _migrate_history(spec)
@@ -1101,9 +1157,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
                             + (f"; discarded {'; '.join(outcome['scartate'])}" if outcome["scartate"] else ""))
         except Exception as e:
             # Better to start as before than not to start: for this time the .env counts.
-            from dotenv import load_dotenv
-
-            load_dotenv(env)
+            private_env.load(env)
             spec.note.append(f"Import of {env} failed ({type(e).__name__}: {e}): using the .env")
     return spec
 
@@ -1215,7 +1269,10 @@ def main(argv: list[str] | None = None) -> None:
                   f"{spec.default!r} | {', '.join(spec.env) or '-'} |")
         return
     if a.import_env:
-        outcome = i.import_env(Path(a.import_env), overwrite=True)  # asked by hand: the .env wins
+        try:
+            outcome = i.import_env(Path(a.import_env), overwrite=True)  # asked by hand: the .env wins
+        except Unreadable as e:
+            raise SystemExit(str(e)) from None
         print(_("Imported: {names}").format(names=", ".join(outcome["importate"]) or "-"))
         print(_("Keys in the credentials: {names}").format(names=", ".join(outcome["chiavi"]) or "-"))
         print(_("Ignored: {names}").format(names=", ".join(outcome["ignorate"]) or "-"))

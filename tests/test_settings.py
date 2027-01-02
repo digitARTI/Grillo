@@ -4,6 +4,9 @@
 
 import json
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 from grillo import machine_policies, settings
 
@@ -20,11 +23,11 @@ def _due(tmp_path, monkeypatch):
 
 def test_the_defaults_of_windows_and_of_the_mac():
     """On Windows the reader and the assistant speak with the Windows voices and the assistant waits for a request:
-    nothing is downloaded unless asked. On the Mac the defaults stay those of before."""
+    nothing is downloaded unless asked. On the Mac the voices stay those of before, and the assistant waits too."""
     keys = ("reader.engine", "assistant.voice_engine", "general.start_assistant", "general.old_defaults_kept")
     windows, mac = settings._schema("win32"), settings._schema("darwin")
     assert [windows[k].default for k in keys] == ["onecore", "reader", False, False]
-    assert [mac[k].default for k in keys] == ["piper", "kokoro", True, False]
+    assert [mac[k].default for k in keys] == ["piper", "kokoro", False, False]
     assert windows["general.old_defaults_kept"].advanced and windows["general.old_defaults_kept"].kind == "si_no"
     assert settings.SCHEMA["reader.engine"].default == ("onecore" if sys.platform == "win32" else "piper")
 
@@ -95,6 +98,63 @@ def test_if_the_file_does_not_open_what_is_known_is_saved(tmp_path, monkeypatch)
     monkeypatch.setattr("builtins.open", real_open)
     third = settings._open()
     assert third.value("reader.volume") == 50 and third.value("reader.rate") == 5
+
+
+@pytest.fixture
+def not_read(settings_tmp, busy):
+    """Settings opened while the user's file, which has a choice in it, does not open."""
+    f = settings_tmp.user_file
+    f.write_text('{"version": 2, "values": {"reader.volume": 50}}', encoding="utf-8")
+    busy(f)
+    return settings._open()
+
+
+def _volume(spec) -> dict:
+    return json.loads(spec.user_file.read_text(encoding="utf-8"))["values"]
+
+
+@pytest.mark.parametrize("act", [lambda s: s.set("reader.rate", 5), lambda s: s.reset("reader.rate"), lambda s: s._save()])
+def test_a_file_never_read_is_not_replaced(not_read, busy, act):
+    with pytest.raises(settings.Unreadable):
+        act(not_read)
+    assert not_read.origin("reader.rate") == "predefinita"
+    busy(None)
+    assert _volume(not_read) == {"reader.volume": 50}
+
+
+def test_a_file_busy_for_a_moment_is_read_at_the_next_change(not_read, busy):
+    busy(None)
+    not_read.set("reader.rate", 5)
+    assert _volume(not_read) == {"reader.rate": 5, "reader.volume": 50} and not_read.value("reader.volume") == 50
+    assert "_file" not in not_read.problems
+
+
+def test_what_was_read_stays_if_the_file_is_busy_later(settings_tmp, busy):
+    settings_tmp.set("reader.volume", 50)
+    busy(settings_tmp.user_file)
+    settings_tmp.reload()
+    assert settings_tmp.value("reader.volume") == 50 and settings_tmp.readable()
+
+
+def test_the_import_of_the_env_does_not_replace_a_file_never_read(not_read, busy, tmp_path):
+    env = tmp_path / "a.env"
+    env.write_text("READER_RATE=3\n", encoding="utf-8")
+    with pytest.raises(settings.Unreadable):
+        not_read.import_env(env)
+    busy(None)
+    assert _volume(not_read) == {"reader.volume": 50}
+    not_read.import_env(env)
+    assert _volume(not_read)["reader.volume"] == 50
+
+
+def test_the_reader_says_that_it_did_not_save(not_read, busy, monkeypatch):
+    from grillo.reader import Reader
+
+    monkeypatch.setattr(settings, "SETTINGS", not_read)
+    r, said = Reader.__new__(Reader), []
+    r.voice, r.channel, r.apply_setting = SimpleNamespace(say=said.append), None, lambda *a: said.append(a)
+    assert r.change_setting("reader.rate", 5) is None
+    assert said == [str(settings.Unreadable())]
 
 
 def test_the_reader_volume_does_not_reach_silence():

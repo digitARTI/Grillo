@@ -338,6 +338,10 @@ msgstr ""
 msgid "Allow PowerShell commands"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Allow shell commands"
+msgstr ""
+
 #: grillo/commands.py
 msgid "Alt"
 msgstr ""
@@ -1573,7 +1577,7 @@ msgstr ""
 msgid "Grillo report {when}.txt"
 msgstr ""
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/__init__.py grillo/ui/settings_window.py
 msgid "Grillo settings"
 msgstr ""
 
@@ -2210,12 +2214,28 @@ msgid ""
 "listens again, until you press it again, say «that's all», or stay silent."
 msgstr ""
 
+#: grillo/mac/shell.py
+msgid "It can delete or replace files."
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "It cannot be changed from here."
 msgstr ""
 
+#: grillo/mac/shell.py
+msgid "It changes settings of the Mac or of an app."
+msgstr ""
+
+#: grillo/mac/shell.py
+msgid "It closes programs, without saving."
+msgstr ""
+
 #: grillo/installa.py
 msgid "It did not work"
+msgstr ""
+
+#: grillo/mac/shell.py
+msgid "It downloads something from the internet and runs it."
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -2227,6 +2247,14 @@ msgstr ""
 #: grillo/reader_text.py
 #, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
+msgstr ""
+
+#: grillo/mac/shell.py
+msgid "It runs a file, or makes one able to run."
+msgstr ""
+
+#: grillo/mac/shell.py
+msgid "It runs commands that are not all written here, or a small program."
 msgstr ""
 
 #: grillo/settings.py
@@ -3503,7 +3531,7 @@ msgstr ""
 msgid "Settings file: {file}"
 msgstr ""
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Settings not saved"
 msgstr ""
 
@@ -4262,6 +4290,12 @@ msgstr ""
 msgid "The service"
 msgstr ""
 
+#: grillo/settings.py
+msgid ""
+"The settings file cannot be read now. Grillo changes nothing, so as not to lose your settings: "
+"try again in a moment."
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"
 msgstr ""
@@ -4586,6 +4620,11 @@ msgstr ""
 msgid ""
 "To read the screen Grillo needs the Screen Recording permission, in System Settings, Privacy and "
 "Security."
+msgstr ""
+
+#: grillo/reader.py
+#, python-brace-format
+msgid "To say yes, first listen to the whole question. {question}. Press Y for yes, N for no."
 msgstr ""
 
 #: grillo/reader.py
@@ -4923,6 +4962,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "When off, the assistant cannot run PowerShell commands, not even with a confirmation."
+msgstr ""
+
+#: grillo/settings.py
+msgid "When off, the assistant cannot run shell commands, not even with a confirmation."
 msgstr ""
 
 #: grillo/settings.py
@@ -6233,7 +6276,7 @@ msgstr ""
 msgid "switch"
 msgstr ""
 
-#: grillo/spelling.py
+#: grillo/spelling.py grillo/spelling_code.py
 msgid "symbol"
 msgstr ""
 
@@ -6241,7 +6284,7 @@ msgstr ""
 msgid "tab"
 msgstr ""
 
-#: grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py
 msgctxt "character"
 msgid "tab"
 msgstr ""
@@ -6613,6 +6656,11 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader_text.py
 msgid "window"
+msgstr ""
+
+#: grillo/spelling_code.py
+#, python-brace-format
+msgid "with {letters}"
 msgstr ""
 
 #: grillo/commands.py

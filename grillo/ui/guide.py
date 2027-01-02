@@ -444,7 +444,7 @@ class Guide(QWizard):
 
     def _save(self, choices: dict) -> list[str]:
         """Saves what changed; the engine chosen on the voice page always: from now on it is the person's own."""
-        changed_ones = []
+        changed_ones, self.not_saved = [], ""
         for k, v in choices.items():
             if I.SETTINGS.locked(k) or I.SETTINGS.origin(k) == "ambiente":
                 continue
@@ -454,6 +454,10 @@ class Guide(QWizard):
                     changed_ones.append(k)
             except (ValueError, I.Locked) as e:
                 log.warning("Setup wizard: %s not saved (%s)", k, e)
+            except I.Unreadable as e:
+                self.not_saved = str(e)
+        if self.not_saved:
+            QMessageBox.warning(self, _("Settings not saved"), self.not_saved)
         return changed_ones
 
     def _try_voice(self) -> None:
@@ -479,6 +483,9 @@ class Guide(QWizard):
 
     def accept(self) -> None:
         changed_ones = self._save({**self._choices(), "general.first_start_done": True})
+        if self.not_saved:
+            self.ui.settings_changed(changed_ones)   # the keys, which are not in that file
+            return
         if self.avvio is not None and not WINDOWS and "general.start_with_windows" not in changed_ones:
             changed_ones.append("general.start_with_windows")  # left as it was, but nobody has applied it yet
         to_restart = self.ui.settings_changed(changed_ones)  # it also turns the assistant on or off

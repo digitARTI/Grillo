@@ -251,7 +251,24 @@ scriveva in `avvio.log`: se ne hai usata una, non mandare quel file.
   `ask_page` circa 6 secondi, `browse_goal` circa 10. Un campo di testo cliccato con `click` prende il fuoco, anche quando
   è stato letto con `read_screen`: anche questo è stato controllato solo in Safari.
 
-Sul Mac non c'è: PowerShell.
+### Accendere l'assistente
+
+Come su Windows, all'inizio l'assistente è spento: Grillo è solo un lettore di schermo, senza il microfono e senza un
+servizio di intelligenza artificiale. Per accenderlo:
+
+- nella procedura guidata del primo avvio, o più tardi con Grillo + N, «Procedura guidata»: nella pagina «L'assistente»
+  scrivi la chiave del tuo servizio e seleziona «Usa anche l'assistente»;
+- oppure nelle impostazioni (Grillo + N, «Impostazioni»): «Avvia l'assistente» in Generale, e la chiave in Motori
+  dell'assistente.
+
+Non serve riavviare Grillo. La prima volta l'assistente non parte subito: prima va scaricato Whisper, il modello che
+capisce la voce. Chi usava già Grillo su questo Mac fino alla versione 0.2.22, e non ha mai toccato questa impostazione,
+ritrova l'assistente acceso.
+
+### I comandi della shell
+
+Al posto di PowerShell, sul Mac c'è la shell (zsh): ogni comando chiede prima, e gira in un recinto di macOS. Che cosa il
+recinto ferma, e che cosa no, è in [assistente.md](assistente.md#i-comandi-della-shell-sul-mac).
 
 ## Che cosa fa il lettore
 
@@ -286,7 +303,7 @@ Mac con chip Apple: il primo testo dopo circa 0,5-0,8 secondi, la revisione pron
 - Nelle tabelle **Control + Opzione + frecce** si spostano di una cella. Quando cambia la colonna senti prima la sua
   intestazione.
 - Le parti di una pagina che cambiano da sole (regioni dal vivo: un avviso, un messaggio nuovo in una chat) si leggono
-  quando cambiano. Quelle urgenti interrompono quello che si sta dicendo.
+  quando cambiano: solo quello che è nuovo, dovunque sia. Quelle urgenti interrompono quello che si sta dicendo.
 - Le lettere sono di Grillo solo con il fuoco nella pagina: nella barra degli indirizzi, in un menu e in un'altra app fanno
   quello che fanno sempre.
 - L'inizio della pagina si legge per primo, quindi i tasti funzionano prima che il resto ci sia: dopo circa 0,1 secondi su
@@ -325,6 +342,12 @@ in un browser, con gli stessi tasti.
   su e giù dicono il suggerimento scelto mentre il fuoco resta nel campo. Dove le frecce portano il fuoco fuori dal
   campo, come in Impostazioni di Sistema, senti dove è andato. Gli elenchi che una pagina fa con `<datalist>` in Safari
   non dicono niente: Safari non fa sapere quale è scelto.
+- **Le operazioni lunghe**: le percentuali di una copia o di un'installazione, com'è finita e dov'è il fuoco, con le
+  frasi e l'impostazione della [guida del lettore](lettore.md). In una finestra con troppi elementi da percorrere, una
+  barra che il programma rifà durante l'operazione può essere detta scomparsa mentre l'operazione continua.
+- **I programmi senza un supporto loro** (Grillo + Maiuscolo + P, Grillo + P, e quello che Grillo dice da sé dopo un
+  tasto): come nella [guida del lettore](lettore.md). Da sé Grillo osserva i testi brevi e i campi fuori da elenchi,
+  tabelle, pagine e barre degli strumenti.
 - **Il rotore sul trackpad** (Grillo + Maiuscolo + T): i gesti della [guida del lettore](lettore.md#rotore), con il
   trackpad integrato o un Magic Trackpad. Grillo legge le dita da sé: non serve né si cambia nessuna impostazione del
   trackpad. Mentre è acceso il puntatore sta fermo e non clicca; Esc o Grillo + Maiuscolo + T lo liberano subito, e se
@@ -360,8 +383,9 @@ Mac**: le prove sono automatiche, con barre finte. Che cosa cambia rispetto a Wi
 - Gli avvisi che un programma manda alla barra di NVDA o JAWS: quei lettori ci sono solo su Windows.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
-parlano a un lettore di schermo, sono solo di Windows. Sono la posizione in Audacity (Grillo + P), LibreOffice
-attraverso IAccessible2 e i programmi Java attraverso il loro ponte.
+parlano a un lettore di schermo, sono solo di Windows. Sono LibreOffice attraverso IAccessible2 e i programmi Java
+attraverso il loro ponte. Audacity (3.7.9) ha il suo supporto anche qui: che cosa ha fatto un taglio, un incolla o uno
+spostamento, e la posizione con Grillo + P.
 
 In Grillo intero i tasti che interrogano il modello dell'assistente sono stati provati su un Mac (macOS 15) con un
 servizio compatibile con OpenAI: il riassunto (Grillo + R) e la risposta a una domanda scritta (Grillo + G) con
@@ -393,14 +417,15 @@ python3.12 -m venv .venv
 ```
 
 È l'avvio normale: il lettore di schermo parla entro un paio di secondi, poi compare l'icona nella barra dei menu (Grillo
-non ha un'icona nel Dock) e parte l'assistente. Gira un solo Grillo alla volta. Control C in Terminale, oppure Grillo + Q,
+non ha un'icona nel Dock). L'assistente è spento finché non lo [accendi](#accendere-lassistente). Gira un solo Grillo alla volta. Control C in Terminale, oppure Grillo + Q,
 oppure «Esci da Grillo» nel menu, chiudono tutto: Blocco maiuscole torna com'era, e così VoiceOver, con due eccezioni. Se
 il Mac è stato passato a VoiceOver con Grillo + F5, o se Grillo ha rinunciato a riavviare un lettore che continuava a
 chiudersi, VoiceOver resta acceso dopo la chiusura di Grillo, anche se era spento quando Grillo è partito: spegnerlo
 lascerebbe il Mac muto.
 
 - La prima volta si apre da sola la **procedura guidata**: la voce, la velocità, il servizio e la chiave dell'assistente,
-  il microfono. Grillo + N, «Procedura guidata», la riapre.
+  il microfono. Grillo + N, «Procedura guidata», la riapre. Se vuoi solo il lettore di schermo, lascia deselezionata
+  «Usa anche l'assistente».
 - **La voce**: Piper, se la sua voce è sul disco, oppure una delle **voci Apple** della lingua di Grillo (Alice, Federica,
   Luca…). Si sceglie nella procedura guidata o nelle impostazioni, Voce del lettore.
 - **Voci e modelli**: Grillo scarica quello che serve alle tue impostazioni solo quando lo chiedi, come su Windows: alla

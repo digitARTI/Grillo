@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The default module on Windows: in a program without a module of its own, it says what a key changed.
+"""The default module: in a program without a module of its own, it says what a key changed.
 
 Many classic Windows programs keep the focus on a control they draw themselves (a graph, a grid, a panel): the
 keys work, but what changes is written in a read-only field or a label next to it, and Windows says nothing.
@@ -18,6 +18,8 @@ This module gives the consequences engine (consequences.py) fields to watch in a
 
 Only the part that changed of a field's text is said: «Total: 0'23.01   Current: 0'02.24   (9%)» that becomes
 «... Current: 0'03.26   (14%)» says «Current: 0'03.26, (14%)».
+
+On macOS the fields are found by grillo/mac/watch.py; what is said, and when, is decided here.
 """
 
 import json
@@ -244,13 +246,16 @@ class WatchModule(Module):
         texts = [now[f.key].raw for f in self._pinned if f.key in now and now[f.key].raw]
         return ". ".join(texts) or None
 
+    def _front(self) -> int:
+        return _foreground()
+
     def watch(self, now: float) -> list[str]:
         """While no key is pressed, the found fields that change all the same are learned and left out."""
         if not self._auto or time.monotonic() - self._key_t < IDLE_AFTER:
             return []
-        if _foreground() != self._window:
+        if self._front() != self._window:
             return []
-        texts = {f.key: f.source.raw() for f in self._auto}
+        texts = self._read_idle()
         if self._idle is not None:
             moved = {k for k, t in texts.items() if k in self._idle and t is not None and t != self._idle[k]}
             if moved - set(self._moved):
@@ -259,6 +264,9 @@ class WatchModule(Module):
             self._moved.update(dict.fromkeys(moved, clock))
         self._idle = {k: t for k, t in texts.items() if t is not None}
         return []
+
+    def _read_idle(self) -> dict[str, str | None]:
+        return {f.key: f.source.raw() for f in self._auto}
 
     # --- following an element ------------------------------------------------------------------------
 

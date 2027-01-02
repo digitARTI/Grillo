@@ -141,11 +141,14 @@ class _FakeVoice:
         self._short_phrases = []
         self._to_prepare = []
         self.last_text = ""
+        self.failed = None
         self.calls = []  # (text, keyword arguments) of each say, for the tests that look at how it was said
 
     def say(self, text, interrupt=True, since=None, force=False, generation=None, raw=False, written=False,
             on_start=None, speed_offset=0, pause_ms=0, remember=True, beep=None):
         self.spoken.append(text)
+        if on_start is not None:
+            on_start()
         self.calls.append((text, {"interrupt": interrupt, "generation": generation, "raw": raw,
                                   "written": written, "speed_offset": speed_offset, "pause_ms": pause_ms,
                                   "remember": remember, "beep": beep}))
@@ -218,3 +221,21 @@ def _levels_of_the_logs_asked_again():
     """A logger remembers whether a level is on, and forgets it only with setLevel(): a test that sets `level` by hand
     would get the answer of the tests before."""
     logging.getLogger().manager._clear_cache()
+
+
+@pytest.fixture
+def busy(monkeypatch):
+    """busy(file): from now on that file does not open (another program holds it, or it is not ours); busy(None): it does."""
+    import builtins
+    import io
+
+    held, real_open = [None], open
+
+    def fake(f, *a, **k):
+        if held[0] is not None and str(f) == str(held[0]):
+            raise PermissionError(13, "in use", str(f))
+        return real_open(f, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", fake)
+    monkeypatch.setattr(io, "open", fake)   # the one of Path.read_text
+    return lambda file: held.__setitem__(0, file)

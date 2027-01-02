@@ -112,8 +112,12 @@ Snapshot = dict[str, Value]
 
 def snapshot(fields: list[Field]) -> Snapshot:
     """The current value of each field; those that cannot be read are left out. A source that has stalled (its
-    program does not answer: `stalled` true after the reading) ends the snapshot: the fields after it are not read."""
+    program does not answer: `stalled` true after the reading) ends the snapshot: the fields after it are not read.
+    begin(), if the first source has it, tells that a round of readings begins."""
     result: Snapshot = {}
+    begin = getattr(fields[0].source, "begin", None) if fields else None
+    if begin:
+        begin()
     for field in fields:
         raw = field.source.read()
         if raw is not None:
@@ -151,8 +155,12 @@ class Settler:
 
     def __init__(self, before: Snapshot, started: float):
         self._before = before
-        self._started = started
+        self.started = started  # the time the waits count from
         self._last: Snapshot | None = None
+
+    def again(self, before: Snapshot, started: float) -> None:
+        """Waits from here on: the program had not answered yet, or a field is no longer there."""
+        self._before, self.started = before, started
 
     def step(self, now: Snapshot, t: float, moving: Collection[str] = ()) -> Snapshot | None | Literal[False]:
         """The settled snapshot; None to keep reading; False to give up (past SETTLE_MAX). moving: the fields that
@@ -160,6 +168,6 @@ class Settler:
         if not unchanged(now, self._before, moving) and self._last is not None and unchanged(now, self._last, moving):
             return now
         self._last = now
-        if t - self._started > SETTLE_MAX + _EPSILON:
+        if t - self.started > SETTLE_MAX + _EPSILON:
             return False
         return None

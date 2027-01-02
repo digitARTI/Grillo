@@ -245,7 +245,49 @@ the app from before 23 December 2026 wrote them in `avvio.log`: if you used one,
   seconds, `browse_goal` about 10. A text field clicked with `click` takes the focus, also when it was read with
   `read_screen`: this too was checked only in Safari.
 
-Not on the Mac: PowerShell.
+### Turning on the assistant
+
+As on Windows, the assistant is off at the start: Grillo is only a screen reader, without the microphone and without
+an artificial intelligence service. To turn it on:
+
+- in the guide of the first start, or later with Grillo + N, "Guided setup": in the page «The assistant» write the key
+  of your service and check «Use the assistant too»;
+- or in the settings (Grillo + N, "Settings"): «Start the assistant» in General, and the key in Assistant engines.
+
+Grillo does not need a restart. The first time the assistant does not start at once: its model for understanding speech,
+Whisper, has to be downloaded first. Whoever already used Grillo on this Mac up to version 0.2.22 and never touched this
+setting keeps the assistant on.
+
+### Shell commands
+
+Where Windows has PowerShell, the assistant on the Mac has the shell (zsh). **Every command asks first**, and the question
+reads the whole command, with its signs in words: `a > b` is «a space greater than space b». A letter that is not of the
+alphabet of Grillo's language is named, as in an address that only looks like the real one; an accented letter of
+Italian is named after its word. **The yes counts only when the question has been read to the end**; a no, or Esc,
+counts at once. If you silence the voice halfway, pressing Y reads it again from the start. The braille display shows
+the command as it is written. Before the command, Grillo says if the command can delete files, download and run
+something, change settings, close programs or run a file. This warning does not recognize everything: listen to the
+command.
+
+The command runs in a sandbox of macOS, which also holds the programs it starts. From there it cannot:
+- become administrator (`sudo`), nor use `ps` and `top`;
+- command other apps, open them, read the screen, press keys or use the clipboard;
+- read the keychain and Grillo's `.env`;
+- change Grillo, its settings, its Python and the libraries it loads, or the files that run by themselves later
+  (`LaunchAgents`, `.zshrc` and the other files of the shells, `.ssh`), also through the links that lead to them.
+  This list cannot be complete: if your `.zshrc` loads a file of yours from somewhere else, a command can change that file.
+
+A command lasts at most 60 seconds, and then what it started is closed, also if Grillo has fallen meanwhile. If something
+does not let itself be closed, Grillo says that the command is not finished. Commands longer than 1000 characters, or with
+invisible characters, are refused: they cannot be judged by ear. If macOS does not start the sandbox, no command runs.
+«Allow shell commands» in the settings, Security and privacy, turns them off.
+
+**The sandbox does not protect your files and the network**: after your yes a command can delete your documents or send
+them to the internet, as on Windows. It can also leave a file that does harm if you open it later. The keys of the
+services are kept out of the environment of Grillo's processes, where a command could read them; a key you export in your
+shell stays in the environment of the other programs started from there.
+
+The sandbox is `sandbox-exec`, which Apple calls deprecated; it was tried on macOS 15 with an Intel processor.
 
 ## What the reader does
 
@@ -318,6 +360,12 @@ browser, with the same keys.
   arrows say the chosen suggestion while the focus stays in the field. Where the arrows move the focus out of the
   field, as in System Settings, you hear where it went. The lists a
   page makes with `<datalist>` say nothing in Safari: it does not tell which one is chosen.
+- **Long operations**: the percentages of a copy or an installation, how it ended and where the focus is, with the
+  sentences and the setting of [the reader's guide](reader.md). In a window with too many elements to look through, a
+  bar that the program makes anew during the operation can be said to be gone while it goes on.
+- **Programs without their own support** (Grillo + Shift + P, Grillo + P, and what Grillo says by itself after a key):
+  as in [the reader's guide](reader.md#programs-without-their-own-support). By itself Grillo watches the short texts and
+  the fields outside lists, tables, pages and toolbars.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
@@ -354,8 +402,8 @@ fake ones. What is different from Windows:
 - The notices a program sends to the NVDA or JAWS display: those readers are only on Windows.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are the position in Audacity (Grillo + P), LibreOffice through IAccessible2,
-and Java programs through their bridge.
+a screen reader, are Windows only. These are LibreOffice through IAccessible2, and Java programs through their bridge.
+Audacity (3.7.9) has its support here too: what a cut, a paste or a move did, and the position with Grillo + P.
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary
@@ -387,14 +435,15 @@ python3.12 -m venv .venv
 ```
 
 This is the normal start: the screen reader speaks within a couple of seconds, then the icon appears in the menu bar
-(Grillo has no icon in the Dock) and the assistant starts. Only one Grillo runs at a time. Control C in Terminal, or
-Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock goes back as it was, and so does VoiceOver,
-with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or Grillo gave up restarting a reader that
-kept closing, VoiceOver stays on after Grillo closes, even if it was off when Grillo started: turning it off would
-leave the Mac silent.
+(Grillo has no icon in the Dock). The assistant is off until you [turn it on](#turning-on-the-assistant). Only one
+Grillo runs at a time. Control C in Terminal, or Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock
+goes back as it was, and so does VoiceOver, with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or
+Grillo gave up restarting a reader that kept closing, VoiceOver stays on after Grillo closes, even if it was off when
+Grillo started: turning it off would leave the Mac silent.
 
 - The first time the **first-start guide** opens by itself: the voice, the speed, the assistant's service and key,
-  the microphone. Grillo + N, "Guided setup", opens it again.
+  the microphone. Grillo + N, "Guided setup", opens it again. If you only want the screen reader, leave «Use the
+  assistant too» unchecked.
 - **The voice**: Piper, if its voice is on the disk, or one of the **Apple voices** of Grillo's language (Alice,
   Federica, Luca…). It is chosen in the guide or in the settings, Reader voice.
 - **Voices and models**: Grillo downloads what your settings need only when you ask, as on Windows: at the end of the

@@ -36,6 +36,19 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS: braille displays, with the same keys, tables and settings as on Windows. Displays of the HID standard, those with
   the protocols of their manufacturers and those BRLTTY drives. Tried only with fake displays: no real one yet
   ([what is different](docs/macos.md#braille-displays-on-the-mac)).
+- macOS: the assistant is off until you turn it on, as on Windows: in the guided setup or in the settings, «Start the
+  assistant». Whoever already used Grillo on the Mac and never touched that setting finds it on as before.
+- If the settings file cannot be read, because another program holds it or its permissions are wrong, Grillo no longer
+  puts a nearly empty one in its place at the next change: it says so, and leaves your settings as they are.
+- Mac: the progress of a copy, a download or an installation is said as on Windows: the percentages, how it ended and
+  where the focus is.
+- Mac: programs without their own support, as on Windows: Grillo says what a key changed in the window, and Grillo+Shift+P
+  follows an element, which Grillo+P then reads.
+- Mac: the assistant can run a shell command, as with PowerShell on Windows. Every command asks first, and the yes counts
+  only after the whole question; it runs in a sandbox of macOS, which does not protect your documents
+  ([what it stops](docs/macos.md#shell-commands)). It can be turned off in the settings.
+- Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
+  cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
 
 ## 0.2.22 (2027-01-01)
 

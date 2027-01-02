@@ -35,7 +35,7 @@ from .diagnosis import element_card
 from .consequences import SETTLE_MAX, SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
 from .gestures import Gestures
 from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling, unexpected
-from .i18n import _, current_language
+from .i18n import _, current_language, pgettext
 from .private_log import said
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker
@@ -69,6 +69,10 @@ _CONTAINERS = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50
 # seconds: a command the module confirms (split, undo...) that moved no watched field is said after this, and
 # after any other key the fields stop being read (in Audacity the fields that do change have changed within 50 ms)
 CONFIRM_AFTER = 0.15
+# Seconds after the key in which a program that does not answer is asked again (only_what_is_read). With the pauses of a
+# second between the questions to Audacity (mac/audacity.py) the last one is after about 2: one busy for longer is not
+# confirmed.
+ANSWER_MAX = 3.0
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
@@ -334,6 +338,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
     # Class-level: the tests build a Reader without __init__.
     restarting = False
+    # Of a program that does not answer (only_what_is_read): the last command has had no answer; what was before it is
+    # no longer known.
+    _unanswered = _forgotten = False
 
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -452,6 +459,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.ui_alive = False
         self.grillo_pids: set[int] = set()    # the processes of the whole Grillo (message "pid"): their windows count on the Mac
         self._speaking = False                # Grillo+V held: the assistant is listening
+        self._confirm_heard, self._confirm_reading, self._confirm_heard_at = True, None, 0.0  # a question that must be heard whole (_read_whole)
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
@@ -628,7 +636,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
-                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
+                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT),
+                     *((False, True) if platform.MAC and self.keys._down & WIN else ())))  # with Command
 
     # --- the work --------------------------------------------------------------------------
 
@@ -1052,7 +1061,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.module.on_focus(d, _foreground())
 
     def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
-               from_bar: bool = False) -> None:
+               from_bar: bool = False, cmd: bool = False) -> None:
         if not from_bar:
             self._typing.end()   # the PC keyboard: the braille keyboard's word is finished
         if ctrl and vk in (0x42, 0x49, 0x55):
@@ -1074,7 +1083,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
-            self._after_key(vk, ctrl, shift, alt, t)
+            if platform.MAC and self.module.command_as_ctrl:
+                self._after_key(vk, cmd, shift, alt or ctrl, t)
+            else:
+                self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
@@ -1162,6 +1174,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._consequence_gen += 1
         if self._settler is not None and self._settle_read is not None:
             self._stable = {**self._stable, **self._settle_read}   # the wait cut short: what it last read is the newest "before"
+        elif self._unanswered:
+            self._stable, self._forgotten = {}, True   # the last command was not seen: what was there before it is old
+        self._unanswered = False
         self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
         self._confirmed = False
         self._spoken.clear()
@@ -1175,13 +1190,32 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return  # another key came after, or the fields changed
         self._settle_next = None
         now = time.perf_counter()
+        read_now = snapshot(self._fields)
+        if self.module.only_what_is_read():
+            if any(getattr(f.source, "stalled", False) for f in self._fields):
+                # No answer: the values of before are not a confirmation. Asked again, longer than for the others.
+                self._unanswered = True
+                if now - t <= ANSWER_MAX:
+                    self._settler.again(self._stable, now)
+                    self._settle_next = (now + SETTLE_STEP, generation, kind, t)
+                else:
+                    self._settler = self._settle_read = None
+                return
+            self._unanswered = False
+            if self._forgotten:
+                kind = ""   # nothing to compare with: the values are only taken, for the next command
+            gone = self._stable.keys() - read_now.keys()
+            if gone:
+                self._stable = {k: v for k, v in self._stable.items() if k not in gone}
+            if gone or self._settle_read is None:   # the waits count from the first answer: it can come late
+                self._settler.again(self._stable, now)
         # A field that cannot be read this time keeps its last value: a missed reading is not a change.
-        after = {**self._stable, **snapshot(self._fields)}
+        after = {**self._stable, **read_now}
         self._settle_read = after
         # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
         # before it has even seen the key, so stopping there would leave a stale "before" for the next command).
         moving = self.module.moving(after)   # during playback the position never settles: it is not waited for
-        quiet = unchanged(after, self._stable, moving) and now - t >= CONFIRM_AFTER - 1e-9
+        quiet = unchanged(after, self._stable, moving) and now - self._settler.started >= CONFIRM_AFTER - 1e-9
         if quiet and not kind:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
@@ -1196,8 +1230,12 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return
+        if self._forgotten and now - self._settler.started < CONFIRM_AFTER - 1e-9:
+            self._settle_next = (now + SETTLE_STEP, generation, kind, t)   # the program may not have seen the key yet
+            return
         before, self._stable = self._stable, {**self._stable, **after}
         self._settler = self._settle_read = None
+        self._forgotten = False
         if result is False or not kind or self._confirmed:
             return  # nothing settled in time (better silent than a value halfway), not a command, or already said
         # A value the reader has just said (the focus that moved, a changed name) is not said again.
@@ -1259,6 +1297,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._fields = self.module.fields(window)
             self._stable = snapshot(self._fields)
             self._settler = self._settle_read = self._settle_next = None   # a pending wait belongs to the old fields
+            self._unanswered = self._forgotten = False
 
     def _menu_java(self, d: dict, t: float) -> None:
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
@@ -2162,7 +2201,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if t == "parla_col_focus":
             self._speak_with_focus(msg.get("testo", ""))
         elif t == "conferma":
-            self._ask_confirm(msg.get("testo", ""), msg.get("n"))
+            self._ask_confirm(msg.get("testo", ""), msg.get("n"), msg.get("detto", ""))
         elif t == "conferma_chiusa":
             if self._confirm_asked is not None:
                 self._end_question()
@@ -2191,20 +2230,27 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 finally:
                     command_gate.from_channel.reset(token)
 
-    def _ask_confirm(self, text: str, n: int | None = None) -> None:
+    def _ask_confirm(self, text: str, n: int | None = None, aloud: str = "") -> None:
         """A risky assistant action: the question is said at once and S or N is awaited. Then the keys go back to who
         had them (the chart exploration, the review...): not to an earlier question, which this one replaces.
-        n: the number of the question, for the assistant (Grillo._confirm)."""
+        n: the number of the question, for the assistant (Grillo._confirm).
+        aloud: how it is said, when it must be heard whole: until the voice has said it all a yes does not count, a no
+        does. The bar shows text, exactly as it is."""
         if self._confirm_asked is None:
             self._capture_after = self.keys.capture
         self._confirm_asked = time.perf_counter()
-        self._confirm_text, self._confirm_n = text, n
+        self._confirm_text, self._confirm_n = aloud or text, n
+        self._confirm_heard, self._confirm_reading, self._confirm_heard_at = not aloud, None, 0.0
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
-        self.voice.say(_("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=text),
-                     force=True)
+        phrase_ = _("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=aloud or text)
+        if aloud:
+            self._read_whole(phrase_)
+            text = text.replace("\n", f" [{_('new line')}] ").replace("\t", f" [{pgettext('character', 'tab')}] ")
+        else:
+            self.voice.say(phrase_, force=True)
         # Also on the bar, until it is answered (s or n also from the braille keyboard).
         self.braille.message(_("{question} y/n").format(question=text), time.perf_counter(), duration=0)
-        if n is not None:
+        if n is not None and not aloud:
             threading.Thread(target=self._tell_when_read, args=(n,), name="conferma-letta", daemon=True).start()
 
     def _tell_when_read(self, n: int) -> None:
@@ -2217,6 +2263,40 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 return
             time.sleep(0.05)
 
+    def _read_whole(self, text: str) -> None:
+        """Says a question that must be heard to the end, and follows it (_hear_whole)."""
+        started = threading.Event()
+        self.voice.say(text, force=True, on_start=started.set)
+        self._confirm_reading = reading = (self.voice.generation(), started)
+        threading.Thread(target=self._hear_whole, args=(self._confirm_n, reading), name="conferma-intera", daemon=True).start()
+
+    def _how_read(self, reading) -> str:
+        """"reading", "whole" (the voice has said it all) or "cut": silenced, another sentence in its place, or the voice
+        could not say it."""
+        generation, started = reading
+        if self.voice.generation() == generation and self.voice.speak():
+            return "reading"
+        whole = self.voice.generation() == generation and started.is_set() and self.voice.failed != generation
+        return "whole" if whole else "cut"
+
+    def _hear_whole(self, n: int | None, reading) -> None:
+        """Off the reader's thread: when the voice has said the whole question the yes counts, and the assistant knows."""
+        time.sleep(0.3)  # the voice takes the text in a moment
+        while self._confirm_asked is not None and self._confirm_reading is reading and not self._confirm_heard:
+            how = self._how_read(reading)
+            if how == "whole":
+                self._question_heard(n)
+            elif how == "cut":
+                log.info("The question was not read to the end: a yes does not count yet")
+                return
+            time.sleep(0.05)
+
+    def _question_heard(self, n: int | None) -> None:
+        if n is not None:   # before the yes: the assistant too refuses one that comes earlier
+            self.channel.send({"t": "conferma_letta", "a": "assistente", "n": n})
+        self._confirm_heard_at = time.perf_counter()
+        self._confirm_heard = True
+
     def _confirm_key(self, vk: int, t: float) -> None:
         if self._confirm_asked is None:
             return
@@ -2224,8 +2304,20 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return  # pressed before hearing the question: it does not count
         if vk in (VK["s"], VK["y"]):  # Italian S and English Y count the same
             ok = True
+            if not self._confirm_heard:
+                how = self._how_read(self._confirm_reading)
+                if how == "cut":
+                    self._read_again()
+                if how != "whole":
+                    return  # still reading: it ends by saying which keys to press
+                self._question_heard(self._confirm_n)
+            if t < self._confirm_heard_at - 0.15:
+                return  # pressed while it was being read, and looked at only now: the reader was busy
         elif vk in (VK["n"], VK["esc"]):
             ok = False
+        elif self._confirm_reading is not None and not self._confirm_heard:
+            self._read_again()
+            return
         else:
             self.voice.say(_("{question}. Press Y for yes, N for no.").format(
                 question=getattr(self, "_confirm_text", "")), force=True)  # repeats the question
@@ -2236,6 +2328,13 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         answer = {"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"}
         n = getattr(self, "_confirm_n", None)
         self.channel.send(answer if n is None else {**answer, "n": n})
+
+    def _read_again(self) -> None:
+        """A question that must be heard whole, from the start: the assistant gives it the time again."""
+        if self._confirm_n is not None:
+            self.channel.send({"t": "conferma_letta", "a": "assistente", "n": self._confirm_n, "ancora": True})
+        self._read_whole(_("To say yes, first listen to the whole question. {question}. Press Y for yes, N for no.").format(
+            question=self._confirm_text))
 
     def _end_question(self) -> None:
         self._confirm_asked = None
@@ -2473,7 +2572,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return
         window = _foreground()
         self.voice.say(default.toggle_follow(d, window))
-        self._fields_window = window   # the followed ones change: the fields are asked again, with their values now
+        self.fields_again(window)
+
+    def fields_again(self, window: int) -> None:
+        """The watched fields of the window have changed: they are asked again, with their values now."""
+        self._fields_window = window
         self._fields = self.module.fields(window)
         self._stable = snapshot(self._fields)
         self._settler = self._settle_read = self._settle_next = None
@@ -2733,11 +2836,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
 
     def change_setting(self, key: str, value):
         """Saves a setting changed from the keys or the rotor, applies it and notifies the interface.
-        Returns the saved value; None if the IT policies fix it (and says so).
+        Returns the saved value; None if the IT policies fix it or the file cannot be read (and says so).
         Without a user file (--reader in tests) it just applies it."""
         try:
             v = settings.SETTINGS.set(key, value)
-        except settings.Locked as e:
+        except (settings.Locked, settings.Unreadable) as e:
             self.voice.say(str(e))
             return None
         except RuntimeError:

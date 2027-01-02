@@ -348,6 +348,10 @@ msgstr "Va bene, mi fermo."
 msgid "Allow PowerShell commands"
 msgstr "Permetti i comandi PowerShell"
 
+#: grillo/settings.py
+msgid "Allow shell commands"
+msgstr "Permetti i comandi della shell"
+
 #: grillo/commands.py
 msgid "Alt"
 msgstr "Alt"
@@ -1656,7 +1660,7 @@ msgstr ""
 msgid "Grillo report {when}.txt"
 msgstr "Segnalazione Grillo {when}.txt"
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/__init__.py grillo/ui/settings_window.py
 msgid "Grillo settings"
 msgstr "Impostazioni di Grillo"
 
@@ -2374,13 +2378,29 @@ msgstr ""
 "Invece di tenere premuto Grillo+V mentre parli, lo premi una volta: Grillo ascolta, risponde e "
 "ascolta di nuovo, finché non lo premi ancora, dici «basta», o resti in silenzio."
 
+#: grillo/mac/shell.py
+msgid "It can delete or replace files."
+msgstr "Può cancellare o sostituire file."
+
 #: grillo/ui/settings_window.py
 msgid "It cannot be changed from here."
 msgstr "Non si può cambiare da qui."
 
+#: grillo/mac/shell.py
+msgid "It changes settings of the Mac or of an app."
+msgstr "Cambia le impostazioni del Mac o di un'app."
+
+#: grillo/mac/shell.py
+msgid "It closes programs, without saving."
+msgstr "Chiude programmi, senza salvare."
+
 #: grillo/installa.py
 msgid "It did not work"
 msgstr "Non ci sono riuscito"
+
+#: grillo/mac/shell.py
+msgid "It downloads something from the internet and runs it."
+msgstr "Scarica qualcosa da internet e lo esegue."
 
 #: grillo/ui/guide.py
 msgid ""
@@ -2394,6 +2414,14 @@ msgstr ""
 #, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
 msgstr "Sono le {hour} e {minute}, {weekday} {day} {month}"
+
+#: grillo/mac/shell.py
+msgid "It runs a file, or makes one able to run."
+msgstr "Esegue un file, o lo rende eseguibile."
+
+#: grillo/mac/shell.py
+msgid "It runs commands that are not all written here, or a small program."
+msgstr "Esegue comandi che qui non sono scritti per intero, o un piccolo programma."
 
 #: grillo/settings.py
 msgid "Italian 6 dot"
@@ -3706,7 +3734,7 @@ msgstr "Impostazioni esportate, senza le chiavi"
 msgid "Settings file: {file}"
 msgstr "File delle impostazioni: {file}"
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Settings not saved"
 msgstr "Impostazioni non salvate"
 
@@ -4515,6 +4543,14 @@ msgstr "Il server dei modelli ha risposto con l'errore {code}: riprova più tard
 msgid "The service"
 msgstr "Il servizio"
 
+#: grillo/settings.py
+msgid ""
+"The settings file cannot be read now. Grillo changes nothing, so as not to lose your settings: "
+"try again in a moment."
+msgstr ""
+"Il file delle impostazioni ora non si legge. Grillo non cambia niente, per non perdere le tue "
+"impostazioni: riprova tra poco."
+
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"
 msgstr "Il supervisore non risponde"
@@ -4859,6 +4895,11 @@ msgid ""
 msgstr ""
 "Per leggere lo schermo Grillo ha bisogno del permesso Registrazione schermo, in Impostazioni di "
 "Sistema, Privacy e sicurezza."
+
+#: grillo/reader.py
+#, python-brace-format
+msgid "To say yes, first listen to the whole question. {question}. Press Y for yes, N for no."
+msgstr "Per dire sì ascolta prima tutta la domanda. {question}. Premi S per sì, N per no."
 
 #: grillo/reader.py
 msgid "Too long to spell"
@@ -5218,6 +5259,10 @@ msgstr "Spento, Grillo è solo il lettore: niente modello, niente microfono, nie
 #: grillo/settings.py
 msgid "When off, the assistant cannot run PowerShell commands, not even with a confirmation."
 msgstr "Spento, l'assistente non può eseguire comandi PowerShell, neanche con la conferma."
+
+#: grillo/settings.py
+msgid "When off, the assistant cannot run shell commands, not even with a confirmation."
+msgstr "Spento, l'assistente non può eseguire comandi della shell, neanche con la conferma."
 
 #: grillo/settings.py
 msgid ""
@@ -6556,7 +6601,7 @@ msgstr "riassume la pagina o il documento, con il modello"
 msgid "switch"
 msgstr "interruttore"
 
-#: grillo/spelling.py
+#: grillo/spelling.py grillo/spelling_code.py
 msgid "symbol"
 msgstr "simbolo"
 
@@ -6564,7 +6609,7 @@ msgstr "simbolo"
 msgid "tab"
 msgstr "scheda"
 
-#: grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py
 msgctxt "character"
 msgid "tab"
 msgstr "tabulazione"
@@ -6937,6 +6982,11 @@ msgstr "se ora sono attivati o disattivati"
 #: grillo/braille_presentation.py grillo/reader_text.py
 msgid "window"
 msgstr "finestra"
+
+#: grillo/spelling_code.py
+#, python-brace-format
+msgid "with {letters}"
+msgstr "con {letters}"
 
 #: grillo/commands.py
 msgid "word echo"
