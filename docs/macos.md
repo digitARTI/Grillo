@@ -106,6 +106,10 @@ fake ones. What is different from Windows:
 - **VoiceOver** takes the display for itself. Grillo + F5 leaves it to VoiceOver together with the voice, and takes it
   back when you return. If VoiceOver holds it at another time, Grillo says that the display is in use by another program
   and takes it as soon as it is free.
+- **A display with a keyboard** is one device for macOS. Grillo writes and reads only its braille part: what is typed
+  on its keyboard goes to the apps, and never to Grillo's logs.
+- **If macOS does not let Grillo open the display**, Grillo says it once, with the place of the permission: System
+  Settings › Privacy & Security › Input Monitoring.
 - **BRLTTY**: Grillo looks for its local socket (`BrlAPI`) in the folders of a build by hand, of MacPorts and of
   Homebrew, then on port 4101. BRLTTY has no installer for the Mac, and Grillo was not tried with a real one.
 - **Bold, italic and underlined** on dots 7 and 8 («Formatting on dots 7 and 8») were read from TextEdit and Safari;

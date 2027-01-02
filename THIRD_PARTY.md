@@ -33,7 +33,11 @@ so theirs, taken from their repositories, are in the `licenses` folder; espeak-n
 - **liblouis 3.40.0** (`nativo/liblouis/`): braille translation. LGPL-2.1-or-later (text in
   `nativo/liblouis/COPYING.LESSER`). The DLL and the Italian tables (`it-it-comp6.utb`, `it-it-comp8.utb` and the files
   they include) come from the official release `liblouis-3.40.0-win64.zip`, without changes; the DLL is a separate,
-  replaceable file. The English tables (`en-ueb-g1.ctb`, `en-us-comp8.ctb` and the files they include:
+  replaceable file. `liblouis.dylib`, for macOS (Apple silicon and Intel), is the same version and a separate,
+  replaceable file too: liblouis publishes none, so it was built for Grillo with `nativo/liblouis/build_mac.sh` from
+  the source of the official release, `liblouis-3.40.0.tar.gz`, without changes
+  (https://github.com/liblouis/liblouis/releases/tag/v3.40.0; the SHA-256 of both is in
+  [nativo/liblouis/README.md](nativo/liblouis/README.md)). The English tables (`en-ueb-g1.ctb`, `en-us-comp8.ctb` and the files they include:
   `en-ueb-chardefs.uti`, `en-ueb-math.ctb`, `latinUppercaseComp6.uti`, `loweredDigits6Dots.uti`, `text_nabcc.dis`) come
   from the `tables` folder of the `v3.40.0` tag on GitHub, without changes (the Italian tables of the tag are identical
   byte for byte to those of the zip). Source: https://github.com/liblouis/liblouis (tag `v3.40.0`). The fallback table
