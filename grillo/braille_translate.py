@@ -6,7 +6,7 @@ A translator is a function text -> (cells, from_text, to_text), as braille.Brail
 are numbers (dot 1 = bit 0 ... dot 8 = bit 7), from_text[i] is the cell of character i, to_text[j]
 the character of cell j.
 
-liblouis (LGPL-2.1-or-later) lives in nativo\\liblouis: the DLL and only the Italian and English tables with
+liblouis (LGPL-2.1-or-later) lives in nativo\\liblouis: the DLL, the dylib of macOS and only the Italian and English tables with
 what they include. It comes with the installer and not with the code-only updates (aggiorna.py refuses
 DLLs): that is why there is the fallback table (braille_table.py, generated from liblouis's 8-dot
 one), which does one character, one cell.
@@ -27,6 +27,7 @@ log = logging.getLogger("grillo.barra")
 FOLDER = Path(__file__).resolve().parents[1] / "nativo" / "liblouis"
 TABLES = {"it-it-comp6": "it-it-comp6.utb", "it-it-comp8": "it-it-comp8.utb",
            "en-ueb-g1": "en-ueb-g1.ctb", "en-us-comp8": "en-us-comp8.ctb"}
+LIBRARY = "liblouis.dylib" if sys.platform == "darwin" else "liblouis.dll"
 FALLBACK = "grillo8"
 UNKNOWN = DOTS.get("?", 0x22)
 _DOTS_IO, _LOU_DOTS = 4, 0x8000
@@ -74,7 +75,7 @@ class Louis:
     """liblouis with a table. ctypes on the DLL: no louis module, which has no pip package."""
 
     def __init__(self, table: str, folder: Path = FOLDER):
-        self._dll = ctypes.CDLL(str(folder / "liblouis.dll"))
+        self._dll = ctypes.CDLL(str(folder / LIBRARY))
         self._dll.lou_version.restype = ctypes.c_char_p
         self._dll.lou_charSize.restype = ctypes.c_int
         self.version = self._dll.lou_version().decode("ascii", "replace")
