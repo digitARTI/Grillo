@@ -218,9 +218,12 @@ class _Followed(_AxText):
     def __init__(self, module: "MacWatchModule", window: int, item: dict):
         super().__init__(module)
         self.window, self.id, self.kind = window, str(item["id"]), item.get("tipo")
-        self.looking, self.looked = False, float("-inf")
-        self.failures = 0      # searches that have not found it, one after the other
+        self.looking = False
+        self.looked = self.tried = float("-inf")   # the last search at its time, and the last of all
+        self.failures = 0      # searches at their time that have not found it, one after the other
         self.focus = None      # the element with the focus at the last look
+        self.moved = False     # the focus moved since the last search
+        self.early = False     # the search ahead of time of this pause is already spent
         self.absent = False    # it was not there since the fields were last taken: its text will be new
 
     def raw(self) -> str | None:
@@ -229,24 +232,31 @@ class _Followed(_AxText):
         return super().raw()
 
     def search(self, now: bool = False) -> None:
-        """now: without waiting for the pause, which grows with the searches that find nothing, until the focus moves:
-        then the window may have changed."""
+        """now: without waiting for the pause, which grows with the searches that find nothing. When the focus moves the
+        window may have changed: one search ahead of time, once in each pause, or moving in a list would search the
+        window all the time."""
         focus = (getattr(self.module.l, "_last_element", None) or {}).get("rid")
         if focus != self.focus:
-            self.focus, self.failures = focus, 0
-        pause = 0.0 if now else _pause(FIND_AGAIN, self.failures - 1) if self.failures else FIND_AGAIN
-        if self.el is None and not self.looking and time.monotonic() - self.looked >= pause:
-            self.looking, self.looked = True, time.monotonic()
-            _in_background(self._look)
+            self.focus, self.moved = focus, True
+        if self.el is not None or self.looking:
+            return
+        t = time.monotonic()
+        due = now or t - self.looked >= _pause(FIND_AGAIN, max(0, self.failures - 1))
+        if not due and (self.early or not self.moved or t - self.tried < FIND_AGAIN):
+            return
+        self.looking, self.tried, self.moved, self.early = True, t, False, not due
+        if due:
+            self.looked = t
+        _in_background(lambda: self._look(due))
 
-    def _look(self) -> None:
+    def _look(self, due: bool) -> None:
         try:
             self.el = find(self.window, self.id, self.kind)
             self.module.news = self.module.news or self.el is not None
         except ax.Hung:
             pass
         finally:
-            self.failures = 0 if self.el is not None else self.failures + 1
+            self.failures = 0 if self.el is not None else self.failures + due
             self.looking = False
 
     def gone(self) -> None:

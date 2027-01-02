@@ -374,6 +374,23 @@ def test_a_followed_element_that_comes_back_is_found_soon_after_the_focus_moves(
     assert texts(fields) == ["3"]
 
 
+def test_moving_in_a_list_does_not_look_for_an_absent_element_at_every_move(desk, monkeypatch):
+    """Half a minute in a list asked 21,000 questions, four times those with the focus still."""
+    def searches(move):
+        desk.fill(text("altro"))
+        desk.clock += 1000
+        out = []
+        monkeypatch.setattr(watch, "find", lambda *a: out.append(desk.clock))
+        source = watch._Followed(desk.module, 7, {"id": "total", "tipo": TEXT})
+        for n in range(600):
+            desk.clock += 0.2
+            desk.reader._last_element = {"tipo": BUTTON, "rid": n if move else 1}
+            source.raw()
+        return len(out)
+    still = searches(False)
+    assert still < searches(True) <= 2 * still
+
+
 def test_grillo_p_looks_for_the_followed_element_at_once(desk):
     desk.fill(text("altro"))
     desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7)
