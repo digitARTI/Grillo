@@ -1828,6 +1828,12 @@ msgid ""
 "again."
 msgstr ""
 
+#: grillo/aggiorna.py
+msgid ""
+"I cannot write on the disk, maybe it is full: if the update does not work, I may not go back to "
+"the previous version by myself. Free some space and restart Grillo."
+msgstr ""
+
 #: grillo/model_download.py
 msgid "I cannot write the models on the disk."
 msgstr ""
@@ -1846,6 +1852,12 @@ msgstr ""
 
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
+msgstr ""
+
+#: grillo/aggiorna.py grillo/updater.py
+msgid ""
+"I could not go back to the previous version. If the disk is full, free some space and restart "
+"Grillo."
 msgstr ""
 
 #: grillo/updater.py

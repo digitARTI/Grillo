@@ -1941,6 +1941,14 @@ msgstr ""
 "Non riesco a scrivere in {folder}. Chiudi Grillo e gli altri programmi che usano quella cartella,"
 " poi riprova."
 
+#: grillo/aggiorna.py
+msgid ""
+"I cannot write on the disk, maybe it is full: if the update does not work, I may not go back to "
+"the previous version by myself. Free some space and restart Grillo."
+msgstr ""
+"Non riesco a scrivere sul disco, forse è pieno: se l'aggiornamento non funziona, potrei non "
+"tornare da solo alla versione precedente. Libera un po' di spazio e riavvia Grillo."
+
 #: grillo/model_download.py
 msgid "I cannot write the models on the disk."
 msgstr "Non riesco a scrivere i modelli sul disco."
@@ -1964,6 +1972,14 @@ msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
 msgstr "Non sono riuscito a tornare alla versione precedente."
+
+#: grillo/aggiorna.py grillo/updater.py
+msgid ""
+"I could not go back to the previous version. If the disk is full, free some space and restart "
+"Grillo."
+msgstr ""
+"Non sono riuscito a tornare alla versione precedente. Se il disco è pieno, libera un po' di "
+"spazio e riavvia Grillo."
 
 #: grillo/updater.py
 msgid "I could not open the installer."

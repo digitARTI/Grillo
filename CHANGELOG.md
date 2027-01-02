@@ -3,6 +3,14 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Updates: with a full disk, a new version that does not work no longer stays at every start without a word. Grillo goes
+  back to the previous version, or says that it could not.
+- Updates: Grillo no longer says «Grillo is updated» while it is going back to the previous version.
+- Updates: the reader turned off in the settings within two minutes of an update no longer undoes it, and no longer
+  discards that version for ever. A reader that keeps falling still does.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

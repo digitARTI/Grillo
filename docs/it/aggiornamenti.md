@@ -128,7 +128,9 @@ abbia rinunciato, Grillo lo cancella: l'aggiornamento è riuscito. Se invece la 
 (errore all'avvio, anche di sintassi), o il supervisore rinuncia a riavviare un processo, o i tre avvii
 di fila non arrivano a due minuti di funzionamento, `avvio.py` rimette `grillo.vecchia\`, segna la versione
 come scartata e al riavvio dice «L'aggiornamento non è partito: ho rimesso la versione precedente.» Il menu di Grillo ha anche «Aggiorna Grillo» e «Torna alla versione precedente» (anche questo al prossimo
-riavvio, con Grillo fermo).
+riavvio, con Grillo fermo). Un lettore spento nelle impostazioni non è un processo che ha rinunciato. Con il disco pieno
+il file si scrive al posto del contenuto di prima, oppure dopo aver cancellato il download già estratto e i file `.pyc`, e
+così si rinominano le cartelle; se non basta, Grillo lo dice e non si riavvia.
 
 **Impostazione.** `updates.mode`: `ask` (predefinito: avvisa e aspetta il tasto), `notify` (solo
 l'avviso) o `off` (valgono anche `chiedi`, `avvisa` e `spento` della 0.1.x). È una impostazione come le altre: l'amministratore può fissarla con i criteri

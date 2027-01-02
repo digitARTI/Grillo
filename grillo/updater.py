@@ -52,6 +52,8 @@ class Updater:
         self.voices_folder, self.open_item = voices_folder, open_item
         self.open_installer, self.may_install = open_installer, may_install
         self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
+        # Read now, not in fail(): there the mark may be the one this same Grillo has just written.
+        self.failed_before_start = aggiorna.marked_failed(root)
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
@@ -98,10 +100,18 @@ class Updater:
         try:
             if not aggiorna.mark_failed(self.root):
                 return
+            if self.failed_before_start:  # this start should have gone back and did not: another would be the same
+                log.error("The update does not work and the previous version did not come back: no restart")
+                self._say_not_back()
+                return
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
         except Exception:
             log.exception("Going back to the previous version failed")
+            self._say_not_back()
+
+    def _say_not_back(self) -> None:
+        self.say(_("I could not go back to the previous version. If the disk is full, free some space and restart Grillo."))
 
     def back(self) -> None:
         """From Grillo's menu: the previous version, if there is one."""
@@ -111,7 +121,13 @@ class Updater:
         if self._all_users():
             self._back_as_admin()
             return
-        if not aggiorna.ask_rollback(self.root):
+        try:
+            found = aggiorna.ask_rollback(self.root)
+        except OSError:
+            log.exception("Going back to the previous version failed")
+            self._say_not_back()
+            return
+        if not found:
             self.say(_("There is no previous version to go back to."))
             return
         self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
