@@ -70,6 +70,7 @@ def reset_touchpad() -> None:
 class Child:
     guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
     handed_over = False
+    turned_off = False   # give_up because the person turned it off (stop()), and it had not fallen before
 
     def __init__(self, who: str):
         self.who = who
@@ -136,10 +137,29 @@ class Supervisor:
             wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
 
     def _healthy(self) -> bool:
-        # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
-        # is not a broken update.
-        return not any(f.give_up for who, f in self.children.items() if who != "assistente") and (
-            "nucleo" not in self.processes or self.core_ready.is_set())
+        if self._gave_up():
+            return False
+        if "nucleo" not in self.processes or self.core_ready.is_set():
+            return True
+        # Never ready: a broken update, unless it was turned off while it was starting.
+        f = self.children.get("nucleo")
+        return f is not None and f.turned_off
+
+    def _gave_up(self) -> bool:
+        """A process that an update must not break kept falling. Not the assistant: it may fall for its own reasons
+        (microphone, service off). Nor what the person turned off."""
+        return any(f.give_up and not f.turned_off for who, f in self.children.items() if who != "assistente")
+
+    def _notice_holds(self) -> bool:
+        """Whether what avvio.py gave to say is still true: «Grillo is updated» is not, when the reader or the interface
+        gave up or the previous version is about to come back. grillo.vecchia tells that notice from «I put the previous
+        version back», after which there is none."""
+        root = aggiorna._root()
+        if not (root / "grillo.vecchia").is_dir():
+            return True
+        # A mark from before this start: what there is to say is that it could not go back.
+        going_back = aggiorna.marked_failed(root) and not self.updater.failed_before_start
+        return not (self._gave_up() or going_back)
 
     @staticmethod
     def restart_environment(environment=None) -> dict:
@@ -570,7 +590,7 @@ class Supervisor:
                 self.children[who] = Child(who)
                 self.start(who)
             return
-        f.give_up = False
+        f.give_up = f.turned_off = False
         f.starts.clear()
         if f.process and f.process.poll() is None:
             if sys.platform == "darwin":
@@ -585,7 +605,9 @@ class Supervisor:
             f = self.children.get(who)
             if f is None or f.process is None:
                 return
-            f.give_up, f.restart_pending = True, False
+            # One that had fallen, also if the check round has not seen it yet, counts as one that gave up (_healthy).
+            fell = len(f.starts) > 1 or (f.process.poll() is not None and not f.restart_pending)
+            f.give_up, f.turned_off, f.restart_pending = True, not fell, False
             self._stop(f)
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
@@ -895,8 +917,10 @@ class Supervisor:
                 self._settings_from_signal()
             self._start_models()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
-            if self._notice:
+            if self._notice and self._notice_holds():
                 self._say(self._notice)
+                if self.updater.failed_before_start and self.core_ready.is_set():
+                    self.updater.not_back_said = True   # it was this notice, and the reader was there to say it
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()
