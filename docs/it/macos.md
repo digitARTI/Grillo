@@ -356,6 +356,7 @@ in un browser, con gli stessi tasti.
   accendere. Si leggono campi, caselle, pulsanti di opzione, caselle combinate (anche aperte), schede ed elenchi con la
   posizione, alberi (espanso o compresso), il messaggio dei dialoghi e i menu dentro la finestra.
   - In una tabella su e giù leggono la riga; destra e sinistra la cella, con il titolo della colonna.
+  - Di un messaggio molto lungo in un dialogo si leggono l'inizio e l'ultima riga, la domanda.
   - Che cosa Java non dice: se un campo è bloccato (lì Grillo non dice «sola lettura»), la spunta di una voce di menu, la
     posizione di una voce in un albero. Un pulsante che resta premuto è detto casella di controllo.
   - Un elenco con migliaia di voci è lento già in Java: tenendo premuta la freccia la voce può restare indietro di

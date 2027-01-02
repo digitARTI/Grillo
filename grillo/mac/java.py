@@ -29,13 +29,14 @@ NO_ELEMENT = "JavaAxIgnore"  # the role of the element with the focus while a me
 _LIBRARIES = ("/lib/modules", "/rt.jar")  # the classes of a Java, open as long as it runs (rt.jar up to Java 8)
 _CELLS = 30            # cells of a row read one by one, at most
 _CHOSEN = 30           # chosen rows compared with one, at most
-_COUNT_LASTS = 10.0    # seconds
-_TEXTS, _ELEMENTS, _DEPTH = 4, 200, 5  # of a dialog, as in events.py
+_COUNT_LASTS = 50      # a count is used again for this many times the time it took: 0.6 s for 5000 rows
+_CHARACTERS = 600      # of a dialog: Swing makes a text of every line, so the lines say nothing about how long it is
+_ELEMENTS, _DEPTH = 200, 5  # of a dialog, as in events.py
 _LIST_ENTRY, _TAB = 50007, 50019
 _KEYS = "⌃⌥⇧⌘"
 
 _java: dict[int, bool] = {}  # process -> does it run Java
-_count: tuple | None = None  # the list in use, how many rows it has, when they were counted
+_count: tuple | None = None  # the list in use, how many rows it has, until when that is used
 _place: tuple | None = None  # the table, row and column of the last focus, and if its cell was said
 
 
@@ -62,7 +63,16 @@ def drawn(el, pid: int | None = None) -> bool:
 
 
 def put_right(el, role: str | None, d: dict) -> dict:
-    """The card d of an element, as Java means it. Any other element's comes back as it is."""
+    """The card d of an element, as Java means it. Any other element's comes back as it is, and so does the card if Java
+    does not answer in time: the navigation among the objects asks from the reader's thread."""
+    from . import events
+
+    if not runs(d["pid"]):
+        return d
+    return events._ask(lambda: _put_right(el, role, dict(d)), d)
+
+
+def _put_right(el, role: str | None, d: dict) -> dict:
     if not drawn(el, d["pid"]):
         return d
     d["sola_lettura"] = False
@@ -85,7 +95,7 @@ def _row(el, d: dict) -> None:
     in_tree = subrole == "AXOutlineRow"
     # The rows of a list are never the same element twice: their place counts. In a tree many nodes have place 0.
     d["ha_selezione"], d["selezionato"] = True, any(
-        ax.same(r, el) if in_tree else ax.attr(r, "AXIndex") == index for r in list(chosen or [])[:_CHOSEN])
+        ax.same(r, el) if in_tree else ax.answer(r, "AXIndex") == index for r in list(chosen or [])[:_CHOSEN])
     if not d["selezionato"] and len(chosen or []) > _CHOSEN:
         d["ha_selezione"] = False  # too many to look at: nothing is said
     if in_tree:
@@ -106,17 +116,19 @@ def _row(el, d: dict) -> None:
 
 def _rows(table, index: int) -> int:
     """How many rows a list has, with one at index. Java makes them all to count them (12 ms for 5000, and a long list is
-    slow by itself): they are counted again only after a while."""
+    slow by itself): with an arrow held down they are not counted at every row."""
     global _count
-    key, now = ax.identity(table), time.monotonic()
-    if _count is None or _count[0] != key or index >= _count[1] or now - _count[2] > _COUNT_LASTS:
-        _count = key, ax.count(table, "AXRows"), now
-    return _count[1]
+    key, now, known = ax.identity(table), time.monotonic(), _count
+    if known is None or known[0] != key or index >= known[1] or now > known[2]:
+        amount = ax.count(table, "AXRows")
+        end = time.monotonic()
+        known = _count = key, amount, end + _COUNT_LASTS * (end - now)
+    return known[1]
 
 
 def _cell_text(cell) -> str:
     """What a cell of a table shows: its text, or the tick of its check box."""
-    text = ax.text(ax.attr(cell, "AXDescription"))
+    text = ax.text(ax.answer(cell, "AXDescription"))
     if text:
         return " ".join(text.split())
     for inside in ax.attr(cell, "AXChildren") or []:
@@ -131,11 +143,13 @@ def focused(el, d: dict) -> dict | None:
     """The card to say for the focus on el, whose card is d. Of a group of tabs, the chosen one. Of a table the row, and
     once the arrows move along it the cell, with the title of its column. None while a menu is open: its items are said
     by their own notifications."""
-    global _place
+    global _place, _count
     place, _place = _place, None
     if not runs(d["pid"]):
         return d
     role = ax.attr(el, "AXRole")
+    if role != "AXRow":
+        _count = None  # out of the list: what is typed in a filter may have changed it
     if role == NO_ELEMENT:
         _place = place  # the menu of a cell leaves it where it was
         return None
@@ -202,34 +216,48 @@ def _title(table, column: int) -> str:
 # --- dialogs --------------------------------------------------------------------------
 
 def is_dialog(window) -> bool:
-    """True for a dialog that Java draws. It says it is a standard window, but only a dialog cannot be minimized."""
+    """True for a dialog that Java draws. It says it is a standard window, but only a dialog cannot be minimized
+    (nor can a window in full screen)."""
     if not runs(ax.pid_of(window)):
         return False
     minimize = ax.attr(window, "AXMinimizeButton")
     return (minimize is not None and ax.attr(minimize, "AXEnabled") is False
+            and ax.attr(window, "AXFullScreen") is not True
             and any(drawn(c) for c in ax.attr(window, "AXChildren") or []))
 
 
 def dialog_texts(window, above: float | None) -> list[str]:
     """The texts of a dialog above the focus, as events.dialog_texts. A text that is the name of a control is its label,
     which the control says; one that ends with a colon and names nothing is said ("Name of the group:", over a field
-    that has no name), without it."""
-    texts, names, stack, seen = [], set(), [(window, 0)], 0
+    that has no name), without it. Not the title of the window, which the reader says. Of a very long message, the
+    beginning and the last text: the question."""
+    texts, names, stack, seen = [], {"", _plain(ax.text(ax.attr(window, "AXTitle")))}, [(window, 0)], 0
     while stack and seen < _ELEMENTS:
         el, depth = stack.pop()
         seen += 1
-        role, name, value, position, children = ax.attrs(el, ["AXRole", "AXDescription", "AXValue", "AXPosition",
-                                                              "AXChildren"])
+        role, name, value, position, least, children = ax.attrs(
+            el, ["AXRole", "AXDescription", "AXValue", "AXPosition", "AXMinValue", "AXChildren"])
         text = " ".join((ax.text(name) or ax.text(value if role in ax.TEXT_ROLES else None)).split())
-        if role in ax.TEXT_ROLES:
+        if role in ax.TEXT_ROLES and least is not None:  # Java's: the title of the window is a text of AppKit
             p = ax.point(position) if position is not None else None
             if text and (above is None or p is None or p[1] < above):
                 texts.append(((p[1], p[0]) if p else (0.0, 0.0), text))
             continue
-        names.add(text)
+        names.add(_plain(text))
         if depth < _DEPTH:
             stack += [(c, depth + 1) for c in children or []]
-    return list(dict.fromkeys(t.rstrip(":") for _at, t in sorted(texts) if t not in names))[:_TEXTS]
+    found = list(dict.fromkeys(t for t in (_plain(t) for _at, t in sorted(texts)) if t not in names))
+    length = 0
+    for i, t in enumerate(found[:-1]):
+        length += len(t)
+        if length > _CHARACTERS:
+            return [*found[:max(i, 1)], "…", found[-1]] if max(i, 1) < len(found) - 1 else found
+    return found
+
+
+def _plain(text: str) -> str:
+    """A text without the colon at its end: a label and its field, or a title, differ by that alone."""
+    return text.rstrip(": ")
 
 
 # --- menus ----------------------------------------------------------------------------

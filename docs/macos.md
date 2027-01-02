@@ -374,6 +374,7 @@ browser, with the same keys.
   turn on. Fields, check boxes, radio buttons, combo boxes (also while they are open), tabs and lists with their
   position, trees (expanded or collapsed), the message of a dialog and the menus inside the window are read.
   - In a table up and down read the row; left and right read the cell, with the title of its column.
+  - Of a very long message of a dialog the beginning and the last line, the question, are read.
   - What Java does not say: whether a field is locked (Grillo does not say «read only» there), the check mark of a menu
     item, the position of an item in a tree. A button that stays pressed is called a check box.
   - A list with thousands of items is slow in Java itself: with the arrow held down the voice can stay behind for a few

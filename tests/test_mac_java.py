@@ -4,6 +4,8 @@
 15). Only on macOS (PyObjC)."""
 
 import sys
+import threading
+import time
 import types
 
 import pytest
@@ -115,7 +117,14 @@ def test_the_rows_of_a_list_are_known_by_their_place(swing):
 def test_a_long_list_is_not_counted_at_every_arrow(swing, monkeypatch):
     list_, rows = a_list(["a", "b"], 0)
     asked, now = [], [100.0]
-    monkeypatch.setattr(ax, "count", lambda el, name: asked.append(name) or len(el.get(name)))
+
+    def count(el, name):
+        asked.append(name)
+        now[0] += cost[0]
+        return len(el.get(name))
+
+    cost = [0.012]
+    monkeypatch.setattr(ax, "count", count)
     monkeypatch.setattr(java.time, "monotonic", lambda: now[0])
     for _n in range(5):
         said(rows[0])
@@ -123,9 +132,35 @@ def test_a_long_list_is_not_counted_at_every_arrow(swing, monkeypatch):
     list_.values["AXRows"] = [*rows, Swing("AXRow", "c", AXIndex=2)]
     rows[1].values["AXIndex"] = 2
     assert said(rows[1]).endswith(place(3, 3)) and len(asked) == 2  # past the end: counted again
-    now[0] += 11
-    said(rows[0])
-    assert len(asked) == 3
+    now[0] += 0.7
+    list_.values["AXRows"] = rows[:1]  # fewer, while the focus is in the list
+    assert said(rows[0]).endswith(place(1, 1)) and len(asked) == 3
+    list_.values["AXRows"] = rows
+    said(Swing("AXTextField", "Filtro"))
+    assert said(rows[0]).endswith(place(1, 2)) and len(asked) == 4  # the focus has been elsewhere
+
+
+def test_a_java_that_does_not_answer_holds_nobody(swing, monkeypatch):
+    """The navigation among the objects asks from the reader's thread: a row could ask thirty questions."""
+    t, asked, over = Table([[""] * 30]), [], threading.Event()
+
+    def no_answer(el, name):
+        asked.append(name)
+        raise ax.Hung(name)
+
+    def slow(el, name):
+        if over.wait(0.1):
+            raise ax.Hung(name)  # the thread left behind ends with the test
+
+    monkeypatch.setattr(ax, "answer", no_answer)
+    assert events.describe(t.rows[0])["posizione"] is None
+    assert len(asked) == 1  # nor is it asked anything more
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.2)
+    monkeypatch.setattr(ax, "answer", slow)
+    start = time.perf_counter()
+    d = events.describe(t.rows[0])
+    over.set()
+    assert time.perf_counter() - start < 1 and d["posizione"] is None
 
 
 class Table:
@@ -223,8 +258,8 @@ def test_a_group_of_tabs_says_the_chosen_one(swing):
 
 # --- dialogs --------------------------------------------------------------------------
 
-def a_window(*children, minimize=False):
-    return Node("AXWindow", [*children, Node("AXStaticText", AXValue="Avviso", AXPosition=(0, 0))],
+def a_window(*children, minimize=False, title="Avviso", **values):
+    return Node("AXWindow", [*children, Node("AXStaticText", AXValue=title, AXPosition=(0, 0))], **values, AXTitle=title,
                 AXSubrole="AXStandardWindow", AXMinimizeButton=Node("AXButton", AXEnabled=minimize))
 
 
@@ -233,16 +268,45 @@ def text(name, y):
 
 
 @pytest.mark.parametrize("children, minimize, expected", [
-    ([text("Salvato.", 50), text("Due righe.", 70), Swing("AXButton", "OK")], False, ["Avviso", "Salvato.", "Due righe."]),
-    ([text("Nome del gruppo:", 50), Swing("AXTextField", None, AXValue="")], False, ["Avviso", "Nome del gruppo"]),
-    ([text("Scegli.", 50), text("Cartella:", 60), Swing("AXTextField", "Cartella:")], False, ["Avviso", "Scegli."]),
-    ([text("In fondo", 300), Swing("AXButton", "OK")], False, ["Avviso"]),
+    ([text("Salvato.", 50), text("Due righe.", 70), Swing("AXButton", "OK")], False, ["Salvato.", "Due righe."]),
+    ([text("Nome del gruppo:", 50), Swing("AXTextField", None, AXValue="")], False, ["Nome del gruppo"]),
+    ([text("Scegli.", 50), text("Cartella:", 60), Swing("AXTextField", "Cartella:")], False, ["Scegli."]),
+    ([text("Scegli.", 50), text("Cartella:", 60), Swing("AXTextField", "Cartella")], False, ["Scegli."]),
+    ([text("Ora", 40), text(":", 50), text(" : ", 60)], False, ["Ora"]),
+    ([text(f"Riga {n}.", 50 + n) for n in range(5)] + [text("Continuare?", 90)], False,
+     ["Riga 0.", "Riga 1.", "Riga 2.", "Riga 3.", "Riga 4.", "Continuare?"]),
+    ([text("In fondo", 300), Swing("AXButton", "OK")], False, []),
     ([text("Testo", 50)], True, []),                  # a window, not a dialog
     ([Node("AXStaticText", AXValue="Testo")], False, []),  # not drawn by Java
 ])
 def test_a_java_dialog_says_its_message(swing, monkeypatch, children, minimize, expected):
     monkeypatch.setattr(ax, "element", lambda w: a_window(*children, minimize=minimize))
     assert events.dialog_texts(7, 200) == expected
+
+
+def test_of_a_very_long_dialog_the_question_is_said(swing, monkeypatch):
+    lines = [f"{n} " + "a" * 198 for n in range(8)]
+
+    def texts(*names):
+        monkeypatch.setattr(ax, "element", lambda w: a_window(*[text(t, 50 + n) for n, t in enumerate(names)]))
+        return events.dialog_texts(7, 200)
+
+    assert texts(*lines, "Continuare?") == [*lines[:3], "…", "Continuare?"]
+    assert texts("a" * 2000, "Continuare?") == ["a" * 2000, "Continuare?"]
+    assert texts("a" * 2000) == ["a" * 2000]
+    assert texts("a" * 2000, lines[0], "Continuare?") == ["a" * 2000, "…", "Continuare?"]
+
+
+def test_the_title_of_a_java_dialog_is_left_to_the_reader(swing, monkeypatch):
+    for window in (a_window(text("Attenzione", 50), text("Salvato.", 60), title="Attenzione:"),
+                   a_window(text("Attenzione:", 50), text("Salvato.", 60), title="Attenzione")):
+        monkeypatch.setattr(ax, "element", lambda w, window=window: window)
+        assert events.dialog_texts(7, 200) == ["Salvato."]
+
+
+def test_a_java_window_in_full_screen_is_not_a_dialog(swing, monkeypatch):
+    monkeypatch.setattr(ax, "element", lambda w: a_window(text("Testo", 50), AXFullScreen=True))
+    assert events.dialog_texts(7, 200) == []
 
 
 # --- menus ----------------------------------------------------------------------------
