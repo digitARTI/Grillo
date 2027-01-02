@@ -10,6 +10,7 @@ are Grillo's own measures of the same quantities (grillo/mac/meter.py). Seen on 
 
 import logging
 import re
+import time
 from collections.abc import Iterator
 from typing import Protocol
 
@@ -25,6 +26,7 @@ PROGRAM = "activity monitor"  # as programs.name gives it
 BUNDLE = "com.apple.ActivityMonitor"
 TABS = 5
 _CONTENT = {"AXOutline", "AXTable"}  # the list of the processes, hundreds of rows: never walked
+PAGE_WAIT = 1.0  # seconds to find out the charts of the window, all the questions together
 _DEPTH = 4  # levels of the window looked at: the tabs are at the fourth
 
 
@@ -107,17 +109,21 @@ def build_charts(refs: list[ChartRef], meter, points: int = 60, factor: int = 1)
 
 
 class AxNode:
-    """An element of the accessibility as a Node; the children are asked only when someone walks to them."""
+    """An element of the accessibility as a Node; the children are asked only when someone walks to them. ax.Hung at
+    the first question without an answer, and at the time end (monotonic): every other would wait as long."""
 
-    def __init__(self, element):
+    def __init__(self, element, end: float):
         from ..mac import ax
 
         def given(v):
             return None if ax._is_error(v) else v
 
-        self._element = element
+        if time.monotonic() >= end:
+            raise ax.Hung
+        self._element, self._end = element, end
         role, subrole, title, description, value = (
-            given(v) for v in ax.attrs(element, ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue"]))
+            given(v) for v in ax.attrs(element, ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue"],
+                                        strict=True))
         self.role, self.subrole = str(role or ""), str(subrole or "")
         self.name, self.value = str(title or description or ""), value
 
@@ -125,7 +131,7 @@ class AxNode:
     def children(self) -> list["AxNode"]:
         from ..mac import ax
 
-        return [AxNode(c) for c in ax.attr(self._element, "AXChildren") or ()]
+        return [AxNode(c, self._end) for c in ax.answer(self._element, "AXChildren") or ()]
 
 
 def alive() -> bool:
@@ -147,22 +153,25 @@ class ActivityMonitorModule(Module):
         super().__init__(reader)
         self.meter = meter  # the system meter, given by whoever starts it (ChartKeys._meter_tick)
 
-    def _root(self, window: int) -> Node | None:
-        try:
-            from ..mac import ax
+    def _page(self, window: int, keys: set[str]) -> list[ChartRef] | None:
+        """page_charts of the window, in one question with a limit: the reader waits for it."""
+        from ..mac import ax, events
 
-            element = ax.element(window)
-            return AxNode(element) if element is not None else None
-        except Exception as e:
-            log.debug("Activity Monitor window %s unreadable: %s", window, e)
-            return None
+        def asked() -> list[ChartRef] | None:
+            try:
+                element = ax.element(window)
+                return page_charts(AxNode(element, time.monotonic() + PAGE_WAIT), keys) if element is not None else None
+            except ax.Hung:
+                log.debug("Activity Monitor does not answer")
+                return None
+
+        return events._ask(asked, None, PAGE_WAIT)
 
     def charts_here(self, d: dict, window: int) -> tuple[list[Chart], list[Chart], int] | None:
-        root = self._root(window)
         meter = self.meter
-        if root is None or meter is None:
+        if meter is None:
             return None
-        refs = page_charts(root, meter.keys())
+        refs = self._page(window, meter.keys())
         if not refs:
             return None
         return build_charts(refs, meter), build_charts(refs, meter, factor=LONG_SECONDS), 0

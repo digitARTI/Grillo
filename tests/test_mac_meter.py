@@ -106,6 +106,6 @@ def test_the_meter_of_the_mac_uses_it():
 
     m = Meter()
     m.sample()
-    time.sleep(0.3)
+    time.sleep(1.0)  # as Meter does: asked more often, macOS can give the same counters of the processor again
     m.sample()
     assert {"cpu", "memory_gb", "memory_pressure", "disk_read", "net_recv"} <= m.keys()

@@ -2,6 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """The charts of Activity Monitor (macOS): which page is open and its charts, with a fake window (they run everywhere)."""
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -117,7 +118,7 @@ def module():
 
 
 def test_the_explorer_says_the_charts(module, monkeypatch, language):
-    monkeypatch.setattr(module, "_root", lambda window: main_window(4))
+    monkeypatch.setattr(module, "_page", lambda window, keys: am.page_charts(main_window(4), keys))
     short, long, start = module.charts_here({}, 7)
     explorer = chart_mode.Explorer(short, start, long)
     said = " ".join(explorer.opening())
@@ -126,14 +127,78 @@ def test_the_explorer_says_the_charts(module, monkeypatch, language):
     assert len(short[0].series[0].values) == 60
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+@pytest.mark.parametrize("after", [0, 12])
+def test_a_monitor_that_hangs_does_not_hold_the_reader(module, monkeypatch, after):
+    """Seen in review: each element waited 1.5 seconds for an answer, more than half a minute without keys. Hung from
+    the first question, or after giving the twelve children of the window."""
+    import time
+
+    from grillo.mac import ax
+
+    asked = []
+
+    def nothing(names):
+        asked.append(names)
+        time.sleep(0.3)  # what the system waits before giving up, shorter here
+        return True
+
+    def attrs(el, names, strict=False):
+        if len(asked) or after == 0:
+            if nothing(names) and strict:
+                raise ax.Hung
+            return [None] * len(names)
+        return ["AXWindow", "AXStandardWindow", "", "", None]
+
+    def children(el, name, strict=False):
+        if el == "window" and after:
+            asked.append("children")
+            return [f"child {n}" for n in range(after)]
+        nothing(name)
+        if strict:
+            raise ax.Hung
+        return None
+
+    monkeypatch.setattr(ax, "element", lambda w: "window")
+    monkeypatch.setattr(ax, "attrs", attrs)
+    monkeypatch.setattr(ax, "attr", children)
+    monkeypatch.setattr(ax, "answer", lambda el, name: children(el, name, strict=True))
+    started = time.perf_counter()
+    assert module.charts_here({}, 7) is None
+    assert time.perf_counter() - started < 1.5
+    seen = len(asked)
+    time.sleep(0.7)
+    assert len(asked) == seen  # nor does the question go on alone
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_a_slow_monitor_has_a_limit_in_all(module, monkeypatch):
+    """Every question is answered, each after a while."""
+    import time
+
+    from grillo.mac import ax
+
+    def attrs(el, names, strict=False):
+        time.sleep(0.2)
+        return ["AXGroup", "", "", "", None]
+
+    monkeypatch.setattr(ax, "element", lambda w: 0)
+    monkeypatch.setattr(ax, "attrs", attrs)
+    for name in ("attr", "answer"):
+        monkeypatch.setattr(ax, name, lambda el, name: [el + 1] * 12)
+    started = time.perf_counter()
+    assert module.charts_here({}, 7) is None
+    assert time.perf_counter() - started < 1.5
+
+
 def test_no_window_no_charts(module, monkeypatch):
-    monkeypatch.setattr(module, "_root", lambda window: None)
+    monkeypatch.setattr(module, "_page", lambda window, keys: None)
     assert module.charts_here({}, 7) is None
 
 
 def test_energy_says_it_is_not_measured(module, monkeypatch):
     from grillo.i18n import _
 
-    monkeypatch.setattr(module, "_root", lambda window: main_window(2))
+    monkeypatch.setattr(module, "_page", lambda window, keys: am.page_charts(main_window(2), keys))
     short, long, start = module.charts_here({}, 7)
     assert chart_mode.Explorer(short, start, long).opening()[0] == _("Grillo does not measure this chart")
