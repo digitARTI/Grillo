@@ -21,6 +21,7 @@ What macOS does not have here gives the empty answer of Windows: no formatting r
 """
 
 import datetime
+import functools
 import logging
 import queue
 import re
@@ -45,7 +46,7 @@ from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReadin
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
 from ..progress import Bar
-from . import ax, load_now
+from . import ax, java, libreoffice, load_now, thunderbird
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
@@ -147,7 +148,7 @@ def _card(el, values: list) -> dict:
         # The tick of a menu item, said after its state (reader.states), as for Java's and classic menus: the one
         # key beyond those of events.describe.
         d["di_menu"] = [pgettext("menu item", "checked")]
-    return d
+    return java.put_right(el, role, d)
 
 
 # The parts an AppKit date picker shows (AXDateTimeComponents, the bits of NSDatePickerElementFlags).
@@ -241,13 +242,20 @@ def _focused():
     el = ax.answer(a, "AXFocusedUIElement")
     if el is None:
         window = ax.answer(a, "AXFocusedWindow") or ax.answer(a, "AXMainWindow")
-        el = (ax.answer(window, "AXFocusedUIElement") if window is not None else None) or window
+        el = ax.answer(window, "AXFocusedUIElement") if window is not None else None
+        if el is None and window is not None and programs.name(p) == libreoffice.PROGRAM:
+            el = libreoffice.in_window(window)
+            if el is not None:
+                return el
+        el = el or window
     last = _last_focus
     if el is None and last is not None and last[1] == ax.foreground():
         el = last[0]
     role = ax.attr(el, "AXRole")
     if role is None:
         return None  # an element that is gone (its window just closed) has no role: it is not the focus
+    if role == "AXTextArea" and programs.name(p) == libreoffice.PROGRAM:
+        return libreoffice.paragraph(el)
     if role in _SELECTING:
         rows = ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren")
         if rows:
@@ -283,6 +291,8 @@ def dialog_texts(w: int, above: float | None = None) -> list[str]:
 def _dialog_texts_here(w: int, above: float | None) -> list[str]:
     window = ax.element(w)
     role, subrole = ax.attrs(window, ["AXRole", "AXSubrole"]) if window is not None else (None, None)
+    if role == "AXWindow" and java.is_dialog(window):
+        return java.dialog_texts(window, above)
     if role != "AXSheet" and subrole not in _DIALOG_SUBROLES:
         return []
     found, stack, seen = [], [(window, 0)], 0
@@ -319,13 +329,21 @@ def _focus_now_here() -> dict | None:
     el = _focused()
     if el is None:
         return None
-    d = describe(el)
+    d = java.focused(el, describe(el))
+    if d is None:
+        return None
     from .web import AxEngine  # (mac/web.py imports this module)
 
     if programs.name(d["pid"]) not in AxEngine.browsers:
         # An app that draws a web page (Mail, Slack, Teams, VS Code): the web module reads it as in a browser. Asked
         # here, in the same question with its time limit, not again on the reader's thread.
         d["pagina_app"] = web_place(el)
+        if d["pagina_app"] == "pagina" and programs.name(d["pid"]) == thunderbird.PROGRAM:
+            page = thunderbird.message(el)
+            if page is None:
+                d["pagina_app"] = "applicazione"  # a page too, but of Thunderbird itself: its keys are its own
+            else:
+                d["documento"] = ax.identity(page)
     return d
 
 
@@ -397,7 +415,8 @@ def _focus_text():
     """The element with the focus, if it exposes text, and its selection as (start, length) in UTF-16 units."""
     el = _focused()
     selection = ax.text_range(ax.attr(el, "AXSelectedTextRange")) if el is not None else None
-    return (el, selection) if selection is not None else (None, (0, 0))
+    # A cursor at kCFNotFound is no cursor: a cell of LibreOffice Calc, which says it is a text field.
+    return (el, selection) if selection is not None and selection[0] < libreoffice.NOT_FOUND else (None, (0, 0))
 
 
 def _value(el) -> str:
@@ -511,9 +530,54 @@ def _line_with_selection_here() -> tuple[str, int, tuple[int, int] | None] | Non
         return None
 
 
+_STYLED = re.compile(r"bold|black|heavy|italic|oblique")
+
+
+@functools.lru_cache(maxsize=256)
+def _styled_font(name: str) -> bool:
+    """Whether a font is bold (semibold and more, as on Windows) or italic. AppKit tells it; for a
+    font this Mac does not have, its name."""
+    font = AppKit.NSFont.fontWithName_size_(name, 12.0)
+    if font is None:
+        return bool(_STYLED.search(name.lower()))
+    manager = AppKit.NSFontManager.sharedFontManager()
+    return (manager.weightOfFont_(font) >= _SEMIBOLD
+            or bool(manager.traitsOfFont_(font) & (AppKit.NSItalicFontMask | AppKit.NSBoldFontMask)))
+
+
+_SEMIBOLD = 8   # of the 15 weights of NSFontManager: 5 is regular, 9 bold
+
+
+def _formatted(look) -> bool:
+    """Bold, italic or underlined: what the app says (Safari), otherwise from the font (TextEdit)."""
+    font = look.get("AXFont") or {}
+    if look.get("AXUnderline") or any(x.get(k) for x in (font, look) for k in ("AXFontBold", "AXFontItalic")):
+        return True
+    name = font.get("AXFontName")
+    return isinstance(name, str) and _styled_font(str(name))
+
+
+def _line_formatting_here(maximum: int) -> list[tuple[int, int]]:
+    try:
+        el, (start, _length_) = _focus_text()
+        if el is None:
+            return []
+        line, begin = _line(el, start)
+        out, at = [], 0
+        for n, look in ax.runs(el, begin, _units(line))[:maximum]:
+            if _formatted(look):
+                out.append((_chars(line, at), _chars(line, at + n)))
+            at += n
+        return out
+    except Exception:
+        unexpected.note()
+        return []
+
+
 def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
-    """Bold, italic and underlined runs of the line: not read on macOS yet."""
-    return []
+    """The runs of the cursor's line in bold, italic or underlined, as (from, to) in the line; [] if the app does not
+    say."""
+    return _ask(lambda: _line_formatting_here(maximum), [])
 
 
 _TABLE_ROLES = {"AXTable", "AXOutline", "AXGrid"}
@@ -572,7 +636,14 @@ def _from_cursor_here(limit: int = 30000) -> str | None:
         el, (start, _length_) = _focus_text()
         if el is None:
             return None
-        return _slice(el, start, min(limit, max(0, _length(el) - start)))
+        text = _slice(el, start, min(limit, max(0, _length(el) - start)))
+        if len(text) + 1 < limit and programs.name(ax.pid_of(el)) == libreoffice.PROGRAM:
+            try:
+                rest = libreoffice.after(el, limit - len(text) - 1)   # each paragraph is an element of its own
+            except ax.Hung:
+                rest = ""   # the paragraph with the cursor is read all the same
+            text = f"{text}\n{rest}" if rest else text
+        return text
     except Exception:
         unexpected.note()
         return None
@@ -1205,6 +1276,7 @@ class Signals(_Notifications):
     on_field: Callable[[int], None] | None = None
     on_change: Callable[[int, int], None] | None = None
     on_menu_open: Callable[[bool], None] | None = None
+    _java_item = None  # the last item said of a menu that Java draws
     _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
@@ -1237,6 +1309,7 @@ class Signals(_Notifications):
     def _menus_closed(self) -> None:
         """No menu is open any more: said once."""
         self._items_said = frozenset()
+        self._java_item = None
         if self._open_menus:
             self._open_menus.clear()
             if self.on_menu_open:
@@ -1257,6 +1330,16 @@ class Signals(_Notifications):
         return (bool(self._open_menus) and ax.identity(item) in self._items_said
                 and ax.identity(ax.attr(item, "AXParent")) not in self._open_menus)
 
+    def _java_walked(self, item, t: float) -> None:
+        """An item of a menu that Java draws: it says AXMenuItemSelected for each one the arrows reach, and once more
+        when it is carried out."""
+        if self._java_item is not None and ax.same(item, self._java_item):
+            return
+        d = menu_card(item) if ax.attr(item, "AXRole") in _MENU_ROLES else None
+        if d:
+            self._java_item = item
+            self.on_menu(d, t)
+
     def _switched(self) -> None:
         if self.on_window:
             self.on_window(0)
@@ -1274,6 +1357,8 @@ class Signals(_Notifications):
             menu = ax.identity(element)
             if len(self._open_menus) > 1 and menu in self._open_menus:
                 del self._open_menus[menu]  # a submenu: the one it was opened from is still there
+                if self._java_item is not None:
+                    self._java_walked(ax.attr(self._java_item, "AXParent"), t)  # Java does not say that it is back there
             else:  # the last one, or one not recognized any more
                 self._menus_closed()
             return
@@ -1298,6 +1383,16 @@ class Signals(_Notifications):
                 self.on_menu(d, t)
             return
         # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
+        # Java alone says it for the items walked to; with no menu open, there too it is a shortcut.
+        if (name == "AXMenuItemSelected" and self.on_menu and java.drawn(element)
+                and (self._open_menus or ax.attr(element, "AXRole") == "AXMenuBarItem")):
+            self._java_walked(element, t)
+            return
+        if (name == "AXValueChanged" and self.on_menu and self._open_menus and java.drawn(element)
+                and ax.attr(element, "AXRole") == "AXMenuItem"):
+            if java.walked_to(element):
+                self._java_walked(element, t)
+            return
         if self.on_menu and role in _MENU_ROLES:
             if self._stale_item(element):
                 return
@@ -1377,7 +1472,8 @@ def in_page(el) -> bool:
 def _menu_open_here() -> bool:
     application = ax.app(ax.focused_pid())
     focused = ax.attr(application, "AXFocusedUIElement")
-    if ax.attr(focused, "AXRole") in _MENUS | _MENU_ROLES and not in_page(focused):
+    role = ax.attr(focused, "AXRole")
+    if role == java.NO_ELEMENT or (role in _MENUS | _MENU_ROLES and not in_page(focused)):
         return True
     return any(ax.attr(title, "AXSelected") is True
                for title in ax.attr(ax.attr(application, "AXMenuBar"), "AXChildren") or [])
@@ -1391,6 +1487,7 @@ def menu_card(el) -> dict | None:
         return None
     if in_page(el):
         d["di_pagina"] = True
+    java.menu_extras(el, d)
     extras = list(d.get("di_menu", []))
     if any(ax.attr(c, "AXRole") == "AXMenu" for c in ax.attr(el, "AXChildren") or []):
         extras.append(_("submenu"))

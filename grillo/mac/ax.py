@@ -34,7 +34,8 @@ log = logging.getLogger("grillo.mac")
 load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
              "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
-             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetPid "
+             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetAttributeValueCount "
+             "AXUIElementGetPid "
              "AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
              "AXValueCreate AXValueGetType AXValueGetValue")
@@ -145,6 +146,16 @@ def size(v) -> tuple[float, float] | None:
         return None
 
 
+def rect_size(v) -> tuple[float, float] | None:
+    """The width and height of an AXValue rectangle (AXBoundsForRange)."""
+    try:
+        ok, r = AS.AXValueGetValue(v, AS.kAXValueCGRectType, None)
+        return (r.size.width, r.size.height) if ok else None
+    except Exception:
+        unexpected.note()
+        return None
+
+
 def frame(position, extent) -> tuple[int, int, int, int] | None:
     """(left, top, right, bottom) in points, the screen's top left corner at 0, 0, as the mouse wants it."""
     p, s = point(position) if position is not None else None, size(extent) if extent is not None else None
@@ -233,8 +244,38 @@ def param(el, name: str, arg):
     if err != 0 or value is None:
         return None
     if not isinstance(value, (str, int, float)):
-        return text_range(value) or value
+        # An attributed string is not a value with a range in it: asking would be an error.
+        return value if hasattr(value, "attributesAtIndex_effectiveRange_") else text_range(value) or value
     return value
+
+
+def runs(el, start: int, length: int) -> list[tuple[int, dict]]:
+    """The text from start for length (UTF-16 units) in runs with the same look: (length, attributes). [] if the app
+    does not say it."""
+    text = param(el, "AXAttributedStringForRange", (start, length))
+    if not hasattr(text, "attributesAtIndex_effectiveRange_"):
+        return []
+    out, at, end = [], 0, text.length()
+    while at < end:
+        look, (first, n) = text.attributesAtIndex_effectiveRange_(at, None)
+        n = first + n - at
+        if n <= 0:
+            break
+        out.append((n, look))
+        at += n
+    return out
+
+
+def count(el, name: str) -> int:
+    """How many elements an attribute has, without taking them; 0 if it is missing."""
+    if el is None:
+        return 0
+    try:
+        err, n = AS.AXUIElementGetAttributeValueCount(el, name, None)
+    except Exception:
+        unexpected.note()
+        return 0
+    return int(n) if err == 0 and n else 0
 
 
 def settable(el, name: str) -> bool:

@@ -341,10 +341,14 @@ browser, with the same keys.
   browse mode. In the browsers Esc is still Grillo's.
 - **Grillo + Space** in the page of an app puts it in focus mode, and Grillo remembers it for that app while Grillo
   runs, until Grillo + Space again: in an app where browse mode gets in the way you turn it off once.
+- **Thunderbird** draws its whole window as a page, but only the text of a message is one for Grillo: in the folders, in
+  the list and where you write the keys are Thunderbird's. In a document that Grillo does not recognize they are too.
 - The Electron apps (Teams, Slack, Discord, VS Code) show their accessibility only when asked: Grillo asks.
 
 ### Other commands of the Mac reader
 
+- **Terminal**: Grillo reads by itself what the commands write, as in the
+  [console of Windows](reader.md#command-prompt-and-terminal).
 - **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
 - **The charts of Activity Monitor** (Grillo + Shift + G): point by point, as those of Task Manager on Windows; see
@@ -370,16 +374,54 @@ browser, with the same keys.
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
   once, and if Grillo falls macOS frees it by itself. The gestures with three and four fingers stay with macOS.
+- **Java programs (Swing)** ([grillo/mac/java.py](../grillo/mac/java.py)): Java speaks to the Mac by itself, with nothing to
+  turn on. Fields, check boxes, radio buttons, combo boxes (also while they are open), tabs and lists with their
+  position, trees (expanded or collapsed), the message of a dialog and the menus inside the window are read.
+  - In a table up and down read the row; left and right read the cell, with the title of its column.
+  - Of a very long message of a dialog the beginning and the last line, the question, are read.
+  - What Java does not say: whether a field is locked (Grillo does not say «read only» there), the check mark of a menu
+    item, the position of an item in a tree. A button that stays pressed is called a check box.
+  - A list with thousands of items is slow in Java itself: with the arrow held down the voice can stay behind for a few
+    seconds.
+  - Tried with Java 25 on macOS 15 with a test window. Not tried: older versions of Java, IntelliJ and other large programs,
+    JavaFX and SWT (Eclipse), which draw their windows in another way.
+
+### Braille displays on the Mac
+
+They work as in [the reader's guide](reader.md#braille-display): the same keys, tables and settings, and nothing to
+set up for a display of the HID standard. **No real display has been tried on a Mac yet**: the tests are automatic, with
+fake ones. What is different from Windows:
+
+- **Over Bluetooth** pair the display once in System Settings › Bluetooth. A display with the manufacturer's protocol
+  is recognized by the name of its port, which macOS makes from the name of the display. If Grillo does not find it,
+  choose «Display type» and write the port in «Display port»: it starts with `/dev/cu.`, for example
+  `/dev/cu.OrbitReader20`.
+- **VoiceOver** takes the display for itself. Grillo + F5 leaves it to VoiceOver together with the voice, and takes it
+  back when you return. If VoiceOver holds it at another time, Grillo says that the display is in use by another program
+  and takes it as soon as it is free.
+- **A display with a keyboard** is one device for macOS. Grillo writes and reads only its braille part: what is typed
+  on its keyboard goes to the apps, and never to Grillo's logs.
+- **If macOS does not let Grillo open the display**, Grillo says it once, with the place of the permission: System
+  Settings › Privacy & Security › Input Monitoring.
+- **BRLTTY**: Grillo looks for its local socket (`BrlAPI`) in the folders of a build by hand, of MacPorts and of
+  Homebrew, then on port 4101. BRLTTY has no installer for the Mac, and Grillo was not tried with a real one.
+- **Bold, italic and underlined** on dots 7 and 8 («Formatting on dots 7 and 8») were read from TextEdit and Safari;
+  an app that does not tell them shows plain text.
+- The liblouis library is in `nativo/liblouis/liblouis.dylib`, for Apple silicon and Intel, and in the package of
+  the app with its tables; the Apple silicon half has not been run yet.
 
 ### Not yet in the Mac reader
 
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
   N, Shift + N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
-- Braille displays.
+- The notices a program sends to the NVDA or JAWS display: those readers are only on Windows.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are LibreOffice through IAccessible2, and Java programs through their bridge.
+a screen reader, are Windows only. Java programs are read here too, without a bridge: see above.
 Audacity (3.7.9) has its support here too: what a cut, a paste or a move did, and the position with Grillo + P.
+
+LibreOffice is read on the Mac too, through the accessibility of macOS: what you hear in Writer and Calc is in
+[the reader's guide](reader.md#libreoffice).
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary

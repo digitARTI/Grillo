@@ -844,7 +844,7 @@ msgstr "Chiudo Grillo, se è aperto…"
 msgid "Co&py all"
 msgstr "&Copia tutto"
 
-#: grillo/ui/windows.py
+#: grillo/mac/java.py grillo/ui/windows.py
 msgid "Command"
 msgstr "Comando"
 
@@ -877,7 +877,7 @@ msgstr "Confermato"
 msgid "Connection test"
 msgstr "Prova del collegamento"
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Control"
 msgstr "Control"
 
@@ -1292,6 +1292,16 @@ msgstr ""
 "Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo "
 "seriale: la porta COM che Windows le dà (in Impostazioni di Windows, Bluetooth e dispositivi, "
 "Altre impostazioni Bluetooth, Porte COM). auto: Grillo la cerca da solo tra quelle USB."
+
+#: grillo/settings.py
+msgid ""
+"For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a "
+"serial cable: the port that macOS gives it, which starts with /dev/cu. and goes on with the name "
+"of the display. auto: Grillo looks for it by itself."
+msgstr ""
+"Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo "
+"seriale: la porta che macOS le dà, che comincia con /dev/cu. e continua con il nome della barra. "
+"auto: Grillo la cerca da solo."
 
 #: grillo/settings.py
 msgid "For the network engines."
@@ -2991,6 +3001,10 @@ msgstr "Operazione terminata"
 msgid "Operation in progress"
 msgstr "Operazione in corso"
 
+#: grillo/mac/java.py
+msgid "Option"
+msgstr "Opzione"
+
 #: grillo/commands.py
 msgid "Option plus left and right arrow"
 msgstr "Opzione più freccia sinistra e destra"
@@ -3740,7 +3754,7 @@ msgstr "Tolgo tutte le tue scelte e torno ai valori predefiniti? Le chiavi resta
 msgid "Share the screen reader's context with the assistant"
 msgstr "Dai all'assistente quello che sa il lettore"
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Shift"
 msgstr "Maiuscolo"
 
@@ -5267,16 +5281,16 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB "
-"and over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and"
-" Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are"
-" ported from NVDA but not yet tested with a real display: if your display is one of these and "
+"and over Bluetooth (if they are already paired): Help Tech (Handy Tech), Eurobraille, Baum and "
+"Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are "
+"ported from NVDA but not yet tested with a real display: if your display is one of these and "
 "something goes wrong, send the log from Diagnostics."
 msgstr ""
 "Acceso, Grillo riconosce da solo anche le barre con il protocollo del produttore, via USB e via "
-"Bluetooth (se sono abbinate in Windows): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, "
-"HumanWare Brailliant. Prova solo i dispositivi che riconosce per marca e modello. Sono portati da"
-" NVDA ma non ancora provati con una barra vera: se la tua barra è una di queste e qualcosa non "
-"va, manda il diario dalla Diagnostica."
+"Bluetooth (se sono già abbinate): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, HumanWare "
+"Brailliant. Prova solo i dispositivi che riconosce per marca e modello. Sono portati da NVDA ma "
+"non ancora provati con una barra vera: se la tua barra è una di queste e qualcosa non va, manda "
+"il diario dalla Diagnostica."
 
 #: grillo/settings.py
 msgid ""
@@ -5546,7 +5560,7 @@ msgstr "in basso a destra"
 msgid "box"
 msgstr "riquadro"
 
-#: grillo/braille_hid.py
+#: grillo/braille_hid.py grillo/mac/hid.py
 msgid "braille display"
 msgstr "barra braille"
 
@@ -5605,7 +5619,7 @@ msgstr "segno di spunta"
 msgid "checked"
 msgstr "selezionata"
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "checked"
 msgstr "spuntato"
@@ -5659,7 +5673,7 @@ msgstr "compresso"
 msgid "colon"
 msgstr "due punti"
 
-#: grillo/web.py
+#: grillo/mac/java.py grillo/web.py
 #, python-brace-format
 msgid "column {number}"
 msgstr "colonna {number}"
@@ -5771,7 +5785,7 @@ msgstr "lineetta"
 msgid "empty"
 msgstr "vuoto"
 
-#: grillo/reader_text.py
+#: grillo/mac/java.py grillo/reader_text.py
 msgctxt "spreadsheet cell"
 msgid "empty"
 msgstr "vuota"
@@ -6029,6 +6043,15 @@ msgstr "volume più alto"
 msgid "lower volume"
 msgstr "volume più basso"
 
+#: grillo/braille_hid.py
+#, python-brace-format
+msgid ""
+"macOS does not let Grillo use the braille display {name}. In System Settings, Privacy and "
+"security, Input monitoring, turn on Grillo or the program you started it from"
+msgstr ""
+"macOS non permette a Grillo di usare la barra braille {name}. In Impostazioni di Sistema, Privacy"
+" e sicurezza, Monitoraggio input, attiva Grillo o il programma da cui lo hai avviato"
+
 #: grillo/web.py
 msgid "main"
 msgstr "principale"
@@ -6172,7 +6195,7 @@ msgstr "nessuno"
 msgid "not checked"
 msgstr "non selezionata"
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "not checked"
 msgstr "non spuntato"
@@ -6569,7 +6592,7 @@ msgstr "studio"
 msgid "study off"
 msgstr "studio spento"
 
-#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/mac/java.py grillo/menu.py
 #: grillo/reader_text.py
 msgid "submenu"
 msgstr "sottomenu"

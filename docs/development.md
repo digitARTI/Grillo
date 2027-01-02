@@ -96,7 +96,8 @@ you need MSYS2 with gcc and `widl`: see [nativo/nvdactl/README.md](../nativo/nvd
 ## Modules per program
 
 When a family of applications must be read differently from the others, its code lives in a module in
-`grillo/app_modules/`, not inside the reader. Today there are `java.py` (Java programs, through the Java bridge),
+`grillo/app_modules/`, not inside the reader. Today there are `java.py` (Java programs, through the Java bridge;
+[grillo/mac/java.py](../grillo/mac/java.py) for Java on macOS, which corrects the cards of `mac/events.py` and is not a module),
 `console.py` (the classic console and Windows Terminal: the output of commands), `libreoffice.py` (Writer and Calc
 with IAccessible2) and `web.py` (pages in Edge and Chrome, with browse mode); everything else uses the default
 module, `Module` in [grillo/app_modules/__init__.py](../grillo/app_modules/__init__.py).

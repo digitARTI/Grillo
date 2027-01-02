@@ -33,6 +33,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the site cannot be verified Grillo says that, and no longer tells you to check the connection.
 - Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
   Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
+- macOS: braille displays, with the same keys, tables and settings as on Windows. Displays of the HID standard, those with
+  the protocols of their manufacturers and those BRLTTY drives. Tried only with fake displays: no real one yet
+  ([what is different](docs/macos.md#braille-displays-on-the-mac)).
 - macOS: the assistant is off until you turn it on, as on Windows: in the guided setup or in the settings, «Start the
   assistant». Whoever already used Grillo on the Mac and never touched that setting finds it on as before.
 - If the settings file cannot be read, because another program holds it or its permissions are wrong, Grillo no longer
@@ -46,6 +49,23 @@ What changed in each version, in short. The whole notes, in English and Italian,
   ([what it stops](docs/macos.md#shell-commands)). It can be turned off in the settings.
 - Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
   cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
+- Mac: in Terminal Grillo reads by itself what the commands write, as in the console of Windows: over 50 lines only the
+  last 20, a question that waits on its line too, and any key stops it. Programs that take the whole window (less, nano,
+  vim, top) are not read by themselves. A key is said only when its letter appears: a password typed inside `ssh` or
+  `screen` is not.
+- Windows: in the Command Prompt and in PowerShell a key is said only when its letter appears on the screen. Before, the
+  letters of a password that the program hides (`ssh`, a Python program) were read aloud, one by one and as a whole word.
+  Where PowerShell shows asterisks you hear «star».
+- Mac: Java programs (Swing) are read right. Fields that can be written in are no longer «read only», nor the chosen item
+  «not selected», nor the rows of a table «unavailable». In a table left and right say the cell with its column. Grillo
+  also says the message of a dialog, the position in lists and tabs, what opens and closes, and the menus inside the
+  window.
+- Mac: LibreOffice Writer can be read. The arrows said the first paragraph again and again; now they say the character,
+  the word or the line where the cursor is, also in tables, headers and notes, and Shift plus arrows the selection.
+  In Calc a cell is said as on Windows («B1, 42»), and Grillo+L says its content.
+- Mac: in Thunderbird the keys are Thunderbird's in the folders, in the list of the messages and where you write: Down
+  chooses the next message. Grillo took the whole window for a page. In the text of a message the arrows and the
+  letters are still Grillo's. A row of the list is not said twice when its message becomes read.
 
 ## 0.2.22 (2027-01-01)
 

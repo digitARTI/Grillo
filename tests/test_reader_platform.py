@@ -123,6 +123,16 @@ def test_the_reader_starts_on_the_mac_with_fakes(reader, settings_tmp, monkeypat
     monkeypatch.setattr(platform.events, "Announcements", Announcements)
     monkeypatch.setattr(platform.events, "focus_now", lambda: {"nome": "OK", "tipo": 50000})
     monkeypatch.setattr(reader, "_foreground", lambda: 0)
+    searches = []
+
+    class Finder:
+        def __init__(self, *a, **k):
+            searches.append("on")
+
+        def stop(self):
+            searches.append("off")
+
+    monkeypatch.setattr(reader.braille_hid, "Finder", Finder)
     voice = _Voice()
     l = reader.Reader(voice=voice, with_receivers=False)
     try:
@@ -133,12 +143,13 @@ def test_the_reader_starts_on_the_mac_with_fakes(reader, settings_tmp, monkeypat
         while "OK, pulsante" not in voice.spoken and time.monotonic() < end:
             time.sleep(0.02)
         assert "OK, pulsante" in voice.spoken
-        # What macOS does not have stays off and does nothing (Java, NVDA/JAWS receivers, bars).
-        assert l.bars is None
+        # What macOS does not have stays off and does nothing (Java, NVDA/JAWS receivers).
+        assert searches == ["on"]   # the braille displays are looked for, as on Windows
         l.intake.spoken()
     finally:
         l.close()
         assert l.closed.wait(3)
+    assert searches == ["on", "off"]
     assert next(e for e in _Engine.made if isinstance(e, Keys)).closed
 
 

@@ -291,8 +291,8 @@ touchpad](#the-rotor-on-the-touchpad))
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus
     mode, Esc goes to the app. Details in [macos.md](macos.md#web-pages-in-apps).
-  - Not all the commands of this guide work on the Mac: the braille display is missing, and with `--reader` alone also
-    the questions to the model. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
+  - Not all the commands of this guide work on the Mac: with `--reader` alone the questions to the
+    model are missing. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,
@@ -749,6 +749,30 @@ repeated as output; with the arrow keys you read characters, words and lines.
   If the command keeps writing, the new lines are read again.
 - **Up and down arrow** recall the earlier commands: you hear the command once. **Tab** completes a name: in
   Windows Terminal you hear the completion.
+- **Passwords.** A key is said only when its letter has appeared on the screen, and Backspace only when a character goes
+  away. So what you type at a question that does not show it (the password of `ssh`, of a Python program) is not said,
+  not even as a whole word, not shown in braille, and forgotten after half a second. Where PowerShell shows asterisks
+  (`Read-Host -AsSecureString`) you hear «star» at each letter, as in the other password fields. When Grillo cannot
+  tell, it is silent: if the letter takes more than half a second (a very slow connection), if the console does not
+  answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim, and
+  for a letter typed before what Tab completes has appeared. One case is left: if within that half second a program
+  writes by itself, where the cursor is, the same character you typed, that character may be said. Tried in the classic console of Windows 10; in Windows Terminal and in the console of Windows 11 it is made the same way, and
+  not tried yet. The terminals inside other programs, such as Visual Studio Code and PuTTY, are not
+  followed: there what you type at a hidden question may be said.
+- **On the Mac** it is the same in Terminal. The prompt of the shell is said when it changes, not after each command. A
+  question that waits on its line («Password:», «yes/no?») is said as soon as the command is still; a percentage that
+  goes up on its line is not repeated. Of an output over 20,000 characters you hear «more lines above» and the last 20
+  lines. The programs that take the whole window (less, nano, vim, top) are not
+  read by themselves: there the arrows read the line of the cursor. Other terminal apps, such as iTerm2, are not
+  followed.
+- **Passwords in Terminal, on the Mac.** A key is said only when its letter has appeared on the screen, and Backspace
+  only when a character goes away. So what you type at a question that does not show it (the password of `ssh`, of
+  `sudo`, of a program inside `screen`) is not said, not even as a whole word, not shown in braille, and forgotten after half a second. When
+  Grillo cannot tell, it is silent: if the letter takes more than half a second (a very slow connection), if Terminal does
+  not answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim, and
+  for a letter typed before what Tab completes has appeared. One case
+  is left: if within that half second a program writes by itself, where the cursor is, the same character you typed, that
+  character may be said.
 
 ## LibreOffice
 
@@ -761,6 +785,9 @@ installed normally: its interfaces are in `program\UAccCOM.dll`).
   braille display follows the cursor.
 - **Calc.** Moving between cells you hear the coordinates and the content: «A1, 42», «A3, empty». If the
   content of the cell changes, you hear the new value.
+- **On the Mac** you hear the same things, with Option plus arrows for the word and Command plus arrows for the start
+  and the end of the line. When Grillo does not find the paragraph with the cursor at once it says nothing, rather
+  than another paragraph. Continuous reading (Grillo + A) goes only as far as the paragraphs LibreOffice shows.
 
 ## Apps that talk only to NVDA or JAWS
 
@@ -893,7 +920,8 @@ disconnected» when you unplug it; if you plug it back in, it takes it again.
   Reader in Baum mode), HumanWare Brailliant (also APH Mantis Q40 and Chameleon 20, BrailleOne, NLS eReader) in the
   HumanWare protocol.
 - **Over Bluetooth** just pair it once in Windows (Settings, Bluetooth & devices, Add device): Grillo recognizes it
-  by the name it presents, like NVDA. If it is off or far away, it tries again every half minute, so it connects by
+  by the name it presents, like NVDA. On the Mac see
+  [macos.md](macos.md#braille-displays-on-the-mac). If it is off or far away, it tries again every half minute, so it connects by
   itself when you turn it on.
 - **With BRLTTY.** If [BRLTTY](https://brltty.app), the free program that knows almost every display, is installed
   and running on the PC, and Grillo does not find the display by itself, it uses it through BRLTTY: so the displays

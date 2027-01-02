@@ -193,20 +193,23 @@ Apple chip Mac, with a virtual environment that has `babel` and `pynacl` (`pytho
 
 ### When `MAC_BASE` and `APP_MAC` go up
 
-A code update replaces only `grillo/`. Python, the libraries, `avvio.py`, `mac-app.json` and `Grillo.app` reach an
-installed Mac only with the whole package, and a Mac asks for the whole package only when `MAC_BASE` is higher than its
-own.
+A code update replaces only `grillo/`. Python, the libraries, `avvio.py`, `mac-app.json`, `nativo/liblouis/` and
+`Grillo.app` reach an installed Mac only with the whole package, and a Mac asks for the whole package only when
+`MAC_BASE` is higher than its own.
 
 - **`MAC_BASE`** goes up whenever the new code does not work with what an installed Mac has outside `grillo/`: the
-  libraries of `requirements-mac.lock`, Python, `avvio.py`, `Grillo.app`. Raise it also when installed Macs must get
-  something else the package brings: a change of `install-grillo.sh` they need, or the license texts.
+  libraries of `requirements-mac.lock`, Python, `avvio.py`, liblouis, `Grillo.app`. Raise it also when installed Macs
+  must get something else the package brings: a change of `install-grillo.sh` they need, or the license texts.
 - **`APP_MAC`** goes up when `Grillo.app` changes: `mac/launcher.c`, `mac/Info.plist.in`, the permission texts or the
   icon. The install script replaces the app only when it is missing, not signed with our certificate, or older. A new
   `APP_MAC` reaches the Macs already installed only with a higher `MAC_BASE`.
 
 `publish_release.py` refuses to publish, compared with the last release tag:
 
-- if `requirements-mac.lock`, `avvio.py`, any file of `mac/` or `APP_MAC` changed and `MAC_BASE` did not go up;
+- if `requirements-mac.lock`, `avvio.py`, any file of `mac/`, `APP_MAC` or the liblouis of the package changed and
+  `MAC_BASE` did not go up. Of `nativo/liblouis/` that is `liblouis.dylib`, `build_mac.sh`, `COPYING.LESSER` and
+  `tables/`. The first two are not in the Windows package, so they never ask for a higher `BASE`; every other file of
+  `nativo/` still does;
 - if `mac/launcher.c`, `mac/Info.plist.in`, `mac/Grillo.icns` or a `mac/*.lproj` file changed and `APP_MAC` did not go
   up.
 

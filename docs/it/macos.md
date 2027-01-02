@@ -323,10 +323,15 @@ in un browser, con gli stessi tasti.
   torna alla navigazione. Nei browser Esc resta di Grillo.
 - **Grillo + Spazio** nella pagina di un'app la mette in modalità di scrittura, e Grillo se lo ricorda per quell'app finché
   è acceso, fino a un altro Grillo + Spazio: in un'app dove la navigazione dà fastidio la spegni una volta.
+- **Thunderbird** disegna tutta la sua finestra come una pagina, ma per Grillo è una pagina solo il testo di un
+  messaggio: nelle cartelle, nell'elenco e dove scrivi i tasti sono di Thunderbird. Lo sono anche in un documento che
+  Grillo non riconosce.
 - Le app Electron (Teams, Slack, Discord, VS Code) mostrano la loro accessibilità solo se richiesta: Grillo la chiede.
 
 ### Altri comandi del lettore del Mac
 
+- **Terminale**: Grillo legge da solo quello che i comandi scrivono, come nella
+  [console di Windows](lettore.md#prompt-dei-comandi-e-terminale).
 - **La barra di stato** (Grillo + Fine): le app del Mac non hanno una barra di stato loro, quindi Grillo legge i testi in
   fondo alla finestra, da sinistra a destra, come li mostra il Finder con Vista › Mostra barra di stato. Se non ce ne sono,
   «Nessuna barra di stato».
@@ -352,17 +357,54 @@ in un browser, con gli stessi tasti.
   trackpad integrato o un Magic Trackpad. Grillo legge le dita da sé: non serve né si cambia nessuna impostazione del
   trackpad. Mentre è acceso il puntatore sta fermo e non clicca; Esc o Grillo + Maiuscolo + T lo liberano subito, e se
   Grillo cade lo libera macOS. I gesti con tre e quattro dita restano a macOS.
+- **Programmi Java (Swing)** ([grillo/mac/java.py](../../grillo/mac/java.py)): Java parla al Mac da sé, non c'è niente da
+  accendere. Si leggono campi, caselle, pulsanti di opzione, caselle combinate (anche aperte), schede ed elenchi con la
+  posizione, alberi (espanso o compresso), il messaggio dei dialoghi e i menu dentro la finestra.
+  - In una tabella su e giù leggono la riga; destra e sinistra la cella, con il titolo della colonna.
+  - Di un messaggio molto lungo in un dialogo si leggono l'inizio e l'ultima riga, la domanda.
+  - Che cosa Java non dice: se un campo è bloccato (lì Grillo non dice «sola lettura»), la spunta di una voce di menu, la
+    posizione di una voce in un albero. Un pulsante che resta premuto è detto casella di controllo.
+  - Un elenco con migliaia di voci è lento già in Java: tenendo premuta la freccia la voce può restare indietro di
+    qualche secondo.
+  - Provato con Java 25 su macOS 15 con una finestra di prova. Non provati: le versioni di Java più vecchie, IntelliJ e
+    altri programmi grandi, JavaFX e SWT (Eclipse), che disegnano le finestre in un altro modo.
+
+### Le barre braille sul Mac
+
+Funzionano come nella [guida del lettore](lettore.md#barra-braille): gli stessi tasti, le stesse tabelle e le stesse
+impostazioni, e niente da configurare per una barra dello standard HID. **Nessuna barra vera è stata ancora provata su un
+Mac**: le prove sono automatiche, con barre finte. Che cosa cambia rispetto a Windows:
+
+- **Con il Bluetooth** abbina la barra una volta in Impostazioni di Sistema › Bluetooth. Una barra con il protocollo del
+  produttore si riconosce dal nome della sua porta, che macOS ricava dal nome della barra. Se Grillo non la trova, scegli
+  «Tipo di barra» e scrivi la porta in «Porta della barra»: comincia con `/dev/cu.`, per esempio `/dev/cu.OrbitReader20`.
+- **VoiceOver** prende la barra per sé. Grillo + F5 la lascia a VoiceOver insieme alla voce, e la riprende quando torni. Se
+  VoiceOver la tiene in un altro momento, Grillo dice che la barra è usata da un altro programma e la prende appena è
+  libera.
+- **Una barra con una tastiera** per macOS è un dispositivo solo. Grillo scrive e legge soltanto la parte braille: quello
+  che si scrive sulla sua tastiera va alle app, e mai nei diari di Grillo.
+- **Se macOS non lascia aprire la barra a Grillo**, Grillo lo dice una volta, con il posto del permesso: Impostazioni di
+  Sistema › Privacy e sicurezza › Monitoraggio input.
+- **BRLTTY**: Grillo cerca il suo socket locale (`BrlAPI`) nelle cartelle di una compilazione a mano, di MacPorts e di
+  Homebrew, poi sulla porta 4101. BRLTTY non ha un installatore per il Mac, e Grillo non è stato provato con uno vero.
+- **Grassetto, corsivo e sottolineato** sui punti 7 e 8 («Formattazione sui punti 7 e 8») sono stati letti da TextEdit e
+  Safari; un'app che non li dichiara mostra testo semplice.
+- La libreria liblouis è in `nativo/liblouis/liblouis.dylib`, per chip Apple e Intel, ed è nel pacchetto dell'app con le
+  tabelle; la metà per chip Apple non è ancora stata eseguita.
 
 ### Non ancora nel lettore del Mac
 
 - Con il solo `--reader` (non Grillo intero): i tasti che hanno bisogno dell'assistente o dell'icona (Grillo + V, H, Esc,
-  N, D, Maiuscolo + D, R, G), e Grillo + 1 dice i comandi a voce invece di aprire la finestra.
-- Le barre braille.
+  N, Maiuscolo + N, D, Maiuscolo + D, R, G), e Grillo + 1 dice i comandi a voce invece di aprire la finestra.
+- Gli avvisi che un programma manda alla barra di NVDA o JAWS: quei lettori ci sono solo su Windows.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
-parlano a un lettore di schermo, sono solo di Windows. Sono LibreOffice attraverso IAccessible2 e i programmi Java
-attraverso il loro ponte. Audacity (3.7.9) ha il suo supporto anche qui: che cosa ha fatto un taglio, un incolla o uno
-spostamento, e la posizione con Grillo + P.
+parlano a un lettore di schermo, sono solo di Windows.
+I programmi Java si leggono anche qui, senza ponte: vedi sopra. Audacity (3.7.9) ha il suo supporto anche qui: che cosa
+ha fatto un taglio, un incolla o uno spostamento, e la posizione con Grillo + P.
+
+LibreOffice si legge anche sul Mac, attraverso l'accessibilità di macOS: quello che si sente in Writer e Calc è nella
+[guida del lettore](lettore.md#libreoffice).
 
 In Grillo intero i tasti che interrogano il modello dell'assistente sono stati provati su un Mac (macOS 15) con un
 servizio compatibile con OpenAI: il riassunto (Grillo + R) e la risposta a una domanda scritta (Grillo + G) con

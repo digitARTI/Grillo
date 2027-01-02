@@ -310,10 +310,95 @@ def test_a_look_in_which_someone_was_born_or_went_away_proves_nothing(monkeypatc
     born = iter([20, 21, 22, 23, 24, 26, 27, 28])   # in the third look someone had the number 25
     monkeypatch.setattr(shell_guard, "_newborn", lambda: next(born))
     monkeypatch.setattr(shell_guard, "_pids", lambda: next(looks))
-    monkeypatch.setattr(shell_guard, "ours", lambda pid, mark: False)
+    monkeypatch.setattr(shell_guard, "_whose", lambda pid, mark: False)
     monkeypatch.setattr(shell_guard, "_status", lambda pid: {10: 2, 11: 0, 12: shell_guard._ZOMBIE}[pid])
     assert shell_guard.close("x", 5.0) == (0, True)
     assert list(looks) == [{10}]   # the fourth is the first in which everyone answered and nobody was born
+
+
+def _between(monkeypatch, pid, do):
+    """do() happens to that process after the first question about it, before the second."""
+    asked, real = [], shell_guard.may_ask
+
+    def may_ask(number, service):
+        if number == pid:
+            asked.append(service)
+            if len(asked) == 2:
+                do()
+        return real(number, service)
+    monkeypatch.setattr(shell_guard, "may_ask", may_ask)
+    return asked
+
+
+def test_a_program_of_others_that_ends_while_it_is_asked_is_not_of_the_command(monkeypatch):
+    """A dead process is denied everything, like one in another sandbox: a busy Mac has many, and each was called
+    something that the command had left running."""
+    other = subprocess.Popen(["/bin/sleep", "30"])
+    asked = _between(monkeypatch, other.pid, lambda: (other.kill(), other.wait()))
+    try:
+        assert shell_guard.close(shell._mark(), 5.0)[0] == 0
+        assert len(asked) >= 2
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_a_program_of_others_that_enters_its_own_sandbox_while_it_is_asked_is_not_closed(monkeypatch):
+    mark = shell._mark()
+    other = subprocess.Popen(["/bin/sh", "-c", "read x; exec /usr/bin/sandbox-exec -p "
+                              "'(version 1)(allow default)(deny mach-lookup)' /bin/sleep 30"], stdin=subprocess.PIPE)
+
+    def enter():
+        other.stdin.write(b"\n")
+        other.stdin.flush()
+        assert _until(lambda: shell_guard._lib.sandbox_check(other.pid, None, 0) == 1, 10)
+    asked = _between(monkeypatch, other.pid, enter)
+    try:
+        assert shell_guard.close(mark, 10.0)[0] == 0
+        assert len(asked) >= 2
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
+        other.stdin.close()
+
+
+def test_one_of_the_command_that_gives_no_clear_answer_is_looked_at_again(home, monkeypatch):
+    """It is not taken for a program of others, which is never looked at again."""
+    mark, real, asked = shell._mark(), shell_guard.may_ask, []
+    process = shell._start("sleep 30", mark)
+
+    def may_ask(pid, service):
+        if pid == process.pid:
+            asked.append(service)
+            if len(asked) == 3:
+                return False
+        return real(pid, service)
+    try:
+        assert _until(lambda: shell_guard.ours(process.pid, mark), 10)
+        monkeypatch.setattr(shell_guard, "may_ask", may_ask)
+        shell_guard.close(mark, 5.0)
+        assert process.wait(2) == -9
+    finally:
+        process.kill()
+        process.wait()
+
+
+def test_the_programs_of_others_on_a_busy_mac_are_not_left_by_the_command(home):
+    """The real guard, while other programs start and end all the time. What the command does leave is still closed."""
+    # Two are enough. With more the guard may not be sure in time, and goes on working during the next tests.
+    busy = [subprocess.Popen(["/bin/sh", "-c", "while :; do /usr/bin/true; done"]) for _ in range(2)]
+    number = f"{7000 + os.getpid() % 1000}.{time.monotonic_ns() % 10**6}"
+    try:
+        said = [shell.run("echo fatto") for _ in range(20)]
+        left = shell.run(f"sleep {number} &!")
+    finally:
+        for one in busy:
+            one.kill()
+            one.wait()
+    assert [s for s in said if "was closed" in s] == []
+    assert "was closed" in left or left.startswith("Error: the command is not finished")
+    assert _running(f"[ =(]{number}") == []
 
 
 GRILLO = """

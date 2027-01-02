@@ -301,8 +301,8 @@ touchpad](#il-rotore-sul-touchpad))
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
     in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](macos.md#pagine-web-nelle-app).
-  - Sul Mac non funzionano tutti i comandi di questa guida: manca la barra braille, e con il solo `--reader` anche le
-    domande al modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
+  - Sul Mac non funzionano tutti i comandi di questa guida: con il solo `--reader` mancano le domande al
+    modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
@@ -810,6 +810,28 @@ parole e righe.
   ancora dette si buttano. Se il comando continua a scrivere, le righe nuove si leggono di nuovo.
 - **Freccia su e giù** richiamano i comandi di prima: si sente il comando una volta. **Tab** completa un
   nome: in Windows Terminal si sente il completamento.
+- **Le password.** Un tasto si sente solo quando la sua lettera è comparsa sullo schermo, e Backspace solo quando un
+  carattere se ne va. Così quello che scrivi a una domanda che non lo mostra (la password di `ssh`, di un programma
+  Python) non si sente, neanche come parola intera, non va in braille, e dopo mezzo secondo è dimenticato. Dove
+  PowerShell mostra degli asterischi (`Read-Host -AsSecureString`) senti «asterisco» a ogni lettera, come negli altri
+  campi password. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento
+  molto lento), se la console non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
+  programmi come vim, e per una lettera scritta prima che compaia quello che Tab completa. Resta un caso: se in quel
+  mezzo secondo un programma scrive da solo, dove sta il cursore, lo stesso carattere che hai digitato, quel carattere può essere detto. Provato nella console classica di Windows 10; in Windows Terminal e nella console di Windows 11
+  è fatto nello stesso modo, e non è ancora provato. I terminali di altri programmi, come Visual Studio Code e
+  PuTTY, non sono seguiti: lì quello che scrivi a una domanda nascosta può sentirsi.
+- **Sul Mac** è lo stesso nel Terminale. Il prompt si sente quando cambia, non dopo ogni comando. Una domanda che
+  aspetta sulla sua riga («Password:», «yes/no?») si sente appena il comando si ferma; una percentuale che sale sulla
+  sua riga non si ripete. Di un risultato oltre i 20.000 caratteri si sentono «altre righe sopra» e le ultime 20 righe. I programmi che prendono tutta la finestra (less, nano, vim, top)
+  non si leggono da soli: lì le frecce leggono la riga del cursore. Le altre app di terminale, come iTerm2, non sono
+  seguite.
+- **Le password nel Terminale, sul Mac.** Un tasto si sente solo quando la sua lettera è comparsa sullo schermo, e
+  Backspace solo quando un carattere se ne va. Così quello che scrivi a una domanda che non lo mostra (la password di
+  `ssh`, di `sudo`, di un programma dentro `screen`) non si sente, neanche come parola intera, non va in
+  braille, e dopo mezzo secondo è dimenticato. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento molto
+  lento), se il Terminale non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
+  programmi come vim, e per una lettera scritta prima che compaia quello che Tab completa. Resta un caso: se in quel mezzo secondo un programma scrive da solo, dove sta il cursore, lo stesso
+  carattere che hai digitato, quel carattere può essere detto.
 
 ## LibreOffice
 
@@ -822,6 +844,9 @@ installato normalmente: le sue interfacce stanno in `program\UAccCOM.dll`).
   barra braille segue il cursore.
 - **Calc.** Spostandosi tra le celle si sentono le coordinate e il contenuto: «A1, 42», «A3, vuota». Se il
   contenuto della cella cambia, si sente il valore nuovo.
+- **Sul Mac** si sentono le stesse cose, con Opzione più frecce per la parola e Comando più frecce per inizio e fine
+  riga. Se Grillo non trova subito il paragrafo con il cursore sta zitto, invece di dirne un altro. La lettura
+  continua (Grillo + A) arriva solo fino ai paragrafi che LibreOffice mostra.
 
 ## App che parlano solo a NVDA o a JAWS
 
@@ -960,7 +985,8 @@ se la riattacchi la riprende.
   modalità Baum), HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS eReader) nel
   protocollo HumanWare.
 - **Via Bluetooth** basta abbinarla una volta in Windows (Impostazioni, Bluetooth e dispositivi, Aggiungi
-  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Se è spenta o lontana riprova ogni
+  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Sul Mac si
+  abbina in Impostazioni di Sistema, Bluetooth ([macos.md](macos.md#le-barre-braille-sul-mac)). Se è spenta o lontana riprova ogni
   mezzo minuto, così si collega da sola quando la accendi.
 - **Con BRLTTY.** Se sul PC è installato e acceso [BRLTTY](https://brltty.app), il programma libero che conosce
   quasi tutte le barre, e Grillo non trova la barra da solo, la usa attraverso BRLTTY: così funzionano anche

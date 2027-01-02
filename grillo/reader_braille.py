@@ -195,6 +195,8 @@ class BrailleBar:
             return
         t = time.perf_counter()
         for __ in range(delete):
+            if self.module.typed(0x08, "", t):
+                continue   # said when it goes (see _appeared)
             if self._line is not None and self._line[1] > 0:
                 r, p = self._line
                 if self.character_echo:
@@ -294,8 +296,7 @@ class BrailleBar:
             keys = keys | {"braille.enabled"}
         if "braille.enabled" in keys:
             # released: taken back on return
-            if (read("braille.enabled") and self.bars is None and not self._bar_released
-                    and not platform.MAC):
+            if read("braille.enabled") and self.bars is None and not self._bar_released:
                 self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),

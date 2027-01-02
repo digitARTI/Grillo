@@ -30,7 +30,8 @@ def _receive(s):
 class Brltty:
     """The server: version 8, authentication as requested, 40 cells, driver "bm". It remembers the packets."""
 
-    def __init__(self, auth=(b.AUTH_NONE,), cells=40, lines=1):
+    def __init__(self, auth=(b.AUTH_NONE,), cells=40, lines=1, deaf=False):
+        self.deaf = deaf   # once connected it reads nothing more
         self.side, client = socket.socketpair()
         self.client = b._Socket(client)
         self.seen_ones, self.auth, self.cells, self.lines = [], auth, cells, lines
@@ -58,6 +59,8 @@ class Brltty:
                 elif kind == b.P_TTY:
                     self.send(b.P_ACK)
                     self.ready_flag.set()
+                    if self.deaf:
+                        return
         except (ConnectionError, OSError):
             pass
 
@@ -140,6 +143,53 @@ def test_brltty_without_a_bar_is_not_a_bar():
         b.Driver(lambda g: None, lambda d: None, connection=srv.client)
 
 
+def _fill(d):
+    """Writes to a BRLTTY that reads nothing, until a write stops there. The list gets the error of that write."""
+    wrote, failed = [time.monotonic()], []
+
+    def write():
+        try:
+            while True:
+                d._send([0xFF] * 40)
+                wrote[0] = time.monotonic()
+        except OSError as e:
+            failed.append(e)
+    threading.Thread(target=write, daemon=True).start()
+    assert _wait_for(lambda: time.monotonic() - wrote[0] > 0.3, 20)
+    return failed
+
+
+def test_closing_does_not_wait_for_a_write_that_brltty_does_not_take():
+    """Grillo+F5, the settings and the end of Grillo close the display on the reader's thread: it stayed there."""
+    srv = Brltty(deaf=True)   # kept: without a name it would be freed, and its side closed
+    d = b.Driver(lambda g: None, lambda d: None, connection=srv.client)
+    failed = _fill(d)
+    began = time.monotonic()
+    closing = threading.Thread(target=d.close, daemon=True)
+    closing.start()
+    closing.join(5)
+    assert not closing.is_alive() and time.monotonic() - began < 0.6
+    assert _wait_for(lambda: failed)   # the one that was writing is freed too
+
+
+def test_a_write_that_brltty_does_not_take_ends_by_itself():
+    srv = Brltty(deaf=True)   # kept: without a name it would be freed, and its side closed
+    d = b.Driver(lambda g: None, lambda d: None, connection=srv.client)
+    failed = _fill(d)
+    assert _wait_for(lambda: failed, 4)
+    d.close()
+
+
+def test_keys_are_waited_for_longer_than_a_write(monkeypatch):
+    monkeypatch.setattr(b, "WRITING", 0.1, raising=False)
+    srv, lost, gestures = Brltty(), [], []
+    d = b.Driver(gestures.append, lost.append, connection=srv.client)
+    time.sleep(0.4)
+    srv.send(b.P_KEY, struct.pack(">II", 0, 0xFF52))
+    assert _wait_for(lambda: gestures) and not lost
+    d.close()
+
+
 def test_if_brltty_closes_the_bar_is_lost():
     srv = Brltty()
     lost = []
@@ -166,3 +216,52 @@ def test_the_tcp_connection_does_not_expire_while_waiting_for_keys(monkeypatch):
     finally:
         c.close()
         server.close()
+
+
+# --- on the Mac -------------------------------------------------------------------------------------
+
+def test_on_the_mac_the_local_socket_is_tried_before_tcp(monkeypatch):
+    import tempfile
+
+    if not hasattr(socket, "AF_UNIX"):
+        pytest.skip("no local sockets here")
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:    # a socket's path must be short
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(f"{folder}/0")
+        server.listen(1)
+        monkeypatch.setattr(b, "MAC", True)
+        monkeypatch.setattr(b, "SOCKETS", (f"{folder}/none", folder))
+        c = b.connect()
+        side, _ = server.accept()
+        c.write(b"ciao")
+        assert side.recv(4) == b"ciao"
+        for x in (c, side, server):
+            x.close()
+
+
+def test_on_the_mac_the_key_is_in_the_unix_folders(monkeypatch, tmp_path):
+    (tmp_path / "brlapi.key").write_bytes(b"segreto")
+    monkeypatch.setattr(b, "MAC", True)
+    monkeypatch.setattr(b, "KEYS", (str(tmp_path / "none"), str(tmp_path / "brlapi.key")))
+    monkeypatch.delenv("BRLAPI_AUTH", raising=False)
+    assert b.brlapi_key() == b"segreto"
+
+
+def test_a_brltty_that_does_not_answer_does_not_hold_the_search(monkeypatch):
+    monkeypatch.setattr(b, "GREETING", 0.2)
+    side, client = socket.socketpair()
+    start = time.monotonic()
+    with pytest.raises(OSError):
+        b.Driver(lambda g: None, lambda d: None, connection=b._Socket(client))
+    assert time.monotonic() - start < 2
+    side.close()
+
+
+def test_after_the_greeting_a_key_is_waited_for_as_long_as_needed(monkeypatch):
+    monkeypatch.setattr(b, "GREETING", 0.2)
+    srv, gestures, lost = Brltty(), [], []
+    d = b.Driver(gestures.append, lost.append, connection=srv.client)
+    time.sleep(0.4)
+    srv.send(b.P_KEY, struct.pack(">II", 0, 0x20000000 | 24))
+    assert _wait_for(lambda: gestures) and not lost
+    d.close()

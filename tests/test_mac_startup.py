@@ -296,10 +296,13 @@ def test_the_core_takes_the_state_of_the_start_from_the_supervisor(monkeypatch, 
 
     class Reader:
         def __init__(self, *a, **k):
-            self.with_voiceover = False
+            self.with_voiceover = self.display_left = False
             self.closed = threading.Event()
             self.closed.set()
             readers.append(self)
+
+        def _release_bar(self):
+            self.display_left = True
 
     class Core:
         def __init__(self, reader, session=None):
@@ -319,6 +322,7 @@ def test_the_core_takes_the_state_of_the_start_from_the_supervisor(monkeypatch, 
     monkeypatch.setattr(reader, "_reader_lock", lambda: object())
     reader.main(with_channel=True)
     assert seen == [expected]
+    assert readers[0].display_left is expected[1]    # VoiceOver takes the braille display
     assert readers[0].with_voiceover is expected[1]  # handed over: Grillo stays silent until Grillo+F5
 
 

@@ -23,7 +23,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Callable
 
-from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_io, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
 from . import platform
 from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
@@ -117,6 +117,7 @@ _JOBS = {
     "cursore_barra": "_cursor_to_bar",
     "detto_da_app": "_spoken_from_app",
     "dita": "_fingers",
+    "eco_apparsa": "_appeared",
     "esci": "_exit",
     "desktop_protetto": "_secure_desktop",
     "esci_touchpad": "_exit_touchpad",
@@ -338,6 +339,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
     # Class-level: the tests build a Reader without __init__.
     restarting = False
+    _word_from = 0.0   # when the last key that ends the word (an arrow, Return, Tab) was pressed
     # Of a program that does not answer (only_what_is_read): the last command has had no answer; what was before it is
     # no longer known.
     _unanswered = _forgotten = False
@@ -404,7 +406,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        if read("braille.enabled") and not platform.MAC:
+        if read("braille.enabled"):
             # On the secure desktop: never BRLTTY (BrlAPI is a network connection), and the bar the user's Grillo
             # did not leave is not waited for.
             self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
@@ -1082,6 +1084,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
+        own_echo = self.module.typed(vk, ch, t)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             if platform.MAC and self.module.command_as_ctrl:
                 self._after_key(vk, cmd, shift, alt or ctrl, t)
@@ -1089,22 +1092,17 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
+        if own_echo:
+            self._vk = 0   # not even which key it was: a password may be being typed
+            return
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
             echo = writes or self.module.echoes_shortcuts()
             if self._last_element and self._last_element.get("password"):
                 self.voice.say(_("star"), since=t, remember=False)
-            elif ch.isalnum():
-                self._word += ch
-                if self.character_echo and echo:
-                    self.voice.say(character(ch), since=t, remember=False)
             else:
-                word, self._word = self._word, ""
-                if word and self.word_echo and echo:
-                    self.voice.say(word, since=t, written=True, remember=False)
-                elif self.character_echo and echo:
-                    self.voice.say(character(ch), since=t, remember=False)
+                self._echo_of(ch, t, echo)
             if writes:
                 if self._line is not None:  # the line copy follows what is typed
                     r, p = self._line
@@ -1127,9 +1125,41 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._word = self._word[:-1]
         else:
             self._word = ""
+            self._word_from = t
             if vk not in _MOVES:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
+
+    def _echo_of(self, ch: str, t: float, echo: bool) -> None:
+        """A character typed at time t: it, or the word it ends."""
+        if ch.isalnum():
+            self._word += ch
+            if self.character_echo and echo:
+                self.voice.say(character(ch), since=t, remember=False)
+            return
+        word, self._word = self._word, ""
+        if word and self.word_echo and echo:
+            self.voice.say(word, since=t, written=True, remember=False)
+        elif self.character_echo and echo:
+            self.voice.say(character(ch), since=t, remember=False)
+
+    def _appeared(self, module, letters: list[tuple[bool, str, float]], line: tuple[str, int] | None) -> None:
+        """What was typed has appeared on the screen (see Module.typed): (deleted, character, when the key)."""
+        if module is not self.module:
+            return
+        for deleted, ch, t in letters:
+            if t <= self._word_from:   # a key that ends the word came meanwhile
+                if self.character_echo:
+                    self.voice.say(character(ch), since=t, remember=False)
+            elif deleted:
+                self._word = self._word[:-1]
+                if self.character_echo:
+                    self.voice.say(character(ch), since=t, remember=False)
+            else:
+                self._echo_of(ch, t, True)
+        if line is not None and letters[-1][2] > self._word_from:
+            self._line = line
+            self._line_to_braille()
 
     def _lock_key(self, vk: int, on: bool, t: float) -> None:
         """Caps Lock, Num Lock or Scroll Lock pressed: how they are now."""
@@ -1303,28 +1333,38 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
         self._focus(d, t)
 
+    def _release_bar(self) -> None:
+        """The display is left to whoever reads now: the copy on the secure desktop, VoiceOver."""
+        if self.bars is None:
+            return
+        try:
+            self.bars.stop()
+        except Exception as error:
+            log.error("The braille bar search did not stop: %s", type(error).__name__)
+        finally:
+            self.bars = None
+            self._bar_released = True
+        self.braille.connect(None)
+
+    def _take_bar(self) -> None:
+        """The display that was left is looked for again."""
+        if not self._bar_released:
+            return
+        self._bar_released = False
+        if read("braille.enabled") and self.bars is None:
+            self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
+                                           vendors=read("braille.manufacturer_drivers"),
+                                           exclude={read("board.port")}, driver=read("braille.driver"),
+                                           port=read("braille.port"), brltty=read("braille.brltty"))
+
     def _secure_desktop(self, on: bool) -> None:
         """The input desktop became (on) or stopped being (not on) the secure desktop of a Windows prompt. The copy of
         Grillo that reads the prompt needs the braille bar: it is handed over, silently, and taken back after (the
         search retries by itself, as for a bar unplugged and plugged back). On return the focus is said again."""
         if on:
-            if self.bars is not None:
-                try:
-                    self.bars.stop()
-                except Exception as error:
-                    log.error("The braille bar search did not stop: %s", type(error).__name__)
-                finally:
-                    self.bars = None
-                    self._bar_released = True
-                self.braille.connect(None)
+            self._release_bar()
             return
-        if self._bar_released:
-            self._bar_released = False
-            if read("braille.enabled") and self.bars is None:
-                self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
-                                               vendors=read("braille.manufacturer_drivers"),
-                                               exclude={read("board.port")}, driver=read("braille.driver"),
-                                               port=read("braille.port"), brltty=read("braille.brltty"))
+        self._take_bar()
         self._window = 0
         self._last_element = None
         self._look_again()
@@ -2905,12 +2945,15 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         on = not self.with_voiceover
         if on:
             self.voice.say(_("VoiceOver on. Grillo plus F5 to come back to Grillo."), force=True)
+            self._release_bar()   # before VoiceOver starts: it takes the display for itself
         else:
             self.with_voiceover = False
 
         def switch() -> None:
             # VoiceOver can take seconds to start or stop: not on the reader's thread, which must keep turning.
             try:
+                if on:
+                    braille_io.wait_closed(2)   # the display must be free when VoiceOver looks for it
                 safety.voiceover(on)
                 done = True
             except Exception:
@@ -2930,11 +2973,14 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.with_voiceover = True
             self._leave_page()
         elif on:
+            self._take_bar()
             self.voice.say(_("VoiceOver could not be turned on."), force=True)
         elif done:
+            self._take_bar()
             self.voice.say(_("Grillo speaks again."), force=True)
             self._verify = time.perf_counter()  # the focus may have moved, and a page takes its keys back
         else:
+            self._take_bar()   # Grillo reads again: it gets the display when VoiceOver lets it go
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
 
     def help(self) -> None:
@@ -2977,6 +3023,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self.restarting:  # restarting: the new core says it has restarted
             self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
+        braille_io.wait_closed(0.5)   # a display closed in the background gets its last report
         self.keys.close()
         self.closed.set()
 
