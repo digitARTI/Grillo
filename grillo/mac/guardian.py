@@ -138,8 +138,11 @@ def start(heartbeat: Path) -> subprocess.Popen:
 
     heartbeat = Path(heartbeat).absolute()
     _write(heartbeat, "beat")
+    # The flags of this Python, as the supervisor does for its children: the app's launcher passes -E -s.
+    options = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
     process = subprocess.Popen(
-        [sys.executable, "-m", "grillo.mac.guardian", "--pid", str(os.getpid()), "--heartbeat", str(heartbeat)],
+        [sys.executable, *options, "-m", "grillo.mac.guardian", "--pid", str(os.getpid()),
+         "--heartbeat", str(heartbeat)],
         cwd=ROOT,  # -m looks for grillo in the current folder, and Grillo may be started from any other
         start_new_session=True,
         stdin=subprocess.DEVNULL,

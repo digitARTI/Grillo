@@ -65,7 +65,11 @@ def fake_ax(monkeypatch):
     """ax answered by Node trees: elements of app 42, all in window number 7."""
     monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
-    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    def attrs(el, names, strict=False):
+        if strict and el.get("hangs"):
+            raise ax.Hung
+        return [None if el.get("hangs") else el.get(n) for n in names]
+    monkeypatch.setattr(ax, "attrs", attrs)
     monkeypatch.setattr(ax, "attr_names", lambda el: [n for n in el.values if n not in el.values.get("unlisted", ())])
     monkeypatch.setattr(ax, "pid_of", lambda el: 42)
     monkeypatch.setattr(ax, "number", lambda pid, window: 7)
@@ -342,6 +346,406 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     assert events.document_text() is None
     assert events.selection() is None
     assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
+
+
+# --- the column header of a cell ---------------------------------------------------------
+
+def table_of(monkeypatch, heads, cell, role="AXTable", **values):
+    """A table of a program with the focus on that cell (or inside it)."""
+    inside = cell
+    while inside.children:
+        inside = inside.children[0]
+    table = Node(role, [Node("AXRow", [cell])], AXColumnHeaderUIElements=heads, **values)
+    Node("AXWindow", [table])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=inside))
+    monkeypatch.setattr(ax, "same", lambda a, b: a is b)
+    return table
+
+
+def heads_at(*places, **values):
+    return [Node("AXButton", AXTitle=name, AXPosition=(x, 0), AXSize=(100, 20), **values) for name, x in places]
+
+
+@pytest.mark.parametrize("role", ["AXTable", "AXOutline", "AXGrid"])
+def test_the_header_is_the_one_above_the_cell(fake_ax, monkeypatch, role):
+    """The headers of an AppKit table do not say their column: only where they are."""
+    cell = Node("AXCell", [Node("AXStaticText", AXValue="12 KB")], AXPosition=(110, 60), AXSize=(80, 20))
+    table_of(monkeypatch, heads_at(("Name", 0), ("  Size\n(KB)", 100), ("Kind", 200)), cell, role)
+    assert events.column_header() == "Size (KB)"
+
+
+def test_the_header_that_says_its_column_counts_wherever_it_is(fake_ax, monkeypatch):
+    heads = heads_at(("Name", 0), ("Size", 100))
+    for i, h in enumerate(heads):
+        h.values["AXColumnIndexRange"] = (i, 1)
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20), AXColumnIndexRange=(1, 1))
+    table_of(monkeypatch, heads, cell)
+    assert events.column_header() == "Size"
+
+
+def test_the_headers_can_be_in_the_group_of_the_table(fake_ax, monkeypatch):
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20))
+    table_of(monkeypatch, None, cell, AXHeader=Node("AXGroup", heads_at(("Name", 0), ("Size", 100))))
+    assert events.column_header() == "Name"
+
+
+def test_a_header_without_a_title_says_the_text_inside(fake_ax, monkeypatch):
+    head = Node("AXCell", [Node("AXStaticText", AXValue="Town")], AXPosition=(0, 0), AXSize=(100, 20))
+    table_of(monkeypatch, [head], Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20)))
+    assert events.column_header() == "Town"
+
+
+def test_no_header_for_a_header_or_outside_a_table(fake_ax, monkeypatch):
+    head = Node("AXCell", AXTitle="Town", AXPosition=(0, 0), AXSize=(100, 20))
+    table_of(monkeypatch, [head], head)
+    assert events.column_header() == ""
+    cell = Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20))
+    Node("AXWindow", [Node("AXList", [cell])])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=cell))
+    assert events.column_header() == ""
+
+
+def test_no_header_if_the_program_hangs(fake_ax, monkeypatch):
+    def hung(el, name):
+        raise ax.Hung
+
+    table_of(monkeypatch, heads_at(("Name", 0)), Node("AXCell", AXPosition=(0, 60), AXSize=(80, 20)))
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.column_header() == ""
+
+
+# --- the suggestion chosen with the arrows while the focus stays in the field (as seen on macOS 15) ---
+
+def field_with(monkeypatch, windows=(), role="AXTextField", **values):
+    field = Node(role, AXValue="wiki", **values)
+    window = Node("AXWindow", [field])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=field,
+                                                    AXWindows=[*windows, window]))
+    return field
+
+
+def option(name):
+    return Node("AXStaticText", AXTitle=name)
+
+
+def test_the_active_option_of_a_page_is_the_suggestion(fake_ax, monkeypatch):
+    field_with(monkeypatch, role="AXComboBox", AXActiveElement=option("Aosta"))
+    assert events.suggestion()["nome"] == "Aosta"
+
+
+@pytest.mark.parametrize("link", ["AXSharedFocusElements", "AXLinkedUIElements"])
+def test_the_selected_item_of_the_list_of_the_field_is_the_suggestion(fake_ax, monkeypatch, link):
+    chosen = option("Aosta")
+    field_with(monkeypatch, **{link: [Node("AXList", [option("Ancona"), chosen], AXSelectedChildren=[chosen])]})
+    assert events.suggestion()["nome"] == "Aosta"
+
+
+def test_the_selected_row_of_the_popup_under_the_field_is_the_suggestion(fake_ax, monkeypatch):
+    row = Node("AXRow", [Node("AXCell", [Node("AXStaticText", AXValue="wikipedia")])])
+    popup = Node("AXScrollArea", [Node("AXScrollBar"), Node("AXTable", [row], AXSelectedRows=[row])])
+    field_with(monkeypatch, [popup])
+    assert "wikipedia" in events.suggestion()["nome"]
+
+
+@pytest.mark.parametrize("role", ["AXTable", "AXOutline"])
+def test_the_table_that_a_search_field_filters_is_not_its_suggestions(fake_ax, monkeypatch, role):
+    """Its selected row stays the one of before while one writes: the field is what has to be read."""
+    row = Node("AXRow", [Node("AXCell", [Node("AXStaticText", AXValue="Fattura")])])
+    field_with(monkeypatch, AXLinkedUIElements=[Node(role, [row], AXSelectedRows=[row])])
+    assert events.suggestion() is None
+
+
+def test_no_suggestion_without_a_selected_item(fake_ax, monkeypatch):
+    other = Node("AXWindow", [Node("AXTable", AXSelectedRows=[option("of another window")])])
+    field_with(monkeypatch, [other, Node("AXScrollArea", [Node("AXTable", AXSelectedRows=[])])],
+               AXLinkedUIElements=[Node("AXList", AXSelectedChildren=[]), option("a label")])
+    assert events.suggestion() is None
+
+
+def test_no_suggestion_outside_a_field_or_if_the_program_hangs(fake_ax, monkeypatch):
+    chosen = option("x")
+    field_with(monkeypatch, role="AXButton", AXLinkedUIElements=[Node("AXList", AXSelectedChildren=[chosen])])
+    assert events.suggestion() is None
+    field_with(monkeypatch, AXActiveElement=chosen)
+
+    def hung(el, name):
+        raise ax.Hung
+
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.suggestion() is None
+
+
+# --- the progress bars ------------------------------------------------------------------
+
+def bar(value=30.0, low=0.0, high=100.0, **values):
+    return Node("AXProgressIndicator", AXValue=value, AXMinValue=low, AXMaxValue=high,
+                **{"AXPosition": (10, 40), "AXSize": (300, 20), **values})
+
+
+@pytest.fixture
+def bar_window(fake_ax, monkeypatch):
+    """bar_window(children...): window 7, with them inside."""
+    monkeypatch.setattr(events, "_bars_known", {})
+    monkeypatch.setattr(events, "_bars_cut", {}, raising=False)
+    monkeypatch.setattr(ax, "identity", id)
+    here = Node("AXWindow", AXPosition=(0, 0), AXSize=(400, 300))
+    monkeypatch.setattr(ax, "element", lambda w: here if w == 7 else None)
+
+    def fill(*children):
+        here.children = list(children)
+        for c in children:
+            c.parent = here
+        return here
+    return fill
+
+
+def test_the_bars_of_a_window(bar_window):
+    first = bar(0.3, 0.0, 1.0, AXDescription="Copying")
+    bar_window(Node("AXGroup", [first]), bar(None, None, None, AXPosition=(10, 80)))
+    found = events.progress_bars(7)
+    assert [(b.name, b.percent, b.area) for b in found] == [("Copying", 30.0, 6000), ("", None, 6000)]
+    assert found[0].key == (id(first),)
+
+
+def test_the_bars_of_a_page_or_out_of_the_window_are_not_followed(bar_window):
+    bar_window(Node("AXWebArea", [bar()], AXPosition=(0, 0), AXSize=(400, 300)), bar(AXPosition=(10, 900)),
+           bar(AXSize=(0, 0)), Node("AXBusyIndicator", AXPosition=(10, 10), AXSize=(16, 16)))
+    assert events.progress_bars(7) == []
+
+
+def test_a_bar_without_a_percentage_has_the_role_of_the_wheel_but_is_long(bar_window):
+    bar_window(Node("AXBusyIndicator", AXPosition=(10, 10), AXSize=(300, 20)),
+               Node("AXBusyIndicator", AXPosition=(10, 80), AXSize=(32, 32)))
+    assert [(b.percent, b.area) for b in events.progress_bars(7)] == [(None, 6000)]
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_the_window_of_a_program_that_has_ended_is_gone(monkeypatch, there):
+    # An ended program answers like one that hangs (Archive Utility at the end of its work).
+    from grillo.mac import progress
+
+    def hung(el, name):
+        raise ax.Hung
+
+    def kill(pid, signal):
+        assert (pid, signal) == (4321, 0)
+        if not there:
+            raise ProcessLookupError
+    monkeypatch.setattr(ax, "answer", hung)
+    monkeypatch.setattr(ax, "_windows", {7: (4321, object())})
+    monkeypatch.setattr(progress.os, "kill", kill)
+    assert progress._alive(7) is there
+
+
+def test_a_bar_found_is_only_read_again(bar_window, monkeypatch):
+    one, here = bar(40.0), None
+    here = bar_window(Node("AXGroup", [one]))
+    events.progress_bars(7)
+    here.children = []   # not searched
+    one.values["AXValue"] = 50.0
+    assert [b.percent for b in events.progress_bars(7)] == [50.0]
+    assert [b.percent for b in events.progress_bars(7, hidden=True)] == [50.0]
+    one.values.clear()   # gone: searched again
+    assert events.progress_bars(7) == []
+
+
+def test_of_a_minimised_window_nothing_is_concluded(bar_window):
+    bar_window(bar())
+    assert events.progress_bars(7, hidden=True) is None
+
+
+def test_a_program_that_hangs_gives_no_answer(bar_window, monkeypatch):
+    bar_window(bar())
+
+    def hung(el, name):
+        raise ax.Hung
+    monkeypatch.setattr(ax, "answer", hung)
+    assert events.progress_bars(7) is None
+
+
+def test_a_search_cut_short_does_not_say_that_the_bar_has_gone(bar_window, monkeypatch):
+    """The bar is at the end of a big window: «gone at 41 percent» was said with the copy still going on."""
+    bar_window(*[Node("AXGroup") for _n in range(20)], bar())
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert events.progress_bars(7) is None
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 3000)
+    monkeypatch.setattr(events, "_BAR_TIME", 0.0)
+    assert events.progress_bars(7) is None
+
+
+def test_a_group_that_does_not_answer_does_not_say_that_the_bar_has_gone(bar_window):
+    bar_window(Node("AXGroup", [bar()], hangs=True))
+    assert events.progress_bars(7) is None
+    bar_window(bar(hangs=True))
+    assert events.progress_bars(7) is None
+
+
+@pytest.fixture
+def big_window(bar_window, monkeypatch):
+    """big_window(near, far): the bars near are in the part of a big window that a search reaches, those far were found
+    when it was small. big_window.clock: the time; big_window.asked: the elements asked."""
+    attrs = ax.attrs
+
+    def counted(el, names, strict=False):
+        fill.asked.append(el)
+        return attrs(el, names, strict)
+
+    def fill(near, far):
+        here = bar_window(*near, *far)
+        found = events.progress_bars(7)
+        here.children = [*near, *[Node("AXGroup") for _n in range(20)], *far]
+        monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+        fill.clock += 1000   # the bars found are searched again
+        fill.asked.clear()
+        return here, found
+    fill.asked, fill.clock = [], 1000.0
+    monkeypatch.setattr(ax, "attrs", counted)
+    monkeypatch.setattr(events.time, "perf_counter", lambda: fill.clock)
+    return fill
+
+
+def test_a_known_bar_out_of_a_search_cut_short_is_still_there(big_window):
+    """The bar of the file at 100 was given alone, without that of all the files at 44: «Completed»."""
+    one, whole = bar(10.0), bar(40.0, AXPosition=(10, 80))
+    _window, found = big_window([one], [whole])
+    assert len(found) == 2
+    one.values["AXValue"], whole.values["AXValue"] = 100.0, 44.0
+    for _n in range(60):
+        assert sorted(b.percent for b in events.progress_bars(7)) == [44.0, 100.0]
+        big_window.clock += 1
+
+
+def test_a_bar_that_goes_from_a_window_too_big_has_gone(big_window):
+    far = bar(40.0)
+    window, _found = big_window([], [far])
+    assert [b.percent for b in events.progress_bars(7)] == [40.0]
+    window.children.remove(far)
+    far.values.clear()
+    big_window.clock += 1
+    assert events.progress_bars(7) == []
+    assert events.progress_bars(7) is None   # said once: after it, as if there had never been one
+
+
+def test_a_known_bar_that_has_gone_is_not_the_end_while_a_part_does_not_answer(big_window):
+    """The window may be making its bars again."""
+    near = bar(40.0)
+    window, _found = big_window([near], [])
+    near.values.clear()
+    window.children = [Node("AXGroup", hangs=True)]
+    for _n in range(5):
+        assert events.progress_bars(7) is None
+        big_window.clock += 1
+    window.children = []
+    big_window.clock += 60
+    assert events.progress_bars(7) == []
+
+
+def test_a_window_that_has_just_closed_is_not_a_bar_gone(big_window):
+    near = bar(40.0)
+    window, _found = big_window([near], [])
+    near.values.clear()
+    window.values.clear()
+    assert events.progress_bars(7) is None
+
+
+def test_a_window_too_big_is_searched_less_and_less(big_window):
+    window, _found = big_window([], [])
+    searches = 0
+    for _n in range(120):
+        big_window.asked.clear()
+        assert events.progress_bars(7) is None
+        searches += window in big_window.asked
+        big_window.clock += 1
+    assert 3 <= searches <= 8
+    window.children = [bar(20.0)]
+    big_window.clock += events._CUT_LONGEST
+    assert [b.percent for b in events.progress_bars(7)] == [20.0]
+
+
+def test_the_bars_found_before_the_search_is_cut_short_count(bar_window, monkeypatch):
+    bar_window(bar(), *[Node("AXGroup") for _n in range(20)])
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert [b.percent for b in events.progress_bars(7)] == [30.0]
+
+
+def test_the_texts_read_before_the_search_is_cut_short_count(bar_window, monkeypatch):
+    bar_window(Node("AXStaticText", AXValue="Copying", AXPosition=(10, 10), AXSize=(300, 20)),
+               *[Node("AXGroup") for _n in range(20)])
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert events.window_texts(7) == ("Copying",)
+
+
+def test_the_texts_of_a_window(bar_window):
+    bar_window(Node("AXStaticText", AXValue="Copying 3 files", AXPosition=(10, 10), AXSize=(300, 20)),
+           Node("AXGroup", [Node("AXStaticText", AXTitle="2 minutes", AXPosition=(10, 60), AXSize=(300, 20))]),
+           Node("AXStaticText", AXValue="far", AXPosition=(10, 900), AXSize=(300, 20)),
+           Node("AXWebArea", [Node("AXStaticText", AXValue="page", AXPosition=(10, 60), AXSize=(300, 20))]))
+    assert events.window_texts(7) == ("Copying 3 files", "2 minutes")
+
+
+def test_the_focus_for_the_bars_does_not_hold_the_reader_s_questions(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Done")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button))
+    monkeypatch.setattr(events._asker, "ask", lambda *a: pytest.fail("the reader's own"))
+    assert events.focus_probed()["nome"] == "Done"
+
+
+@pytest.fixture
+def moved(fake_ax, monkeypatch):
+    """moved(element): its value has changed. moved.told: the bars told; moved.asked: the elements asked."""
+    s = events.Signals.__new__(events.Signals)
+    s.on_signal, s.on_menu, s._open_menus = lambda kind, t: None, None, {}
+    s._bar_windows, s._slow_apps = {}, {}
+
+    def asked(el, name):
+        run.asked.append(el)
+        if el.get("hangs"):
+            raise ax.Hung
+        return el.get(name)
+
+    def run(el):
+        s._one("AXValueChanged", el, None, 1.0)
+    run.told, run.asked, run.clock = [], [], 100.0
+    s.on_change = lambda kind, window: run.told.append((kind, window))
+    def without_raising(el, name):
+        try:
+            return asked(el, name)
+        except ax.Hung:
+            return None
+    monkeypatch.setattr(ax, "answer", asked)
+    monkeypatch.setattr(ax, "attr", without_raising)
+    monkeypatch.setattr(ax, "identity", id)
+    monkeypatch.setattr(ax, "hurry", lambda el, seconds: None, raising=False)
+    monkeypatch.setattr(ax, "pid_of", lambda el: el.get("pid") or 42)
+    monkeypatch.setattr(events.time, "monotonic", lambda: run.clock)
+    return run
+
+
+def test_a_bar_that_moves_is_told_with_its_window(moved):
+    moved(bar(AXWindow=Node("AXWindow")))
+    moved(Node("AXTextField", AXWindow=Node("AXWindow")))
+    assert moved.told == [(0x800E, 7)]
+
+
+def test_what_has_changed_is_asked_only_once(moved):
+    """The signals of the focus wait behind these questions."""
+    one, field = bar(AXWindow=Node("AXWindow")), Node("AXTextField")
+    for _n in range(50):
+        moved(one)
+        moved(field)
+    assert len(moved.told) == 50 and len(moved.asked) <= 3
+
+
+def test_an_app_that_hangs_is_left_alone_for_a_while(moved):
+    for _n in range(20):   # each another element
+        moved(bar(hangs=True, AXWindow=Node("AXWindow")))
+    assert len(moved.asked) == 1
+    moved(bar(pid=43, AXWindow=Node("AXWindow")))   # another app
+    assert moved.told == [(0x800E, 7)]
+    moved.clock += events._SLOW_FOR
+    moved(bar(AXWindow=Node("AXWindow")))
+    assert len(moved.told) == 2
+
 
 
 # --- object navigation and windows ----------------------------------------------------

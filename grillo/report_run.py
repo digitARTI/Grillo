@@ -4,7 +4,8 @@
 (reporting.py), never by the core. It asks the application everything the reader never could (an application that does
 not answer holds only this process), and it writes in the user's folders without uiAccess.
 
-On stdin a line of JSON, {"mode": "photo" | "record", "hwnd": int, "element": {...}, "processes": [...]}. The line "stop",
+On stdin a line of JSON, {"mode": "photo" | "record", "hwnd": int, "element": {...}, "processes": [...]}. On the Mac hwnd is
+the process of the app, whose windows have no number that another process knows. The line "stop",
 or stdin closed (Grillo is closing), ends it at once with what there is. On stdout a single line of JSON:
 {"ok": bool, "where": "desktop" | "documents" | "grillo", "name": str, "clipboard": bool, "texts": bool}; when ok is
 false only "error", the kind of error.
@@ -12,15 +13,19 @@ false only "error", the kind of error.
 
 import ctypes
 import json
+import logging
 import os
 import re
 import sys
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from . import diagnosis, elevation, report
+
+log = logging.getLogger("grillo.report")
 
 PHOTO_TIME = 20.0  # seconds for the questions to the window
 RECORD_TIME = 310.0  # the supervisor stops it at 300 (reporting.py): this is for a supervisor that does not
@@ -98,8 +103,9 @@ def _record(request: dict, write: _Lines, stop: threading.Event) -> list[str]:
     return [f"Recording of {time.monotonic() - begin:.0f} s"]
 
 
-def prepare(request: dict, stop: threading.Event) -> dict:
-    """Collects, writes the file and puts it in the clipboard. Returns the answer."""
+def prepare(request: dict, stop: threading.Event, closing: threading.Event) -> dict:
+    """Collects, writes the file and puts it in the clipboard. Returns the answer. stop: no more questions; closing: Grillo
+    is closing too, and waits little."""
     when, write, recording = datetime.now(), _Lines(), request["mode"] == "record"
     reader_log = report.log_folders()[0] / "reader.log"
     mark = report.log_mark(reader_log)
@@ -111,7 +117,7 @@ def prepare(request: dict, stop: threading.Event) -> dict:
         sections.append(("During the recording: reader.log", report.log_since(reader_log, mark)))
     sections += report.state_sections(request["processes"])
     notes[1:1] = report.warnings(sections)
-    path, where = report.save(report.compose([(title, report.clean(text)) for title, text in sections], notes), when)
+    path, where = report.save(report.compose([(title, report.clean(text)) for title, text in sections], notes), when, closing)
     return {"ok": True, "where": where, "name": path.name, "clipboard": to_clipboard(path),
             "texts": report.texts_in_logs(sections)}
 
@@ -124,7 +130,15 @@ def _open_clipboard() -> bool:
 
 def to_clipboard(path: Path) -> bool:
     """The file itself (CF_HDROP), as the File Explorer copies it: Control+V attaches it to a chat. False if the
-    clipboard stays taken by another program."""
+    clipboard stays taken by another program. On the Mac Command+V does the same."""
+    if sys.platform == "darwin":
+        from .mac import report as mac_report
+
+        try:
+            return mac_report.to_clipboard(path)
+        except Exception:  # the file is saved all the same, and its name is said
+            log.exception("The report is not in the clipboard")
+            return False
     if sys.platform != "win32":
         return False
     from ctypes import wintypes
@@ -187,21 +201,35 @@ class Pipe:
 
 def run(source, output) -> None:
     """Reads the request from source (bytes), writes the answer on output (text)."""
-    stop = threading.Event()
+    stop, closing = threading.Event(), threading.Event()
 
     def listen() -> None:
-        while (line := source.readline(_LONGEST)) and line.strip() != b"stop":
-            pass
+        while line := source.readline(_LONGEST):
+            if line.strip() == b"stop":
+                stop.set()
+        closing.set()
         stop.set()
 
     try:
         request = _request(source.readline(_LONGEST))
         threading.Thread(target=listen, name="stdin", daemon=True).start()
-        answer = prepare(request, stop)
+        answer = prepare(request, stop, closing)
     except Exception as e:  # whoever pressed the key must hear that it did not work, whatever it is
         answer = {"ok": False, "error": diagnosis.error_text(e, False)}
     output.write(json.dumps(answer) + "\n")
     output.flush()
+
+
+def _beside_the_main_loop(work: Callable[[], None]) -> None:
+    """The Mac: work() on a thread, and here the run loop from which NSWorkspace learns which app is in front. Without it
+    it goes on naming the one of the start, and a window would be written as another app's."""
+    from Foundation import NSDate, NSRunLoop
+
+    thread = threading.Thread(target=work, name="report", daemon=True)
+    thread.start()
+    while thread.is_alive():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.1))
+        thread.join(0.02)   # with nothing to hear the loop comes back at once
 
 
 def main() -> None:
@@ -209,7 +237,10 @@ def main() -> None:
     # As in __main__.prepare_core: multithreaded COM, decided before comtypes is loaded, whose folder may be read-only.
     sys.coinit_flags = 0
     elevation.prepare_comtypes()
-    run(Pipe(0), output)
+    if sys.platform == "darwin":
+        _beside_the_main_loop(lambda: run(Pipe(0), output))
+    else:
+        run(Pipe(0), output)
     os._exit(0)  # without waiting for a thread stuck on an application
 
 

@@ -114,6 +114,7 @@ def make(tmp_path, monkeypatch):
         launches = Launches()
         monkeypatch.setattr(supervisor, "ROOT", root)
         monkeypatch.setattr(supervisor.channel, "Hub", FakeHub)
+        monkeypatch.setattr(supervisor.private_env, "MAC", False)   # the starts of Windows, also where it is not
         monkeypatch.setattr(supervisor.updater, "Updater", lambda *a, **kw: None)
         monkeypatch.setattr(supervisor.subprocess, "Popen", launches.popen)
         monkeypatch.setattr(core_launch, "shell_start", launches.shell_start)
@@ -567,6 +568,7 @@ def test_early_exit_with_another_code_is_an_ordinary_crash(make):
     """E.g. the GrilloLettore mutex (exit 0): the launcher stays, the start counts."""
     s, hub, launches = make(all_users=True)
     s.start("nucleo")
+    s.greeted.set()   # on the Mac a core that falls before its greeting is over greets again as it would have
     s.children["nucleo"].process.returncode = 0
     s._look()
     assert launches.kinds() == ["shell", "shell"] and not s.ui_access_failed

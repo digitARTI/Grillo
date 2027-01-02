@@ -5,6 +5,47 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- macOS (preview): Grillo can be installed as an app with one command in Terminal, without git or Python. The permissions
+  are given to Grillo; Grillo plus U updates the code and, when the libraries change, the whole package. The app is not
+  signed by Apple ([how to install](docs/macos.md)).
+- macOS, Grillo installed as an app: it starts by itself when you log in to the Mac, as on Windows. The first-start guide
+  has the same page, with the daily check for a new version; afterwards it is in the settings, page General. If you had
+  already finished the guide, for example with Grillo from the source code, you do not see that page and the start is on:
+  to turn it off, open the settings (Grillo+N, Settings), page General, «Start Grillo when you log in to the Mac».
+- macOS from the source code: the app and a copy of the source cannot run together, because they share the settings.
+- On Windows too: if two parts of Grillo fail after an update, Grillo now restarts once, not twice.
+- On Windows too: the packages carry more license texts, among them the LGPL of PySide6 (the Qt libraries).
+- Updates: with a full disk, a new version that does not work no longer stays at every start without a word. Grillo goes
+  back to the previous version, or says that it could not.
+- Updates: Grillo no longer says «Grillo is updated» while it is going back to the previous version.
+- Updates: the reader turned off in the settings within two minutes of an update no longer undoes it, and no longer
+  discards that version for ever. A reader that had fallen still does.
+- Mac: «Report a problem», Grillo+Shift+N, as on Windows: the same file on the Desktop and in the clipboard, ready for
+  Command+V in a chat, the recording with two presses, and the same two items in the Grillo menu. It also says the
+  processor, the permissions of macOS given or missing and whether VoiceOver is on. The name of the Mac and its owner's
+  name are taken out like those of a PC.
+- macOS: voices and models are downloaded as on Windows. «Download the missing models…» is in the Grillo menu, a change in
+  the settings that needs a download says how many megabytes and asks first, and with Piper the voice of the other
+  language can be downloaded too. The assistant no longer downloads Whisper and Kokoro by itself without asking: the first
+  guide says how much it needs. Every file is checked. What you already downloaded is used as it is; if something else is
+  missing, such as the decider or the classifier of the commands, Grillo says so once, not at every start.
+- macOS: the downloads work also with a Python that has no certificates of its own. On both systems, when the identity of
+  the site cannot be verified Grillo says that, and no longer tells you to check the connection.
+- Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
+  Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
+- macOS: the assistant is off until you turn it on, as on Windows: in the guided setup or in the settings, «Start the
+  assistant». Whoever already used Grillo on the Mac and never touched that setting finds it on as before.
+- If the settings file cannot be read, because another program holds it or its permissions are wrong, Grillo no longer
+  puts a nearly empty one in its place at the next change: it says so, and leaves your settings as they are.
+- Mac: the progress of a copy, a download or an installation is said as on Windows: the percentages, how it ended and
+  where the focus is.
+- Mac: programs without their own support, as on Windows: Grillo says what a key changed in the window, and Grillo+Shift+P
+  follows an element, which Grillo+P then reads.
+- Mac: the assistant can run a shell command, as with PowerShell on Windows. Every command asks first, and the yes counts
+  only after the whole question; it runs in a sandbox of macOS, which does not protect your documents
+  ([what it stops](docs/macos.md#shell-commands)). It can be turned off in the settings.
+- Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
+  cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
 - Mac: in Thunderbird the keys are Thunderbird's in the folders, in the list of the messages and where you write: Down
   chooses the next message. Grillo took the whole window for a page. In the text of a message the arrows and the
   letters are still Grillo's. A row of the list is not said twice when its message becomes read.

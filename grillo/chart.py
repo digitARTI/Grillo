@@ -19,7 +19,7 @@ TREND_THRESHOLD = 0.10  # share of the series range the last third must move to 
 @dataclass
 class Series:
     name: str
-    unit: str | None  # "%", "bps", "B/s", "GB" or None (value as a percentage of the height)
+    unit: str | None  # "%", "bps", "B/s", "bytes/s", "/s", "GB" or None (value as a percentage of the height)
     values: list[float | None]
     maximum: float | None = None  # the full scale of the chart (100 for a percentage), not a value of the data
     peaks: list[float | None] | None = None  # per point, the highest value inside it (10 minutes view)
@@ -122,6 +122,10 @@ def format_value(value: float | None, unit: str | None) -> str:
         return _scaled(value / 1000, 1000, ("Kbps", "Mbps", "Gbps"))
     if unit == "B/s":
         return _scaled(value / 1024, 1024, ("KB/s", "MB/s", "GB/s"))
+    if unit == "bytes/s":  # as Activity Monitor: thousands, not 1024
+        return _scaled(value / 1000, 1000, ("KB/s", "MB/s", "GB/s"))
+    if unit == "/s":
+        return _("{n} per second").format(n=_number(value))
     if unit == "GB":
         return f"{_number(value)} GB"
     return _("{n} percent of the height").format(n=_number(value))

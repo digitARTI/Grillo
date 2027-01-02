@@ -77,7 +77,8 @@ def test_the_state_says_versions_and_logs(logs, monkeypatch):
     (logs / "avvio.log").write_text("does not start", encoding="utf-8")
     sections = dict(report.state_sections([{"chi": "nucleo", "vivo": True, "pid": 7, "avvii": 2, "ui_access": "yes"}]))
     about = sections["Grillo"]
-    for word in ("Version: ", "base ", "Windows: ", "Token: ", "Install: ", "Voice: ", "Texts in the logs: no"):
+    system = ("macOS: ", "Processor: ") if report.sys.platform == "darwin" else ("Windows: ", "Token: ", "Install: ")
+    for word in ("Version: ", "base ", *system, "Voice: ", "Texts in the logs: no"):
         assert word in about, word
     assert "core: running, process 7, starts 2" in sections["Processes"]
     assert "line 499" in sections["reader.log"] and "line 300" in sections["reader.log"]

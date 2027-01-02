@@ -64,7 +64,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
   scorrere e cliccare
 - **Maiuscolo + G**: l'[esplorazione dei grafici](#tasti-senza-il-tasto-grillo): nella scheda Prestazioni di
-  Gestione attività, il grafico punto per punto, con i valori che Grillo misura da sé
+  Gestione attività, e sul Mac in Monitoraggio Attività, il grafico punto per punto, con i valori che Grillo misura
+  da sé
 - **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
 - **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
 
@@ -95,7 +96,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
   segnalazione o registrazione di un problema, diagnostica, procedura guidata, aggiornamento, ritorno alla versione
   precedente, uscita
 - **Maiuscolo + N**: segnala un problema: salva sul Desktop un file da inviare e lo mette negli appunti; premuto due volte
-  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo). Solo su Windows
+  di seguito, registra finché non lo premi di nuovo (vedi «App che il lettore non legge», in fondo)
 - **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
 - **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
   solo lettore basta una volta)
@@ -214,7 +215,7 @@ touchpad](#il-rotore-sul-touchpad))
   le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
   o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
   in corso.
-- **Operazioni lunghe (Windows)**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
+- **Operazioni lunghe**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
   10% e al massimo ogni cinque secondi, poi com'è finita e dove si trova ora il focus («Completato. Fine, pulsante»).
   - Una barra senza percentuale: «Operazione in corso», ripetuto ogni 30 secondi. Una che resta ferma per 30 secondi:
     «Fermo al 40 per cento», una volta.
@@ -230,7 +231,7 @@ touchpad](#il-rotore-sul-touchpad))
     anche sulla barra braille.
   - Impostazione «Avanzamento delle operazioni» (`reader.progress`, categoria Generale): `voice`, quella di partenza,
     `end` per la sola fine, `off`.
-  - Limiti: non sul Mac né sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
+  - Limiti: non sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
     Edge o Firefox; non quelle che un programma disegna da sé senza dirlo a Windows. Le operazioni sotto i tre secondi
     non vengono annunciate. Un lettore musicale che mostra la posizione del brano con una barra di avanzamento viene
     preso per un'operazione. TeraCopy ha i suoi annunci.
@@ -270,7 +271,7 @@ touchpad](#il-rotore-sul-touchpad))
   - Con «Cambia voce secondo la lingua della pagina» nelle impostazioni (spenta di partenza), un testo che la pagina
     marca in un'altra lingua (l'attributo `lang`) è letto da una voce di quella lingua, con le frecce, i tasti rapidi
     e «leggi da qui»; il ruolo resta nella lingua di Grillo. Le date e le ore di quel testo restano
-    come sono scritte. Con Piper prende una voce Piper di quella lingua (Grillo su Windows propone di scaricare quella
+    come sono scritte. Con Piper prende una voce Piper di quella lingua (Grillo propone di scaricare quella
     italiana o inglese), altrimenti una voce di sistema di quella lingua. Se non c'è, la voce non cambia. Non ancora con Tab, nelle celle delle tabelle, nei campi e nei documenti.
 - **Pagine web sul Mac** (Safari, Chrome e Firefox; Edge non è stato provato,
   [grillo/mac/web.py](../../grillo/mac/web.py)): gli stessi tasti e gli stessi due tempi. Nelle tabelle si
@@ -299,9 +300,9 @@ touchpad](#il-rotore-sul-touchpad))
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
-    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](../macos.md#web-pages-in-apps) (in inglese).
+    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](macos.md#pagine-web-nelle-app).
   - Sul Mac non funzionano tutti i comandi di questa guida: manca la barra braille, e con il solo `--reader` anche le
-    domande al modello. L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
+    domande al modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
@@ -445,6 +446,11 @@ touchpad](#il-rotore-sul-touchpad))
     riprova tra un secondo». Un grafico della pagina che Grillo non misura
     si raggiunge comunque con Tab, e dice «Grillo non misura questo grafico». Si esce con Esc, o se cambia la
     finestra in primo piano.
+  - Sul Mac vale per Monitoraggio Attività ([grillo/mac/meter.py](../../grillo/mac/meter.py)), con gli stessi tasti:
+    il grafico è quello della scheda aperta. CPU: totale, utente e sistema. Memoria: la pressione (la parte di memoria
+    che macOS non considera libera) e la memoria utilizzata. Disco e Rete: i dati al secondo e, con Tab, le operazioni
+    o i pacchetti al secondo. L'impatto energetico non si può misurare, e Grillo lo dice. Nella finestra
+    Cronologia GPU (Comando+4) c'è ogni scheda grafica. Provato con macOS 15.
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):
@@ -465,23 +471,32 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (dalla versione
-  dopo la 0.2.21). Grillo salva sul Desktop un file di testo con ciò che sa di quel programma e lo mette negli
-  appunti: apri la chat e premi Control+V. Se il problema si vede solo mentre fai qualcosa, premi lo stesso tasto due
-  volte di seguito: Grillo registra, tu rifai quello che non funziona, e un'altra pressione finisce (dopo cinque
-  minuti finisce da sola). Le due voci sono anche nel menu di Grillo, e valgono per la finestra usata prima del menu.
-  Nel file ci sono, in inglese semplice, le versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi
-  dicono solo se ci sono, un dispositivo audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non
-  riconosce solo quanto è lungo), le ultime righe dei diari e gli elementi della finestra, con il tipo e solo la
-  lunghezza dei testi; in una registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di
-  Grillo usati. Non ci sono ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo
-  nome utente, il nome del PC e i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione).
-  Due eccezioni. Se hai acceso «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari
-  delle versioni fino alla 0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari
-  può riportare un pezzo dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può
-  riconoscere ogni testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come
-  amministratore e il Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più
-  in alto, nel percorso del Desktop, Grillo non si accorge.
+- **App che il lettore non legge**, e ogni altro problema: vai dove succede e premi Grillo+Maiuscolo+N (su Windows
+  dalla versione dopo la 0.2.21, sul Mac da quella dopo la 0.2.22). Grillo salva sul Desktop un file di testo con ciò
+  che sa di quel programma e lo mette negli appunti: apri la chat e premi Control+V (sul Mac Comando+V). Se il
+  problema si vede solo mentre fai qualcosa, premi lo stesso tasto due volte di seguito: Grillo registra, tu rifai
+  quello che non funziona, e un'altra pressione finisce (dopo cinque minuti finisce da sola). Le due voci sono anche
+  nel menu di Grillo, e valgono per la finestra usata prima del menu. Nel file ci sono, in inglese semplice, le
+  versioni di Grillo, di Windows e del programma, le impostazioni (le chiavi dicono solo se ci sono, un dispositivo
+  audio solo se l'hai scelto, un indirizzo solo il sito, e ciò che Grillo non riconosce solo quanto è lungo), le
+  ultime righe dei diari e gli elementi della finestra, con il tipo e solo la lunghezza dei testi; in una
+  registrazione anche le finestre visitate, gli eventi di Windows e i nomi dei comandi di Grillo usati. Non ci sono
+  ciò che è sullo schermo, ciò che Grillo ha detto, i tasti premuti, le password, il tuo nome utente, il nome del PC e
+  i nomi dei tuoi file e delle tue cartelle (di un percorso resta solo l'estensione). Due eccezioni. Se hai acceso
+  «Scrivi i testi nei diari», Grillo ti avvisa e il file lo scrive in testa; dei diari delle versioni fino alla
+  0.2.21, che non dicevano se contengono testi, le righe restano fuori. E un errore nei diari può riportare un pezzo
+  dei dati che lo hanno causato: Grillo toglie percorsi, indirizzi, chiavi ed email, ma non può riconoscere ogni
+  testo. Niente parte da solo: dai un'occhiata al file prima di inviarlo. Se Grillo è avviato come amministratore e il
+  Desktop è un collegamento a un'altra cartella, il file va in Documenti; di un collegamento più in alto, nel percorso
+  del Desktop, Grillo non si accorge. Sul Mac il file va sulla Scrivania e dice anche il processore, quali permessi di
+  macOS ci sono o mancano e se VoiceOver è acceso; una registrazione contiene le notifiche di accessibilità dell'app
+  in primo piano. Restano fuori anche il nome del Mac («MacBook di Anna») e il tuo nome in quelli dei dispositivi. La
+  prima volta macOS può chiedere se il programma da cui avvii Grillo può usare la Scrivania: Grillo non aspetta la
+  risposta. Dopo tre secondi salva in Documenti e, se non può nemmeno lì, nella cartella `segnalazioni` di Grillo, e
+  dice dove. Se chiudi Grillo mentre macOS fa la domanda, il file va nella cartella `segnalazioni`, e Grillo te lo dice
+  al prossimo avvio.
+  Se Scrivania e Documenti sono in iCloud Drive (Impostazioni di Sistema, il tuo nome, iCloud), macOS carica il file anche
+  nel tuo iCloud, come tutto quello che c'è lì.
 - **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
   l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni
   finestra su cui ci si sposta scrive che cosa riceve il lettore: processo, elemento col focus, albero degli elementi,
@@ -864,7 +879,8 @@ Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 sec
 si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
 più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
 restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
-disponibile.
+disponibile. Sul Mac è lo stesso con Comando al posto di Control, e Comando + Maiuscolo + Z per ripristinare; Grillo
+trova i due campi solo se Audacity è in italiano o in inglese.
 
 **Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
@@ -904,9 +920,9 @@ che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che 
 
 Molti programmi Windows di una volta tengono il focus su un controllo che disegnano da sé, un grafico, una griglia o
 un pannello, e scrivono quello che cambia in un campo o in un'etichetta accanto. Windows non lo dice, quindi per
-Grillo non era successo niente.
+Grillo non era successo niente. Alcune app del Mac fanno lo stesso.
 
-**Da solo.** Su Windows, in un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
+**Da solo.** In un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
 testo e le etichette brevi della finestra e dice il pezzo che è cambiato: in un programma che scrive «Totale:
 0'23.01 Attuale: 0'02.24 (9%)», dopo una freccia senti «Attuale: 0'03.26, (14%)». Lo fa solo quando il focus da
 solo non dice nulla (una finestra, un riquadro, un controllo disegnato dal programma) e non sei in un campo dove si
@@ -920,8 +936,9 @@ cambia nei programmi senza un supporto proprio» (`reader.watch_fields`, categor
 Maiuscolo + le frecce), o resta sul focus, e premi Grillo + Maiuscolo + P: Grillo dice «Seguo …» e se lo ricorda
 per quel programma. Da lì in poi, dopo ogni tasto, se quell'elemento è cambiato Grillo lo dice, anche dove il focus
 parla; e Grillo + P legge gli elementi che segui. Premi di nuovo Grillo + Maiuscolo + P su di esso per smettere.
-Serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli altri
-programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Nei programmi con un supporto proprio,
+Su Windows serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli
+altri programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Sul Mac un elemento senza
+identificativo si ritrova dal suo posto nella finestra: se l'app lo sposta, seguilo di nuovo. Nei programmi con un supporto proprio,
 come Audacity o mp3DirectCut, Grillo sa già cosa dire, e te lo dice. Gli elementi che segui sono in
 `followed.json`, accanto alle impostazioni.
 

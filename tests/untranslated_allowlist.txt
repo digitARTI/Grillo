@@ -39,6 +39,7 @@ grillo/roles.py: "testo"  # internal role/state key of the role rules (spoken th
 grillo/roles.py: "voce"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/roles.py: "non selezionata"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/roles.py: "non scelta"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/spelling_code.py: "àèéìòùÀÈÉÌÒÙ"  # the accented letters of the alphabet, not a text
 grillo/web.py: "pagina"  # thread name, not spoken
 grillo/commands.py: "cerca"  # internal command id (method name of the reader), not spoken
 grillo/commands.py: "annulla"  # internal command id (method name of the reader), not spoken
