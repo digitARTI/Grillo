@@ -763,6 +763,9 @@ _BAR_ELEMENTS, _BAR_TIME = 3000, 1.5  # elements looked at, and seconds, at most
 _CHANGE_WAIT, _SLOW_FOR = 0.1, 10.0   # seconds to say what has changed its value; without an answer, before asking again
 _CHANGED_MAX = 500                    # elements of which it is remembered
 _bars_known: dict[int, tuple[list, float]] = {}  # window -> the elements of its bars, and until when only they are read
+# window -> its last searches cut short: how many, until when it is not searched, and whether the last was a hang
+_bars_cut: dict[int, tuple[int, float, bool]] = {}
+_CUT_AGAIN, _CUT_LONGEST = 2.0, 30.0   # seconds after a search cut short: each time three times as many
 
 
 class _CutShort(Exception):
@@ -774,7 +777,7 @@ def _shown(window: int):
     ax.Hung if the app, or only a part of the window, does not answer."""
     root = ax.element(window)
     if ax.answer(root, "AXRole") is None:
-        raise _CutShort  # it has just closed: progress_probe.py will see it
+        raise ax.Hung  # it has just closed: progress_probe.py will see it
     bounds = ax.frame(*ax.attrs(root, ["AXPosition", "AXSize"]))
     end = time.monotonic() + _BAR_TIME
     stack, seen = [root], 0
@@ -811,37 +814,51 @@ def _bar(el) -> Bar | None:
 
 
 def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
-    """The bars already found are only read again, as on Windows; now and then the window is searched all the same."""
+    """The bars already found are only read again, as on Windows; now and then the window is searched all the same. A
+    search cut short says nothing about what it has not found: the known bars are asked whether they are still there."""
     began = time.perf_counter()
-    known, again = _bars_known.pop(window, (None, 0.0))
-    if known and (hidden or began < again):
-        bars = [_bar(el) for el in known]
-        if all(bars):
-            _bars_known[window] = known, again
-            return bars
+    known, again = _bars_known.get(window, ([], 0.0))
+    there = [(el, bar) for el, bar in [(el, _bar(el)) for el in known] if bar]
+    if known and len(there) == len(known) and (hidden or began < again):
+        return [bar for _el, bar in there]
     if hidden:
+        _bars_known.pop(window, None)
         return None
-    found, whole = [], True
+    gone = bool(known) and not there
+    cuts, until, hung = _bars_cut.pop(window, (0, 0.0, False))
+    if began < until and not (gone and not hung):
+        _bars_cut[window] = cuts, until, hung
+        return [bar for _el, bar in there] or None
+    found, cut = [], False
     try:
         for el, role in _shown(window):
             if role in (_BAR_ROLE, _BUSY_ROLE):
                 found.append((el, _bar(el)))
-    except (_CutShort, ax.Hung):
-        whole = False
-    elements = [el for el, bar in found if bar][:BARS_MAX]
-    bars = [bar for _el, bar in found if bar][:BARS_MAX]
-    if bars:
+        hung = False
+    except (_CutShort, ax.Hung) as e:
+        cut, hung = True, isinstance(e, ax.Hung)
+    found = [(el, bar) for el, bar in found if bar]
+    now = time.perf_counter()
+    if cut:
+        found = there + [(el, bar) for el, bar in found if bar.key not in {b.key for _el, b in there}]
+        while len(_bars_cut) >= BARS_MAX:
+            _bars_cut.pop(next(iter(_bars_cut)))
+        _bars_cut[window] = cuts + 1, now + min(_CUT_AGAIN * 3 ** min(cuts, 9), _CUT_LONGEST), hung
+    if cut and not found and (hung or not gone):
+        return None  # those known stay known: when the window answers, they will be found gone
+    _bars_known.pop(window, None)
+    found = found[:BARS_MAX]
+    if found:
         while len(_bars_known) >= BARS_MAX:
             _bars_known.pop(next(iter(_bars_known)))
-        now = time.perf_counter()
-        _bars_known[window] = elements, now + max(SEARCH_AGAIN, 50 * (now - began))
-    return bars if bars or whole else None  # not found in a part of the window: it does not mean that it has gone
+        _bars_known[window] = [el for el, _bar_ in found], now + max(SEARCH_AGAIN, 50 * (now - began))
+    return [bar for _el, bar in found]
 
 
 def progress_bars(window: int, hidden: bool = False) -> list[Bar] | None:
-    """The visible progress bars of a window; None if the app does not answer, or none was found in a search that did
-    not get to the end. hidden: the window is minimised, and
-    only the bars already known are read (None if there are none)."""
+    """The visible progress bars of a window; None if the app does not answer, or if a search that did not get to the
+    end found none and none was known. hidden: the window is minimised, and only the bars already known are read (None
+    if there are none)."""
     return _ask(lambda: _bars_here(window, hidden), None, PROGRESS_WAIT, _progress)
 
 

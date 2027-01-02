@@ -359,6 +359,7 @@ def bar(value=30.0, low=0.0, high=100.0, **values):
 def bar_window(fake_ax, monkeypatch):
     """bar_window(children...): window 7, with them inside."""
     monkeypatch.setattr(events, "_bars_known", {})
+    monkeypatch.setattr(events, "_bars_cut", {}, raising=False)
     monkeypatch.setattr(ax, "identity", id)
     here = Node("AXWindow", AXPosition=(0, 0), AXSize=(400, 300))
     monkeypatch.setattr(ax, "element", lambda w: here if w == 7 else None)
@@ -450,6 +451,88 @@ def test_a_group_that_does_not_answer_does_not_say_that_the_bar_has_gone(bar_win
     assert events.progress_bars(7) is None
     bar_window(bar(hangs=True))
     assert events.progress_bars(7) is None
+
+
+@pytest.fixture
+def big_window(bar_window, monkeypatch):
+    """big_window(near, far): the bars near are in the part of a big window that a search reaches, those far were found
+    when it was small. big_window.clock: the time; big_window.asked: the elements asked."""
+    attrs = ax.attrs
+
+    def counted(el, names, strict=False):
+        fill.asked.append(el)
+        return attrs(el, names, strict)
+
+    def fill(near, far):
+        here = bar_window(*near, *far)
+        found = events.progress_bars(7)
+        here.children = [*near, *[Node("AXGroup") for _n in range(20)], *far]
+        monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+        fill.clock += 1000   # the bars found are searched again
+        fill.asked.clear()
+        return here, found
+    fill.asked, fill.clock = [], 1000.0
+    monkeypatch.setattr(ax, "attrs", counted)
+    monkeypatch.setattr(events.time, "perf_counter", lambda: fill.clock)
+    return fill
+
+
+def test_a_known_bar_out_of_a_search_cut_short_is_still_there(big_window):
+    """The bar of the file at 100 was given alone, without that of all the files at 44: «Completed»."""
+    one, whole = bar(10.0), bar(40.0, AXPosition=(10, 80))
+    _window, found = big_window([one], [whole])
+    assert len(found) == 2
+    one.values["AXValue"], whole.values["AXValue"] = 100.0, 44.0
+    for _n in range(60):
+        assert sorted(b.percent for b in events.progress_bars(7)) == [44.0, 100.0]
+        big_window.clock += 1
+
+
+def test_a_bar_that_goes_from_a_window_too_big_has_gone(big_window):
+    far = bar(40.0)
+    window, _found = big_window([], [far])
+    assert [b.percent for b in events.progress_bars(7)] == [40.0]
+    window.children.remove(far)
+    far.values.clear()
+    big_window.clock += 1
+    assert events.progress_bars(7) == []
+    assert events.progress_bars(7) is None   # said once: after it, as if there had never been one
+
+
+def test_a_known_bar_that_has_gone_is_not_the_end_while_a_part_does_not_answer(big_window):
+    """The window may be making its bars again."""
+    near = bar(40.0)
+    window, _found = big_window([near], [])
+    near.values.clear()
+    window.children = [Node("AXGroup", hangs=True)]
+    for _n in range(5):
+        assert events.progress_bars(7) is None
+        big_window.clock += 1
+    window.children = []
+    big_window.clock += 60
+    assert events.progress_bars(7) == []
+
+
+def test_a_window_that_has_just_closed_is_not_a_bar_gone(big_window):
+    near = bar(40.0)
+    window, _found = big_window([near], [])
+    near.values.clear()
+    window.values.clear()
+    assert events.progress_bars(7) is None
+
+
+def test_a_window_too_big_is_searched_less_and_less(big_window):
+    window, _found = big_window([], [])
+    searches = 0
+    for _n in range(120):
+        big_window.asked.clear()
+        assert events.progress_bars(7) is None
+        searches += window in big_window.asked
+        big_window.clock += 1
+    assert 3 <= searches <= 8
+    window.children = [bar(20.0)]
+    big_window.clock += events._CUT_LONGEST
+    assert [b.percent for b in events.progress_bars(7)] == [20.0]
 
 
 def test_the_bars_found_before_the_search_is_cut_short_count(bar_window, monkeypatch):
