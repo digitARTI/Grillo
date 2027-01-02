@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.23 (2027-01-02)
 
 - macOS (preview): Grillo can be installed as an app with one command in Terminal, without git or Python. The permissions
   are given to Grillo; Grillo plus U updates the code and, when the libraries change, the whole package. The app is not
