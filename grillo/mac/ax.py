@@ -34,7 +34,8 @@ log = logging.getLogger("grillo.mac")
 load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
              "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
-             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetPid "
+             "AXUIElementCopyElementAtPosition AXUIElementCreateSystemWide AXUIElementGetAttributeValueCount "
+             "AXUIElementGetPid "
              "AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
              "AXValueCreate AXValueGetType AXValueGetValue")
@@ -235,6 +236,18 @@ def param(el, name: str, arg):
     if not isinstance(value, (str, int, float)):
         return text_range(value) or value
     return value
+
+
+def count(el, name: str) -> int:
+    """How many elements an attribute has, without taking them; 0 if it is missing."""
+    if el is None:
+        return 0
+    try:
+        err, n = AS.AXUIElementGetAttributeValueCount(el, name, None)
+    except Exception:
+        unexpected.note()
+        return 0
+    return int(n) if err == 0 and n else 0
 
 
 def settable(el, name: str) -> bool:

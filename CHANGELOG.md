@@ -46,6 +46,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
   ([what it stops](docs/macos.md#shell-commands)). It can be turned off in the settings.
 - Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
   cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
+- Mac: Java programs (Swing) are read right. Fields that can be written in are no longer «read only», nor the chosen item
+  «not selected», nor the rows of a table «unavailable». In a table left and right say the cell with its column. Grillo
+  also says the message of a dialog, the position in lists and tabs, what opens and closes, and the menus inside the
+  window.
 
 ## 0.2.22 (2027-01-01)
 
