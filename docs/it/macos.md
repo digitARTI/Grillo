@@ -327,6 +327,8 @@ in un browser, con gli stessi tasti.
 
 ### Altri comandi del lettore del Mac
 
+- **Terminale**: Grillo legge da solo quello che i comandi scrivono, come nella
+  [console di Windows](lettore.md#prompt-dei-comandi-e-terminale).
 - **La barra di stato** (Grillo + Fine): le app del Mac non hanno una barra di stato loro, quindi Grillo legge i testi in
   fondo alla finestra, da sinistra a destra, come li mostra il Finder con Vista › Mostra barra di stato. Se non ce ne sono,
   «Nessuna barra di stato».

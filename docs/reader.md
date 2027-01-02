@@ -749,6 +749,20 @@ repeated as output; with the arrow keys you read characters, words and lines.
   If the command keeps writing, the new lines are read again.
 - **Up and down arrow** recall the earlier commands: you hear the command once. **Tab** completes a name: in
   Windows Terminal you hear the completion.
+- **On the Mac** it is the same in Terminal. The prompt of the shell is said when it changes, not after each command. A
+  question that waits on its line («Password:», «yes/no?») is said as soon as the command is still; a percentage that
+  goes up on its line is not repeated. Of an output over 20,000 characters you hear «more lines above» and the last 20
+  lines. The programs that take the whole window (less, nano, vim, top) are not
+  read by themselves: there the arrows read the line of the cursor. Other terminal apps, such as iTerm2, are not
+  followed.
+- **Passwords in Terminal, on the Mac.** A key is said only when its letter has appeared on the screen, and Backspace
+  only when a character goes away. So what you type at a question that does not show it (the password of `ssh`, of
+  `sudo`, of a program inside `screen`) is not said, not even as a whole word, not shown in braille, and forgotten after half a second. When
+  Grillo cannot tell, it is silent: if the letter takes more than half a second (a very slow connection), if Terminal does
+  not answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim, and
+  for a letter typed before what Tab completes has appeared. One case
+  is left: if within that half second a program writes by itself, where the cursor is, the same character you typed, that
+  character may be said.
 
 ## LibreOffice
 

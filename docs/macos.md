@@ -345,6 +345,8 @@ browser, with the same keys.
 
 ### Other commands of the Mac reader
 
+- **Terminal**: Grillo reads by itself what the commands write, as in the
+  [console of Windows](reader.md#command-prompt-and-terminal).
 - **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
 - **The charts of Activity Monitor** (Grillo + Shift + G): point by point, as those of Task Manager on Windows; see

@@ -209,6 +209,7 @@ grillo/supervisor.py: "evento-impostazioni"  # thread name, not shown
 grillo/__main__.py: "/nuova"  # name of a console command
 grillo/app_modules/__init__.py: "testo"  # rotor context key (see rotore.py), not spoken
 grillo/app_modules/web.py: "testo"  # rotor context key (see rotore.py), not spoken
+grillo/app_modules/terminal_mac.py: "finestra"  # name of a request to the console thread (console.py), not spoken
 grillo/app_modules/web.py: "pagina"  # value of the internal pagina_app key of the focus card, not spoken
 grillo/reader.py: "Lettore"  # string annotation of Lettore.per_prove (a class name), not spoken
 grillo/app_modules/console.py: "finestra"  # internal request kind of the console thread, not spoken

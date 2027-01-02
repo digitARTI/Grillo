@@ -145,6 +145,16 @@ def size(v) -> tuple[float, float] | None:
         return None
 
 
+def rect_size(v) -> tuple[float, float] | None:
+    """The width and height of an AXValue rectangle (AXBoundsForRange)."""
+    try:
+        ok, r = AS.AXValueGetValue(v, AS.kAXValueCGRectType, None)
+        return (r.size.width, r.size.height) if ok else None
+    except Exception:
+        unexpected.note()
+        return None
+
+
 def frame(position, extent) -> tuple[int, int, int, int] | None:
     """(left, top, right, bottom) in points, the screen's top left corner at 0, 0, as the mouse wants it."""
     p, s = point(position) if position is not None else None, size(extent) if extent is not None else None

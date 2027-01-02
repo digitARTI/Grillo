@@ -117,6 +117,7 @@ _JOBS = {
     "cursore_barra": "_cursor_to_bar",
     "detto_da_app": "_spoken_from_app",
     "dita": "_fingers",
+    "eco_apparsa": "_appeared",
     "esci": "_exit",
     "desktop_protetto": "_secure_desktop",
     "esci_touchpad": "_exit_touchpad",
@@ -338,6 +339,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
     # Class-level: the tests build a Reader without __init__.
     restarting = False
+    _word_from = 0.0   # when the last key that ends the word (an arrow, Return, Tab) was pressed
     # Of a program that does not answer (only_what_is_read): the last command has had no answer; what was before it is
     # no longer known.
     _unanswered = _forgotten = False
@@ -1082,6 +1084,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
+        own_echo = self.module.typed(vk, ch, t)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             if platform.MAC and self.module.command_as_ctrl:
                 self._after_key(vk, cmd, shift, alt or ctrl, t)
@@ -1089,22 +1092,17 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
+        if own_echo:
+            self._vk = 0   # not even which key it was: a password may be being typed
+            return
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
             echo = writes or self.module.echoes_shortcuts()
             if self._last_element and self._last_element.get("password"):
                 self.voice.say(_("star"), since=t, remember=False)
-            elif ch.isalnum():
-                self._word += ch
-                if self.character_echo and echo:
-                    self.voice.say(character(ch), since=t, remember=False)
             else:
-                word, self._word = self._word, ""
-                if word and self.word_echo and echo:
-                    self.voice.say(word, since=t, written=True, remember=False)
-                elif self.character_echo and echo:
-                    self.voice.say(character(ch), since=t, remember=False)
+                self._echo_of(ch, t, echo)
             if writes:
                 if self._line is not None:  # the line copy follows what is typed
                     r, p = self._line
@@ -1127,9 +1125,41 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._word = self._word[:-1]
         else:
             self._word = ""
+            self._word_from = t
             if vk not in _MOVES:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
+
+    def _echo_of(self, ch: str, t: float, echo: bool) -> None:
+        """A character typed at time t: it, or the word it ends."""
+        if ch.isalnum():
+            self._word += ch
+            if self.character_echo and echo:
+                self.voice.say(character(ch), since=t, remember=False)
+            return
+        word, self._word = self._word, ""
+        if word and self.word_echo and echo:
+            self.voice.say(word, since=t, written=True, remember=False)
+        elif self.character_echo and echo:
+            self.voice.say(character(ch), since=t, remember=False)
+
+    def _appeared(self, module, letters: list[tuple[bool, str, float]], line: tuple[str, int] | None) -> None:
+        """What was typed has appeared on the screen (see Module.typed): (deleted, character, when the key)."""
+        if module is not self.module:
+            return
+        for deleted, ch, t in letters:
+            if t <= self._word_from:   # a key that ends the word came meanwhile
+                if self.character_echo:
+                    self.voice.say(character(ch), since=t, remember=False)
+            elif deleted:
+                self._word = self._word[:-1]
+                if self.character_echo:
+                    self.voice.say(character(ch), since=t, remember=False)
+            else:
+                self._echo_of(ch, t, True)
+        if line is not None and letters[-1][2] > self._word_from:
+            self._line = line
+            self._line_to_braille()
 
     def _lock_key(self, vk: int, on: bool, t: float) -> None:
         """Caps Lock, Num Lock or Scroll Lock pressed: how they are now."""

@@ -49,6 +49,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
   ([what it stops](docs/macos.md#shell-commands)). It can be turned off in the settings.
 - Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
   cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
+- Mac: in Terminal Grillo reads by itself what the commands write, as in the console of Windows: over 50 lines only the
+  last 20, a question that waits on its line too, and any key stops it. Programs that take the whole window (less, nano,
+  vim, top) are not read by themselves. A key is said only when its letter appears: a password typed inside `ssh` or
+  `screen` is not.
 
 ## 0.2.22 (2027-01-01)
 
