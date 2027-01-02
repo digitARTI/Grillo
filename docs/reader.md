@@ -757,6 +757,9 @@ installed normally: its interfaces are in `program\UAccCOM.dll`).
   braille display follows the cursor.
 - **Calc.** Moving between cells you hear the coordinates and the content: «A1, 42», «A3, empty». If the
   content of the cell changes, you hear the new value.
+- **On the Mac** you hear the same things, with Option plus arrows for the word and Command plus arrows for the start
+  and the end of the line. When Grillo does not find the paragraph with the cursor at once it says nothing, rather
+  than another paragraph. Continuous reading (Grillo + A) goes only as far as the paragraphs LibreOffice shows.
 
 ## Apps that talk only to NVDA or JAWS
 

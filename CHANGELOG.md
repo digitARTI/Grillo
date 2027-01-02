@@ -3,6 +3,12 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Mac: LibreOffice Writer can be read. The arrows said the first paragraph again and again; now they say the character,
+  the word or the line where the cursor is, also in tables, headers and notes, and Shift plus arrows the selection.
+  In Calc a cell is said as on Windows («B1, 42»), and Grillo+L says its content.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

@@ -807,6 +807,9 @@ installato normalmente: le sue interfacce stanno in `program\UAccCOM.dll`).
   barra braille segue il cursore.
 - **Calc.** Spostandosi tra le celle si sentono le coordinate e il contenuto: «A1, 42», «A3, vuota». Se il
   contenuto della cella cambia, si sente il valore nuovo.
+- **Sul Mac** si sentono le stesse cose, con Opzione più frecce per la parola e Comando più frecce per inizio e fine
+  riga. Se Grillo non trova subito il paragrafo con il cursore sta zitto, invece di dirne un altro. La lettura
+  continua (Grillo + A) arriva solo fino ai paragrafi che LibreOffice mostra.
 
 ## App che parlano solo a NVDA o a JAWS
 

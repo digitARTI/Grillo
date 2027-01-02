@@ -44,7 +44,7 @@ from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # n
 from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReading, RegionText, _REGION_CHARACTERS,
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
-from . import ax, load_now
+from . import ax, libreoffice, load_now
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
@@ -78,6 +78,7 @@ _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are l
 # and a data table is read in browse mode, so a grid is too.
 _FOCUS_MODE_ROLES = frozenset({("AXGroup", "AXWebApplication"), ("AXList", None), ("AXOutline", None),
                                ("AXTabGroup", None), ("AXMenu", None), ("AXMenuBar", None), ("AXToolbar", None)})
+_NOT_FOUND = 2 ** 62  # kCFNotFound comes as 2^63-1: no text has so many characters
 _PLACE_LEVELS = 80  # how far up from the focus its web area is looked for
 
 
@@ -247,6 +248,8 @@ def _focused():
     role = ax.attr(el, "AXRole")
     if role is None:
         return None  # an element that is gone (its window just closed) has no role: it is not the focus
+    if role == "AXTextArea" and programs.name(p) == libreoffice.PROGRAM:
+        return libreoffice.paragraph(el)
     if role in _SELECTING:
         rows = ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren")
         if rows:
@@ -396,7 +399,8 @@ def _focus_text():
     """The element with the focus, if it exposes text, and its selection as (start, length) in UTF-16 units."""
     el = _focused()
     selection = ax.text_range(ax.attr(el, "AXSelectedTextRange")) if el is not None else None
-    return (el, selection) if selection is not None else (None, (0, 0))
+    # A cursor at kCFNotFound is no cursor: a cell of LibreOffice Calc, which says it is a text field.
+    return (el, selection) if selection is not None and selection[0] < _NOT_FOUND else (None, (0, 0))
 
 
 def _value(el) -> str:
@@ -526,7 +530,11 @@ def _from_cursor_here(limit: int = 30000) -> str | None:
         el, (start, _length_) = _focus_text()
         if el is None:
             return None
-        return _slice(el, start, min(limit, max(0, _length(el) - start)))
+        text = _slice(el, start, min(limit, max(0, _length(el) - start)))
+        if len(text) + 1 < limit and programs.name(ax.pid_of(el)) == libreoffice.PROGRAM:
+            rest = libreoffice.after(el, limit - len(text) - 1)   # each paragraph is an element of its own
+            text = f"{text}\n{rest}" if rest else text
+        return text
     except Exception:
         unexpected.note()
         return None
