@@ -248,10 +248,10 @@ def test_the_core_takes_the_state_of_the_start_from_the_supervisor(monkeypatch, 
             self.closed.set()
             readers.append(self)
 
-    class Core:
         def _release_bar(self):
             self.display_left = True
 
+    class Core:
         def __init__(self, reader, session=None):
             self.session = session
 

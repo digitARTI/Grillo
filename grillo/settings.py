@@ -457,7 +457,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
            "cable: the port that macOS gives it, which starts with /dev/cu. and goes on with the name of the "
            "display. auto: Grillo looks for it by itself."),
         process="lettore", immediately=True, normalize=_port,
-        data_format=r"auto|/dev/cu\.\S+" if platform == "darwin" else r"auto|COM\d{1,3}")
+        data_format=r"auto|COM\d{1,3}|/dev/cu\.\S+" if platform == "darwin" else r"auto|COM\d{1,3}")
     add("braille.table", "testo", "", N_("Braille table"), "braille",
         N_("How text is written in braille. The liblouis tables are the ones of NVDA; the fallback one is used "
            "if liblouis is missing, and it does one character per cell."), process="lettore", immediately=True,

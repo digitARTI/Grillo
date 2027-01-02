@@ -480,7 +480,7 @@ class HidPort:
         self._lock = threading.Lock()
         log.info('HID %04X:%04X "%s" opened: input %d, output %d, feature %d bytes', self.vid, self.pid,
                  self.product, self.read_size, self.write_size, self.dim_feature)
-        threading.Thread(target=self._read, name="barra-hid-leggi", daemon=True).start()
+        threading.Thread(target=self._read, name="display-hid-read", daemon=True).start()
 
     def write(self, data: bytes) -> None:
         # Each report as long as the descriptor says: what Windows does by itself with the ones filled up to the longest.

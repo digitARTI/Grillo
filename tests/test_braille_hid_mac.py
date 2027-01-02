@@ -268,7 +268,6 @@ def test_the_port_setting_on_each_system():
     mac, windows = (settings._schema(p)["braille.port"] for p in ("darwin", "win32"))
     assert mac.convert("/dev/cu.OrbitReader20")[0] == "/dev/cu.OrbitReader20" and not mac.windows_only
     assert mac.convert("AUTO")[0] == "auto" and windows.convert("com7")[0] == "COM7"
-    with pytest.raises(ValueError):
-        mac.convert("COM7")
+    assert mac.convert("com7")[0] == "COM7"     # settings copied from Windows stay as they are
     with pytest.raises(ValueError):
         windows.convert("/dev/cu.OrbitReader20")
