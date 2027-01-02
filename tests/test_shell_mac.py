@@ -293,7 +293,7 @@ def test_one_that_forks_and_exits_without_stopping_is_never_called_finished(home
     """It is never there when it is looked at. It is closed, or the answer says that it is not."""
     (home / "giro.c").write_text(CHAIN)
     subprocess.run(["cc", "-o", str(home / "giro"), str(home / "giro.c")], check=True)
-    out = shell.run(f"./giro {chains} >/dev/null 2>&1 &!\nsleep 0.3")
+    out = shell.run(f"./giro {chains} >/dev/null 2>&1 &!\nuntil [ -e vivo ]; do sleep 0.05; done; sleep 0.3")
     before = (home / "vivo").stat().st_mtime_ns
     time.sleep(0.5)
     alive = (home / "vivo").stat().st_mtime_ns != before
