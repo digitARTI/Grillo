@@ -88,6 +88,59 @@ def test_voiceover_on_is_turned_off_and_said(fakes):
     assert [c for c in calls if c[0] == "voiceover"][-1] == ("voiceover", True)
 
 
+def test_the_core_says_when_its_greeting_is_over(monkeypatch, settings_tmp):
+    """The supervisor opens the first-run guide then: a window opened before would cut the words about VoiceOver."""
+    reader = pytest.importorskip("grillo.reader_start")
+    from types import SimpleNamespace
+
+    from grillo import core
+
+    order, closed = [], threading.Event()
+
+    class Voice:
+        looks = 0
+
+        def say(self, text, **k):
+            order.append(text)
+
+        def speak(self):
+            self.looks += 1
+            order.append("speaking" if self.looks < 3 else "silent")
+            return self.looks < 3
+
+    class Reader:
+        def __init__(self, *a, **k):
+            self.closed, self.voice, self.with_voiceover = closed, Voice(), False
+            self.keys = SimpleNamespace(ok=True, grillo_name="Caps Lock")
+            self.receivers = SimpleNamespace(close=lambda: None)
+
+        def ready_flag(self, seconds):
+            return True
+
+        def _turn_off_touchpad(self):
+            pass
+
+    class Core:
+        def __init__(self, reader, session=None):
+            pass
+
+        def ready_flag(self):
+            order.append("ready")
+
+        def greeted(self):
+            order.append("greeted")
+
+    rounds = iter([False] * 5 + [True])
+    monkeypatch.setattr(core, "Core", Core)
+    monkeypatch.setattr(reader, "Reader", Reader)
+    monkeypatch.setattr(reader, "warm_vision", lambda: None)
+    monkeypatch.setattr(reader, "_other_readers", lambda: [])
+    monkeypatch.setattr(reader, "_wait_closed", lambda c, seconds: next(rounds))
+    reader._serve(True, ["about VoiceOver"])
+    assert order[0] == "ready" and order[1].endswith("about VoiceOver")
+    assert order[2:] == ["speaking", "speaking", "silent", "greeted"]   # once
+
+
 VOICEOVER_WAS_ON = "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
 
 

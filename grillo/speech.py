@@ -282,6 +282,7 @@ class Speaker:
         self.spoken: collections.deque = collections.deque(maxlen=500)  # the sentences, in order
         self.origin: float | None = None  # the key that asked for the next sentence, if known
         self._queue: queue.Queue = queue.Queue()
+        self.failed: int | None = None    # the generation of the last sentence that the voice could not say to the end
         self._gen = 0                     # changes at every silence_reading(): old sentences are discarded
         self._gen_ass = 0                 # the same for the assistant's answers
         self._lock = threading.Lock()
@@ -678,6 +679,7 @@ class Speaker:
                     self._wait_for_room(gen, hz)
             except Exception:
                 log.exception("Speech synthesis failed for %s", said(text, 80))
+                self.failed = gen  # a question that must be heard whole was not (reader._hear_whole)
             if pause and not first and not assistant:
                 with self._lock:
                     if gen == self._gen:  # not after an interrupted sentence

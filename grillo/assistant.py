@@ -205,10 +205,15 @@ class Remote:
         """A sound of the conversation (Grillo+V with assistant.conversation), played by the core."""
         self._sound(name)
 
-    def confirm(self, what: str, seconds: int = 30, n: int = 0) -> None:
-        """n: the number of the question. The core gives it back with the answer, and when it has read it aloud."""
+    def core_reads(self) -> bool:
+        """Whether there is a core to read the questions aloud (main sets it)."""
+        return False
+
+    def confirm(self, what: str, seconds: int = 30, n: int = 0, aloud: str = "") -> None:
+        """n: the number of the question. The core gives it back with the answer, and when it has read it aloud.
+        aloud: what the core says instead, and then the yes counts only once it has said it all."""
         self._a("interfaccia", {"t": "conferma", "testo": what, "secondi": seconds})
-        self._a("nucleo", {"t": "conferma", "testo": what, "secondi": seconds, "n": n})
+        self._a("nucleo", {"t": "conferma", "testo": what, "secondi": seconds, "n": n, **({"detto": aloud} if aloud else {})})
 
     def confirm_read(self, what: str, seconds: int) -> None:
         """The core has read the question: the overlay counts the seconds from now."""
@@ -290,6 +295,10 @@ def _run(Grillo) -> None:
                 pronunciation.load()
             if g is not None and "assistant.conversation" in (msg.get("chiavi") or []):
                 g.conversation_setting_changed()
+        elif t == "installazione":
+            state["installing"] = bool(msg.get("v"))
+            if g is not None:
+                g.installing = state["installing"]
         elif t == "voce_nucleo":
             core_voice_message(g, msg)
         elif t == "capire":
@@ -325,6 +334,7 @@ def _run(Grillo) -> None:
     ui = Remote(None, end)
     col = Link("assistente", message, on_closed=end.set)
     audio.col = ui.col = col
+    ui.core_reads = lambda: audio.core
     if settings.read("smart.reader_context"):  # off by default: see the setting
         tools.context = lambda: col.ask({"t": "contesto?", "a": "nucleo"}, wait=3.0)
     from . import stt
@@ -336,6 +346,7 @@ def _run(Grillo) -> None:
         g.route = route_to_core
         g.core_voice = listen_to_core_voice
         state["grillo"] = g
+        g.installing = state.get("installing", False)
         log.info("Assistant ready")
         route.prepare()  # the classifier of spoken commands, in the background (about 2 s)
         if settings.read("decider.engine") == "local":

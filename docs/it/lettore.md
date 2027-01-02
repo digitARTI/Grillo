@@ -215,7 +215,7 @@ touchpad](#il-rotore-sul-touchpad))
   le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
   o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
   in corso.
-- **Operazioni lunghe (Windows)**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
+- **Operazioni lunghe**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
   10% e al massimo ogni cinque secondi, poi com'è finita e dove si trova ora il focus («Completato. Fine, pulsante»).
   - Una barra senza percentuale: «Operazione in corso», ripetuto ogni 30 secondi. Una che resta ferma per 30 secondi:
     «Fermo al 40 per cento», una volta.
@@ -231,7 +231,7 @@ touchpad](#il-rotore-sul-touchpad))
     anche sulla barra braille.
   - Impostazione «Avanzamento delle operazioni» (`reader.progress`, categoria Generale): `voice`, quella di partenza,
     `end` per la sola fine, `off`.
-  - Limiti: non sul Mac né sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
+  - Limiti: non sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
     Edge o Firefox; non quelle che un programma disegna da sé senza dirlo a Windows. Le operazioni sotto i tre secondi
     non vengono annunciate. Un lettore musicale che mostra la posizione del brano con una barra di avanzamento viene
     preso per un'operazione. TeraCopy ha i suoi annunci.
@@ -300,9 +300,9 @@ touchpad](#il-rotore-sul-touchpad))
   - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
     comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Le pagine che mostrano le app (Mail, Teams, Slack, Discord, WhatsApp, Notion) si leggono come in un browser; lì,
-    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](../macos.md#web-pages-in-apps) (in inglese).
+    in modalità scrittura, Esc va all'app. I dettagli sono in [macos.md](macos.md#pagine-web-nelle-app).
   - Sul Mac non funzionano tutti i comandi di questa guida: manca la barra braille, e con il solo `--reader` anche le
-    domande al modello. L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
+    domande al modello. L'elenco completo è in [macos.md](macos.md#non-ancora-nel-lettore-del-mac).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
@@ -879,7 +879,8 @@ Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 sec
 si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
 più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
 restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
-disponibile.
+disponibile. Sul Mac è lo stesso con Comando al posto di Control, e Comando + Maiuscolo + Z per ripristinare; Grillo
+trova i due campi solo se Audacity è in italiano o in inglese.
 
 **Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
@@ -919,9 +920,9 @@ che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che 
 
 Molti programmi Windows di una volta tengono il focus su un controllo che disegnano da sé, un grafico, una griglia o
 un pannello, e scrivono quello che cambia in un campo o in un'etichetta accanto. Windows non lo dice, quindi per
-Grillo non era successo niente.
+Grillo non era successo niente. Alcune app del Mac fanno lo stesso.
 
-**Da solo.** Su Windows, in un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
+**Da solo.** In un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
 testo e le etichette brevi della finestra e dice il pezzo che è cambiato: in un programma che scrive «Totale:
 0'23.01 Attuale: 0'02.24 (9%)», dopo una freccia senti «Attuale: 0'03.26, (14%)». Lo fa solo quando il focus da
 solo non dice nulla (una finestra, un riquadro, un controllo disegnato dal programma) e non sei in un campo dove si
@@ -935,8 +936,9 @@ cambia nei programmi senza un supporto proprio» (`reader.watch_fields`, categor
 Maiuscolo + le frecce), o resta sul focus, e premi Grillo + Maiuscolo + P: Grillo dice «Seguo …» e se lo ricorda
 per quel programma. Da lì in poi, dopo ogni tasto, se quell'elemento è cambiato Grillo lo dice, anche dove il focus
 parla; e Grillo + P legge gli elementi che segui. Premi di nuovo Grillo + Maiuscolo + P su di esso per smettere.
-Serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli altri
-programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Nei programmi con un supporto proprio,
+Su Windows serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli
+altri programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Sul Mac un elemento senza
+identificativo si ritrova dal suo posto nella finestra: se l'app lo sposta, seguilo di nuovo. Nei programmi con un supporto proprio,
 come Audacity o mp3DirectCut, Grillo sa già cosa dire, e te lo dice. Gli elementi che segui sono in
 `followed.json`, accanto alle impostazioni.
 

@@ -30,9 +30,9 @@ def desk(monkeypatch):
         d.asked.append(hwnd)
         return d.bars(hwnd)
 
-    monkeypatch.setattr(events, "progress_bars", bars)
-    monkeypatch.setattr(events, "window_texts", lambda hwnd: ("Copying",))
-    monkeypatch.setattr(events, "focus_probed", lambda: {"nome": "Next"})
+    monkeypatch.setattr(progress_probe.events, "progress_bars", bars)  # those of the system it runs on
+    monkeypatch.setattr(progress_probe.events, "window_texts", lambda hwnd: ("Copying",))
+    monkeypatch.setattr(progress_probe.events, "focus_probed", lambda: {"nome": "Next"})
 
     def done(looks, focused, took):
         d.got.append((looks, focused, took))
@@ -248,7 +248,7 @@ def test_the_bar_of_a_minimised_window_is_read_again(windows):
 
 def test_a_minimised_window_is_read_as_hidden(desk, monkeypatch):
     hidden_ones = []
-    monkeypatch.setattr(events, "progress_bars", lambda hwnd, hidden: hidden_ones.append(hidden) or [BAR])
+    monkeypatch.setattr(progress_probe.events, "progress_bars", lambda hwnd, hidden: hidden_ones.append(hidden) or [BAR])
     desk.ask([7])
     monkeypatch.setattr(progress_probe, "_hidden", lambda hwnd: True)
     desk.ask([7])

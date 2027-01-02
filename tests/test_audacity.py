@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from grillo import i18n
+from grillo import i18n, platform
 from grillo.app_modules import Module, Registry
 from grillo.app_modules.audacity import AudacityModule, audacity_value
 from grillo.consequences import Snapshot, Value, snapshot
@@ -23,6 +23,12 @@ class FakeSource:
 
     def read(self):
         return self.text
+
+
+@pytest.fixture(autouse=True)
+def windows(monkeypatch):
+    """The keys and the fields of Windows, whatever runs the tests: those of the Mac are in test_mac_audacity.py."""
+    monkeypatch.setattr(platform, "MAC", False)
 
 
 @pytest.fixture

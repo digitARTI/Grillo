@@ -217,7 +217,9 @@ def corrupted_file(tmp: Path) -> None:
     f.write_text("{ non è json", encoding="utf-8")
     spec = I.Settings(f, [], environment={}, credentials=FakeVault())
     set_aside = list(f.parent.glob("settings.json.damaged-*"))
-    trial("damaged file: set aside, the defaults apply", not f.exists() and len(set_aside) == 1
+    # On the Mac the new file starts with the mark of first_run.py: the assistant is not turned on in the person's place.
+    new = json.loads(f.read_text("utf-8"))["values"] == {"general.old_defaults_kept": True} if f.exists() else False
+    trial("damaged file: set aside, the defaults apply", new is (sys.platform == "darwin") and len(set_aside) == 1
           and spec.value("reader.rate") == 3 and spec.note, "; ".join(spec.note))
 
 

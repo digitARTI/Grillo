@@ -78,6 +78,15 @@ def test_changed_libraries_are_pointed_out():
     assert P.libraries_note(["grillo/tts.py", "requirements-dev.txt"], "v1.0.0") is None
 
 
+def test_a_changed_avvio_is_pointed_out_for_windows():
+    """A code-only update on Windows never replaces avvio.py: a note, not a refusal."""
+    note = P.libraries_note(["avvio.py", "grillo/tts.py"], "v1.0.0")
+    assert "avvio.py" in note and "v1.0.0" in note and "full installer" in note and "old one" in note
+    both = P.libraries_note(["avvio.py", "requirements.txt"], "v1.0.0")
+    assert "avvio.py" in both and "requirements.txt" in both
+    assert not P.needs_base("avvio.py")
+
+
 def test_bench_llm_worker_keys_match_between_writer_and_readers():
     tree = ast.parse((ROOT / "tools" / "bench_llm.py").read_text(encoding="utf-8"))
     written, read = set(), set()
@@ -153,6 +162,185 @@ def test_check_base_compares_with_the_last_release_tag(tmp_path, old_file):
     problem = P.check_base(tmp_path)
     assert problem and "v0.1.1" in problem and "nativo/b.dll" in problem
     (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.1.1"\nBASE = 3\n', encoding="utf-8")
+    assert P.check_base(tmp_path) is None
+
+
+def test_build_writes_the_base_of_the_mac_package(tmp_path):
+    if not (ROOT / ".git").exists():
+        pytest.skip("needs a git checkout (build zips the files git tracks)")
+    from grillo import version
+
+    P.build("9.8.7", 4, {}, "", tmp_path / "a")
+    manifest = json.loads((tmp_path / "a" / "grillo-9.8.7.json").read_text(encoding="utf-8"))
+    assert manifest["base_mac"] == version.MAC_BASE and manifest["base"] == 4
+    P.build("9.8.7", 4, {}, "", tmp_path / "b", base_mac=7)
+    assert json.loads((tmp_path / "b" / "grillo-9.8.7.json").read_text(encoding="utf-8"))["base_mac"] == 7
+
+
+def test_mac_base_of_counts_one_where_it_is_not_written():
+    assert P.mac_base_of('VERSION = "0.2.17"\nBASE = 4\n') == 1
+    assert P.mac_base_of('BASE = 4\nMAC_BASE = 3\nAPP_MAC = 9\n') == 3
+    assert P.mac_base_of((ROOT / "grillo" / "version.py").read_text(encoding="utf-8")) >= 1
+
+
+def test_mac_base_problem_only_when_the_mac_libraries_changed_and_mac_base_did_not():
+    lock = ["requirements-mac.lock", "grillo/reader.py"]
+    problem = P.mac_base_problem(lock, True, 1, 1, "v1.0.0")
+    assert problem and "requirements-mac.lock" in problem and "v1.0.0" in problem and "MAC_BASE" in problem
+    assert P.mac_base_problem(lock, True, 1, 2, "v1.0.0") is None            # raised
+    assert P.mac_base_problem(lock, False, 1, 1, "v1.0.0") is None           # the first lock: it was not there
+    assert P.mac_base_problem(["grillo/reader.py", "requirements-windows.lock", "requirements.txt"], True, 1, 1,
+                              "v1.0.0") is None                              # the libraries of Windows are a note
+    assert P.mac_base_problem(lock, True, 2, 1, "v1.0.0")                    # lowered is not raised
+
+
+def _mac_repo(tmp_path, lock_at_tag: bool):
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = 1\n', encoding="utf-8")
+    if lock_at_tag:
+        (tmp_path / "requirements-mac.lock").write_text("numpy==2.0.0\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.3.0")
+
+
+def _commit(repo, name, text):
+    (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+
+
+def test_changed_mac_libraries_without_a_higher_mac_base_stop_the_release(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=True)
+    assert P.check_base(tmp_path) is None                                   # nothing changed
+    _commit(tmp_path, "grillo/reader.py", "x = 1\n")
+    assert P.check_base(tmp_path) is None                                   # only the code
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    changed = ["requirements-mac.lock", "grillo/reader.py"]
+    problem = P.needs_mac_base(changed, "v0.3.0", tmp_path)
+    assert problem and "requirements-mac.lock" in problem and "v0.3.0" in problem and "MAC_BASE is still 1" in problem
+    assert P.check_base(tmp_path) == problem                                # and the release stops on it
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = 2\n', encoding="utf-8")
+    assert P.needs_mac_base(changed, "v0.3.0", tmp_path) is None
+    assert P.check_base(tmp_path) is None
+
+
+def test_both_problems_are_said_together(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=True)
+    (tmp_path / "nativo").mkdir()
+    _commit(tmp_path, "nativo/b.dll", "b")
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    problem = P.check_base(tmp_path)
+    assert "nativo/b.dll" in problem and "BASE is still 4" in problem
+    assert "requirements-mac.lock" in problem and "MAC_BASE is still 1" in problem
+    assert len(problem.splitlines()) == 2
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.0"\nBASE = 6\nMAC_BASE = 1\n', encoding="utf-8")
+    assert P.check_base(tmp_path) == P.needs_mac_base(["requirements-mac.lock"], "v0.3.0", tmp_path)
+
+
+def test_the_first_mac_lock_does_not_stop_the_release(tmp_path):
+    _mac_repo(tmp_path, lock_at_tag=False)
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.0.0\n")
+    assert P.needs_mac_base(["requirements-mac.lock"], "v0.3.0", tmp_path) is None
+    assert P.check_base(tmp_path) is None
+
+
+def test_a_mac_lock_changed_since_a_tag_without_mac_base_needs_more_than_one(tmp_path):
+    """The tag's version.py has no MAC_BASE (it counts 1, as a manifest without base_mac): 1 now is not enough."""
+    _mac_repo(tmp_path, lock_at_tag=True)
+    _git(tmp_path, "tag", "-d", "v0.3.0")
+    _commit(tmp_path, "grillo/version.py", 'VERSION = "0.3.1"\nBASE = 4\n')
+    _git(tmp_path, "tag", "v0.3.1")
+    _commit(tmp_path, "requirements-mac.lock", "numpy==2.1.0\n")
+    _commit(tmp_path, "grillo/version.py", 'VERSION = "0.3.1"\nBASE = 4\nMAC_BASE = 1\n')
+    assert "MAC_BASE is still 1" in P.check_base(tmp_path)
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.3.1"\nBASE = 4\nMAC_BASE = 2\n', encoding="utf-8")
+    assert P.check_base(tmp_path) is None
+
+
+def test_the_real_repo_passes_the_mac_rule_today():
+    """requirements-mac.lock is not there yet: whatever the last tag, the rule says nothing."""
+    if not (ROOT / ".git").exists() or (ROOT / "requirements-mac.lock").exists():
+        pytest.skip("needs a git checkout without the Mac lock")
+    assert P.needs_mac_base(["grillo/version.py", "avvio.py"], "v0.0.0") is None
+
+
+# --- what of the Mac app reaches an installed Mac only with the whole package ---------------------------------------
+
+def _app_repo(tmp_path, app_at_tag: bool = True):
+    """A repo with a tag v0.3.0; app_at_tag: the Mac app's files were already there."""
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "grillo" / "version.py").write_text(_versions(1, 1), encoding="utf-8")
+    (tmp_path / "avvio.py").write_text("x = 1\n", encoding="utf-8")
+    if app_at_tag:
+        (tmp_path / "mac" / "it.lproj").mkdir(parents=True)
+        for name in ("launcher.c", "Info.plist.in", "Grillo.icns", "it.lproj/InfoPlist.strings"):
+            (tmp_path / "mac" / name).write_text("old\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.3.0")
+
+
+def _versions(mac_base: int, app_mac: int) -> str:
+    return f'VERSION = "0.3.0"\nBASE = 4\nMAC_BASE = {mac_base}\nAPP_MAC = {app_mac}\n'
+
+
+def _set_versions(repo, mac_base: int, app_mac: int):
+    (repo / "grillo" / "version.py").write_text(_versions(mac_base, app_mac), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["avvio.py", "mac/new-file"])
+def test_outside_grillo_on_the_mac_needs_a_higher_mac_base(tmp_path, name):
+    _app_repo(tmp_path)
+    _commit(tmp_path, name, "new\n")
+    problem = P.check_base(tmp_path)
+    assert problem and name in problem and "v0.3.0" in problem and "MAC_BASE is still 1" in problem
+    assert "APP_MAC is still" not in problem
+    _set_versions(tmp_path, 2, 1)
+    assert P.check_base(tmp_path) is None
+
+
+@pytest.mark.parametrize("name", ["mac/launcher.c", "mac/Info.plist.in", "mac/Grillo.icns",
+                                  "mac/it.lproj/InfoPlist.strings"])
+def test_a_changed_app_needs_a_higher_app_mac_too(tmp_path, name):
+    _app_repo(tmp_path)
+    _commit(tmp_path, name, "new\n")
+    problem = P.check_base(tmp_path)
+    assert "MAC_BASE is still 1" in problem and "APP_MAC is still 1" in problem and name in problem
+    _set_versions(tmp_path, 2, 1)   # the Macs get the package, whose script keeps the old app
+    problem = P.check_base(tmp_path)
+    assert "APP_MAC is still 1" in problem and "MAC_BASE is still" not in problem
+    _set_versions(tmp_path, 1, 2)   # a new app that installed Macs never ask for
+    problem = P.check_base(tmp_path)
+    assert "MAC_BASE is still 1" in problem and "APP_MAC is still" not in problem
+    _set_versions(tmp_path, 2, 2)
+    assert P.check_base(tmp_path) is None
+
+
+def test_a_higher_app_mac_alone_needs_a_higher_mac_base(tmp_path):
+    _app_repo(tmp_path)
+    _commit(tmp_path, "grillo/version.py", _versions(1, 2))
+    problem = P.check_base(tmp_path)
+    assert problem and "APP_MAC" in problem and "MAC_BASE is still 1" in problem
+    _set_versions(tmp_path, 2, 2)
+    assert P.check_base(tmp_path) is None
+
+
+def test_the_first_release_of_the_mac_app_is_not_refused(tmp_path):
+    """The app was not there at the last tag: no Mac is installed, although avvio.py is older and has changed."""
+    _app_repo(tmp_path, app_at_tag=False)
+    (tmp_path / "mac").mkdir()
+    _commit(tmp_path, "mac/launcher.c", "new\n")
+    _commit(tmp_path, "mac/Info.plist.in", "new\n")
+    _commit(tmp_path, "avvio.py", "x = 2\n")
     assert P.check_base(tmp_path) is None
 
 

@@ -22,6 +22,7 @@ from ..i18n import _, ngettext
 from ..languages import is_voice_language, profile
 from ..settings import read
 from ..keys import GRILLO_KEYS
+from ..mac import app_install
 from .settings_window import fill_devices, name_widget
 
 log = logging.getLogger("grillo.ui")
@@ -143,11 +144,15 @@ class Guide(QWizard):
         p.form.addRow(trial)
         self.addPage(p)
 
-        # Starting at sign-in and the updates are Windows only (not on the Mac).
+        # Starting at sign-in and the updates: on Windows, and on a Mac with Grillo installed as an app.
         self.avvio = self.aggiorna = None
-        if WINDOWS:
-            p = _Page(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
-            self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
+        if WINDOWS or app_install.is_app():
+            if WINDOWS:
+                p = _Page(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
+                self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
+            else:
+                p = _Page(self, _("Start with the Mac"), _("Grillo can start by itself when you log in to the Mac."))
+                self.avvio = QCheckBox(_("&Start Grillo when you log in to the Mac"))
             self.avvio.setChecked(read("general.start_with_windows"))
             p.form.addRow(self.avvio)
             self.aggiorna = QCheckBox(_("&Check every day for a new version of Grillo"))
@@ -439,7 +444,7 @@ class Guide(QWizard):
 
     def _save(self, choices: dict) -> list[str]:
         """Saves what changed; the engine chosen on the voice page always: from now on it is the person's own."""
-        changed_ones = []
+        changed_ones, self.not_saved = [], ""
         for k, v in choices.items():
             if I.SETTINGS.locked(k) or I.SETTINGS.origin(k) == "ambiente":
                 continue
@@ -449,6 +454,10 @@ class Guide(QWizard):
                     changed_ones.append(k)
             except (ValueError, I.Locked) as e:
                 log.warning("Setup wizard: %s not saved (%s)", k, e)
+            except I.Unreadable as e:
+                self.not_saved = str(e)
+        if self.not_saved:
+            QMessageBox.warning(self, _("Settings not saved"), self.not_saved)
         return changed_ones
 
     def _try_voice(self) -> None:
@@ -474,6 +483,11 @@ class Guide(QWizard):
 
     def accept(self) -> None:
         changed_ones = self._save({**self._choices(), "general.first_start_done": True})
+        if self.not_saved:
+            self.ui.settings_changed(changed_ones)   # the keys, which are not in that file
+            return
+        if self.avvio is not None and not WINDOWS and "general.start_with_windows" not in changed_ones:
+            changed_ones.append("general.start_with_windows")  # left as it was, but nobody has applied it yet
         to_restart = self.ui.settings_changed(changed_ones)  # it also turns the assistant on or off
         if self._ask_models and self.assistant.isChecked():
             self.ui.send("supervisore", {"t": "scarica_modelli"})
