@@ -127,7 +127,7 @@ Apri Terminale, incolla questa riga e premi Invio:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
 ```
 
-Funziona con le release successive alla 0.2.19. L'app non è firmata da Apple. Leggi prima
+Funziona con le release successive alla 0.2.22. L'app non è firmata da Apple. Leggi prima
 [Grillo su macOS](docs/it/macos.md): i permessi si attivano a mano, e non c'è tutto quello di Windows.
 
 ### Dal codice sorgente

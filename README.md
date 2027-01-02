@@ -125,7 +125,7 @@ Open Terminal, paste this line and press Return:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash
 ```
 
-It works with the releases after 0.2.19. The app is not signed by Apple. Read [Grillo on macOS](docs/macos.md) first: the
+It works with the releases after 0.2.22. The app is not signed by Apple. Read [Grillo on macOS](docs/macos.md) first: the
 permissions are turned on by hand, and not everything of Windows is there.
 
 ### From the source code
