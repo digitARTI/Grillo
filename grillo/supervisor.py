@@ -134,7 +134,7 @@ class Supervisor:
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
             open_installer=self._open_installer, may_install=self._may_install,
-            wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
+            wanted_voices=self._wanted_voices)
 
     def _healthy(self) -> bool:
         if self._gave_up():
@@ -666,8 +666,7 @@ class Supervisor:
         elif t == "aggiorna":
             threading.Thread(target=self.updater.request, name="aggiorna", daemon=True).start()
         elif t == "scarica_modelli":
-            if sys.platform == "win32":
-                threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
+            threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
         elif t == "torna_indietro":
             threading.Thread(target=self.updater.back, name="indietro", daemon=True).start()
         elif t == "ferma":
@@ -761,7 +760,7 @@ class Supervisor:
         return True
 
     def _settings_changed(self, keys: set[str]) -> None:
-        if sys.platform == "win32" and keys & MODEL_KEYS:
+        if keys & MODEL_KEYS:
             threading.Thread(target=self._models_wanted, args=(keys,), name="modelli-richiesti", daemon=True).start()
         if "reader.secure_desktop" in keys:
             settings.SETTINGS.reload()
@@ -800,7 +799,7 @@ class Supervisor:
         which would otherwise say the models are missing). The request kept from before is first cut to what the
         settings use now: they may have changed while Grillo was closed (the assistant turned off, a reinstall
         without boxes, a policy), and nobody wants those megabytes any more."""
-        if sys.platform != "win32" or self.exit.is_set():
+        if self.exit.is_set():
             return
         try:
             self.fetcher.limit(self.fetcher.wanted())
@@ -832,7 +831,8 @@ class Supervisor:
             self.fetcher.tell_what_is_missing()
 
     def _models_asked(self) -> None:
-        """From the Grillo menu, "Download the missing models" (confirmed there): everything the settings use."""
+        """From the Grillo menu, "Download the missing models" (confirmed there), or the first-run guide:
+        everything the settings use."""
         settings.SETTINGS.reload()
         self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
 

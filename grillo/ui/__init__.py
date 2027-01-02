@@ -46,8 +46,7 @@ MENU_ITEMS = [
     *(REPORT_ITEMS if sys.platform in ("win32", "darwin") else []),
     ("diagnostica", N_("Diagnosti&cs…")),
     ("guida", N_("&Guided setup…")),
-    # Windows only: the Mac downloads its models as before.
-    *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
+    ("modelli", N_("Download the &missing models…")),
     # Windows only: on the Mac the update and the way back are not there yet.
     *([("aggiorna", N_("&Update Grillo")),
        ("indietro", N_("Go &back to the previous version"))] if sys.platform == "win32" else []),

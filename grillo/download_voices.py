@@ -29,7 +29,7 @@ from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import install_mode, system_task
+from . import certificates, install_mode, system_task
 from .i18n import _
 from .model_urls import HF_URL, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
 
@@ -126,7 +126,7 @@ def _open(address: str):
         raise VoiceError(_("The voice address is not one of the allowed ones"))
     from .version import VERSION
 
-    r = build_opener(_AllowedOnly()).open(Request(address, headers={"User-Agent": f"Grillo/{VERSION}"}), timeout=30)
+    r = build_opener(_AllowedOnly(), certificates.handler()).open(Request(address, headers={"User-Agent": f"Grillo/{VERSION}"}), timeout=30)
     if not _allowed(r.geturl()):
         r.close()
         raise VoiceError(_("The voice address is not one of the allowed ones"))
@@ -200,7 +200,8 @@ def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
             except OSError as e:
                 if e.errno == errno.ENOSPC:   # the disk filled up meanwhile: not the connection
                     raise _no_room(voice) from e
-                raise VoiceError(_("Cannot download the voice {voice}: check the connection and try again.")
+                raise VoiceError(certificates.refusal(e)
+                                 or _("Cannot download the voice {voice}: check the connection and try again.")
                                  .format(voice=voice["etichetta"])) from e
             if n != expected or h.hexdigest() != voice["sha256"][key]:
                 log.warning("Voice %s%s: %d bytes of %d, SHA-256 %s", voice["nome"], ext, n, expected, h.hexdigest())

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""The assistant's models and the Piper voices the user asked for, downloaded in the background (Windows only).
+r"""The assistant's models and the Piper voices the user asked for, downloaded in the background.
 
 The items: "whisper", "decisore", "classificatore", "kokoro" (model_files.GROUPS) and "piper:<voice>" (a voice of the
 catalog). wanted() says which ones the settings use, missing() which of them are not on the disk.
 
-Nothing is downloaded unless asked: by the installer (first_run.prepare) or by a change of the settings, which the
-window confirms with the megabytes before writing it. The request is remembered in <data>\modelli\richiesta.json
+Nothing is downloaded unless asked: by the installer (first_run.prepare), by the first-run guide on the Mac, by the
+menu item, or by a change of the settings, which the window confirms with the megabytes before writing it. The request is remembered in <data>\modelli\richiesta.json
 (install_mode.data_dir(): each account has its own) until every item is there, so it goes on at the next start.
 The groups go into <data>\modelli, never into the install folder; a Piper voice goes where the reader loads it
 (download_voices.download, through the system task in an all-users install).
@@ -38,6 +38,7 @@ log = logging.getLogger("grillo.model_fetch")
 PIPER = "piper:"
 ORDER = ("whisper", "decisore", "classificatore", "kokoro")   # then the Piper voices
 REQUEST = "richiesta.json"
+TOLD = "mancanti-detti.json"   # the Mac: what was already said to be missing, written as the request
 VERSION = 1
 MAX_FILE = 4096
 RETRIES = (60.0, 300.0, 900.0, 3600.0)   # seconds between the tries without network; then the last one again
@@ -94,9 +95,8 @@ def reader_voice(read: Callable[[str], Any], default_voice: str) -> list[str]:
 
 
 def other_voices(read: Callable[[str], Any], default_voice: str) -> list[str]:
-    """The catalog's voice of the other language, for the pages in it, unless it is the reader's own (on the Mac
-    nothing downloads voices)."""
-    if sys.platform != "win32" or read("reader.engine") != "piper" or not read("reader.voice_by_language") \
+    """The catalog's voice of the other language, for the pages in it, unless it is the reader's own."""
+    if read("reader.engine") != "piper" or not read("reader.voice_by_language") \
             or not read("reader.voice_by_language_download"):
         return []
     items = [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items() if language != current_language()]
@@ -151,14 +151,14 @@ def _sorted(items: list[str]) -> list[str]:
     return sorted(items, key=lambda i: ORDER.index(i) if i in ORDER else len(ORDER))
 
 
-def _file():
-    return install_mode.data_dir() / "modelli" / REQUEST
+def _file(name: str = REQUEST):
+    return install_mode.data_dir() / "modelli" / name
 
 
-def requested() -> list[str]:
+def requested(name: str = REQUEST) -> list[str]:
     """The items asked for and not yet downloaded; [] if there is no request, or the file is not one of ours."""
     try:
-        with open(_file(), "rb") as f:
+        with open(_file(name), "rb") as f:
             raw = f.read(MAX_FILE + 1)
         data = json.loads(raw.decode("utf-8")) if len(raw) <= MAX_FILE else None
     except (OSError, ValueError, RecursionError):
@@ -169,10 +169,10 @@ def requested() -> list[str]:
     return _unique([i for i in items if _known(i)]) if isinstance(items, list) else []
 
 
-def _save(items: list[str]) -> None:
+def _save(items: list[str], name: str = REQUEST) -> None:
     """The request on the disk, for the next start; none, when it is complete. An error only goes in the log: the
     request in memory goes on."""
-    f = _file()
+    f = _file(name)
     try:
         if not items:
             f.unlink(missing_ok=True)
@@ -182,7 +182,7 @@ def _save(items: list[str]) -> None:
         part.write_text(json.dumps({"versione": VERSION, "elementi": items}), encoding="utf-8")
         os.replace(part, f)
     except OSError as e:
-        log.warning("Request of the models not saved in %s: %s", f, e)
+        log.warning("Models: %s not saved: %s", f, e)
 
 
 class Refused(DownloadError):
@@ -293,7 +293,10 @@ class Fetcher:
 
     def loop(self) -> None:
         threading.Thread(target=self._when_closing, name="modelli-chiusura", daemon=True).start()
-        self.tell_what_is_missing()
+        # On the Mac the first-run guide asks for the models of the assistant: before it is done the sentence would only
+        # talk over it.
+        if sys.platform == "win32" or self.read("general.first_start_done"):
+            self.tell_what_is_missing()
         while not self.stopped.is_set():
             self._wake.clear()
             pause, item, announce = self._next()
@@ -387,13 +390,20 @@ class Fetcher:
 
     def tell_what_is_missing(self) -> None:
         """Something the settings use is missing and nobody asked for it: said at the start, and when a policy changes
-        what the settings use (a policy is not the person's request)."""
+        what the settings use (a policy is not the person's request). On the Mac once for each set of missing things:
+        there the defaults want voices and models that whoever already has Grillo may never have had, nor want."""
         try:
             asked = self.pending()
             lacking = [i for i in missing(self.wanted()) if i not in asked]
         except Exception:
             log.exception("What the settings need")
             return
+        if sys.platform == "darwin":
+            told = requested(TOLD)
+            if set(lacking) != set(told):   # also when something came: if it goes missing again, it is said again
+                _save(lacking, TOLD)
+            if set(lacking) <= set(told):
+                return
         if lacking:
             log.info("Missing and not asked for: %s", ", ".join(lacking))
             self.say(_("Something your settings need is missing. To download it, choose {item} in the Grillo menu.")

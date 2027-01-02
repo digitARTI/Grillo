@@ -2063,12 +2063,6 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "In a web page, a text marked in another language is read by a voice of that language, if there is"
-" one."
-msgstr ""
-
-#: grillo/settings.py
-msgid ""
-"In a web page, a text marked in another language is read by a voice of that language, if there is"
 " one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 
@@ -3991,6 +3985,12 @@ msgstr ""
 #: grillo/ui/settings_window.py
 #, python-brace-format
 msgid "The file cannot be read: {error}"
+msgstr ""
+
+#: grillo/certificates.py
+msgid ""
+"The identity of the site could not be verified: the certificates of this computer are missing or "
+"out of date, or something on the network is in the middle."
 msgstr ""
 
 #: grillo/apply_pending.py

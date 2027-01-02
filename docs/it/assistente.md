@@ -100,8 +100,9 @@ ad allora Grillo+V risponde che si sta preparando. Senza classificatore i comand
 senza decisore sceglie il cervello. Se manca un modello e nessuno l'ha chiesto, il menu di Grillo ha «Scarica i modelli
 mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impostazioni, le scarica faster-whisper come
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
-[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac non cambia niente: l'assistente è acceso, e la
-prima volta scarica Whisper e Kokoro.
+[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac è lo stesso, con la
+stessa voce nel menu: se alla fine della procedura guidata la casella dell'assistente è selezionata, Grillo dice quanti
+megabyte servono e li scarica. Che cosa manca lo dice una volta sola, non a ogni avvio.
 
 ## La conversazione
 
@@ -145,7 +146,7 @@ Le parole che chiudono e fermano sono nella lingua di Grillo ([grillo/languages]
 avvia.bat
 ```
 
-Su Windows usa i modelli già sul PC e non scarica Whisper o Kokoro da solo: avvia una volta Grillo intero e accendi
+Usa i modelli già sul computer e non scarica Whisper o Kokoro da solo: avvia una volta Grillo intero e accendi
 l'assistente.
 
 Si usa così:

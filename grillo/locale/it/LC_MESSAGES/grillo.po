@@ -2200,14 +2200,6 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "In a web page, a text marked in another language is read by a voice of that language, if there is"
-" one."
-msgstr ""
-"In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
-"c'è."
-
-#: grillo/settings.py
-msgid ""
-"In a web page, a text marked in another language is read by a voice of that language, if there is"
 " one. With Piper, Grillo offers to download the voice of the other language."
 msgstr ""
 "In una pagina web, un testo marcato in un'altra lingua è letto da una voce di quella lingua, se "
@@ -4212,6 +4204,14 @@ msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
 #, python-brace-format
 msgid "The file cannot be read: {error}"
 msgstr "Il file non si legge: {error}"
+
+#: grillo/certificates.py
+msgid ""
+"The identity of the site could not be verified: the certificates of this computer are missing or "
+"out of date, or something on the network is in the middle."
+msgstr ""
+"Non riesco a verificare l'identità del sito: i certificati di questo computer mancano o sono vecchi, oppure qualcosa "
+"nella rete si è messo in mezzo."
 
 #: grillo/apply_pending.py
 msgid "The installed version cannot be read"
