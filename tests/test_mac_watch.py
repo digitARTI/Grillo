@@ -5,6 +5,7 @@ accessibility trees: no real app is asked. Only on macOS (PyObjC)."""
 
 import json
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +17,7 @@ pytest.importorskip("ApplicationServices")
 from grillo import i18n  # noqa: E402
 from grillo.app_modules import Registry  # noqa: E402
 from grillo.app_modules.watch import Followed  # noqa: E402
-from grillo.consequences import snapshot  # noqa: E402
+from grillo.consequences import SETTLE_MAX, Settler, snapshot  # noqa: E402
 from grillo.mac import ax, watch  # noqa: E402
 
 WINDOW, BUTTON, EDIT, TEXT = 50032, 50000, 50004, 50020
@@ -41,10 +42,12 @@ def text(value, **values):
 def desk(monkeypatch, tmp_path):
     """Window 7 of the program "radio", with d.window inside, and the module of a reader whose focus is on it."""
     i18n.set_language("it")
-    d = SimpleNamespace(clock=100.0, front=7, on=True, hangs=False, each=0.0, asked=0)
+    d = SimpleNamespace(clock=100.0, front=7, on=True, hangs=False, each=0.0, asked=0, busy_until=0.0)
 
     def asked(el, names, strict=False):
-        """One question to the program, which takes d.each seconds; with d.hangs it gives no answer."""
+        """One question to the program, which takes d.each seconds; with d.hangs it gives no answer. Until
+        d.busy_until (real time, perf_counter) it does not answer, and then it does."""
+        time.sleep(max(0.0, d.busy_until - time.perf_counter()))
         d.asked += 1
         d.clock += d.each
         if d.hangs and strict:
@@ -198,16 +201,55 @@ def test_a_slow_program_holds_the_reader_only_for_a_moment_while_no_key_is_press
     assert desk.clock - began <= 0.5
 
 
-def test_after_a_hang_the_program_is_left_alone_for_a_moment(desk):
+def after_a_key(stable, fields):
+    """What the reader does after a key (reader.py, _consequence), in real time: (the settled values or None, the
+    seconds spent reading)."""
+    began = time.perf_counter()
+    settler, spent = Settler(stable, began), 0.0
+    while True:
+        start = time.perf_counter()
+        now = {**stable, **snapshot(fields)}
+        spent += time.perf_counter() - start
+        result = settler.step(now, time.perf_counter())
+        if result is not None:
+            return result or None, spent
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("busy", [0.2, 0.4])
+def test_a_program_busy_for_a_moment_after_each_key_says_all_its_changes(desk, busy):
+    one = text("0")
+    desk.fill(one, text("fermo"))
+    fields = desk.found()
+    stable, said = snapshot(fields), []
+    for n in range(1, 5):
+        desk.module.command_kind(0x27, False, False, False)
+        one.values["AXValue"] = str(n)
+        desk.busy_until = time.perf_counter() + busy
+        after, _spent = after_a_key(stable, fields)
+        said += [desk.module.consequence("change", stable, after)] if after else ["nothing"]
+        stable = after or stable
+        desk.clock += 0.8
+    assert said == ["1", "2", "3", "4"]
+
+
+def test_a_program_that_hangs_holds_the_reader_once(desk):
+    """While the question that has had no answer still waits, no other is asked."""
     fields = many(desk)
-    desk.hangs, desk.asked = True, 0
-    for _n in range(5):   # the readings after a key, until the fields settle
-        snapshot(fields)
-        desk.clock += 0.1
-    desk.module.watch(0)
-    assert desk.asked == 1
-    desk.hangs = False
-    desk.clock += 10
+    stable = snapshot(fields)
+    desk.busy_until = time.perf_counter() + 2 * SETTLE_MAX + 0.3
+    spent = after_a_key(stable, fields)[1] + after_a_key(stable, fields)[1]
+    assert spent < 2 * watch.READ_WAIT
+    time.sleep(max(0.0, desk.busy_until - time.perf_counter()) + 0.1)
+    assert len(texts(fields)) == 24   # as soon as it answers
+
+
+def test_a_question_that_never_began_does_not_stop_the_readings_for_ever(desk, monkeypatch):
+    fields = many(desk)
+    with monkeypatch.context() as m:
+        m.setattr(watch.events, "_ask", lambda fn, default, *a: default)   # too many threads held by the program
+        assert texts(fields) == []
+    desk.clock += watch.HUNG_FOR
     assert len(texts(fields)) == 24
 
 
@@ -313,6 +355,22 @@ def test_a_followed_element_that_is_not_there_is_looked_for_less_and_less(desk, 
     desk.window.children.append(text("3", AXIdentifier="total"))
     desk.clock += 60
     snapshot(fields)
+    assert texts(fields) == ["3"]
+
+
+def test_a_followed_element_that_comes_back_is_found_soon_after_the_focus_moves(desk):
+    desk.fill(text("altro"))
+    desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7)
+    desk.reader._last_element = {"tipo": EDIT, "rid": 1}
+    fields = desk.module.fields(7)
+    for _n in range(120):
+        desk.clock += 1
+        snapshot(fields)
+    desk.window.children.append(text("3", AXIdentifier="total"))
+    desk.reader._last_element = {"tipo": BUTTON, "rid": 2}
+    for _n in range(3):
+        desk.clock += 1
+        snapshot(fields)
     assert texts(fields) == ["3"]
 
 

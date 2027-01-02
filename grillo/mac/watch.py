@@ -28,7 +28,7 @@ log = logging.getLogger("grillo.watch")
 
 READ_WAIT = 0.15      # seconds for each text, as on Windows
 ROUND_WAIT = 0.3      # and for all of them: the reader waits
-HUNG_FOR = 2.0        # seconds in which a program that has not answered is not asked again
+HUNG_FOR = 2.0        # seconds in which, at most, a question without an answer holds the next ones
 SEARCH_AGAIN = 10.0   # seconds between two searches of the same window, when a text found has gone
 FIND_AGAIN = 2.0      # seconds between two searches of a followed element that is not there
 LONGEST = 60.0        # both grow up to this, each time nothing is found
@@ -193,12 +193,9 @@ class _AxText:
         self.stalled = False
         if self.el is None:
             return None
-        left = self.module.time_left()
-        answer = events._ask(self._here, None, min(READ_WAIT, left), _asker) if left > 0 else None
+        answer = self.module.ask(self._here)
         self.stalled = answer is None
         if self.stalled:
-            if left >= READ_WAIT:  # otherwise it only had too little time
-                self.module.hung()
             return None
         there, text = answer
         if not there:
@@ -223,6 +220,7 @@ class _Followed(_AxText):
         self.window, self.id, self.kind = window, str(item["id"]), item.get("tipo")
         self.looking, self.looked = False, float("-inf")
         self.failures = 0      # searches that have not found it, one after the other
+        self.focus = None      # the element with the focus at the last look
         self.absent = False    # it was not there since the fields were last taken: its text will be new
 
     def raw(self) -> str | None:
@@ -231,7 +229,11 @@ class _Followed(_AxText):
         return super().raw()
 
     def search(self, now: bool = False) -> None:
-        """now: without waiting for the pause, which grows with the searches that find nothing."""
+        """now: without waiting for the pause, which grows with the searches that find nothing, until the focus moves:
+        then the window may have changed."""
+        focus = (getattr(self.module.l, "_last_element", None) or {}).get("rid")
+        if focus != self.focus:
+            self.focus, self.failures = focus, 0
         pause = 0.0 if now else _pause(FIND_AGAIN, self.failures - 1) if self.failures else FIND_AGAIN
         if self.el is None and not self.looking and time.monotonic() - self.looked >= pause:
             self.looking, self.looked = True, time.monotonic()
@@ -260,7 +262,7 @@ class MacWatchModule(WatchModule):
         self._searched = float("-inf")   # when the window was last searched
         self._unanswered = 0             # the last searches to which the program has not answered
         self._round_end = float("inf")   # when the time of this round of readings ends
-        self._hung_until = float("-inf")
+        self._waiting: tuple[threading.Event, float] | None = None   # the question without an answer, and since when
         self._sources: dict[str, _Followed] = {}
 
     def fields(self, window: int) -> list[Field]:
@@ -270,7 +272,7 @@ class MacWatchModule(WatchModule):
             self._window, self._program = window, programs.for_window(window)
             self._moved, self._idle, self._auto, self._sources = {}, None, [], {}
             self._searched, self.found_gone, self.news = float("-inf"), False, False
-            self._unanswered, self._hung_until = 0, float("-inf")
+            self._unanswered, self._waiting = 0, None
         self._pinned = []
         for item in self.followed.of(self._program):
             key = f"f{item['id']}"
@@ -293,18 +295,30 @@ class MacWatchModule(WatchModule):
                 self.l.fields_again(self._window)
         return super().watch(now)
 
-    # The reader waits for these readings: a round of them has a limit of its own, and after a text without an answer
-    # the program is left alone for a moment.
+    # The reader waits for these readings: a round of them has a limit of its own, and while a question has no answer
+    # no other is asked. Not a pause: a program often is busy for a moment after a key, and its change is said only if
+    # it is read soon.
 
     def begin_round(self) -> None:
         self._round_end = time.monotonic() + ROUND_WAIT
 
-    def time_left(self) -> float:
+    def ask(self, question):
+        """The answer of question(), None if the program does not give it in time."""
         now = time.monotonic()
-        return 0.0 if now < self._hung_until else self._round_end - now
+        left = self._round_end - now
+        if left <= 0 or self._waiting and not self._waiting[0].is_set() and now - self._waiting[1] < HUNG_FOR:
+            return None
+        answered = threading.Event()
 
-    def hung(self) -> None:
-        self._hung_until = time.monotonic() + HUNG_FOR
+        def asked():
+            try:
+                return question()
+            finally:
+                answered.set()
+
+        answer = events._ask(asked, None, min(READ_WAIT, left), _asker)
+        self._waiting = (answered, now) if answer is None else None
+        return answer
 
     def _read_idle(self) -> dict[str, str | None]:
         self.begin_round()
