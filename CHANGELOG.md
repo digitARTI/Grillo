@@ -63,6 +63,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - Mac: LibreOffice Writer can be read. The arrows said the first paragraph again and again; now they say the character,
   the word or the line where the cursor is, also in tables, headers and notes, and Shift plus arrows the selection.
   In Calc a cell is said as on Windows («B1, 42»), and Grillo+L says its content.
+- Mac: in Thunderbird the keys are Thunderbird's in the folders, in the list of the messages and where you write: Down
+  chooses the next message. Grillo took the whole window for a page. In the text of a message the arrows and the
+  letters are still Grillo's. A row of the list is not said twice when its message becomes read.
 
 ## 0.2.22 (2027-01-01)
 

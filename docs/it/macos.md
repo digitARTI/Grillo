@@ -323,6 +323,9 @@ in un browser, con gli stessi tasti.
   torna alla navigazione. Nei browser Esc resta di Grillo.
 - **Grillo + Spazio** nella pagina di un'app la mette in modalità di scrittura, e Grillo se lo ricorda per quell'app finché
   è acceso, fino a un altro Grillo + Spazio: in un'app dove la navigazione dà fastidio la spegni una volta.
+- **Thunderbird** disegna tutta la sua finestra come una pagina, ma per Grillo è una pagina solo il testo di un
+  messaggio: nelle cartelle, nell'elenco e dove scrivi i tasti sono di Thunderbird. Lo sono anche in un documento che
+  Grillo non riconosce.
 - Le app Electron (Teams, Slack, Discord, VS Code) mostrano la loro accessibilità solo se richiesta: Grillo la chiede.
 
 ### Altri comandi del lettore del Mac

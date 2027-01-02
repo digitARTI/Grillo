@@ -17,7 +17,8 @@ import time
 
 from .. import voice_language, web
 from ..events import RegionPiece, RegionReading
-from . import ax, events
+from ..app_modules import programs
+from . import ax, events, thunderbird
 
 log = logging.getLogger("grillo.web")
 
@@ -300,7 +301,12 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
     t0 = time.perf_counter()
     pid = ax.pid(hwnd)
     ax.awaken(pid)  # the tree comes a little later: web._with_patience asks again
-    page = _page_of_focus(window, pid) or _first_page(window)
+    if programs.name(pid) == thunderbird.PROGRAM:
+        # Only the message with the focus: the web areas around it are Thunderbird's own window.
+        page = thunderbird.message(ax.attr(ax.app(pid), "AXFocusedUIElement"))
+        index.of_focus = True
+    else:
+        page = _page_of_focus(window, pid) or _first_page(window)
     if page is None:
         ax.awaken(pid, again=True)
         return None

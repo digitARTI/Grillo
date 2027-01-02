@@ -341,6 +341,8 @@ browser, with the same keys.
   browse mode. In the browsers Esc is still Grillo's.
 - **Grillo + Space** in the page of an app puts it in focus mode, and Grillo remembers it for that app while Grillo
   runs, until Grillo + Space again: in an app where browse mode gets in the way you turn it off once.
+- **Thunderbird** draws its whole window as a page, but only the text of a message is one for Grillo: in the folders, in
+  the list and where you write the keys are Thunderbird's. In a document that Grillo does not recognize they are too.
 - The Electron apps (Teams, Slack, Discord, VS Code) show their accessibility only when asked: Grillo asks.
 
 ### Other commands of the Mac reader

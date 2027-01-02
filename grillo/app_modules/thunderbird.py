@@ -49,6 +49,7 @@ def _changed(old: str, new: str) -> str:
 
 class ThunderbirdModule(WebModule):
     name = "thunderbird"
+    row_kind = _OPTION  # the type of a row of the list
 
     def __init__(self, reader):
         Module.__init__(self, reader)  # not the browsers of WebModule: only Thunderbird
@@ -119,7 +120,7 @@ class ThunderbirdModule(WebModule):
     def _said_by_row(self, d: dict) -> bool:
         """A row of the list. True if it is not to be said again: the same row a moment later (Thunderbird marks it
         as read and announces it again), or later only what changed in it, said here."""
-        if d.get("tipo") != _OPTION:
+        if d.get("tipo") != self.row_kind:
             self._row = ((), "", 0.0)
             return False
         classes = str(d.get("classe") or "").split()
