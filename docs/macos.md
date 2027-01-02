@@ -29,10 +29,13 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
 ### Shell commands
 
 Where Windows has PowerShell, the assistant on the Mac has the shell (zsh). **Every command asks first**, and the question
-reads the whole command, with its signs in words: `a > b` is «a space greater than space b». **The yes counts only when
-the question has been read to the end**; a no, or Esc, counts at once. If you silence the voice halfway, pressing Y reads
-it again from the start. The braille display shows the command as it is written. Before the command, Grillo says if the command can delete files, download and run something, change
-settings, close programs or run a file. This warning does not recognize everything: listen to the command.
+reads the whole command, with its signs in words: `a > b` is «a space greater than space b». A letter that is not of the
+alphabet of Grillo's language is named, as in an address that only looks like the real one; an accented letter of
+Italian is named after its word. **The yes counts only when the question has been read to the end**; a no, or Esc,
+counts at once. If you silence the voice halfway, pressing Y reads it again from the start. The braille display shows
+the command as it is written. Before the command, Grillo says if the command can delete files, download and run
+something, change settings, close programs or run a file. This warning does not recognize everything: listen to the
+command.
 
 The command runs in a sandbox of macOS, which also holds the programs it starts. From there it cannot:
 - become administrator (`sudo`), nor use `ps` and `top`;
@@ -40,6 +43,7 @@ The command runs in a sandbox of macOS, which also holds the programs it starts.
 - read the keychain and Grillo's `.env`;
 - change Grillo, its settings, its Python and the libraries it loads, or the files that run by themselves later
   (`LaunchAgents`, `.zshrc` and the other files of the shells, `.ssh`), also through the links that lead to them.
+  This list cannot be complete: if your `.zshrc` loads a file of yours from somewhere else, a command can change that file.
 
 A command lasts at most 60 seconds, and then what it started is closed, also if Grillo has fallen meanwhile. If something
 does not let itself be closed, Grillo says that the command is not finished. Commands longer than 1000 characters, or with

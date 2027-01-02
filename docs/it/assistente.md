@@ -220,11 +220,13 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 ### I comandi della shell sul Mac
 
 Sul Mac l'assistente può eseguire un comando della shell (zsh), come PowerShell su Windows. **Ogni comando chiede
-conferma**, e la domanda legge il comando intero, con i segni a parole: `a > b` è «a spazio maggiore spazio b». **Il sì
-vale solo quando la domanda è stata letta fino in fondo**; il no, o Esc, vale subito. Se zittisci la voce a metà, premendo
-S la domanda si rilegge dall'inizio. La barra braille mostra il comando com'è scritto. Prima del comando Grillo avvisa se può cancellare file, scaricare ed
-eseguire qualcosa, cambiare impostazioni, chiudere programmi o eseguire un file. L'avviso non riconosce tutto: ascolta il
-comando.
+conferma**, e la domanda legge il comando intero, con i segni a parole: `a > b` è «a spazio maggiore spazio b». Una
+lettera fuori dall'alfabeto della lingua di Grillo viene nominata, come in un indirizzo che somiglia soltanto a quello
+vero; le lettere accentate italiane sono nominate dopo la loro parola: «perché con e accento acuto». **Il sì vale solo
+quando la domanda è stata letta fino in fondo**; il no, o Esc, vale subito. Se zittisci la voce a metà, premendo S la
+domanda si rilegge dall'inizio. La barra braille mostra il comando com'è scritto. Prima del comando Grillo avvisa se può
+cancellare file, scaricare ed eseguire qualcosa, cambiare impostazioni, chiudere programmi o eseguire un file. L'avviso
+non riconosce tutto: ascolta il comando.
 
 Il comando gira in un recinto di macOS, che vale anche per i programmi che avvia. Dal recinto non può:
 - diventare amministratore (`sudo`), né usare `ps` e `top`;
@@ -232,6 +234,8 @@ Il comando gira in un recinto di macOS, che vale anche per i programmi che avvia
 - leggere il portachiavi e il `.env` di Grillo;
 - cambiare Grillo, le sue impostazioni, il suo Python e le librerie che carica, o i file che partono da soli più tardi
   (`LaunchAgents`, `.zshrc` e gli altri file delle shell, `.ssh`), anche passando per i collegamenti che ci portano.
+  Questo elenco non può essere completo: se il tuo `.zshrc` carica un tuo file da un altro posto, un comando può
+  cambiarlo.
 
 Un comando dura al massimo 60 secondi, poi quello che ha avviato viene chiuso, anche se intanto Grillo è caduto. Se
 qualcosa non si lascia chiudere, Grillo dice che il comando non è finito. Comandi oltre 1000 caratteri o con caratteri

@@ -182,10 +182,15 @@ SERVICES = (
 
 # In the home: what a shell or macOS runs by itself later, outside the sandbox. In any case of the letters, because the
 # file may not be there yet and the disk of the Mac does not tell them apart. The first ones are how the names begin: a
-# shell has many (.zshrc, its compiled .zshrc.zwc, .zcompdump-...), and so have the collections that .zshrc loads.
+# shell has many (.zshrc, its compiled .zshrc.zwc, .zcompdump-...), and so have the collections that .zshrc loads. _FOLDERS:
+# also the files that the installers of common tools have .zshrc load. Such a list cannot be complete: a start file may load
+# any file, and docs/macos.md says so.
 _BEGIN = (".z", ".bash", ".profile", ".login", ".logout", ".csh", ".tcsh", ".ksh", ".mksh", ".oh-my", ".p10k", ".fzf",
-          ".antigen", ".iterm2", ".alias", ".functions", ".exports")
-_FOLDERS = (".ssh", ".config/fish", ".config/zsh", "Library/LaunchAgents")
+          ".antigen", ".iterm2", ".alias", ".functions", ".exports", ".shrc", ".inputrc", ".xonsh")
+_FOLDERS = (".ssh", ".config/fish", ".config/zsh", ".config/xonsh", ".config/nushell", ".config/powershell", ".config/starship.toml",
+            "Library/LaunchAgents", "Library/Application Support/nushell", ".cargo/env", ".nvm/nvm.sh", ".nvm/bash_completion",
+            ".sdkman/bin", ".rvm/scripts", ".local/bin/env", ".deno/env", ".bun/_bun", ".ghcup/env", ".opam/opam-init",
+            ".orbstack/shell", ".docker/init-zsh.sh", ".docker/init-bash.sh", ".docker/completions")
 
 
 def _real(path: Path | str) -> str:

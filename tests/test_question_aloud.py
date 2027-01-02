@@ -4,6 +4,7 @@
 
 import itertools
 import re
+import unicodedata
 
 import pytest
 
@@ -32,8 +33,41 @@ def test_no_sign_is_left_to_the_voice(language, command):
 
 
 def test_the_words_stay_words(language):
-    assert spelling_code.aloud("say ciao perché") == "say ciao perché"
-    assert spelling_code.aloud("perche\u0301") == "perché"
+    assert spelling_code.aloud("say ciao 12") == "say ciao space 12".replace("space", spelling_code.aloud(" "))
+
+
+# Letters that a voice skips, or reads like one of ours: h and b with a stroke, hv, Cyrillic a, em, en, es, Greek omicron,
+# the Kelvin sign, a wide a, an Arabic digit, the Turkish i without the dot.
+LOOKALIKES = "ħĥƕȟƀƃɓамнсο\u212a\uff41\u0661ıꜱ"
+
+
+@pytest.mark.parametrize("c", LOOKALIKES)
+def test_a_letter_of_another_alphabet_is_named(language, c):
+    said = spelling_code.aloud(f"curl ban{c}a")
+    assert said.isascii() and c not in said and _ear(said) != _ear(spelling_code.aloud("curl bana"))
+    assert len(_ear(said)) > 4   # its name, not a letter in its place
+
+
+def test_every_letter_is_of_the_alphabet_or_named(language):
+    """All the letters and digits of Unicode: what is left as it is can only be of Grillo's language."""
+    ours = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+    ours |= set("àèéìòùÀÈÉÌÒÙ") if language == "it" else set()
+    for c in map(chr, range(0x80, 0x32000)):
+        if unicodedata.category(c)[0] in "LN":
+            said = spelling_code.aloud(f"a{c}a")
+            assert set(said) - {" ", "-"} <= ours and said != "aa", c
+
+
+def test_an_accent_that_changes_the_command_is_said(language):
+    words = ["perche", "perché", "perchè", "pèrche", "città", "citta", "papà", "pàpa", "papa"]
+    said = [spelling_code.aloud(f"rm {w}") for w in words]
+    unaccented = [_ear(unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode()) for s in said]
+    assert all(a != b for (x, a), (y, b) in itertools.combinations(zip(words, unaccented), 2)
+               if {x, y} not in ({"perchè", "pèrche"}, {"papà", "pàpa"}))   # the same letters: the word itself tells them
+    assert len({tuple(_ear(s)) for s in said}) == len(words)
+    if language == "it":
+        assert said[1] == "rm perché con e accento acuto"
+    assert spelling_code.aloud("perche\u0301") == spelling_code.aloud("perché")
 
 
 def test_the_question_and_what_is_said(language, monkeypatch):

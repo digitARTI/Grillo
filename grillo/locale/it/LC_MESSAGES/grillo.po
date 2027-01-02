@@ -6780,6 +6780,11 @@ msgstr "se ora sono attivati o disattivati"
 msgid "window"
 msgstr "finestra"
 
+#: grillo/spelling_code.py
+#, python-brace-format
+msgid "with {letters}"
+msgstr "con {letters}"
+
 #: grillo/commands.py
 msgid "word echo"
 msgstr "eco delle parole"

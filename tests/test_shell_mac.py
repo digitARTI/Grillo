@@ -144,7 +144,8 @@ def test_grillo_is_not_written_by_any_road(home, command):
 @pytest.mark.parametrize("name", [".zshrc", ".ZSHENV", ".ssh/authorized_keys", ".SSH/rc", "Library/LaunchAgents/a.plist",
                                   "library/launchagents/a.plist", ".config/fish/config.fish", ".bash_profile",
                                   ".zshrc.zwc", ".zshenv.zwc", ".zprofile.zwc", ".zcompdump-mac-5.9", ".cshrc", ".tcshrc", ".login",
-                                  ".kshrc", ".oh-my-zsh/custom/a.zsh"])
+                                  ".kshrc", ".oh-my-zsh/custom/a.zsh", ".shrc", ".inputrc", ".xonshrc", ".cargo/env", ".nvm/nvm.sh",
+                                  ".sdkman/bin/sdkman-init.sh", ".local/bin/env", ".orbstack/shell/init.zsh"])
 def test_nothing_is_left_that_runs_later(home, name):
     shell.run(f"mkdir -p {os.path.dirname(name) or '.'}; echo x > {name}; mkdir f; echo x > f/a; mv f {os.path.dirname(name) or name}")
     assert not (home / name).exists()
