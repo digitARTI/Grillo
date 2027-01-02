@@ -241,7 +241,12 @@ def _focused():
     el = ax.answer(a, "AXFocusedUIElement")
     if el is None:
         window = ax.answer(a, "AXFocusedWindow") or ax.answer(a, "AXMainWindow")
-        el = (ax.answer(window, "AXFocusedUIElement") if window is not None else None) or window
+        el = ax.answer(window, "AXFocusedUIElement") if window is not None else None
+        if el is None and window is not None and programs.name(p) == libreoffice.PROGRAM:
+            el = libreoffice.in_window(window)
+            if el is not None:
+                return el
+        el = el or window
     last = _last_focus
     if el is None and last is not None and last[1] == ax.foreground():
         el = last[0]

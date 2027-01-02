@@ -6,6 +6,10 @@ Seen live (LibreOffice 26.8.4, macOS 15): the app goes on giving as its focused 
 came in, whatever the arrows do. That one answers AXFocused false and a cursor at an impossible place
 (kCFNotFound); the right one is another paragraph, with AXFocused true, whose text, cursor and selection are right.
 
+Often, when a document is opened, it gives no focused element at all until the cursor goes far, and the right paragraph
+is there all the same (in_window). Only the paragraphs on the screen are exposed, also of a long document: some tens,
+0.2 ms each.
+
 The one of the last time is asked first, then the paragraphs around it, the two ends of the text, the others, and the
 rest of the document (a table, a header or a note have their paragraphs elsewhere). The reader waits for it at every
 key, and looks again every 0.1 seconds when it is not found: so a search has SEARCH seconds, then AGAIN seconds for each
@@ -26,6 +30,7 @@ RETRYING = 1.0  # within these seconds
 NEAR = 60       # paragraphs on each side looked at before the two ends of the text
 NOT_FOUND = 2 ** 62  # kCFNotFound comes as 2^63-1: no text has so many characters
 _LEVELS = 6     # containers climbed from the paragraph given: cell, row, table, document...
+_DEPTH = 9      # containers from the window to a cell of a table inside a table
 _CONTAINERS = {"AXGroup", "AXCell", "AXRow", "AXTable", "AXScrollArea", "AXTextArea", "AXLayoutArea", "AXUnknown"}
 _now = time.perf_counter
 log = logging.getLogger("grillo.mac")
@@ -67,6 +72,32 @@ def paragraph(el):
             _failed = -1e9
             return _keep(el, found)
     _search, _failed = (given, places), _now()
+    return None
+
+
+def in_window(window):
+    """The paragraph that has the cursor in this window, when the app gives no focused element; None if none has it
+    (before the first key none does)."""
+    global _failed
+    start = _now()
+    end = start + (AGAIN if start - _failed < RETRYING else SEARCH)
+    last = _lasts.get(ax.identity(window))
+    if last is not None and _has_cursor(last):
+        return _keep(window, last)
+    waiting = deque([(window, 0)])
+    while waiting and _now() < end:
+        one, level = waiting.popleft()
+        for child in ax.answer(one, "AXChildren") or []:
+            if _now() >= end:
+                break
+            role, focused, place = ax.attrs(child, ["AXRole", "AXFocused", "AXSelectedTextRange"], strict=True)
+            if role == "AXTextArea":
+                if focused is True and not _nowhere(place):
+                    _failed = -1e9
+                    return _keep(window, child)
+            elif level < _DEPTH and (role in _CONTAINERS or role == "AXTextField"):   # a cell of a table of Writer
+                waiting.append((child, level + 1))
+    _failed = _now()
     return None
 
 

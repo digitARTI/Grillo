@@ -381,3 +381,42 @@ def test_the_arrows_read_writer_in_the_whole_reader(writer, settings_tmp, monkey
     writer.cursor(body)
     l._cursor(1.1)
     assert l.voice.spoken[-1] == "Corpo del testo"
+
+
+def test_when_libreoffice_gives_no_focus_the_cursor_is_found_in_the_window(writer):
+    """Seen live with 26.8.4, often when a document is opened: no focused element, for as long as one does not move
+    far, and the cursor moves. Grillo was silent at every arrow."""
+    first, cell, last = par("Prima"), par("Cella"), par("Ultima")
+    document = Node("AXGroup", [first, Node("AXTable", [Node("AXTextField", [cell])]), last])
+    bar = Node("AXToolbar", [Node("AXComboBox", [Node("AXTextArea", AXValue="Stile", AXFocused=False)])])
+    window = Node("AXWindow", [Node("AXGroup"), Node("AXGroup", [Node("AXGroup", [document])]), Node("AXGroup", [bar])])
+    writer.given(None)
+    ax.app(1).values["AXFocusedWindow"] = window
+    assert events._focused() is window   # before the first key no paragraph has it
+    for at in (first, cell, last):
+        writer.clock[0] += 5
+        writer.cursor(at)
+        assert events._focused() is at
+        assert events._text_at_cursor_here(events.LINE) == at.values["AXValue"]
+    writer.cursor(None)
+    last.values.update(AXFocused=False, AXSelectedTextRange=NOWHERE)
+    writer.cost[0] = 0.01
+    start = writer.clock[0]
+    assert events._focused() is window and writer.clock[0] - start < libreoffice.SEARCH + 0.1
+
+
+def test_the_first_arrow_in_a_document_just_opened_reads_the_line(module):
+    module.l._last_element = {"classe": "AXWindow:AXStandardWindow", "hwnd": 7}
+    module.key(0x28)
+    assert module.on_focus(paragraph(2), 7) and module.reads == [events.LINE]
+    module.key(0x09)
+    assert not module.on_focus(paragraph(2), 7)   # not an arrow: the document is announced
+
+
+def test_a_cell_does_not_say_that_it_is_not_selected(module):
+    """Seen live: «B1, not selected, 42» at each cell."""
+    d = {"classe": "AXTextField", "nome": "B1", "tipo": 50004, "ha_selezione": True, "selezionato": False}
+    module.focus_now(d, 7)
+    from grillo.reader_text import states
+
+    assert states(d) == []
