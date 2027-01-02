@@ -3,6 +3,7 @@
 """The output of the commands in the Terminal of macOS (grillo/mac/terminal.py, app_modules/terminal_mac.py). The texts
 are like those the Terminal gave live. The first part runs on both systems."""
 
+import queue
 import sys
 from types import SimpleNamespace
 
@@ -681,3 +682,17 @@ def test_the_thread_looks_often_only_while_a_letter_is_awaited(monkeypatch):
         delays.append(time.perf_counter() - at)
     assert sorted(delays)[4] < 0.03
     m._element = None
+
+
+def test_the_cursor_of_windows_is_not_asked_here(monkeypatch, caplog):
+    """The thread is the one of the console of Windows: it tried UI Automation and logged that the keys are not said."""
+    caplog.set_level("DEBUG")
+    m = terminal_mac.MacTerminalModule(SimpleNamespace(_q=queue.Queue()))
+    asked = []
+    m._start = lambda: None
+    m._subscribe, m._place = lambda rid: asked.append(rid) or object(), lambda element: None
+    monkeypatch.setattr(m, "_text_pattern", lambda element: asked.append("UI Automation"))
+    for _i in range(2):
+        m.on_focus({"classe": "AXTextArea", "rid": 5}, 1)
+        m.turn(terminal_mac.time.perf_counter())
+    assert asked == [5] and m._before is None and m._in_text and "not followed" not in caplog.text

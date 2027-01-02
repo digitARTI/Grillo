@@ -157,6 +157,7 @@ def classic(fake_reader, console):
     m._subscribe = lambda hwnd: m.subscribed.append(hwnd) or f"elemento {hwnd}"
     m._remove = lambda: m.removed.append(1)
     m._read_screen = lambda element: m.screen
+    m._text_pattern = lambda element: None        # the cursor is tried in test_console_echo.py
     return l, m
 
 
@@ -302,3 +303,89 @@ def test_output_that_does_not_stop_does_not_pile_up_in_the_voice(with_notificati
     event = l._q.get_nowait()
     getattr(l, "_" + event[0])(*event[1:])
     assert l.voice.silenced == 1 and l.voice.spoken[-1] == "b"
+
+
+# --- the echo of what is typed, with the real reader (the console is the fake one of test_console_echo) ------------
+
+@pytest.fixture(params=[CLASSIC, TERMINAL], ids=["classic", "terminal"])
+def at_console(fake_reader, console, request, monkeypatch):
+    """keys(text) presses them in the reader, run() does what the thread of the module and the reader do."""
+    from test_console_echo import Conhost
+
+    l, now = _keyboard(fake_reader), [100.0]
+    l._q, l.shown, d = queue.Queue(), [], dict(request.param, rid=(42, 7))
+    l.character_echo = l.word_echo = True
+    l._line_to_braille = lambda: l.shown.append(l._line)
+    monkeypatch.setattr(console, "time", SimpleNamespace(perf_counter=lambda: now[0], sleep=lambda s: None))
+    m = l.module = console.ConsoleModule(l)
+    l.console = c = Conhost("C:\\> ", 80)
+    m._start = lambda: None
+    m._subscribe, m._remove, m._text_pattern = lambda hwnd: object(), lambda: None, lambda element: c
+    m._read_screen = lambda element: ([], None)
+    l._last_element = d
+
+    def focus():
+        m.on_focus(d, 41)
+        run(1)
+
+    def keys(text):
+        for ch in text:
+            now[0] += 0.001
+            l._key({"\n": 0x0D, "\b": 0x08, "\t": 0x09}.get(ch) or ord(ch.upper()), "" if ch in "\n\b\t" else ch, now[0])
+
+    def run(turns=3):
+        for _i in range(turns):
+            now[0] += 0.05
+            m.turn(now[0])
+        while not l._q.empty():
+            job = l._q.get()
+            if job[0] == "eco_apparsa":
+                l._appeared(*job[1:])
+        said, l.voice.spoken[:] = list(l.voice.spoken), []
+        return said
+
+    l.keys, l.run, l.refocus = keys, run, focus
+    focus()
+    run()
+    return l
+
+
+def test_a_command_is_said_and_shown_in_braille_as_it_appears(at_console):
+    l = at_console
+    l.keys("d")
+    assert l.voice.spoken == [] and l.run() == []
+    l.console.write("d")
+    assert l.run() == ["d"] and l._line == ("C:\\> d", 6) and l.shown[-1] == l._line
+    l.keys("ir ")
+    l.console.write("ir ")
+    assert l.run()[-1] == "dir" and l._line[1] == 9
+    l.keys("\t")
+    l.refocus()
+    l.keys("a")
+    l.refocus()          # what the reader does after Tab
+    l.console.write("a")
+    assert l.run() == ["a"]
+
+
+@pytest.mark.parametrize("focused", [True, False])
+def test_a_hidden_password_is_in_no_word_no_braille_and_no_log(at_console, focused, caplog):
+    caplog.set_level("DEBUG")
+    l = at_console
+    if not focused:          # a console that is opening: the focus is on its window
+        l.module.on_focus({"tipo": 50032, "classe": "ConsoleWindowClass"}, 41)
+        l._last_element = {"tipo": 50032, "classe": "ConsoleWindowClass"}
+    l.console.write("\nDomanda: ")
+    l.run(20)
+    shown, line = len(l.shown), l._line
+    for text in ("pqz", "\bz", "p q "):
+        l.keys(text)
+        assert l.run(15) == []
+    l.keys("\n")
+    l.console.write("\nbenvenuto\nC:\\> ")
+    assert l.run(15) == [] and l._word == "" and len(l.shown) == shown
+    kept = [repr(l._line), repr(vars(l.module._echo)), repr(l.shown)]
+    assert not any(f"{c}'" in k for k in kept for c in "pqz") and l._vk in (0, 0x0D) and line in (None, l._line)
+    assert not any(t in caplog.text for t in ("pqz", "'p'", "'q'", "'z'"))
+    l.keys("a")
+    l.console.write("a")
+    assert l.run() == ["a"] and l._word == "a"

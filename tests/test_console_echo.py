@@ -152,16 +152,39 @@ def test_the_line_for_the_braille_display(screen):
 
 # --- the module -------------------------------------------------------------------------------
 
-@pytest.fixture
-def typing(monkeypatch):
+CLASSIC = {"tipo": 50030, "classe": ""}
+TERMINAL = {"tipo": 50020, "classe": console.TERMINAL, "rid": (42, 7)}
+
+
+@pytest.fixture(params=["classic", "terminal"])
+def typing(monkeypatch, request):
+    """The module on a fake console, followed as the reader makes it do: on_focus, and the turn of its thread."""
     now = [100.0]
     clock = SimpleNamespace(perf_counter=lambda: now[0], sleep=lambda s: None)
     monkeypatch.setattr(console, "time", clock)
     monkeypatch.setattr(console.ConsoleModule, "_start", lambda self: None)
     m = console.ConsoleModule(SimpleNamespace(_q=queue.Queue()))
     c = Conhost("C:\\> ")
-    m._before = console.BeforeCursor(c)
-    m._in_text, m._moved_at = True, now[0]
+    m.fails, m.subscribed = 0, []
+
+    def subscribe(hwnd):
+        m.subscribed.append(hwnd)
+        return object()
+
+    def text_pattern(element):
+        assert (element is None) == (d is TERMINAL)
+        if m.fails:
+            m.fails -= 1
+            raise ValueError("NULL COM pointer access")
+        return c
+
+    m._subscribe, m._remove, m._text_pattern = subscribe, lambda: None, text_pattern
+    m._read_screen = lambda element: ([], None)
+    d = TERMINAL if request.param == "terminal" else CLASSIC
+
+    def focus(element=None, window=7):
+        m.on_focus(element or d, window)
+        m.turn(now[0])
 
     def look(seconds=0.004):
         now[0] += seconds
@@ -178,8 +201,9 @@ def typing(monkeypatch):
         m.key(vk)
         return m.typed(vk, ch, now[0])
 
+    focus()
     look()
-    return SimpleNamespace(m=m, c=c, look=look, press=press, now=now)
+    return SimpleNamespace(m=m, c=c, look=look, press=press, now=now, focus=focus, d=d)
 
 
 def test_a_letter_is_said_when_it_appears(typing):
@@ -354,3 +378,109 @@ def test_a_blank_deleted_before_return_whatever_the_screen_shows_meanwhile(typin
     assert typing.look() == []
     typing.c.write("Nome: ")
     assert [x for _i in range(20) for x in typing.look()] == []
+
+
+@pytest.mark.parametrize("width, typed", [(100, "x" * 70), (40, "x" * 90), (100, "dir ")])
+def test_a_line_that_powershell_writes_again_at_each_letter(typing, width, typed):
+    """PSReadLine: the cursor goes back to where the command starts, and the line is written from there."""
+    c = typing.c
+    c.__init__("PS C:\\> ", width)
+    typing.m.released()
+    typing.m.turn(typing.now[0])
+    typing.focus()
+    c.write(typed)
+    typing.look(0.05)
+    typing.look(0.05)
+    for ch in "pqz":
+        typing.press(ch)
+        assert typing.look() == []
+        row, col, c.row, c.col = c.row, c.col, 0, 8
+        assert typing.look() == [], "half way"
+        c.row, c.col = row, col
+        c.write(ch)
+        assert typing.look() == [ch]
+
+
+def test_a_console_that_is_opening_is_tried_again(typing):
+    m = typing.m
+    m.released()
+    m.turn(typing.now[0])
+    m.fails = 3
+    typing.focus()
+    assert typing.press("p") and typing.look() == []    # not the echo of the reader: it could be a password
+    for _i in range(20):
+        typing.now[0] += console.TURN
+        m.turn(typing.now[0])
+    typing.look()
+    typing.press("q")
+    typing.c.write("q")
+    assert typing.look() == ["q"]
+
+
+def test_the_focus_again_on_a_console_not_followed_tries_at_once(typing):
+    m = typing.m
+    m.released()
+    m.turn(typing.now[0])
+    m.fails = 1
+    typing.focus()
+    typing.focus()
+    typing.press("p")
+    typing.c.write("p")
+    assert typing.look() == ["p"]
+
+
+def test_a_console_that_never_answers_is_asked_less_and_less(typing):
+    m = typing.m
+    m.released()
+    m.turn(typing.now[0])
+    m.fails = 1000
+    typing.focus()
+    for _i in range(400):    # 20 seconds
+        typing.now[0] += console.TURN
+        m.turn(typing.now[0])
+    assert 8 <= 1000 - m.fails <= 16
+    m.released()
+    asked = m.fails
+    for _i in range(100):
+        typing.now[0] += console.TURN
+        m.turn(typing.now[0])
+    assert m.fails == asked   # the focus is elsewhere
+
+
+def test_the_focus_said_again_on_the_same_element_keeps_what_is_waiting(typing):
+    """After Tab, the arrows, Esc and Return the reader looks at the focus again."""
+    typing.press("", 0x09)
+    typing.press("p")
+    typing.focus()
+    typing.c.write("p")
+    assert typing.look() == ["p"]
+
+
+def test_another_tab_is_another_console(typing):
+    typing.press("p")
+    if typing.d is TERMINAL:
+        typing.focus(dict(TERMINAL, rid=(42, 8)))
+    else:
+        typing.focus(window=8)
+    typing.c.write("p")
+    assert typing.look() == [] and not typing.m._echo.waiting
+
+
+@pytest.mark.parametrize("element", [{"tipo": 50032, "classe": "ConsoleWindowClass"}, {"tipo": 50033}, {}])
+def test_an_element_that_is_not_the_text_does_not_bring_back_the_echo_of_the_reader(typing, element):
+    typing.m.on_focus(element, 7)
+    assert typing.press("p") is True and typing.look() == []
+    typing.m.on_focus({"tipo": 50004, "password": True}, 7)
+    assert typing.press("p") is False    # the reader says a star
+
+
+def test_a_return_in_a_console_not_followed_lets_the_thread_rest(typing):
+    import time
+
+    typing.m.released()
+    typing.m.turn(typing.now[0])
+    typing.m._in_text, typing.now[0] = True, time.perf_counter()    # the timer has the real clock
+    typing.press("", 0x0D)
+    assert typing.m._echo.waiting
+    time.sleep(echo.LIMIT + 0.3)
+    assert not typing.m._echo.waiting

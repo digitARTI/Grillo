@@ -754,8 +754,9 @@ repeated as output; with the arrow keys you read characters, words and lines.
   not even as a whole word, not shown in braille, and forgotten after half a second. Where PowerShell shows asterisks
   (`Read-Host -AsSecureString`) you hear «star» at each letter, as in the other password fields. When Grillo cannot
   tell, it is silent: if the letter takes more than half a second (a very slow connection), if the console does not
-  answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim. Tried in
-  the classic console of Windows 10; in Windows Terminal and in the console of Windows 11 it is made the same way, and
+  answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim. One case
+  is left: if within that half second a program writes by itself, where the cursor is, the same character you typed, that
+  character may be said. Tried in the classic console of Windows 10; in Windows Terminal and in the console of Windows 11 it is made the same way, and
   not tried yet. The terminals inside other programs, such as Visual Studio Code and PuTTY, are not
   followed: there what you type at a hidden question may be said.
 - **On the Mac** it is the same in Terminal. The prompt of the shell is said when it changes, not after each command. A

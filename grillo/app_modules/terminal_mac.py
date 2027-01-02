@@ -145,6 +145,9 @@ class MacTerminalModule(ConsoleModule):
         self._seen = (-1, -1)
         return element
 
+    def _follow_cursor(self, element) -> None:
+        """Nothing to prepare: here the cursor is asked to the element itself."""
+
     def _remove(self) -> None:
         self._output = None
         self._echo.forget()

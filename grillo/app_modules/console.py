@@ -275,6 +275,7 @@ TURN = 0.05  # seconds between one turn and the next of the console thread
 ECHO_TURN = 0.004   # seconds between two looks while a letter typed is awaited (it takes 1-2 ms to appear)
 MOVING = 1.0        # seconds after a key or a change in which the cursor is looked at, at each turn
 NO_ANSWER = 2.0     # seconds without asking for the cursor, after an error
+RETRY = 0.1         # seconds after which a console that does not answer is tried again; then twice as many, up to NO_ANSWER
 # Shift, Control, Alt, the Windows keys and the locks: they write nothing and move nothing.
 MODIFIERS = frozenset({0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0x90, 0x91, *range(0xA0, 0xA6)})
 _TEXT, _TEXT_CHANGED = 10014, 20015  # TextPattern and UI Automation's TextChanged event
@@ -294,9 +295,13 @@ class ConsoleModule(Module):
         self.collector = Collector()
         self._thread: threading.Thread | None = None
         self._start_lock = threading.Lock()
-        # The classic console: the requests for the thread ("finestra", hwnd) or ("lascia",), and its state.
+        # The requests for the thread: ("finestra", hwnd) the classic console, ("cursore", identifier of the element)
+        # Windows Terminal, ("lascia",); and the state of the classic console.
         # Subscribing to TextChanged and removing oneself are calls to conhost: only in the console thread.
         self._requests: queue.Queue = queue.Queue()
+        self._wanted: tuple | None = None     # the last request of a console or a terminal
+        self._followed: tuple | None = None   # the one that is followed: _wanted, or None
+        self._again_at = self._pause = 0.0    # when to try again, and how long after that
         self._hwnd = 0                 # the window subscribed to (0: none)
         self._element = None          # its element with the text
         self._copy: list[str] | None = None  # the screen read last time (None: to be read, without saying)
@@ -323,11 +328,10 @@ class ConsoleModule(Module):
     def _run(self) -> None:
         at = 0.0
         while True:
-            if self._echo.waiting:
-                time.sleep(ECHO_TURN)
-            else:
+            if not self._echo.waiting:
                 self._wake.wait(TURN)
             self._wake.clear()
+            time.sleep(ECHO_TURN if self._echo.waiting else 0)   # at every turn: the tests end the thread here
             try:
                 now = time.perf_counter()
                 if now - at >= TURN:
@@ -369,6 +373,8 @@ class ConsoleModule(Module):
             except queue.Empty:
                 break
             self._handle_request(request)
+        if self._wanted is not None and self._followed is None and now >= self._again_at:
+            self._follow()
         self._look_for_letters(now)
         if self._element is not None:
             self._look_at_screen(now)
@@ -378,38 +384,47 @@ class ConsoleModule(Module):
             self.l._q.put(("output_console", self, lines, gen, now))
 
     def _handle_request(self, request: tuple) -> None:
-        if request[0] == "finestra" and request[1] == self._hwnd:
-            return  # the same console: the subscription stays
-        self._before = None
+        if request == self._followed and request[1]:
+            return  # the same one: what is waiting to appear stays
+        self._leave()
+        self._wanted, self._pause = None, RETRY
+        if request[0] != "lascia":
+            self._wanted = request
+            self._follow()
+
+    def _leave(self) -> None:
+        self._before = self._followed = None
         self._echo.forget()
-        if request[0] == "cursore":   # Windows Terminal: after "lascia"
-            self._follow_cursor(None)
-            return
         if self._element is not None:
             try:
                 self._remove()
             except Exception as e:  # the console was closed: the element is no longer there
                 log.debug("Console subscription not removed: %s", e)
-            self._hwnd, self._element = 0, None
-        if request[0] == "finestra":
-            try:
-                self._element = self._subscribe(request[1])
-            except Exception as e:
-                log.info("Console not followed: %s", e)
-                self._element = None
-            self._hwnd = request[1] if self._element is not None else 0
-            if self._element is not None:
-                self._follow_cursor(self._element)
-            self._copy = None
-            with self._lock:
-                self._change = (0.0, 0.0)
+        self._hwnd, self._element, self._copy = 0, None, None
+        with self._lock:
+            self._change = (0.0, 0.0)
+
+    def _follow(self) -> None:
+        """The console or the terminal that is wanted. If it does not answer yet (a window that is opening), again in a
+        while: until then what is typed is not said, and nobody would know why."""
+        kind, which = self._wanted
+        try:
+            if kind == "finestra":
+                self._element = self._subscribe(which)
+                self._hwnd = which
+            self._follow_cursor(self._element)
+        except Exception as e:
+            log.log(logging.INFO if self._pause == RETRY else logging.DEBUG,
+                    "Console not followed yet, what is typed is not said: %s", type(e).__name__)
+            self._leave()
+            self._again_at = time.perf_counter() + self._pause
+            self._pause = min(2 * self._pause, NO_ANSWER)
+            return
+        self._followed = self._wanted
 
     def _follow_cursor(self, element) -> None:
-        try:
-            self._before = BeforeCursor(self._text_pattern(element))
-            self._ask_from, self._moved_at = 0.0, time.perf_counter()
-        except Exception as e:
-            log.info("The cursor of the console is not followed, what is typed is not said: %s", e)
+        self._before = BeforeCursor(self._text_pattern(element))
+        self._ask_from, self._moved_at = 0.0, time.perf_counter()
 
     def changed(self, now: float) -> None:
         """From the TextChanged handler: it only marks the instant (events arrive by the hundreds)."""
@@ -518,10 +533,11 @@ class ConsoleModule(Module):
 
     def on_focus(self, d: dict, window: int) -> bool:
         # The classic console is followed with TextChanged; Windows Terminal already has its notifications.
-        self._in_text = self.can_write(d) and not d.get("password")
+        # Whatever the element, in these windows the keys go to the console: while it opens the focus is not yet on its
+        # text, and the echo of the reader would say a password too.
+        self._in_text = not d.get("password")
         if self._terminal(d):
-            self._requests.put(("lascia",))
-            self._requests.put(("cursore",))
+            self._requests.put(("cursore", tuple(d.get("rid") or ())))
         else:
             self._requests.put(("finestra", window))
         self._start()

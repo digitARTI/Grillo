@@ -816,7 +816,8 @@ parole e righe.
   PowerShell mostra degli asterischi (`Read-Host -AsSecureString`) senti «asterisco» a ogni lettera, come negli altri
   campi password. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento
   molto lento), se la console non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
-  programmi come vim. Provato nella console classica di Windows 10; in Windows Terminal e nella console di Windows 11
+  programmi come vim. Resta un caso: se in quel mezzo secondo un programma scrive da solo, dove sta il cursore, lo
+  stesso carattere che hai digitato, quel carattere può essere detto. Provato nella console classica di Windows 10; in Windows Terminal e nella console di Windows 11
   è fatto nello stesso modo, e non è ancora provato. I terminali di altri programmi, come Visual Studio Code e
   PuTTY, non sono seguiti: lì quello che scrivi a una domanda nascosta può sentirsi.
 - **Sul Mac** è lo stesso nel Terminale. Il prompt si sente quando cambia, non dopo ogni comando. Una domanda che
