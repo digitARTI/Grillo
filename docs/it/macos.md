@@ -396,9 +396,12 @@ Mac**: le prove sono automatiche, con barre finte. Che cosa cambia rispetto a Wi
 - Gli avvisi che un programma manda alla barra di NVDA o JAWS: quei lettori ci sono solo su Windows.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
-parlano a un lettore di schermo, sono solo di Windows. Vale per LibreOffice, letto attraverso IAccessible2.
+parlano a un lettore di schermo, sono solo di Windows.
 I programmi Java si leggono anche qui, senza ponte: vedi sopra. Audacity (3.7.9) ha il suo supporto anche qui: che cosa
 ha fatto un taglio, un incolla o uno spostamento, e la posizione con Grillo + P.
+
+LibreOffice si legge anche sul Mac, attraverso l'accessibilità di macOS: quello che si sente in Writer e Calc è nella
+[guida del lettore](lettore.md#libreoffice).
 
 In Grillo intero i tasti che interrogano il modello dell'assistente sono stati provati su un Mac (macOS 15) con un
 servizio compatibile con OpenAI: il riassunto (Grillo + R) e la risposta a una domanda scritta (Grillo + G) con

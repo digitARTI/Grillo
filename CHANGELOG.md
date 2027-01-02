@@ -60,6 +60,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
   «not selected», nor the rows of a table «unavailable». In a table left and right say the cell with its column. Grillo
   also says the message of a dialog, the position in lists and tabs, what opens and closes, and the menus inside the
   window.
+- Mac: LibreOffice Writer can be read. The arrows said the first paragraph again and again; now they say the character,
+  the word or the line where the cursor is, also in tables, headers and notes, and Shift plus arrows the selection.
+  In Calc a cell is said as on Windows («B1, 42»), and Grillo+L says its content.
 
 ## 0.2.22 (2027-01-01)
 

@@ -257,10 +257,12 @@ class Registry:
             # for each system.
             from ..mac.watch import MacWatchModule
             from .activity_monitor import ActivityMonitorModule
+            from .libreoffice_mac import MacLibreOfficeModule
             from .terminal_mac import MacTerminalModule
 
             return cls([ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
-                        MacTerminalModule(reader), WebModule(reader)], MacWatchModule(reader), window_name, window_class)
+                        MacTerminalModule(reader), MacLibreOfficeModule(reader), WebModule(reader)],
+                       MacWatchModule(reader), window_name, window_class)
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule

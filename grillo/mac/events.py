@@ -46,7 +46,7 @@ from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReadin
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
 from ..progress import Bar
-from . import ax, java, load_now
+from . import ax, java, libreoffice, load_now
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
@@ -242,13 +242,20 @@ def _focused():
     el = ax.answer(a, "AXFocusedUIElement")
     if el is None:
         window = ax.answer(a, "AXFocusedWindow") or ax.answer(a, "AXMainWindow")
-        el = (ax.answer(window, "AXFocusedUIElement") if window is not None else None) or window
+        el = ax.answer(window, "AXFocusedUIElement") if window is not None else None
+        if el is None and window is not None and programs.name(p) == libreoffice.PROGRAM:
+            el = libreoffice.in_window(window)
+            if el is not None:
+                return el
+        el = el or window
     last = _last_focus
     if el is None and last is not None and last[1] == ax.foreground():
         el = last[0]
     role = ax.attr(el, "AXRole")
     if role is None:
         return None  # an element that is gone (its window just closed) has no role: it is not the focus
+    if role == "AXTextArea" and programs.name(p) == libreoffice.PROGRAM:
+        return libreoffice.paragraph(el)
     if role in _SELECTING:
         rows = ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren")
         if rows:
@@ -402,7 +409,8 @@ def _focus_text():
     """The element with the focus, if it exposes text, and its selection as (start, length) in UTF-16 units."""
     el = _focused()
     selection = ax.text_range(ax.attr(el, "AXSelectedTextRange")) if el is not None else None
-    return (el, selection) if selection is not None else (None, (0, 0))
+    # A cursor at kCFNotFound is no cursor: a cell of LibreOffice Calc, which says it is a text field.
+    return (el, selection) if selection is not None and selection[0] < libreoffice.NOT_FOUND else (None, (0, 0))
 
 
 def _value(el) -> str:
@@ -622,7 +630,14 @@ def _from_cursor_here(limit: int = 30000) -> str | None:
         el, (start, _length_) = _focus_text()
         if el is None:
             return None
-        return _slice(el, start, min(limit, max(0, _length(el) - start)))
+        text = _slice(el, start, min(limit, max(0, _length(el) - start)))
+        if len(text) + 1 < limit and programs.name(ax.pid_of(el)) == libreoffice.PROGRAM:
+            try:
+                rest = libreoffice.after(el, limit - len(text) - 1)   # each paragraph is an element of its own
+            except ax.Hung:
+                rest = ""   # the paragraph with the cursor is read all the same
+            text = f"{text}\n{rest}" if rest else text
+        return text
     except Exception:
         unexpected.note()
         return None

@@ -415,9 +415,11 @@ fake ones. What is different from Windows:
 - The notices a program sends to the NVDA or JAWS display: those readers are only on Windows.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. This goes for LibreOffice, read through IAccessible2. Java programs are read here too, without
-a bridge: see above.
+a screen reader, are Windows only. Java programs are read here too, without a bridge: see above.
 Audacity (3.7.9) has its support here too: what a cut, a paste or a move did, and the position with Grillo + P.
+
+LibreOffice is read on the Mac too, through the accessibility of macOS: what you hear in Writer and Calc is in
+[the reader's guide](reader.md#libreoffice).
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary
