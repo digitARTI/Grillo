@@ -21,6 +21,8 @@ What changed in each version, in short. The whole notes, in English and Italian,
   missing, such as the decider or the classifier of the commands, Grillo says so once, not at every start.
 - macOS: the downloads work also with a Python that has no certificates of its own. On both systems, when the identity of
   the site cannot be verified Grillo says that, and no longer tells you to check the connection.
+- Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
+  Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
 
 ## 0.2.22 (2027-01-01)
 

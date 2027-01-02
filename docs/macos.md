@@ -86,6 +86,8 @@ browser, with the same keys.
 
 - **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
+- **The charts of Activity Monitor** (Grillo + Shift + G): point by point, as those of Task Manager on Windows; see
+  [chart exploration](reader.md#keys-without-the-grillo-key).
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
   Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
 - **Reporting a problem** (Grillo + Shift + N, twice in a row to record; also in the Grillo menu), as on Windows: see
@@ -108,8 +110,8 @@ browser, with the same keys.
 - Braille displays.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in
-Audacity (Grillo + P), LibreOffice through IAccessible2, and Java programs through their bridge.
+a screen reader, are Windows only. These are the position in Audacity (Grillo + P), LibreOffice through IAccessible2,
+and Java programs through their bridge.
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary

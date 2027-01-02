@@ -1541,6 +1541,14 @@ msgstr "Lingua di Grillo"
 
 #: grillo/settings.py
 msgid ""
+"Grillo measures CPU, memory, disk, network and GPU only while Activity Monitor is open. On: it "
+"measures always, so the history is there before you open it."
+msgstr ""
+"Grillo misura CPU, memoria, disco, rete e GPU solo mentre Monitoraggio Attività è aperto. Acceso:"
+" misura sempre, così la cronologia c'è già prima di aprirlo."
+
+#: grillo/settings.py
+msgid ""
 "Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. On: it "
 "measures always, so the history is there before you open it."
 msgstr ""
@@ -2149,6 +2157,17 @@ msgstr[1] "Importate {n} impostazioni"
 msgid "Imported: {names}"
 msgstr "Importate: {names}"
 
+#: grillo/commands.py
+msgid ""
+"In Activity Monitor, explores the chart of the open tab point by point: the value of each second,"
+" the highest and lowest, the trend. Grillo measures the values itself while Activity Monitor is "
+"open. Escape leaves. All its keys are in the topic \"Chart exploration, without the Grillo key\"."
+msgstr ""
+"In Monitoraggio Attività, esplora punto per punto il grafico della scheda aperta: il valore di "
+"ogni secondo, il più alto e il più basso, l'andamento. Grillo misura i valori da sé mentre "
+"Monitoraggio Attività è aperto. Esc esce. Tutti i suoi tasti sono nell'argomento \"Esplorazione "
+"dei grafici, senza tasto Grillo\"."
+
 #: grillo/settings.py
 msgid ""
 "In a conversation, without headphones the microphone does not listen while Grillo speaks, so that"
@@ -2526,6 +2545,14 @@ msgstr "Intanto nella finestra è cambiato qualcosa."
 #: grillo/settings.py
 msgid "Measure the system charts always"
 msgstr "Misura sempre i grafici di sistema"
+
+#: grillo/app_modules/activity_monitor.py
+msgid "Memory pressure"
+msgstr "Pressione sulla memoria"
+
+#: grillo/app_modules/activity_monitor.py
+msgid "Memory used"
+msgstr "Memoria utilizzata"
 
 #: grillo/settings.py
 msgid "Message timeout (seconds)"
@@ -3138,7 +3165,7 @@ msgstr "Comandi del lettore, con il tasto Grillo premuto."
 msgid "Reader voice"
 msgstr "Voce del lettore"
 
-#: grillo/app_modules/taskmgr.py grillo/commands.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py grillo/commands.py
 msgid "Reading"
 msgstr "Lettura"
 
@@ -3197,7 +3224,7 @@ msgstr "Ricevi i messaggi destinati a JAWS"
 msgid "Receive the messages meant for NVDA"
 msgstr "Ricevi i messaggi destinati a NVDA"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Receiving"
 msgstr "Ricezione"
 
@@ -3574,7 +3601,7 @@ msgstr "Invia"
 msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Sending"
 msgstr "Invio"
 
@@ -3923,6 +3950,10 @@ msgstr "Riassumo"
 #: grillo/reader_text.py
 msgid "Sunday"
 msgstr "domenica"
+
+#: grillo/app_modules/activity_monitor.py
+msgid "System"
+msgstr "Sistema"
 
 #: grillo/commands.py
 msgid "Tab, Shift plus Tab"
@@ -4745,6 +4776,10 @@ msgstr ""
 msgid "Too long to spell"
 msgstr "Troppo lungo da compitare"
 
+#: grillo/app_modules/activity_monitor.py
+msgid "Total"
+msgstr "Totale"
+
 #: grillo/app_modules/mp3directcut.py
 #, python-brace-format
 msgid "Total {duration}"
@@ -4950,6 +4985,10 @@ msgstr ""
 "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più"
 " veloce (misurato il 18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con pochi, il "
 "resto del processore resta all'app che si sta leggendo."
+
+#: grillo/app_modules/activity_monitor.py
+msgid "User"
+msgstr "Utente"
 
 #: grillo/settings.py
 #, python-brace-format
@@ -5247,7 +5286,7 @@ msgstr "Scrivi a Grillo"
 msgid "Write to Grillo and press Enter"
 msgstr "Scrivi a Grillo e premi Invio"
 
-#: grillo/app_modules/taskmgr.py
+#: grillo/app_modules/activity_monitor.py grillo/app_modules/taskmgr.py
 msgid "Writing"
 msgstr "Scrittura"
 
@@ -5641,6 +5680,10 @@ msgstr "punto esclamativo"
 #: grillo/braille_presentation.py grillo/reader_text.py
 msgid "expanded"
 msgstr "espanso"
+
+#: grillo/commands.py
+msgid "explores the Activity Monitor chart point by point"
+msgstr "esplora punto per punto il grafico di Monitoraggio Attività"
 
 #: grillo/commands.py
 msgid "explores the Task Manager chart point by point"
@@ -6976,6 +7019,16 @@ msgstr "{name}, titolo"
 msgid "{name}, heading level {level}"
 msgstr "{name}, titolo di livello {level}"
 
+#: grillo/app_modules/activity_monitor.py
+#, python-brace-format
+msgid "{name}, operations"
+msgstr "{name}, operazioni"
+
+#: grillo/app_modules/activity_monitor.py
+#, python-brace-format
+msgid "{name}, packets"
+msgstr "{name}, pacchetti"
+
 #: grillo/web.py
 #, python-brace-format
 msgid "{name}, table, {n} row, 1 column"
@@ -7045,6 +7098,11 @@ msgid "{n} more line above"
 msgid_plural "{n} more lines above"
 msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
+
+#: grillo/chart.py
+#, python-brace-format
+msgid "{n} per second"
+msgstr "{n} al secondo"
 
 #: grillo/chart.py
 #, python-brace-format
