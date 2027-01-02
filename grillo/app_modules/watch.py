@@ -255,7 +255,7 @@ class WatchModule(Module):
             return []
         if self._front() != self._window:
             return []
-        texts = {f.key: f.source.raw() for f in self._auto}
+        texts = self._read_idle()
         if self._idle is not None:
             moved = {k for k, t in texts.items() if k in self._idle and t is not None and t != self._idle[k]}
             if moved - set(self._moved):
@@ -264,6 +264,9 @@ class WatchModule(Module):
             self._moved.update(dict.fromkeys(moved, clock))
         self._idle = {k: t for k, t in texts.items() if t is not None}
         return []
+
+    def _read_idle(self) -> dict[str, str | None]:
+        return {f.key: f.source.raw() for f in self._auto}
 
     # --- following an element ------------------------------------------------------------------------
 

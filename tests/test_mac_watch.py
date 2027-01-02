@@ -41,10 +41,18 @@ def text(value, **values):
 def desk(monkeypatch, tmp_path):
     """Window 7 of the program "radio", with d.window inside, and the module of a reader whose focus is on it."""
     i18n.set_language("it")
-    d = SimpleNamespace(clock=100.0, front=7, on=True)
-    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
-    monkeypatch.setattr(ax, "attr", lambda el, n: el.get(n) if el is not None else None)
-    monkeypatch.setattr(ax, "answer", lambda el, n: el.get(n) if el is not None else None)
+    d = SimpleNamespace(clock=100.0, front=7, on=True, hangs=False, each=0.0, asked=0)
+
+    def asked(el, names, strict=False):
+        """One question to the program, which takes d.each seconds; with d.hangs it gives no answer."""
+        d.asked += 1
+        d.clock += d.each
+        if d.hangs and strict:
+            raise ax.Hung
+        return [None if d.hangs or el is None else el.get(n) for n in names]
+    monkeypatch.setattr(ax, "attrs", asked)
+    monkeypatch.setattr(ax, "attr", lambda el, n: asked(el, [n])[0])
+    monkeypatch.setattr(ax, "answer", lambda el, n: asked(el, [n], strict=True)[0])
     monkeypatch.setattr(ax, "point", lambda v: v)
     monkeypatch.setattr(ax, "size", lambda v: v)
     monkeypatch.setattr(ax, "identity", id)
@@ -158,14 +166,98 @@ def test_a_window_that_has_changed_inside_is_searched_again(desk):
     assert texts(desk.module.fields(7)) == ["Dopo"]
 
 
-def test_a_program_that_hangs_stops_the_reading(desk, monkeypatch):
+def test_a_program_that_hangs_stops_the_reading(desk):
     desk.fill(text("uno"), text("due"))
     fields = desk.found()
-
-    def hung(el, name):
-        raise ax.Hung
-    monkeypatch.setattr(ax, "answer", hung)
+    desk.hangs = True
     assert fields[0].source.read() is None and fields[0].source.stalled
+
+
+def many(desk):
+    desk.fill(*[text(f"Voce {n}") for n in range(24)])
+    fields = desk.found()
+    assert len(fields) == 24
+    return fields
+
+
+def test_a_slow_program_holds_the_reader_only_for_a_moment(desk):
+    """Each text within its own limit: 24 of them held the reader for 3 seconds after a key."""
+    fields = many(desk)
+    desk.each, began = 0.12, desk.clock
+    snapshot(fields)
+    assert desk.clock - began <= 0.5
+    began = desk.clock   # each round has its time
+    assert texts(fields)[:2] == ["Voce 0", "Voce 1"] and desk.clock - began <= 0.5
+
+
+def test_a_slow_program_holds_the_reader_only_for_a_moment_while_no_key_is_pressed(desk):
+    many(desk)
+    desk.clock += 10
+    desk.each, began = 0.12, desk.clock
+    desk.module.watch(0)
+    assert desk.clock - began <= 0.5
+
+
+def test_after_a_hang_the_program_is_left_alone_for_a_moment(desk):
+    fields = many(desk)
+    desk.hangs, desk.asked = True, 0
+    for _n in range(5):   # the readings after a key, until the fields settle
+        snapshot(fields)
+        desk.clock += 0.1
+    desk.module.watch(0)
+    assert desk.asked == 1
+    desk.hangs = False
+    desk.clock += 10
+    assert len(texts(fields)) == 24
+
+
+def test_a_text_not_read_before_the_key_is_not_said_as_new(desk):
+    fields = many(desk)
+    desk.each = 0.12
+    before = snapshot(fields)
+    desk.each = 0.0
+    desk.window.children[0].values["AXValue"] = "Voce nuova"
+    desk.module.command_kind(0x27, False, False, False)
+    assert len(before) < 24
+    assert desk.module.consequence("change", before, {**before, **snapshot(fields)}) == "Voce nuova"
+
+
+def test_a_window_that_has_not_answered_is_searched_again(desk):
+    desk.fill(text("Totale"))
+    desk.hangs = True
+    assert desk.found() == []
+    desk.hangs = False
+    desk.clock += watch.SEARCH_AGAIN + 1
+    assert texts(desk.found()) == ["Totale"]
+
+
+def test_a_window_too_slow_to_give_a_field_is_searched_again(desk):
+    desk.fill(Node("AXGroup"), Node("AXGroup"), Node("AXGroup"), text("Totale"))
+    desk.each = 0.6
+    assert desk.found() == []
+    desk.each = 0.0
+    desk.clock += watch.SEARCH_AGAIN + 1
+    assert texts(desk.found()) == ["Totale"]
+
+
+def test_a_window_that_never_answers_is_searched_less_and_less(desk):
+    desk.fill(text("Totale"))
+    desk.hangs, searched = True, 0
+    desk.module.fields(7)
+    for _n in range(300):
+        desk.asked = 0
+        desk.module.watch(0)
+        searched += desk.asked > 0
+        desk.clock += 1
+    assert 3 <= searched <= 8
+
+
+def test_a_window_without_fields_is_searched_once(desk):
+    desk.fill(Node("AXGroup"))
+    desk.found()
+    desk.asked = 0
+    desk.clock += 1000
+    assert desk.found() == [] and desk.asked == 0
 
 
 # --- followed elements --------------------------------------------------------------------------------------
@@ -205,6 +297,50 @@ def test_without_an_identifier_its_place_in_the_window_counts(desk):
     desk.window.values["AXSize"] = (800, 600)
     assert desk.module.report(1) == "4"
     assert desk.module.toggle_follow(card, 7) == "Non seguo più Totale"
+
+
+def test_a_followed_element_that_is_not_there_is_looked_for_less_and_less(desk, monkeypatch):
+    """Every key could search the whole window again: 42,000 questions in half a minute of writing."""
+    desk.fill(text("altro"))
+    desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7)
+    searches, find = [], watch.find
+    monkeypatch.setattr(watch, "find", lambda *a: searches.append(desk.clock) or find(*a))
+    fields = desk.module.fields(7)
+    for _n in range(150):
+        desk.clock += 0.2
+        snapshot(fields)
+    assert 2 <= len(searches) <= 5
+    desk.window.children.append(text("3", AXIdentifier="total"))
+    desk.clock += 60
+    snapshot(fields)
+    assert texts(fields) == ["3"]
+
+
+def test_grillo_p_looks_for_the_followed_element_at_once(desk):
+    desk.fill(text("altro"))
+    desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7)
+    desk.module.fields(7)
+    desk.window.children.append(text("3", AXIdentifier="total"))
+    assert desk.module.report(1) == "3"
+
+
+def test_the_place_in_a_list_of_thousands_costs_little(desk):
+    rows = [Node("AXRow") for _n in range(20_000)]
+    desk.fill(Node("AXTable", rows))
+    desk.asked = 0
+    assert watch.path_of(rows[-1]) == "" and desk.asked < 1000   # too many to know it by its place
+    assert watch.path_of(rows[3]) == "/AXTable:0/AXRow:3"
+    assert watch.find(7, "/AXTable:0/AXRow:19999", None) is None and desk.asked < 2000
+    assert watch.find(7, "/AXTable:0/AXRow:3", None) is rows[3]
+
+
+def test_the_place_is_no_longer_looked_for_when_nobody_waits(desk):
+    rows = [Node("AXRow") for _n in range(400)]
+    desk.fill(Node("AXTable", rows))
+    desk.each, began = 0.05, desk.clock
+    desk.here = rows[-1]
+    assert desk.module.toggle_follow({"tipo": TEXT, "nome": "x"}, 7) == "Questo elemento non si può seguire"
+    assert desk.clock - began <= 2
 
 
 def test_an_element_out_of_the_window_cannot_be_followed(desk):

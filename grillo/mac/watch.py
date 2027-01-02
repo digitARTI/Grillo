@@ -14,22 +14,28 @@ when, is decided in app_modules/watch.py as on Windows; here the fields are foun
 import logging
 import threading
 import time
+from itertools import islice
 
 import objc
 
 from .. import unexpected
 from ..app_modules import programs
 from ..app_modules.watch import MAX_FIELDS, MAX_TEXT, WatchModule, as_is, says_nothing
-from ..consequences import Field
+from ..consequences import Field, Snapshot
 from . import ax, events
 
 log = logging.getLogger("grillo.watch")
 
 READ_WAIT = 0.15      # seconds for each text, as on Windows
+ROUND_WAIT = 0.3      # and for all of them: the reader waits
+HUNG_FOR = 2.0        # seconds in which a program that has not answered is not asked again
 SEARCH_AGAIN = 10.0   # seconds between two searches of the same window, when a text found has gone
 FIND_AGAIN = 2.0      # seconds between two searches of a followed element that is not there
+LONGEST = 60.0        # both grow up to this, each time nothing is found
 SEARCH_ELEMENTS, SEARCH_TIME = 1500, 1.5  # elements looked at, and seconds, at most
 PATH_LEVELS = 40
+BROTHERS_MAX = 500    # elements of a parent among which one can be known by its place
+PATH_TIME = 1.0       # seconds to find out the place of an element: the reader waits
 # Read in another way (rows, pages, documents), or not about what a key does.
 _SKIPPED = {"AXWebArea", "AXTable", "AXOutline", "AXList", "AXGrid", "AXBrowser", "AXToolbar", "AXMenuBar", "AXMenu",
             "AXTextArea", "AXScrollBar"}
@@ -48,18 +54,25 @@ def _in_background(fn) -> None:
     threading.Thread(target=pooled, name="grillo-fields-search", daemon=True).start()
 
 
+def _pause(first: float, failures: int) -> float:
+    return min(first * 3 ** min(failures, 9), LONGEST)
+
+
 def _walk(window: int, skipped: set[str]):
-    """(element, role, subrole) of what the window shows, in its order. Raises ax.Hung if the program hangs."""
+    """(element, role, subrole, identifier) of what the window shows, in its order. Raises ax.Hung if the program does
+    not answer, or is so slow that the time ends."""
     root = ax.element(window)
     if ax.answer(root, "AXRole") is None:
-        return
+        raise ax.Hung
     bounds = ax.frame(*ax.attrs(root, ["AXPosition", "AXSize"]))
     end, seen, stack = time.monotonic() + SEARCH_TIME, 0, [root]
-    while stack and seen < SEARCH_ELEMENTS and time.monotonic() < end:
+    while stack and seen < SEARCH_ELEMENTS:
+        if time.monotonic() >= end:
+            raise ax.Hung
         el = stack.pop()
         seen += 1
-        role, subrole, position, extent, children = ax.attrs(el, ["AXRole", "AXSubrole", "AXPosition", "AXSize",
-                                                                  "AXChildren"])
+        role, subrole, identifier, position, extent, children = ax.attrs(
+            el, ["AXRole", "AXSubrole", "AXIdentifier", "AXPosition", "AXSize", "AXChildren"], strict=True)
         if role in skipped:
             continue
         place = ax.frame(position, extent)
@@ -67,43 +80,63 @@ def _walk(window: int, skipped: set[str]):
                                                     or place[3] <= bounds[1] or place[1] >= bounds[3]):
             continue
         if el is not root:
-            yield el, role, subrole
+            yield el, role, subrole, identifier
         stack += reversed(list(children or []))
 
 
-def _text(el) -> str:
+_TEXTS = ["AXValue", "AXTitle", "AXDescription"]
+
+
+def _text(value, title, description) -> str:
     """The value of an element, or its name."""
-    value = ax.attr(el, "AXValue")
     if isinstance(value, (int, float)):
         return f"{value:g}"
-    return ax.text(value) or ax.text(ax.attr(el, "AXTitle")) or ax.text(ax.attr(el, "AXDescription"))
+    return ax.text(value) or ax.text(title) or ax.text(description)
 
 
-def chosen(window: int) -> list:
-    """The elements of the window worth watching, at most MAX_FIELDS."""
-    out, title = [], ax.attr(ax.element(window), "AXTitleUIElement")
-    for el, role, subrole in _walk(window, _SKIPPED):
-        if title is not None and ax.same(el, title):
-            continue
-        field = role == "AXTextField" and subrole != "AXSecureTextField"
-        if not field and role != "AXStaticText":
-            continue
-        text = _text(el)
-        if len(text) <= MAX_TEXT and (field or text.strip()):
-            out.append(el)
-            if len(out) >= MAX_FIELDS:
-                break
-    return out
+def chosen(window: int) -> tuple[list, bool]:
+    """The elements of the window worth watching, at most MAX_FIELDS; False if the program has not answered to the end:
+    there may be others."""
+    out: list = []
+    try:
+        title = ax.answer(ax.element(window), "AXTitleUIElement")
+        for el, role, subrole, _identifier in _walk(window, _SKIPPED):
+            if title is not None and ax.same(el, title):
+                continue
+            field = role == "AXTextField" and subrole != "AXSecureTextField"
+            if not field and role != "AXStaticText":
+                continue
+            text = _text(*ax.attrs(el, _TEXTS, strict=True))
+            if len(text) <= MAX_TEXT and (field or text.strip()):
+                out.append(el)
+                if len(out) >= MAX_FIELDS:
+                    break
+    except ax.Hung:
+        return out, False
+    return out, True
 
 
 # --- an element known by its place --------------------------------------------------------------------------------
 
-def _same_kind(parent, role: str) -> list:
-    return [c for c in ax.attr(parent, "AXChildren") or [] if ax.attr(c, "AXRole") == role]
+def _same_kind(parent, role: str, end: float):
+    """The children of that role, one question each: only the first BROTHERS_MAX are looked at. Raises ax.Hung at the
+    time `end`, when nobody waits for the answer any more."""
+    for child in islice(ax.answer(parent, "AXChildren") or [], BROTHERS_MAX):
+        if time.monotonic() >= end:
+            raise ax.Hung
+        if ax.answer(child, "AXRole") == role:
+            yield child
 
 
 def path_of(el) -> str:
-    """The place of an element in its window; "" if it is not in one."""
+    """The place of an element in its window; "" if it is not in one, or among too many, or the program is too slow."""
+    try:
+        return _path_of(el, time.monotonic() + PATH_TIME)
+    except ax.Hung:
+        return ""
+
+
+def _path_of(el, end: float) -> str:
     steps: list[str] = []
     for _level in range(PATH_LEVELS):
         role, parent = ax.attrs(el, ["AXRole", "AXParent"]) if el is not None else (None, None)
@@ -111,7 +144,7 @@ def path_of(el) -> str:
             return "".join(reversed(steps))
         if role is None or parent is None:
             return ""
-        n = next((i for i, c in enumerate(_same_kind(parent, role)) if ax.same(c, el)), None)
+        n = next((i for i, c in enumerate(_same_kind(parent, role, end)) if ax.same(c, el)), None)
         if n is None:
             return ""
         steps.append(f"/{role}:{n}")
@@ -120,22 +153,22 @@ def path_of(el) -> str:
 
 
 def _at(window: int, path: str):
-    el = ax.element(window)
+    el, end = ax.element(window), time.monotonic() + SEARCH_TIME
     for step in path.split("/")[1:]:
         role, _sep, n = step.partition(":")
-        here = _same_kind(el, role)
-        if not n.isdigit() or int(n) >= len(here):
+        el = next(islice(_same_kind(el, role, end), int(n), None), None) if n.isdigit() else None
+        if el is None:
             return None
-        el = here[int(n)]
     return el
 
 
 def find(window: int, identifier: str, kind: int | None):
-    """The followed element, by its AXIdentifier and kind (the identifiers can repeat), or by its place."""
+    """The followed element, by its AXIdentifier and kind (the identifiers can repeat), or by its place.
+    Raises ax.Hung."""
     if identifier.startswith("/AX"):
         return _at(window, identifier)
-    return next((el for el, role, subrole in _walk(window, {"AXMenuBar"})
-                 if ax.attr(el, "AXIdentifier") == identifier and kind in (None, ax.uia_type(role, subrole))), None)
+    return next((el for el, role, subrole, its in _walk(window, {"AXMenuBar"})
+                 if its == identifier and kind in (None, ax.uia_type(role, subrole))), None)
 
 
 # --- the fields ----------------------------------------------------------------------------------------------------
@@ -147,6 +180,9 @@ class _AxText:
         self.module, self.el, self.key = module, el, key
         self.stalled = False
 
+    def begin(self) -> None:
+        self.module.begin_round()
+
     def read(self) -> str | None:
         if self.module.is_restless(self.key):
             self.stalled = False
@@ -154,11 +190,15 @@ class _AxText:
         return self.raw()
 
     def raw(self) -> str | None:
+        self.stalled = False
         if self.el is None:
             return None
-        answer = events._ask(self._here, None, READ_WAIT, _asker)
+        left = self.module.time_left()
+        answer = events._ask(self._here, None, min(READ_WAIT, left), _asker) if left > 0 else None
         self.stalled = answer is None
         if self.stalled:
+            if left >= READ_WAIT:  # otherwise it only had too little time
+                self.module.hung()
             return None
         there, text = answer
         if not there:
@@ -166,9 +206,10 @@ class _AxText:
         return text
 
     def _here(self) -> tuple[bool, str | None]:
-        if ax.answer(self.el, "AXRole") is None:
+        role, subrole, *texts = ax.attrs(self.el, ["AXRole", "AXSubrole", *_TEXTS], strict=True)
+        if role is None:
             return False, None
-        return True, None if ax.attr(self.el, "AXSubrole") == "AXSecureTextField" else _text(self.el)
+        return True, None if subrole == "AXSecureTextField" else _text(*texts)
 
     def gone(self) -> None:
         self.module.found_gone = True
@@ -181,13 +222,18 @@ class _Followed(_AxText):
         super().__init__(module)
         self.window, self.id, self.kind = window, str(item["id"]), item.get("tipo")
         self.looking, self.looked = False, float("-inf")
+        self.failures = 0      # searches that have not found it, one after the other
+        self.absent = False    # it was not there since the fields were last taken: its text will be new
 
     def raw(self) -> str | None:
         self.search()
+        self.absent = self.absent or self.el is None
         return super().raw()
 
-    def search(self) -> None:
-        if self.el is None and not self.looking and time.monotonic() - self.looked >= FIND_AGAIN:
+    def search(self, now: bool = False) -> None:
+        """now: without waiting for the pause, which grows with the searches that find nothing."""
+        pause = 0.0 if now else _pause(FIND_AGAIN, self.failures - 1) if self.failures else FIND_AGAIN
+        if self.el is None and not self.looking and time.monotonic() - self.looked >= pause:
             self.looking, self.looked = True, time.monotonic()
             _in_background(self._look)
 
@@ -195,7 +241,10 @@ class _Followed(_AxText):
         try:
             self.el = find(self.window, self.id, self.kind)
             self.module.news = self.module.news or self.el is not None
+        except ax.Hung:
+            pass
         finally:
+            self.failures = 0 if self.el is not None else self.failures + 1
             self.looking = False
 
     def gone(self) -> None:
@@ -209,6 +258,9 @@ class MacWatchModule(WatchModule):
         self.found_gone = False   # a text found by itself is no longer there
         self._searching = False
         self._searched = float("-inf")   # when the window was last searched
+        self._unanswered = 0             # the last searches to which the program has not answered
+        self._round_end = float("inf")   # when the time of this round of readings ends
+        self._hung_until = float("-inf")
         self._sources: dict[str, _Followed] = {}
 
     def fields(self, window: int) -> list[Field]:
@@ -218,11 +270,13 @@ class MacWatchModule(WatchModule):
             self._window, self._program = window, programs.for_window(window)
             self._moved, self._idle, self._auto, self._sources = {}, None, [], {}
             self._searched, self.found_gone, self.news = float("-inf"), False, False
+            self._unanswered, self._hung_until = 0, float("-inf")
         self._pinned = []
         for item in self.followed.of(self._program):
             key = f"f{item['id']}"
             source = self._sources.setdefault(key, _Followed(self, window, item))
             source.search()
+            source.absent = False
             self._pinned.append(Field(key, str(item.get("nome") or ""), source, as_is))
         if not read("reader.watch_fields"):
             self._auto = []
@@ -239,6 +293,40 @@ class MacWatchModule(WatchModule):
                 self.l.fields_again(self._window)
         return super().watch(now)
 
+    # The reader waits for these readings: a round of them has a limit of its own, and after a text without an answer
+    # the program is left alone for a moment.
+
+    def begin_round(self) -> None:
+        self._round_end = time.monotonic() + ROUND_WAIT
+
+    def time_left(self) -> float:
+        now = time.monotonic()
+        return 0.0 if now < self._hung_until else self._round_end - now
+
+    def hung(self) -> None:
+        self._hung_until = time.monotonic() + HUNG_FOR
+
+    def _read_idle(self) -> dict[str, str | None]:
+        self.begin_round()
+        texts: dict[str, str | None] = {}
+        for f in self._auto:
+            texts[f.key] = f.source.raw()
+            if f.source.stalled:
+                break
+        return texts
+
+    def consequence(self, kind: str, before: Snapshot, after: Snapshot) -> str | None:
+        """A field without a text before was not read in time: it is not new, unless it was followed and not there."""
+        def known(key: str) -> bool:
+            return key in before or key in self._sources and self._sources[key].absent
+
+        return super().consequence(kind, before, {k: v for k, v in after.items() if known(k)})
+
+    def report(self, level: int) -> str | None:
+        for source in self._sources.values():
+            source.search(now=True)
+        return super().report(level)
+
     def _front(self) -> int:
         return self.l._front()
 
@@ -249,25 +337,32 @@ class MacWatchModule(WatchModule):
         if self._searching or not self._window or not says_nothing(d) or self.can_write(d):
             return False
         since = time.monotonic() - self._searched
-        if since < SEARCH_AGAIN or self._searched > float("-inf") and not self.found_gone:
+        if since < _pause(SEARCH_AGAIN, max(0, self._unanswered - 1)):
+            return False
+        if self._searched > float("-inf") and not self.found_gone and not self._unanswered:
             return False
         return self.l.module is self and bool(read("reader.watch_fields")) and self._front() == self._window
 
     def _search(self, window: int) -> None:
         """On its own thread."""
+        whole = False
         try:
             began = time.monotonic()
+            elements, whole = chosen(window)
             found = []
-            for el in chosen(window):
+            for el in elements:
                 key = f"w{ax.identity(el)}"
                 found.append(Field(key, "", _AxText(self, el, key), as_is))
-            if window == self._window:
+            if window == self._window and (whole or found) and [f.key for f in found] != [f.key for f in self._auto]:
                 self._auto, self.news = found, True
-                log.debug("Fields found: %d, in %.0f ms", len(found), (time.monotonic() - began) * 1000)
+            log.debug("Fields found: %d, in %.0f ms%s", len(found), (time.monotonic() - began) * 1000,
+                      "" if whole else ", the program has not answered to the end")
         finally:
+            if window == self._window:
+                self._unanswered = 0 if whole else self._unanswered + 1
             self._searching = False
 
     def toggle_follow(self, d: dict, window: int) -> str:
         if not d.get("id_auto"):
-            d = {**d, "id_auto": events._ask(lambda: path_of(self.l._object()), "")}
+            d = {**d, "id_auto": events._ask(lambda: path_of(self.l._object()), "", 2 * PATH_TIME)}
         return super().toggle_follow(d, window)
