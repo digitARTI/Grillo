@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+pytestmark = [pytest.mark.skipif(sys.platform != "darwin", reason="macOS only"), pytest.mark.usefixtures("stop_speakers")]
 
 from grillo import speech  # noqa: E402
 from grillo.mac import apple_voice  # noqa: E402

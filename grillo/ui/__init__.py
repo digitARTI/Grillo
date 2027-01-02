@@ -27,6 +27,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .. import channel, settings, overlay
 from ..i18n import N_, _
+from ..mac import app_install
 from .disc import Disc
 from ..settings import read
 
@@ -34,26 +35,46 @@ log = logging.getLogger("grillo.ui")
 
 HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(HINT) where it is shown
 
-# Windows only, like the command (reader.py, report_problem).
 REPORT_ITEMS = [("segnala", N_("Report a &problem")), ("registra", N_("Record a problem"))]
 # (key, text in the menu, to translate with _() when shown): the icon menu and the Grillo+N one are the same list.
-MENU_ITEMS = [
-    ("impostazioni", N_("&Settings…")),
-    ("comandi", N_("&Keyboard commands…")),
-    ("dizionario", N_("Pronunciation &dictionary…")),
-    ("cronologia", N_("Conversation &history…")),
-    ("overlay", N_("Show the &overlay")),
-    ("voce", N_("Pause &voice")),
-    *(REPORT_ITEMS if sys.platform == "win32" else []),
-    ("diagnostica", N_("Diagnosti&cs…")),
-    ("guida", N_("&Guided setup…")),
-    # Windows only: the Mac downloads its models as before.
-    *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
-    # Windows only: on the Mac the update and the way back are not there yet.
-    *([("aggiorna", N_("&Update Grillo")),
-       ("indietro", N_("Go &back to the previous version"))] if sys.platform == "win32" else []),
-    ("esci", N_("&Exit Grillo")),
-]
+def menu_items() -> list[tuple[str, str]]:
+    # The update and the way back: on Windows, and on a Mac installed as an app. From the source, git does both.
+    updates = sys.platform == "win32" or app_install.is_app()
+    return [
+        ("impostazioni", N_("&Settings…")),
+        ("comandi", N_("&Keyboard commands…")),
+        ("dizionario", N_("Pronunciation &dictionary…")),
+        ("cronologia", N_("Conversation &history…")),
+        ("overlay", N_("Show the &overlay")),
+        ("voce", N_("Pause &voice")),
+        *(REPORT_ITEMS if sys.platform in ("win32", "darwin") else []),
+        ("diagnostica", N_("Diagnosti&cs…")),
+        ("guida", N_("&Guided setup…")),
+        ("modelli", N_("Download the &missing models…")),
+        *([("aggiorna", N_("&Update Grillo")),
+           ("indietro", N_("Go &back to the previous version"))] if updates else []),
+        ("esci", N_("&Exit Grillo")),
+    ]
+
+
+MENU_ITEMS = menu_items()
+
+
+def start_at_login(say) -> None:
+    """Applies general.start_with_windows from the next sign-in on."""
+    wanted = bool(read("general.start_with_windows"))
+    if sys.platform != "darwin":
+        from .. import installa
+
+        installa.autostart(wanted)
+        return
+    from ..mac import login
+
+    try:
+        login.autostart(wanted)
+    except OSError as e:  # LaunchAgents of another user, a policy of the Mac
+        log.warning("Start at login not changed: %s", type(e).__name__)
+        say(_("I could not change whether Grillo starts when you log in."))
 
 
 def bring_to_front(w) -> None:
@@ -128,8 +149,16 @@ class Interface(QObject):
         self._tray()
         if read("appearance.overlay"):
             self.show_overlay(True)
-        if not read("general.first_start_done"):
+        if not read("general.first_start_done") and not self._supervisor_opens_guide():
             QTimer.singleShot(2500, lambda: self.open_("guida"))
+
+    @staticmethod
+    def _supervisor_opens_guide() -> bool:
+        """The Mac app with the reader: the supervisor opens the first-run guide, when the reader has the permissions
+        without which it would not read it, and has finished its greeting (Supervisor._open_guide)."""
+        from ..mac import app_install
+
+        return app_install.is_app() and bool(read("general.start_reader"))
 
     # --- channel ------------------------------------------------------------------------------
 
@@ -248,6 +277,8 @@ class Interface(QObject):
             self.show_overlay(self.overlay is None)
             try:
                 settings.SETTINGS.set("appearance.overlay", self.overlay is not None)
+            except settings.Unreadable as e:
+                self.say(str(e))
             except Exception as e:
                 log.warning("Overlay: setting not saved (%s)", e)
             return
@@ -277,6 +308,10 @@ class Interface(QObject):
             return
         w = self._windows.get(what)
         if w is None or not w.isVisible():
+            if what in ("impostazioni", "guida") and not settings.SETTINGS.readable():
+                # They would show the defaults, and then save them in place of the person's choices.
+                ask(_("Grillo settings"), str(settings.Unreadable()), question=False)
+                return
             w = self._windows[what] = factories[what]()
         bring_to_front(w)
 
@@ -318,9 +353,7 @@ class Interface(QObject):
         if "appearance.theme" in keys and self.overlay:
             self.overlay.restyle()
         if "general.start_with_windows" in keys:
-            from .. import installa
-
-            installa.autostart(bool(read("general.start_with_windows")))
+            start_at_login(self.say)
         if "security.history" in keys:
             self.history.save_to_file(bool(read("security.history")))
         for key, who in (("general.start_assistant", "assistente"), ("general.start_reader", "nucleo")):
@@ -348,9 +381,7 @@ class _SettingsOnly:
 
     def settings_changed(self, keys: list[str]) -> list[str]:
         if "general.start_with_windows" in keys:
-            from .. import installa
-
-            installa.autostart(bool(read("general.start_with_windows")))
+            start_at_login(self.say)
         return []
 
 
@@ -366,6 +397,9 @@ def main(settings_only: bool = False) -> int:
     if settings_only or not channel.present():
         from .settings_window import SettingsWindow
 
+        if not settings.SETTINGS.readable():
+            ask(_("Grillo settings"), str(settings.Unreadable()), question=False)
+            return 1
         w = SettingsWindow(_SettingsOnly())
         bring_to_front(w)
         return app.exec()

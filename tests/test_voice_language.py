@@ -62,8 +62,9 @@ def test_nothing_changes_with_the_setting_off(spoken):
     assert s._in_language("the download", "en", "the download", False) == ("the daunlod", None)
 
 
-def test_with_piper_the_voice_of_the_other_language_is_asked_for(monkeypatch):
-    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+@pytest.mark.parametrize("platform", ("win32", "darwin"))
+def test_with_piper_the_voice_of_the_other_language_is_asked_for(monkeypatch, platform):
+    monkeypatch.setattr(model_fetch.sys, "platform", platform)
     values = {"reader.engine": "piper", "reader.voice_piper": "", "assistant.voice_piper": "",
               "reader.voice_by_language": True, "reader.voice_by_language_download": True}
     items = model_fetch.for_reader(values.get, "it_IT-paola-medium")
@@ -74,9 +75,7 @@ def test_with_piper_the_voice_of_the_other_language_is_asked_for(monkeypatch):
     values.update({"reader.voice_by_language": True, "reader.voice_by_language_download": False})
     assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items[:1]  # refused: not asked for again
     values["reader.voice_by_language_download"] = True
-    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
-    assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items[:1]  # nothing downloads on the Mac
-    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == items
     values.update({"reader.engine": "onecore"})
     assert model_fetch.for_reader(values.get, "it_IT-paola-medium") == []
 
@@ -236,7 +235,9 @@ def test_read_from_here_keeps_the_language_when_the_rest_of_the_page_arrives():
     assert said == [(f"Line {n}", {"language": "en", "name": f"Line {n}"}) for n in range(4)]
 
 
-@pytest.mark.parametrize("platform, offered", (("win32", True), ("darwin", False)))
-def test_the_setting_speaks_of_a_download_only_where_there_is_one(platform, offered):
-    description = settings._schema(platform)["reader.voice_by_language"].help
-    assert ("download" in description) is offered
+@pytest.mark.parametrize("platform", ("win32", "darwin"))
+def test_the_setting_speaks_of_the_download(platform):
+    """On both systems, with its own setting to refuse it."""
+    schema = settings._schema(platform)
+    assert "download" in schema["reader.voice_by_language"].help
+    assert not schema["reader.voice_by_language_download"].windows_only

@@ -9,6 +9,8 @@ import importlib
 import json
 import os
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,8 @@ import pytest
 # The tests speak Italian, before any grillo import: the assertions on the Italian messages
 # stay a guard for the translation (grillo/i18n.py).
 os.environ["GRILLO_LANGUAGE"] = "it"
+# avvio.py and the Mac launcher only write what they would say aloud: no test speaks on the computer that runs it.
+os.environ["GRILLO_LAUNCHER_QUIET"] = "1"
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +67,42 @@ if sys.platform == "win32":
 
 
 @pytest.fixture
+def no_thread_left():
+    """Fails a test that leaves a thread running: it would go on into the tests after it, where a stubbed sleep can
+    turn its loop into a busy one. Ask for it first (pytestmark), so that it looks after the other fixtures have closed.
+    """
+    before = set(threading.enumerate())
+    yield
+    end = time.monotonic() + 10
+    left = [t for t in threading.enumerate() if t not in before]
+    for t in left:
+        t.join(max(0.0, end - time.monotonic()))
+    assert not [t.name for t in left if t.is_alive()], "threads left running by the test"
+
+
+@pytest.fixture
+def stop_speakers(monkeypatch):
+    """Ends, after the test, the thread that takes the audio of a Speaker without a sound card (mute, or the card not
+    there yet). It runs as long as the Speaker has no stream, sleeping 10 ms at a time."""
+    from grillo import speech
+
+    made = []
+    real = speech.Speaker._injected
+
+    def injected(self, hz):
+        made.append(self)
+        return real(self, hz)
+
+    monkeypatch.setattr(speech.Speaker, "_injected", injected)
+    yield
+    for s in made:
+        s.stop_output_watch()
+        if s._stream is None:
+            s._stream = "closed"  # anything that is not None ends the loop
+        s._consumer.join(10)
+
+
+@pytest.fixture
 def settings_tmp(tmp_path, monkeypatch):
     """Real settings, but on files in tmp_path (GRILLO_SETTINGS and GRILLO_POLICIES): no
     policies and no user files, and no environment variables that shift the values."""
@@ -100,11 +140,14 @@ class _FakeVoice:
         self._short_phrases = []
         self._to_prepare = []
         self.last_text = ""
+        self.failed = None
         self.calls = []  # (text, keyword arguments) of each say, for the tests that look at how it was said
 
     def say(self, text, interrupt=True, since=None, force=False, generation=None, raw=False, written=False,
             on_start=None, speed_offset=0, pause_ms=0, remember=True, beep=None):
         self.spoken.append(text)
+        if on_start is not None:
+            on_start()
         self.calls.append((text, {"interrupt": interrupt, "generation": generation, "raw": raw,
                                   "written": written, "speed_offset": speed_offset, "pause_ms": pause_ms,
                                   "remember": remember, "beep": beep}))
@@ -170,3 +213,21 @@ def fake_reader(settings_tmp):
     l.sent = []
     l.web = SimpleNamespace(index=None, typing=False, inside=False)  # no web page in front
     return l
+
+
+@pytest.fixture
+def busy(monkeypatch):
+    """busy(file): from now on that file does not open (another program holds it, or it is not ours); busy(None): it does."""
+    import builtins
+    import io
+
+    held, real_open = [None], open
+
+    def fake(f, *a, **k):
+        if held[0] is not None and str(f) == str(held[0]):
+            raise PermissionError(13, "in use", str(f))
+        return real_open(f, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", fake)
+    monkeypatch.setattr(io, "open", fake)   # the one of Path.read_text
+    return lambda file: held.__setitem__(0, file)

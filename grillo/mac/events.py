@@ -12,8 +12,7 @@ and answers as grillo/events.py on Windows, so reader.py works the same on both 
   AXStringForRange), with AXValue when an app does not have them. macOS counts the characters in UTF-16 units,
   Python in code points: the positions given back are Python's.
 
-What macOS does not have here gives the empty answer of Windows: no formatting runs, no column header, no
-suggestion lists, no status bar.
+What macOS does not have here gives the empty answer of Windows: no formatting runs.
 
 - Signals and Announcements: an AXObserver on the app in front, on a thread with its own run loop (the callback only
   queues); the notifications are read on another thread, as events.Signals does. When another app comes in front
@@ -41,9 +40,11 @@ from .. import command_gate, unexpected
 from ..app_modules import programs
 from ..text_units import WORDS
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
+from ..events import (BARS_MAX, PROGRESS_TEXTS, PROGRESS_WAIT, SEARCH_AGAIN, VALUE_CHANGED, percent)
 from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReading, RegionText, _REGION_CHARACTERS,
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
+from ..progress import Bar
 from . import ax, load_now
 
 log = logging.getLogger("grillo.mac")
@@ -515,9 +516,54 @@ def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
     return []
 
 
+_TABLE_ROLES = {"AXTable", "AXOutline", "AXGrid"}
+_CELL_LEVELS = 15  # how far up from the focus its cell and its table are looked for
+
+
+def _column_header_here() -> str:
+    el, cell, table = _focused(), None, None
+    for _level in range(_CELL_LEVELS):
+        role, parent = ax.attrs(el, ["AXRole", "AXParent"]) if el is not None else (None, None)
+        if role is None or role in _WINDOW_ROLES:
+            return ""
+        if cell is not None and role in _TABLE_ROLES:
+            table = el
+            break
+        if cell is None and role == "AXCell":
+            cell = el
+        el = parent
+    if table is None:
+        return ""
+    heads = ax.answer(table, "AXColumnHeaderUIElements") or ax.attr(ax.attr(table, "AXHeader"), "AXChildren") or []
+    column, place = _column(cell)
+    above = None
+    for head in heads:
+        if ax.same(head, cell):
+            return ""
+        columns, frame = _column(head)
+        if column and columns:
+            if columns[0] <= column[0] < sum(columns):
+                return _header_text(head)
+        elif above is None and place and frame and frame[0] <= (place[0] + place[2]) / 2 < frame[2]:
+            above = head  # AppKit's headers do not say their column: the one above the cell
+    return _header_text(above) if above is not None else ""
+
+
+def _column(el) -> tuple[tuple[int, int] | None, tuple[int, int, int, int] | None]:
+    """The columns an element covers (the first, how many), if it says them, and its frame."""
+    columns, position, extent = ax.attrs(el, ["AXColumnIndexRange", "AXPosition", "AXSize"])
+    return ax.text_range(columns), ax.frame(position, extent)
+
+
+def _header_text(head) -> str:
+    title, description, value = ax.attrs(head, ["AXTitle", "AXDescription", "AXValue"])
+    name = ax.text(title) or ax.text(description) or ax.text(value) or " ".join(_texts_inside(head, _ROW_DEPTH))
+    return " ".join(name.split())
+
+
 def column_header() -> str:
-    """The column header of the cell with the focus: not read on macOS yet."""
-    return ""
+    """The column header of the cell with the focus; "" if it is not a cell of a table or has none."""
+    return _ask(_column_header_here, "")
 
 
 def _from_cursor_here(limit: int = 30000) -> str | None:
@@ -588,9 +634,38 @@ def document_text(limit: int = 12000) -> str | None:
     return _ask(lambda: _document_text_here(limit), None, asker=_background)  # asked behind the reader
 
 
+def _suggestion_here() -> dict | None:
+    el = _focused()
+    if el is None or ax.attr(el, "AXRole") not in _FIELD_ROLES:
+        return None
+    active = ax.answer(el, "AXActiveElement")  # the option of a page (aria-activedescendant)
+    if active is not None and not ax.same(active, el):
+        return describe(active)
+    # Linked to a field there can also be the table that it filters, with a selected row of its own: only a list counts.
+    lists = [*(ax.answer(el, "AXSharedFocusElements") or []),
+             *(x for x in ax.answer(el, "AXLinkedUIElements") or [] if ax.attr(x, "AXRole") == "AXList")]
+    chosen = next((c for c in map(_chosen, lists[:4]) if c is not None), None)
+    if chosen is None:  # the address bar of Safari: the list is in a small window of its own, not linked to the field
+        for window in ax.answer(ax.app(ax.pid_of(el)), "AXWindows") or []:
+            if ax.attr(window, "AXRole") not in _WINDOW_ROLES:
+                inside = [window, *(ax.attr(window, "AXChildren") or [])[:5]]
+                chosen = next((c for c in map(_chosen, inside) if c is not None), None)
+            if chosen is not None:
+                break
+    return describe(chosen) if chosen is not None else None
+
+
+def _chosen(el):
+    """The selected item of a list, or None."""
+    if ax.attr(el, "AXRole") not in _SELECTING:
+        return None
+    return next(iter(ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren") or []), None)
+
+
 def suggestion() -> dict | None:
-    """The selected result of a list a field controls (Windows Search): none on macOS yet."""
-    return None
+    """The item chosen with the arrows in the list of suggestions of the field with the focus, which keeps the focus
+    (the address bar of Safari, the search boxes of the pages). None if there is none."""
+    return _ask(_suggestion_here, None)
 
 
 # --- object navigation: moving in the tree of elements without moving the focus ---
@@ -748,6 +823,141 @@ def _status_bar_here(window: int) -> str:
 
 
 
+# --- the progress bars (progress_probe.py) ------------------------------------------------
+
+_progress = _PooledAsker("grillo-progress")  # its own questions: they never hold the reader's
+_BAR_ROLE = "AXProgressIndicator"
+_BUSY_ROLE = "AXBusyIndicator"  # a bar without a percentage, if it is long; otherwise the small wheel, no operation
+_BUSY_LONG = 4                  # times its height
+# Not looked into for a bar or the texts of an operation: a page, a menu, a document.
+_NO_BARS = {"AXWebArea", "AXMenuBar", "AXMenu", "AXTextArea", "AXScrollBar"}
+_BAR_FIELDS = ["AXRole", "AXValue", "AXMinValue", "AXMaxValue", "AXTitle", "AXDescription", "AXPosition", "AXSize"]
+_BAR_ELEMENTS, _BAR_TIME = 3000, 1.5  # elements looked at, and seconds, at most: the app answers nobody else meanwhile
+_CHANGE_WAIT, _SLOW_FOR = 0.1, 10.0   # seconds to say what has changed its value; without an answer, before asking again
+_CHANGED_MAX = 500                    # elements of which it is remembered
+_bars_known: dict[int, tuple[list, float]] = {}  # window -> the elements of its bars, and until when only they are read
+# window -> its last searches cut short: how many, until when it is not searched, and whether the last was a hang
+_bars_cut: dict[int, tuple[int, float, bool]] = {}
+_CUT_AGAIN, _CUT_LONGEST = 2.0, 30.0   # seconds after a search cut short: each time three times as many
+
+
+class _CutShort(Exception):
+    """A search has stopped before the end: what it has not found may be there all the same."""
+
+
+def _shown(window: int):
+    """(element, role) of what a window shows, in its order: of the lists only the visible rows. Raises _CutShort, or
+    ax.Hung if the app, or only a part of the window, does not answer."""
+    root = ax.element(window)
+    if ax.answer(root, "AXRole") is None:
+        raise ax.Hung  # it has just closed: progress_probe.py will see it
+    bounds = ax.frame(*ax.attrs(root, ["AXPosition", "AXSize"]))
+    end = time.monotonic() + _BAR_TIME
+    stack, seen = [root], 0
+    while stack and seen < _BAR_ELEMENTS and time.monotonic() < end:
+        el = stack.pop()
+        seen += 1
+        role, position, extent, rows, children = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXVisibleRows",
+                                                               "AXChildren"], strict=True)
+        if role in _NO_BARS:
+            continue
+        place = ax.frame(position, extent)
+        if el is not root and place is not None:
+            if bounds and (place[2] <= bounds[0] or place[0] >= bounds[2] or place[3] <= bounds[1] or place[1] >= bounds[3]):
+                continue
+            if place[2] > place[0] and place[3] > place[1]:
+                yield el, role
+        stack += reversed(list(rows or children or []))
+    if stack:
+        raise _CutShort
+
+
+def _bar(el) -> Bar | None:
+    """None if it has gone. Raises ax.Hung."""
+    role, value, low, high, title, description, position, extent = ax.attrs(el, _BAR_FIELDS, strict=True)
+    place = _rect(position, extent)
+    if role == _BUSY_ROLE:
+        if not place or place[2] < _BUSY_LONG * place[3]:
+            return None
+        value = None
+    elif role != _BAR_ROLE:
+        return None
+    return Bar((ax.identity(el),), " ".join((ax.text(title) or ax.text(description)).split()),
+               percent(_number(value), _number(low), _number(high)), place[2] * place[3] if place else 0)
+
+
+def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
+    """The bars already found are only read again, as on Windows; now and then the window is searched all the same. A
+    search cut short says nothing about what it has not found: the known bars are asked whether they are still there."""
+    began = time.perf_counter()
+    known, again = _bars_known.get(window, ([], 0.0))
+    there = [(el, bar) for el, bar in [(el, _bar(el)) for el in known] if bar]
+    if known and len(there) == len(known) and (hidden or began < again):
+        return [bar for _el, bar in there]
+    if hidden:
+        _bars_known.pop(window, None)
+        return None
+    gone = bool(known) and not there
+    cuts, until, hung = _bars_cut.pop(window, (0, 0.0, False))
+    if began < until and not (gone and not hung):
+        _bars_cut[window] = cuts, until, hung
+        return [bar for _el, bar in there] or None
+    found, cut = [], False
+    try:
+        for el, role in _shown(window):
+            if role in (_BAR_ROLE, _BUSY_ROLE):
+                found.append((el, _bar(el)))
+        hung = False
+    except (_CutShort, ax.Hung) as e:
+        cut, hung = True, isinstance(e, ax.Hung)
+    found = [(el, bar) for el, bar in found if bar]
+    now = time.perf_counter()
+    if cut:
+        found = there + [(el, bar) for el, bar in found if bar.key not in {b.key for _el, b in there}]
+        while len(_bars_cut) >= BARS_MAX:
+            _bars_cut.pop(next(iter(_bars_cut)))
+        _bars_cut[window] = cuts + 1, now + min(_CUT_AGAIN * 3 ** min(cuts, 9), _CUT_LONGEST), hung
+    if cut and not found and (hung or not gone):
+        return None  # those known stay known: when the window answers, they will be found gone
+    _bars_known.pop(window, None)
+    found = found[:BARS_MAX]
+    if found:
+        while len(_bars_known) >= BARS_MAX:
+            _bars_known.pop(next(iter(_bars_known)))
+        _bars_known[window] = [el for el, _bar_ in found], now + max(SEARCH_AGAIN, 50 * (now - began))
+    return [bar for _el, bar in found]
+
+
+def progress_bars(window: int, hidden: bool = False) -> list[Bar] | None:
+    """The visible progress bars of a window; None if the app does not answer, or if a search that did not get to the
+    end found none and none was known. hidden: the window is minimised, and only the bars already known are read (None
+    if there are none)."""
+    return _ask(lambda: _bars_here(window, hidden), None, PROGRESS_WAIT, _progress)
+
+
+def window_texts(window: int) -> tuple[str, ...]:
+    """The texts a window shows, in order."""
+    def read_them() -> tuple[str, ...]:
+        texts: list[str] = []
+        try:
+            for el, role in _shown(window):
+                if role in ax.TEXT_ROLES:
+                    value, title = ax.attrs(el, ["AXValue", "AXTitle"])
+                    texts += [" ".join((ax.text(value) or ax.text(title)).split())]
+                    if len(texts) >= PROGRESS_TEXTS:
+                        break
+        except (_CutShort, ax.Hung):
+            pass  # those read until here
+        return tuple(t for t in texts if t)
+
+    return _ask(read_them, (), PROGRESS_WAIT, _progress)
+
+
+def focus_probed() -> dict | None:
+    """Like focus_now, for the thread of the progress bars: it does not hold the reader's own questions."""
+    return _ask(_focus_now_here, None, PROGRESS_WAIT, _progress)
+
+
 # --- signals and announcements: the notifications of the app in front -------------------
 
 POLL = 0.25  # seconds between two looks at the app in front, for when NSWorkspace does not say it
@@ -822,6 +1032,11 @@ class _Notifications:
         threading.Thread(target=self._read, name=self._THREAD + "-lettura", daemon=True).start()
         self._thread = threading.Thread(target=self._run, name=self._THREAD, daemon=True)
         self._thread.start()
+
+    @property
+    def front(self) -> int:
+        """The process of the app in front, as last heard, or 0: nothing is asked."""
+        return self._pid
 
     def notification(self, element, name: str, info) -> None:
         """From the AXObserver callback: it must return at once. No calls to the applications."""
@@ -979,6 +1194,8 @@ class Signals(_Notifications):
     on_window(window), if set: that window (0: one of another app) has come in front. It is called at once, before
     the new app is asked anything, and the "focus" signal follows.
 
+    on_change(VALUE_CHANGED, window), if set: a progress bar of that window has moved (reader_progress.py).
+
     on_field(identity), if set: the focus has gone to that text field; the "focus" signal follows.
 
     on_menu_open(open), if set: a menu has opened (the focus can stay where it was), or the last one has closed. One
@@ -986,6 +1203,7 @@ class Signals(_Notifications):
 
     on_window: Callable[[int], None] | None = None
     on_field: Callable[[int], None] | None = None
+    on_change: Callable[[int, int], None] | None = None
     on_menu_open: Callable[[bool], None] | None = None
     _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
@@ -1006,6 +1224,8 @@ class Signals(_Notifications):
         self.on_choice = on_choice
         self.wants_choice = wants_choice
         self._open_menus: dict[int, object] = {}  # identity -> AXMenu: only on the reading thread
+        self._bar_windows: dict[int, int] = {}    # identity of what changed -> window of the bar, 0 if it is not one
+        self._slow_apps: dict[int, float] = {}    # pid -> until when its values are not asked about
         super().__init__()
 
     def _menu_opened(self, menu) -> None:
@@ -1096,6 +1316,34 @@ class Signals(_Notifications):
                 self.on_signal("cursore", t)
         elif name == "AXValueChanged":
             self.on_signal("cambio", t)
+            window = self._bar_window(element) if self.on_change else 0
+            if window:
+                self.on_change(VALUE_CHANGED, window)
+
+    def _bar_window(self, element) -> int:
+        """The window of a progress bar that has moved, 0 for anything else. The signals of the focus wait behind this
+        question: it is asked once for each element, with little time, and not at all for a while to an app that has
+        not answered (the bars are looked at all the same every few seconds)."""
+        key = ax.identity(element)
+        window = self._bar_windows.get(key)
+        if window is not None:
+            return window
+        pid, now = ax.pid_of(element), time.monotonic()
+        if now < self._slow_apps.get(pid, 0.0):
+            return 0
+        ax.hurry(element, _CHANGE_WAIT)
+        try:
+            bar = ax.answer(element, "AXRole") == _BAR_ROLE
+            root = ax.answer(element, "AXWindow") if bar else None
+        except ax.Hung:
+            self._slow_apps = {p: t for p, t in self._slow_apps.items() if t > now} | {pid: now + _SLOW_FOR}
+            return 0
+        window = ax.number(pid, root) if root is not None else 0
+        if window or not bar:
+            while len(self._bar_windows) >= _CHANGED_MAX:
+                self._bar_windows.pop(next(iter(self._bar_windows)))
+            self._bar_windows[key] = window
+        return window
 
 
 def menu_open() -> bool:

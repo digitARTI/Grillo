@@ -141,6 +141,10 @@ class Module:
         before and after, what changed is said. Empty: the reader does no work after the keys."""
         return []
 
+    # On the Mac: True if command_kind is given Command as ctrl, and Control, which does something else there, as alt.
+    # False: it is given Control as it is, and nothing of Command.
+    command_as_ctrl = False
+
     def command_kind(self, vk: int, ctrl: bool, shift: bool, alt: bool) -> str | None:
         """The kind of command of a key ("cut", "split", "move"...), or None if it is not one the module follows."""
         return None
@@ -148,6 +152,11 @@ class Module:
     def confirms(self, kind: str) -> bool:
         """True if a command of that kind is said even when no watched field changes (a split moves nothing):
         consequence is then called with before and after equal. False: no change, nothing said."""
+        return False
+
+    def only_what_is_read(self) -> bool:
+        """True if a command is said only with values read after it: while the program does not answer the reader asks
+        again, and a field that is no longer there is forgotten. False: a field not read keeps its last value."""
         return False
 
     def moving(self, snap: "Snapshot") -> frozenset[str]:
@@ -240,14 +249,18 @@ class Registry:
         from .reaper import ReaperModule
         from .web import WebModule
 
+        from .audacity import AudacityModule
+
         if platform.MAC:
             # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
-            # keeps its letters silent, which holds on the Mac too; the web page has an engine for each system.
+            # keeps its letters silent, which holds on the Mac too; Audacity's fields and the web page have an engine
+            # for each system.
+            from ..mac.watch import MacWatchModule
+            from .activity_monitor import ActivityMonitorModule
             from .terminal_mac import MacTerminalModule
 
-            return cls([ReaperModule(reader), MacTerminalModule(reader), WebModule(reader)], Module(reader),
-                       window_name, window_class)
-        from .audacity import AudacityModule
+            return cls([ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
+                        MacTerminalModule(reader), WebModule(reader)], MacWatchModule(reader), window_name, window_class)
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule

@@ -66,16 +66,19 @@ none with `none` (or `nessuno`).
 
 ### Voices and the assistant on Windows
 
-On Windows the package has no models, so three defaults are not those of the Mac:
+On Windows the package has no models, so two defaults are not those of the Mac, and the assistant is off on
+both:
 - `reader.engine`: `onecore` on Windows (the Windows voices), `piper` on the Mac;
 - `assistant.voice_engine`: `reader` on Windows (the reader's engine and voice, a custom SAPI5 too), `kokoro` on the
   Mac;
-- `general.start_assistant`: off on Windows, on on the Mac.
+- `general.start_assistant`: off on Windows and on the Mac (on the Mac it was on up to 0.2.22).
 
 They apply to whoever installs from the zip and to the other accounts of the PC too. At the first start the installer's
 choices become settings of the account that installed, and win over the values left by an older install
 ([installer.md](installer.md#voices-and-models-on-request)). Whoever already had Grillo keeps the defaults of before
-for what is on the disk: `general.old_defaults_kept` (advanced) says this was done, once per account. The package's
+for what is on the disk: `general.old_defaults_kept` (advanced) says this was done, once per account. On the Mac the
+same mark covers the assistant alone: it stays on for whoever finished the guided setup, or ran the assistant, before
+this version without choosing. The package's
 `.env` names no voice engine (`TTS_BACKEND`, `READER_ENGINE` and their old names): imported, they would become
 choices of the user.
 

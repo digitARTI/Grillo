@@ -243,15 +243,122 @@ def test_a_file_that_cannot_be_deleted_is_still_applied_once(tmp_path, monkeypat
     assert "not deleted" in caplog.text
 
 
-def test_prepare_only_on_windows(tmp_path, disk, monkeypatch):
-    _everything(disk)
+@pytest.fixture
+def mac(tmp_path, disk, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: disk.data)
+    return disk
+
+
+MARK = {"general.old_defaults_kept": True}
+
+
+def test_a_new_user_of_the_mac_finds_the_assistant_off(tmp_path, mac):
+    """Also with the models on the disk, and with a settings file that the import of the .env has just written."""
+    _everything(mac)
+    spec = _settings(tmp_path, user={"reader.rate": 3})
+    assert first_run.prepare(spec) is False
+    assert spec.value("general.start_assistant") is False
+    assert _saved(tmp_path) == {"reader.rate": 3, **MARK}
+
+
+@pytest.mark.parametrize("trace", ["guide", "log"])
+def test_who_used_grillo_on_the_mac_keeps_the_assistant(tmp_path, mac, trace):
+    if trace == "log":
+        (mac.data / "logs").mkdir(parents=True)
+        (mac.data / "logs" / "assistant.log").touch()
+    user = {"general.first_start_done": True} if trace == "guide" else None
+    spec = _settings(tmp_path, user=user)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is True and spec.origin("general.start_assistant") == "utente"
+    assert _saved(tmp_path) == {**(user or {}), "general.start_assistant": True, **MARK}   # the voices are not touched
+
+
+def test_on_the_mac_it_is_kept_only_once(tmp_path, mac):
+    """A new user who finishes the guide without the assistant does not find it on at the next start, and neither does
+    who goes back to the default."""
+    first_run.prepare(_settings(tmp_path))
+    spec = _settings(tmp_path)
+    spec.set("general.first_start_done", True)
+    first_run.prepare(_settings(tmp_path))
+    assert _settings(tmp_path).value("general.start_assistant") is False
+
+
+def _log(mac) -> None:
+    (mac.data / "logs").mkdir(parents=True)
+    (mac.data / "logs" / "assistant.log").touch()
+
+
+@pytest.mark.parametrize("content", ["{damaged", '["not an object"]', '{"values": []}'])
+def test_after_a_damaged_file_the_assistant_stays_off(tmp_path, mac, content):
+    """What the person had chosen is not known any more: nobody turns the assistant on in their place."""
+    _log(mac)
+    (tmp_path / "settings.json").write_text(content, encoding="utf-8")
+    first_run.prepare(_settings(tmp_path))
+    spec = _settings(tmp_path)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is False
+    spec.set("general.first_start_done", True)
+    first_run.prepare(spec := _settings(tmp_path))
+    assert spec.value("general.start_assistant") is False and _saved(tmp_path) == {"general.first_start_done": True, **MARK}
+
+
+def test_also_if_another_process_found_the_damaged_file(tmp_path, mac):
+    """The reader or the interface set it aside while Grillo was open: at the next start the file is a new one."""
+    _log(mac)
+    (tmp_path / "settings.json").write_text("{damaged", encoding="utf-8")
+    _settings(tmp_path)
+    _settings(tmp_path).set("general.first_start_done", True)   # a third one, which did not see the damage
+    spec = _settings(tmp_path)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is False
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_a_file_that_does_not_open_now_is_left_for_the_next_start(tmp_path, mac, monkeypatch, busy, platform):
+    """Neither the mark nor the installer's choices replace it: both wait, and then apply."""
+    monkeypatch.setattr(sys, "platform", platform)
+    _everything(mac)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    (tmp_path / "Grillo").mkdir()
+    choices = _choices(tmp_path / "Grillo", True)
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"values": {"reader.rate": 3}}), encoding="utf-8")
+    busy(f)
+    spec = _settings(tmp_path)
+    assert first_run.prepare(spec) is False
+    busy(None)
+    assert _saved(tmp_path) == {"reader.rate": 3} and choices.exists()
+    assert first_run.prepare(_settings(tmp_path)) is (platform == "win32")
+    assert _saved(tmp_path)["reader.rate"] == 3 and _saved(tmp_path)["general.old_defaults_kept"] is True
+
+
+def test_an_old_damaged_copy_does_not_count_for_who_set_grillo_up_again(tmp_path, mac):
+    (tmp_path / "settings.json.damaged-20260101-101010").write_text("{damaged", encoding="utf-8")
+    spec = _settings(tmp_path, user={"general.first_start_done": True})
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is True
+
+
+@pytest.mark.parametrize("origin", ["utente", "criteri", "bloccata"])
+def test_on_the_mac_a_choice_or_a_policy_is_not_touched(tmp_path, mac, origin):
+    off, done = {"general.start_assistant": False}, {"general.first_start_done": True}
+    if origin == "utente":
+        spec = _settings(tmp_path, user={**done, **off})
+    else:
+        spec = _settings(tmp_path, user=done, policies={"defaults" if origin == "criteri" else "locked": off})
+    first_run.prepare(spec)
+    assert (spec.value("general.start_assistant"), spec.origin("general.start_assistant")) == (False, origin)
+
+
+def test_the_choices_of_the_installer_only_on_windows(tmp_path, mac, monkeypatch):
+    _everything(mac)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     (tmp_path / "Grillo").mkdir()
     f = _choices(tmp_path / "Grillo", True)
     spec = _settings(tmp_path)
-    monkeypatch.setattr(sys, "platform", "darwin")
     assert first_run.prepare(spec) is False
-    assert f.exists() and _saved(tmp_path) == {}
+    assert f.exists() and _saved(tmp_path) == MARK
 
 
 def test_prepare_keeps_the_old_defaults_then_the_boxes_win(tmp_path, disk, monkeypatch):
@@ -283,14 +390,14 @@ def test_prepare_never_stops_grillo(tmp_path, disk, monkeypatch, caplog):
     assert first_run.prepare(settings.Settings(None, [], {}, FakeVault())) is False   # no user file: nothing
 
 
-def test_the_supervisor_prepares_before_reading_the_settings(monkeypatch):
+def test_the_supervisor_prepares_before_reading_the_settings(tmp_path, monkeypatch):
     """prepare() runs before the Supervisor reads which processes to start; its answer is kept for the downloads."""
     from grillo import supervisor
 
     order = []
 
     class FakeSupervisor:
-        def __init__(self, download_asked=False):
+        def __init__(self, download_asked=False, permissions_missing=None):
             order.append(("supervisor", download_asked))
 
         def run(self):
@@ -300,6 +407,8 @@ def test_the_supervisor_prepares_before_reading_the_settings(monkeypatch):
     monkeypatch.setattr(supervisor.ctypes, "WinDLL", lambda *a, **kw: kernel32, raising=False)
     monkeypatch.setattr(supervisor.ctypes, "get_last_error", lambda: 0, raising=False)
     monkeypatch.setattr(supervisor, "_mutex", None)
+    monkeypatch.setenv("APPDATA", str(tmp_path))   # on the Mac the lock is a file there
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda reader=False: None)   # no real permission asked
     monkeypatch.setattr(supervisor, "Supervisor", FakeSupervisor)
     monkeypatch.setattr(supervisor.first_run, "prepare",
                         lambda spec: order.append(("prepare", spec is settings.SETTINGS)) or True)

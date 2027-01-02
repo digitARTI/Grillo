@@ -24,7 +24,7 @@ from typing import Callable
 import numpy as np
 
 from .channel import ENVIRONMENT, JUMP, STUCK_AFTER, Link
-from . import elevation
+from . import elevation, private_env
 from .settings import read
 
 log = logging.getLogger("grillo.core")
@@ -33,11 +33,11 @@ EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervi
 VOICE_EVERY = 0.05  # how often the voice watcher asks whether the voice plays (seconds)
 
 
-def channel_key_present(environ=os.environ) -> bool:
+def channel_key_present(environ=None) -> bool:
     """Whether the supervisor's channel key arrived (GRILLO_CHANNEL, "address|key"): from the environment, or through
     the uiAccess launcher from the start file (core_launch.apply_start_file). Without it the core would wait for
     nothing: it says so in the log and stops, and the supervisor falls back."""
-    if "|" in environ.get(ENVIRONMENT, ""):
+    if "|" in (private_env.everything() if environ is None else environ).get(ENVIRONMENT, ""):
         return True
     log.error("No channel key (%s) from the supervisor: the core stops", ENVIRONMENT)
     return False
@@ -97,6 +97,10 @@ class Core:
             guard = self.session.guard
             msg["guardiano"] = guard.pid if guard is not None else 0
         self.col.send(msg)
+
+    def greeted(self) -> None:
+        """The greeting has been said to its end, or a key has silenced it: the supervisor may open a window."""
+        self.col.send({"t": "salutato", "a": "supervisore"})
 
     def watch_voice(self, on: bool, every: float = VOICE_EVERY) -> None:
         """"ascolta_voce": while on, a thread of its own tells the assistant every change of the voice playing

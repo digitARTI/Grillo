@@ -7,7 +7,8 @@ For a window it writes: process, permissions, child windows, the element with fo
 does not record), its containers, the tree of elements and what Grillo+B would find; it does this twice, a few seconds
 apart, to see whether the application exposes the content late. The Recorder also writes the Windows events (the ones
 Grillo listens to), the UI Automation focus ones (which it does not listen to) and the announcements, saying which ones
-the reader would throw away.
+the reader would throw away. On the Mac the same, with the accessibility of macOS (mac/diagnosis.py): each system has a
+class for what is asked of it (Windows, Mac) and one for the questions to an application (Uia, Ax), with the same calls.
 
 The screen texts are masked (only the length stays), unless asked otherwise. The keyboard is not recorded.
 
@@ -22,8 +23,10 @@ import threading
 import time
 import traceback
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from ctypes import wintypes
+
+from . import platform
 
 WAIT_FIRST = 1.0    # seconds after the window change: the first reading
 WAIT_SECOND = 5.0  # seconds between the first and the second reading
@@ -91,12 +94,19 @@ CARD_NUMBERS = ("tipo", "hwnd", "pid", "abilitato", "password", "ha_valore", "so
 CARD_NAMES = ("classe", "id_auto")
 
 
+# The identifiers AppKit gives by itself. The others, on the Mac, hold what the app wants, also a phone number.
+_APPKIT_IDENTIFIER = re.compile(r"_NS:\d+")
+
+
 def element_card(d: dict) -> dict:
     """An element as the reader has it, without its texts: only simple values, for a message of the channel."""
     card = {k: mask(d[k], False) for k in CARD_TEXTS if d.get(k)}
     card.update({k: d[k] for k in CARD_NUMBERS if isinstance(d.get(k), (int, float))})
     # Only the elements that are a window of their own: of the others the reader does not know whether they are of a page.
     card.update({k: name_of(d[k], bool(d.get("hwnd"))) for k in CARD_NAMES if isinstance(d.get(k), str) and d[k]})
+    if (platform.MAC and str(d.get("classe", "")).startswith("AX") and "id_auto" in card
+            and not _APPKIT_IDENTIFIER.fullmatch(d["id_auto"])):
+        card["id_auto"] = name_of(d["id_auto"], False)
     return card
 
 
@@ -136,6 +146,15 @@ def trial(write: Write, what: str, function, texts: bool = False) -> None:
 
 class Windows:
     """The few Windows calls needed, with the declared types (needed on 64 bit)."""
+
+    SYSTEM, CHILDREN = "Windows", "Child windows"
+
+    def questions(self, events):
+        return Uia(events)
+
+    def window(self, number: int) -> int:
+        """The window of a request: on Windows its number is the same for every process."""
+        return number
 
     def __init__(self):
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -225,6 +244,20 @@ class Windows:
             if pid is not None:
                 self.kernel32.CloseHandle(h)
 
+    def about(self, pid: int) -> str:
+        return f"Started as administrator: {self.elevated(pid)}"
+
+    def visible(self, hwnd: int) -> bool:
+        return bool(self.user32.IsWindowVisible(hwnd))
+
+    def listen(self, events, write, changes: Counter, texts: bool) -> list:
+        """Hooks the events of Windows and those of UI Automation. Returns what must be kept alive."""
+        events.uia()
+        listen_winevent(self, write, changes)
+        kept: list = []
+        trial(write, "UIA focus events", lambda: kept.append(listen_focus_uia(self, events, write)), texts)
+        return kept
+
     def children(self, hwnd: int) -> list[int]:
         found: list[int] = []
         kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -307,6 +340,54 @@ def listen_focus_uia(w: Windows, events, write):
     return handler  # va tenuto in vita da chi chiama
 
 
+class Uia:
+    """The questions of the diagnosis to an application, with UI Automation."""
+
+    NO_TEXT = "no TextPattern or no cursor"
+
+    def __init__(self, events):
+        self._events = events
+
+    def focused(self):
+        # Not events.focus_now(): that one swallows the error, which here is exactly what is needed.
+        return self._events.uia().GetFocusedElementBuildCache(self._events.cache())
+
+    def describe(self, el) -> dict:
+        return self._events.describe(el)
+
+    def more(self, el, write: Write) -> None:
+        write(f"  framework: {name_of(el.GetCurrentPropertyValue(FRAMEWORK), True) or '-'}")
+
+    def line_at_cursor(self) -> tuple[str, str] | None:
+        """How the text with the focus gives the line of the cursor, and the line; None if it does not."""
+        _, here, classic = self._events._focus_text()
+        if classic:
+            return "a classic field", classic.at_cursor(self._events.LINE)
+        if here is None:
+            return None
+        zone = here.Clone()
+        zone.ExpandToEnclosingUnit(self._events.LINE)
+        return "exposed", zone.GetText(2000)
+
+    def container(self, el):
+        return self._events.walk(el, "su")
+
+    def tree(self, hwnd: int) -> Iterator[tuple[int, dict]]:
+        """(level, card) of the elements, in their order."""
+        u = self._events.uia()
+        root = u.ElementFromHandle(hwnd)
+        walker, cache = u.ControlViewWalker, self._events.cache()
+        stack = [(walker.GetFirstChildElementBuildCache(root, cache), 1)]
+        while stack:
+            el, level = stack.pop()
+            if not el:
+                continue
+            yield level, self.describe(el)
+            # First the sibling and then the child: the stack returns the child first.
+            stack.append((walker.GetNextSiblingElementBuildCache(el, cache), level))
+            stack.append((walker.GetFirstChildElementBuildCache(el, cache), level + 1))
+
+
 def element_line(d: dict, reader, texts: bool, web: bool = False) -> str:
     """An element in a row: Grillo's sentence and the data that explain why it is that one. web: in a window that shows
     web pages, where the page chooses the names of its elements."""
@@ -324,9 +405,9 @@ def web_window(w: Windows, hwnd: int) -> bool:
 
 
 def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool, web: bool) -> None:
-    # Not events.focus_now(): that one swallows the error, which here is exactly what is needed.
+    ask = w.questions(events)
     try:
-        el = events.uia().GetFocusedElementBuildCache(events.cache())
+        el = ask.focused()
     except Exception as e:
         write(f"Focus: ERROR, Grillo would stay mute: {error_text(e, texts)}")
         return
@@ -335,37 +416,27 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool, web: b
         return
     from .app_modules import WRITABLE  # here: the supervisor, which reads this file, does not need it
 
-    d = events.describe(el)
+    d = ask.describe(el)
     write("Focus: " + element_line(d, reader, texts, web))
-    trial(write, "focus framework",
-          lambda: write(f"  framework: {name_of(el.GetCurrentPropertyValue(FRAMEWORK), True) or '-'}"))
+    trial(write, "focus framework", lambda: ask.more(el, write))
     writable = d.get("tipo") in WRITABLE
     write(f"  Grillo considers it a text to read with the arrows: {'yes' if writable else 'NO'}")
 
-    def text() -> None:
-        _, here, classic = events._focus_text()
-        if classic:
-            write(f"  text at the cursor: a classic field, line «{mask(classic.at_cursor(events.LINE), texts)}»")
-            return
-        if here is None:
-            write("  text at the cursor: NOT exposed (no TextPattern or no cursor): arrows mute")
-            return
-        zone = here.Clone()
-        zone.ExpandToEnclosingUnit(events.LINE)
-        write(f"  text at the cursor: exposed, line «{mask(zone.GetText(2000), texts)}»")
-
     try:
-        text()
+        if line := ask.line_at_cursor():
+            write(f"  text at the cursor: {line[0]}, line «{mask(line[1], texts)}»")
+        else:
+            write(f"  text at the cursor: NOT exposed ({ask.NO_TEXT}): arrows mute")
     except Exception as e:
         write(f"  text at the cursor: ERROR, arrows mute: {error_text(e, texts)}")
 
     def containers() -> None:
         here, chain = el, []
         for _ in range(15):
-            here = events.walk(here, "su")
+            here = ask.container(here)
             if here is None:
                 break
-            chain.append(element_line(events.describe(here), reader, texts, web))
+            chain.append(element_line(ask.describe(here), reader, texts, web))
         write(f"  containers, from the nearest ({len(chain)}):")
         for c in chain:
             write("    " + c)
@@ -375,25 +446,16 @@ def diagnose_focus(w: Windows, events, reader, write: Write, texts: bool, web: b
 
 def diagnose_tree(w: Windows, events, reader, write: Write, hwnd: int, texts: bool, whole: bool, web: bool) -> int:
     """Walks the tree of the window's elements. Returns how many it found."""
-    u = events.uia()
-    root = u.ElementFromHandle(hwnd)
-    walker, cache = u.ControlViewWalker, events.cache()
+    elements = w.questions(events).tree(hwnd)
     types, processes, amount, end = Counter(), Counter(), 0, time.monotonic() + TREE_TIME
-    stack = [(walker.GetFirstChildElementBuildCache(root, cache), 1)]
-    while stack and amount < TREE_MAX and time.monotonic() < end:
-        el, level = stack.pop()
-        if not el:
-            continue
-        d = events.describe(el)
+    while amount < TREE_MAX and time.monotonic() < end and (found := next(elements, None)):
+        level, d = found
         amount += 1
         types[d.get("tipo")] += 1
         processes[d.get("pid")] += 1
         if whole:
             write("  " * min(level, 20) + element_line(d, reader, texts, web))
-        # First the sibling and then the child: the stack returns the child first.
-        stack.append((walker.GetNextSiblingElementBuildCache(el, cache), level))
-        stack.append((walker.GetFirstChildElementBuildCache(el, cache), level + 1))
-    interrupted = " (stopped: there are more)" if any(el for el, _ in stack) else ""
+    interrupted = " (stopped: there are more)" if next(elements, None) else ""
     write(f"Tree: {amount} elements{interrupted}; by type {dict(types)}; by process "
            + str({f"{w.program(p)} ({p})": n for p, n in processes.items() if p}))
     return amount
@@ -420,12 +482,12 @@ def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: in
     write("=" * 70)
     write(f"WINDOW: {w.program(pid)} (process {pid}), class {name_of(w.class_name(hwnd), True)}, title «{mask(w.title(hwnd), texts)}»")
     trial(write, "version", lambda: write(f"Program version: version {w.version(pid)}"), texts)
-    write(f"Started as administrator: {w.elevated(pid)}")
+    write(w.about(pid))
 
     def children() -> None:
-        groups = Counter((w.class_name(f), w.program(w.pid(f)), w.pid(f), bool(w.user32.IsWindowVisible(f)))
+        groups = Counter((w.class_name(f), w.program(w.pid(f)), w.pid(f), w.visible(f))
                          for f in w.children(hwnd))
-        write(f"Child windows ({sum(groups.values())}):")
+        write(f"{w.CHILDREN} ({sum(groups.values())}):")
         for (class_name, program, p, visible), n in groups.items():
             write(f"    {n} x {name_of(class_name, True)}, {program} ({p}){'' if visible else ', hidden'}")
 
@@ -452,7 +514,12 @@ def diagnose_window(w: Windows, events, reader, few: int, write: Write, hwnd: in
 
 
 def load():
-    """Windows and the parts of Grillo that the diagnosis uses: (w, events, reader, few)."""
+    """The system and the parts of Grillo that the diagnosis uses: (w, events, reader, few)."""
+    if platform.MAC:
+        from . import reader, understand
+        from .mac import diagnosis, events
+
+        return diagnosis.Mac(), events, reader, understand.TOO_FEW
     from . import events  # first: sets multithreaded COM, as in the reader
     from . import reader, understand
 
@@ -463,20 +530,18 @@ def load():
 
 
 def photograph(write: Write, hwnd: int, texts: bool = False) -> None:
-    """One window (0: the one in front), as it is now. It may wait for an application that does not answer: whoever calls has a deadline."""
+    """One window (0: the one in front), as it is now; on the Mac hwnd is the process of its app (Mac.window). It may wait
+    for an application that does not answer: whoever calls has a deadline."""
     w, events, reader, few = load()
-    diagnose_window(w, events, reader, few, write, hwnd or w.in_front(), texts, stay=False)
+    diagnose_window(w, events, reader, few, write, w.window(hwnd) or w.in_front(), texts, stay=False)
 
 
 def listen(w: Windows, events, write: Write, changes: Counter, texts: bool) -> list:
-    """Hooks the events of Windows, those of UI Automation and the announcements. Returns what must be kept alive."""
-    events.uia()
-    listen_winevent(w, write, changes)
-    kept: list = []
-    trial(write, "UIA focus events", lambda: kept.append(listen_focus_uia(w, events, write)), texts)
+    """Hooks the events of the system and the announcements. Returns what must be kept alive."""
+    kept = w.listen(events, write, changes, texts)
 
     def announcement(text: str, pid: int, t: float) -> None:
-        write(f"[announcement] «{mask(text, texts)}» from {w.program(pid) if pid else 'Windows'}: "
+        write(f"[announcement] «{mask(text, texts)}» from {w.program(pid) if pid else w.SYSTEM}: "
               f"{announcement_outcome(pid, w.pid(w.in_front()))}")
 
     announcements = events.Announcements(announcement)
@@ -487,7 +552,8 @@ def listen(w: Windows, events, write: Write, changes: Counter, texts: bool) -> l
 class Recorder:
     """Every window visited and the events, until it is told to stop.
 
-    first: a window to read at once, even if it is not in front any more. skip: one of no interest (the Terminal).
+    first: a window to read at once, even if it is not in front any more (on the Mac the process of its app). skip:
+    one of no interest (the Terminal).
     on_window: called after each window. finish: seconds given at the end to the window being read."""
 
     def __init__(self, write: Write, texts: bool = False, first: int = 0, skip: int = 0,
@@ -522,7 +588,7 @@ class Recorder:
     def _windows(self, stop: threading.Event) -> None:
         w, events, reader, few = self._tools
         done: set[int] = set()
-        hwnd, stay = self._first, False
+        hwnd, stay = w.window(self._first), False
         while not stop.is_set():
             hwnd = hwnd or w.in_front()
             if hwnd and hwnd != self._skip and hwnd not in done:

@@ -3,7 +3,8 @@
 """The channel between Grillo's processes (phase 2 of the single-application plan).
 
 The supervisor opens a named pipe (a Unix socket on the Mac) for the session and the children (core, assistant, interface) connect with
-the random key the supervisor passes them in the environment (GRILLO_CHANNEL).
+the random key the supervisor passes them in the environment (GRILLO_CHANNEL; on the Mac through a pipe, see
+private_env.py).
 Authentication goes both ways (multiprocessing.connection): a program without the key
 can neither talk to Grillo nor pose as the supervisor.
 
@@ -34,6 +35,8 @@ import time
 from multiprocessing.connection import Client, Listener
 from typing import Callable
 
+from . import private_env
+
 log = logging.getLogger("grillo.channel")
 
 VERSION = 1
@@ -49,7 +52,7 @@ _started_by_supervisor = False  # known also after Link has removed the key from
 
 def present() -> bool:
     """This process was started by the supervisor."""
-    return _started_by_supervisor or bool(os.environ.get(ENVIRONMENT))
+    return _started_by_supervisor or bool(private_env.everything().get(ENVIRONMENT))
 
 
 def address_family(address: str) -> str:
@@ -250,7 +253,8 @@ class Link:
                  on_closed: Callable[[], None] | None = None):
         global _started_by_supervisor
         # Out of the environment: the programs started from here must not receive it.
-        address, key = os.environ.pop(ENVIRONMENT).split("|")
+        given = private_env.values.pop(ENVIRONMENT, "")
+        address, key = (os.environ.pop(ENVIRONMENT, "") or given).split("|")
         _started_by_supervisor = True
         self.who = who
         self.on_message, self.on_closed = on_message, on_closed

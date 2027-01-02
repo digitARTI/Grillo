@@ -283,6 +283,14 @@ def app(pid: int):
     return el
 
 
+def hurry(el, seconds: float) -> None:
+    """From now on the app has only `seconds` to answer the questions about this element (Python object)."""
+    try:
+        AS.AXUIElementSetMessagingTimeout(el, seconds)
+    except Exception:
+        unexpected.note()
+
+
 # --- windows ------------------------------------------------------------------------
 
 def number(pid: int, window) -> int:

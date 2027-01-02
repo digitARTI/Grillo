@@ -19,7 +19,17 @@ TEXTS = ("Luisa", "segreto", "Saldo", "aiutino", "Etichetta")
 
 
 class FakeWindows:
-    user32 = SimpleNamespace(IsWindowVisible=lambda h: True)
+    SYSTEM, CHILDREN = diagnosis.Windows.SYSTEM, diagnosis.Windows.CHILDREN
+    questions = diagnosis.Uia
+
+    def visible(self, hwnd):
+        return True
+
+    def window(self, number):
+        return number
+
+    def about(self, pid):
+        return f"Started as administrator: {self.elevated(pid)}"
 
     def __init__(self, front=5):
         self.front = front

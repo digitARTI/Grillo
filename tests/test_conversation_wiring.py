@@ -138,7 +138,7 @@ class FakeOverlay:
     def sound(self, name):
         self.sounds.append(name)
 
-    def confirm(self, what, seconds=30, n=0):
+    def confirm(self, what, seconds=30, n=0, aloud=""):
         self.confirms.append(what)
         self.asked = n
 
@@ -812,3 +812,52 @@ def test_a_microphone_that_gives_only_zeros_is_told(grillo, language):
     assert msg in g.overlay.said() and g.conversation.is_open
     if language == "it":
         assert msg == "Dal microfono non arriva nessun suono: controlla che sia acceso e che Grillo possa usarlo."
+
+
+@pytest.fixture
+def heard_whole(whole):
+    """A question whose yes counts only once it has been read: the core is there."""
+    whole.overlay.core_reads = lambda: True
+    whole.overlay.shown_again = []
+    whole.overlay.confirm_read = lambda what, seconds: whole.overlay.shown_again.append(what)
+    return whole
+
+
+def _asking_aloud(g):
+    out = []
+    t = threading.Thread(target=lambda: out.append(g._confirm("Esegui: a > b", "Esegui: a maggiore b")), daemon=True)
+    t.start()
+    assert until(lambda: g.overlay.confirms and g._awaiting_confirm)
+    return out, t
+
+
+@pytest.mark.parametrize("src", ["nucleo", "overlay"])
+def test_a_yes_before_the_question_was_read_does_not_count(heard_whole, src):
+    g = heard_whole
+    out, t = _asking_aloud(g)
+    g.handle({"t": "confirm", "v": True, "src": src, "n": g.overlay.asked})
+    time.sleep(0.3)
+    assert out == [] and g.overlay.shown_again == ["Esegui: a > b"]
+    g.handle({"t": "conferma_letta", "n": g.overlay.asked, "ancora": True})   # read from the start: not yet
+    g.handle({"t": "confirm", "v": True, "src": src, "n": g.overlay.asked})
+    time.sleep(0.3)
+    assert out == []
+    g.handle({"t": "conferma_letta", "n": g.overlay.asked})
+    g.handle({"t": "confirm", "v": True, "src": src, "n": g.overlay.asked})
+    t.join(2)
+    assert out == [True]
+
+
+def test_a_no_counts_before_the_question_was_read(heard_whole):
+    out, t = _asking_aloud(heard_whole)
+    heard_whole.handle({"t": "confirm", "v": False, "src": "nucleo", "n": heard_whole.overlay.asked})
+    t.join(2)
+    assert out == [False]
+
+
+def test_without_a_core_the_yes_of_the_screen_counts(heard_whole):
+    heard_whole.overlay.core_reads = lambda: False
+    out, t = _asking_aloud(heard_whole)
+    heard_whole.handle({"t": "confirm", "v": True, "src": "overlay", "n": heard_whole.overlay.asked})
+    t.join(2)
+    assert out == [True]
