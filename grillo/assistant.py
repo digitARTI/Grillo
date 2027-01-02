@@ -37,7 +37,7 @@ def suggestion() -> str:
 
 
 def without_whisper() -> str:
-    """What the assistant answers while Whisper is missing (Windows). Read when asked: the download may have been
+    """What the assistant answers while Whisper is missing. Read when asked: the download may have been
     asked for after the assistant started."""
     from . import model_fetch
 

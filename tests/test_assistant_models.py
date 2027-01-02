@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The assistant finds its models in the install or in the user's data (model_files.find), and on Windows never
+"""The assistant finds its models in the install or in the user's data (model_files.find), and never
 downloads Whisper small or Kokoro by itself: only the supervisor does, when the person asked (model_fetch.py)."""
 
 import dataclasses
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from grillo import install_mode, local_decider, model_fetch, model_files, route
+from grillo import install_mode, local_decider, model_fetch, route
 from grillo.i18n import _
 from grillo.model_files import GROUPS
 from grillo.model_urls import KOKORO_MODEL, KOKORO_VOICES
@@ -100,7 +100,6 @@ def test_models_are_found_in_either_folder(folders, monkeypatch, no_network, whi
     assert route.folder() == modelli / "classificatore" / "multilingual-e5-small"
     assert local_decider.folder() == modelli / "decisore"
     assert local_decider.available()
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     stt = _stt(monkeypatch)
     assert not stt.whisper_missing()
     stt.Transcriber()
@@ -122,9 +121,8 @@ def test_without_the_classifier_and_the_decider_the_install_folder_is_named(fold
     assert route._classifier is None
 
 
-def test_on_windows_kokoro_and_whisper_small_never_download_by_themselves(folders, monkeypatch, no_network, whisper,
+def test_kokoro_and_whisper_small_never_download_by_themselves(folders, monkeypatch, no_network, whisper,
                                                                           kokoro):
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     stt = _stt(monkeypatch)
     assert stt.whisper_missing()
     with pytest.raises(stt.WhisperMissing):
@@ -141,30 +139,12 @@ def test_on_windows_kokoro_and_whisper_small_never_download_by_themselves(folder
 
 
 def test_another_whisper_still_downloads(folders, monkeypatch, whisper):
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     _fill(folders.data, "whisper")   # the small one is there, but the person chose another
     stt = _stt(monkeypatch, "base")
     assert not stt.whisper_missing()
     stt.Transcriber()
     assert whisper == [("base", {"device": "cpu", "compute_type": "int8", "download_root": str(stt.CONFIG.whisper_dir),
                                  "local_files_only": False})]
-
-
-def test_on_the_mac_whisper_small_and_kokoro_still_download(folders, monkeypatch, whisper, kokoro):
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: False)
-    stt = _stt(monkeypatch)
-    assert not stt.whisper_missing()
-    stt.Transcriber()
-    assert whisper[0][0] == "small" and whisper[0][1]["local_files_only"] is False
-    tts = _import("tts")
-    fetched = []
-
-    def urlretrieve(url, path):
-        fetched.append(url)
-        open(path, "wb").close()
-    monkeypatch.setattr(tts.urllib.request, "urlretrieve", urlretrieve)
-    assert _speaker(tts, monkeypatch)._kokoro is not None
-    assert len(fetched) == 2 and (folders.root / "kokoro" / KOKORO_MODEL).exists()
 
 
 class _Link:
@@ -182,7 +162,6 @@ class _Link:
 
 def test_without_whisper_the_assistant_says_why(folders, monkeypatch):
     assistant = pytest.importorskip("grillo.assistant")
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     stt = _stt(monkeypatch)
     monkeypatch.setattr(assistant, "Link", _Link)
     _Link.made.clear()
@@ -220,7 +199,6 @@ def test_without_whisper_the_assistant_says_why(folders, monkeypatch):
 
 
 def test_without_kokoro_the_reader_voice_answers(folders, monkeypatch, no_network, kokoro):
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     tts = _import("tts")
     output = SimpleNamespace(texts=[], played=[], display=lambda text: None,
                              silence=lambda: None)

@@ -24,13 +24,12 @@ _SNAPSHOT = Path(model_files.GROUPS["whisper"][0].path).parent   # under modelli
 
 
 class WhisperMissing(RuntimeError):
-    """Windows: Whisper small is not on the disk yet; the supervisor downloads it when the person asks."""
+    """Whisper small is not on the disk yet; the supervisor downloads it when the person asks."""
 
 
 def whisper_missing() -> bool:
-    """The assistant cannot listen until a download brings Whisper (Windows, Whisper small)."""
-    return (model_files.downloaded_on_request() and CONFIG.whisper_model == SMALL
-            and model_files.find("whisper") is None)
+    """The assistant cannot listen until a download brings Whisper small."""
+    return CONFIG.whisper_model == SMALL and model_files.find("whisper") is None
 
 
 def open_input(callback, finished_callback=None) -> tuple[sd.InputStream, int]:
@@ -112,7 +111,7 @@ class Transcriber:
             # from the internet.
             model = str(found / _SNAPSHOT)
             folder, have = found / "whisper", True
-        elif model == SMALL and model_files.downloaded_on_request():
+        elif model == SMALL:
             raise WhisperMissing(f"Whisper {SMALL} is missing in {', '.join(map(str, model_files.folders()))}")
         else:
             # If it is already there (for example in the package for colleagues) it asks nothing from the internet:

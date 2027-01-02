@@ -145,3 +145,55 @@ def test_apple_row_shown_without_piper_voices_is_saved_when_left_selected(guide,
     w.accept()
     assert settings_tmp.value("reader.engine") == "apple"
     assert settings_tmp.value("reader.voice_apple") == APPLE[0]["id"]
+
+
+@pytest.fixture
+def downloads(monkeypatch):
+    """The models that are missing, and what the guide sends to the supervisor when it ends."""
+    from grillo import model_fetch
+
+    lacking = {"whisper", "kokoro"}
+    monkeypatch.setattr(model_fetch, "missing", lambda items: [i for i in items if i in lacking])
+    return lacking
+
+
+def _finish(w, monkeypatch):
+    sent = []
+    monkeypatch.setattr(w.ui, "send", lambda to, message: sent.append((to, message["t"])))
+    w.accept()
+    return sent
+
+
+def test_the_first_guide_asks_for_the_models_of_the_assistant(guide, settings_tmp, monkeypatch, downloads):
+    """On the Mac the assistant is on from the start: leaving the box ticked is the request, and it says how much."""
+    from grillo import model_fetch
+    from grillo.i18n import _
+
+    w = guide()
+    mb = model_fetch.megabytes(["whisper", "kokoro"])
+    assert w.assistant.isChecked()
+    assert w.assistant.text() == _("Use the &assistant too (it downloads about {mb} megabytes)").format(mb=mb)
+    assert _finish(w, monkeypatch) == [("supervisore", "scarica_modelli")]
+
+
+def test_no_models_asked_with_the_box_cleared(guide, settings_tmp, monkeypatch, downloads):
+    w = guide()
+    w.assistant.setChecked(False)
+    assert _finish(w, monkeypatch) == []
+
+
+def test_the_guide_opened_again_asks_for_nothing(guide, settings_tmp, monkeypatch, downloads):
+    from grillo.i18n import _
+
+    settings_tmp.set("general.first_start_done", True)
+    w = guide()
+    assert w.assistant.text() == _("Use the &assistant too")
+    assert _finish(w, monkeypatch) == []
+
+
+def test_with_the_models_there_the_guide_says_no_megabytes(guide, settings_tmp, monkeypatch, downloads):
+    from grillo.i18n import _
+
+    downloads.clear()
+    w = guide()
+    assert w.assistant.text() == _("Use the &assistant too") and _finish(w, monkeypatch) == []

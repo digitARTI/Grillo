@@ -139,6 +139,10 @@ leave the Mac silent.
   the microphone. Grillo + N, "Guided setup", opens it again.
 - **The voice**: Piper, if its voice is on the disk, or one of the **Apple voices** of Grillo's language (Alice,
   Federica, Luca…). It is chosen in the guide or in the settings, Reader voice.
+- **Voices and models**: Grillo downloads what your settings need only when you ask, as on Windows: at the end of the
+  first guide if the assistant's box stays ticked, after a change in the settings that needs it (it says how many
+  megabytes first), or with «Download the missing models…» in the Grillo menu. It works in the background and says when
+  it is ready. The details are in [assistant.md](assistant.md#the-assistants-models).
 - `python -m grillo --settings` opens the settings: in the Grillo that is running, or alone if Grillo is closed.
 - Grillo + N opens the Grillo menu, Grillo + 1 the window with the commands, Grillo + U says that on the Mac Grillo is
   updated from its source code.

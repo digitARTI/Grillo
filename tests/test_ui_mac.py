@@ -16,7 +16,7 @@ def test_menu_has_no_update_items_on_mac():
     from grillo import ui
 
     keys = {k for k, __ in ui.MENU_ITEMS}
-    assert not keys & {"aggiorna", "indietro", "modelli"}
+    assert not keys & {"aggiorna", "indietro"} and "modelli" in keys
     assert {"impostazioni", "esci"} <= keys
 
 

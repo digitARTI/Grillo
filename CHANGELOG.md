@@ -3,6 +3,14 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- macOS: voices and models are downloaded as on Windows. «Download the missing models…» is in the Grillo menu, a change in
+  the settings that needs a download says how many megabytes and asks first, and with Piper the voice of the other
+  language can be downloaded too. The assistant no longer downloads Whisper and Kokoro by itself without asking: the first
+  guide says how much it needs. Every file is checked. What you already downloaded is used as it is; if something else is
+  missing, such as the decider or the classifier of the commands, Grillo says so when it starts.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

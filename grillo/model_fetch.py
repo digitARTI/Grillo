@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""The assistant's models and the Piper voices the user asked for, downloaded in the background (Windows only).
+r"""The assistant's models and the Piper voices the user asked for, downloaded in the background.
 
 The items: "whisper", "decisore", "classificatore", "kokoro" (model_files.GROUPS) and "piper:<voice>" (a voice of the
 catalog). wanted() says which ones the settings use, missing() which of them are not on the disk.
 
-Nothing is downloaded unless asked: by the installer (first_run.prepare) or by a change of the settings, which the
+Nothing is downloaded unless asked: by the installer (first_run.prepare), by the first-run guide on the Mac, or by a change of the settings, which the
 window confirms with the megabytes before writing it. The request is remembered in <data>\modelli\richiesta.json
 (install_mode.data_dir(): each account has its own) until every item is there, so it goes on at the next start.
 The groups go into <data>\modelli, never into the install folder; a Piper voice goes where the reader loads it
@@ -94,9 +94,8 @@ def reader_voice(read: Callable[[str], Any], default_voice: str) -> list[str]:
 
 
 def other_voices(read: Callable[[str], Any], default_voice: str) -> list[str]:
-    """The catalog's voice of the other language, for the pages in it, unless it is the reader's own (on the Mac
-    nothing downloads voices)."""
-    if sys.platform != "win32" or read("reader.engine") != "piper" or not read("reader.voice_by_language") \
+    """The catalog's voice of the other language, for the pages in it, unless it is the reader's own."""
+    if read("reader.engine") != "piper" or not read("reader.voice_by_language") \
             or not read("reader.voice_by_language_download"):
         return []
     items = [PIPER + voices[0]["nome"] for language, voices in PIPER_CATALOG.items() if language != current_language()]
@@ -293,7 +292,10 @@ class Fetcher:
 
     def loop(self) -> None:
         threading.Thread(target=self._when_closing, name="modelli-chiusura", daemon=True).start()
-        self.tell_what_is_missing()
+        # On the Mac the assistant is on from the start, and the first-run guide asks for its models: before it is done
+        # the sentence would only talk over it.
+        if sys.platform == "win32" or self.read("general.first_start_done"):
+            self.tell_what_is_missing()
         while not self.stopped.is_set():
             self._wake.clear()
             pause, item, announce = self._next()
