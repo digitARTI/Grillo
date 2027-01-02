@@ -13,12 +13,14 @@ empties even if nobody looks any more. No text goes in the logs.
 
 import threading
 import time
+import unicodedata
 
 LIMIT = 0.5      # seconds in which a letter must appear
 MASKS = "*\u2022\u25cf"     # what a program writes in the place of each letter of a password
 STILL = 0.03     # seconds after which a text that is not the awaited one is not a redraw half way
 CONTEXT = 60     # characters before the cursor that must stay the same
 MOST = 4000      # characters after them read at once, at most
+_RETURNS = 20    # kept for the next look, at most
 _STATES = 1.0    # seconds of earlier looks kept: the key can be heard after its letter has been seen
 
 LETTER, DELETE, RETURN = "letter", "delete", "return"
@@ -29,6 +31,12 @@ Event = tuple[str, str, float]
 
 def _low(c: str) -> bool:
     return "\udc00" <= c <= "\udfff"     # the second half of a character of two units
+
+
+def _with_accent(shown: str, typed: str) -> bool:
+    """True if shown is the letter typed with an accent: after the key of an accent alone, Windows gives the letter."""
+    apart = unicodedata.normalize("NFD", shown)
+    return len(apart) > 1 and apart[0] == typed
 
 
 class Echo:
@@ -45,6 +53,7 @@ class Echo:
         self._base: tuple[int, str] | None = None     # (where it starts, the text up to the cursor) before them
         self._states: list[tuple[float, int, str]] = []   # the same, when it was seen
         self._other: tuple[int, float] | None = None  # a text that is not the awaited one: its hash, and since when
+        self._ended: list[Event] = []                 # the Returns that nobody has looked for in time
         self._timer: threading.Timer | None = None
 
     @property
@@ -70,7 +79,7 @@ class Echo:
     def forget(self) -> None:
         """Another terminal, or one that cannot be read."""
         with self._lock:
-            self._waiting, self._base, self._states, self._other = [], None, [], None
+            self._waiting, self._base, self._states, self._other, self._ended = [], None, [], None, []
 
     def _arm(self) -> None:
         if self._timer is None:
@@ -82,9 +91,11 @@ class Echo:
         now = time.perf_counter()
         with self._lock:
             self._timer = None
-            # A Return is no secret: it waits to be told by look.
-            self._waiting = [w for w in self._waiting if w[0] == RETURN or now - w[2] < LIMIT]
-            if any(w[0] != RETURN for w in self._waiting):
+            old = [w for w in self._waiting if now - w[2] >= LIMIT]
+            self._waiting = [w for w in self._waiting if now - w[2] < LIMIT]
+            # A Return is no secret: the next look tells it. It does not wait, or who looks would never rest.
+            self._ended = (self._ended + self._ends(old))[-_RETURNS:]
+            if self._waiting:
                 self._arm()
 
     # --- the screen -------------------------------------------------------------------------------
@@ -99,7 +110,7 @@ class Echo:
     def look(self, begin: int, text: str, now: float) -> list[Event]:
         """text: from begin (see start) to the cursor; now: when it had been read."""
         with self._lock:
-            out = []
+            out, self._ended = self._ended, []
             while self._waiting and now - self._waiting[0][2] >= LIMIT:
                 out += self._ends(self._waiting[:1])
                 del self._waiting[0]
@@ -127,6 +138,8 @@ class Echo:
                 self._other = None
                 return []
             n, events = self._appeared(self._base[1], text)
+            if not n:
+                n, events = self._accented(self._base[1], text)
             if not n and self._masks:
                 n, events = self._masked(self._base[1], text)
             if n:
@@ -137,8 +150,8 @@ class Echo:
         seen = hash((begin, text))
         if self._other is None or self._other[0] != seen:
             self._other = seen, now
-            if self._base is not None and self._base[0] == begin:
-                return []     # perhaps a redraw half way: looked at again
+            if self._base is not None:
+                return []     # perhaps a redraw half way, even from before where the text began: looked at again
         elif now - self._other[1] < STILL:
             return []
         # Something else is there. In doubt, silence.
@@ -189,6 +202,15 @@ class Echo:
         if any(kind != LETTER for kind, _c, _t in typed):
             return 0, []
         return n, [(LETTER, new[0], t) for _k, _c, t in typed]
+
+    def _accented(self, before: str, text: str) -> tuple[int, list[Event]]:
+        """As _appeared, when a letter has come with an accent that its key did not tell: what is there is told."""
+        new = text[len(before):]
+        typed = self._waiting[:len(new)]
+        if not new or not text.startswith(before) or len(typed) < len(new) or any(
+                kind != LETTER or shown != c and not _with_accent(shown, c) for shown, (kind, c, _t) in zip(new, typed)):
+            return 0, []
+        return len(new), [(LETTER, shown, t) for shown, (_k, _c, t) in zip(new, typed)]
 
     def _events(self, n: int, there: set[int], gone: dict[int, str]) -> list[Event]:
         out = []
