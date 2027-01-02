@@ -62,3 +62,14 @@ def test_without_a_search_there_is_nothing_to_hand_over(r):
     _switch(r)
     _switch(r)
     assert "search" not in r.log and "left" not in r.log
+
+
+def test_if_voiceover_does_not_stop_the_display_is_looked_for_all_the_same(r, monkeypatch):
+    _switch(r)
+
+    def broken(on):
+        raise OSError
+    monkeypatch.setattr(safety, "voiceover", broken)
+    r.log.clear()
+    _switch(r)
+    assert r.log == ["search"] and not r.with_voiceover

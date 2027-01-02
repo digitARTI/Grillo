@@ -2835,6 +2835,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.voice.say(_("Grillo speaks again."), force=True)
             self._verify = time.perf_counter()  # the focus may have moved, and a page takes its keys back
         else:
+            self._take_bar()   # Grillo reads again: it gets the display when VoiceOver lets it go
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
 
     def help(self) -> None:
