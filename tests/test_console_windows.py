@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="serve Windows"),
+              pytest.mark.usefixtures("no_thread_left", "stop_consoles")]
 
 TERMINAL = {"nome": "Prompt dei comandi", "tipo": 50020, "classe": "TermControl", "tipo_locale": "terminale",
              "hwnd": 40, "pid": 5, "rect": (0, 0, 800, 600), "abilitato": True}

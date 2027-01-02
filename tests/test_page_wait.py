@@ -3,6 +3,7 @@
 """When «no password fields» can be believed (grillo/page_wait.py), and for how long a picture is watched after it is
 taken (grillo/passwords.py). The time is faked."""
 
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +13,7 @@ from conftest import import_or_skip
 
 page_wait = import_or_skip("grillo.page_wait")
 passwords = import_or_skip("grillo.passwords")
+REAL = time.sleep, time.monotonic
 A, B = (10, 10, 40, 20), (10, 60, 40, 70)
 
 
@@ -23,9 +25,12 @@ def clock(monkeypatch):
         def sleep(self, seconds):
             self.now += seconds
 
+        def monotonic(self):
+            return self.now
+
     c = Clock()
-    monkeypatch.setattr(page_wait.time, "monotonic", lambda: c.now)
-    monkeypatch.setattr(page_wait.time, "sleep", c.sleep)
+    for module in (page_wait, passwords):   # their name `time`, not the functions of the time of everyone
+        monkeypatch.setattr(module, "time", c)
     monkeypatch.setattr(page_wait, "_settled", {})
     return c
 
@@ -41,6 +46,13 @@ def ask(look, browser=True, title="Posta", **more):
         return page_wait.fields(1, look, lambda: title, browser, **more)
     except page_wait.Incomplete:
         return "no picture"
+
+
+def test_only_the_modules_tried_here_have_the_fake_time(clock):
+    """Faked for the whole process, the threads of other tests would move this clock, and never sleep."""
+    assert time.sleep is REAL[0] and time.monotonic is REAL[1]
+    page_wait.time.sleep(5)
+    assert clock.now == passwords.time.monotonic() == 5
 
 
 def test_a_program_that_shows_no_pages_is_believed_at_once(clock):

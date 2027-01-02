@@ -217,6 +217,12 @@ def test_windows_says_the_program_and_its_version():
 def test_a_real_window_is_photographed(monkeypatch):
     import ctypes
 
+    from grillo import events
+
+    # diagnosis.load() adds the framework to what the process asks: after this test the others find all as before.
+    monkeypatch.setattr(events, "PROPERTIES", dict(events.PROPERTIES))
+    monkeypatch.setattr(events, "_single", None)
+    monkeypatch.setattr(events, "_open_request", None)
     monkeypatch.setattr(diagnosis, "WAIT_FIRST", 0.1)
     monkeypatch.setattr(diagnosis, "WAIT_SECOND", 0.1)
     user32 = ctypes.WinDLL("user32", use_last_error=True)
