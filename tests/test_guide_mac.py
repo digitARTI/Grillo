@@ -164,8 +164,19 @@ def _finish(w, monkeypatch):
     return sent
 
 
-def test_the_first_guide_asks_for_the_models_of_the_assistant(guide, settings_tmp, monkeypatch, downloads):
-    """On the Mac the assistant is on from the start: leaving the box ticked is the request, and it says how much."""
+@pytest.fixture
+def on_from_the_start(monkeypatch):
+    """The assistant on by default, whatever the default of this version is."""
+    import dataclasses
+
+    from grillo import settings
+
+    key = "general.start_assistant"
+    monkeypatch.setitem(settings.SCHEMA, key, dataclasses.replace(settings.SCHEMA[key], default=True))
+
+
+def test_the_first_guide_asks_for_the_models_of_the_assistant(guide, settings_tmp, monkeypatch, downloads, on_from_the_start):
+    """With the assistant on from the start, leaving the box ticked is the request, and it says how much."""
     from grillo import model_fetch
     from grillo.i18n import _
 
@@ -182,7 +193,7 @@ def test_no_models_asked_with_the_box_cleared(guide, settings_tmp, monkeypatch, 
     assert _finish(w, monkeypatch) == []
 
 
-def test_the_guide_opened_again_asks_for_nothing(guide, settings_tmp, monkeypatch, downloads):
+def test_the_guide_opened_again_asks_for_nothing(guide, settings_tmp, monkeypatch, downloads, on_from_the_start):
     from grillo.i18n import _
 
     settings_tmp.set("general.first_start_done", True)

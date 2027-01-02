@@ -16,6 +16,7 @@ pillow
 rapidocr
 PySide6-Essentials
 pynacl
+certifi
 pyobjc-framework-ApplicationServices
 pyobjc-framework-Quartz
 pyobjc-framework-Cocoa

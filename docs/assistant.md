@@ -98,9 +98,9 @@ assistant starts; until then Grillo+V answers that it is getting ready. Without 
 the fixed grammar, and without the decider the brain chooses. If a model is missing and nobody asked for it, the Grillo
 menu has «Download the missing models…». The other Whisper sizes (`base`, `medium`), chosen in the settings, are
 downloaded by faster-whisper as before. How the download works, the allowed hosts and where the files go:
-[installer.md](installer.md#voices-and-models-on-request). On the Mac the assistant is on from the
-start, with Kokoro: the first time the guided setup says how many megabytes it needs, and downloads them if you leave its
-box ticked. From then on it is the same as on Windows, with the same item in the menu.
+[installer.md](installer.md#voices-and-models-on-request). On the Mac it is the same, with the
+same item in the menu: if at the end of the guided setup the assistant's box is ticked, Grillo says how many megabytes
+it needs and downloads them. What is missing is said once, not at every start.
 
 ## The conversation
 

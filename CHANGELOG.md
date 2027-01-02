@@ -9,7 +9,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
   the settings that needs a download says how many megabytes and asks first, and with Piper the voice of the other
   language can be downloaded too. The assistant no longer downloads Whisper and Kokoro by itself without asking: the first
   guide says how much it needs. Every file is checked. What you already downloaded is used as it is; if something else is
-  missing, such as the decider or the classifier of the commands, Grillo says so when it starts.
+  missing, such as the decider or the classifier of the commands, Grillo says so once, not at every start.
+- macOS: the downloads work also with a Python that has no certificates of its own. On both systems, when the identity of
+  the site cannot be verified Grillo says that, and no longer tells you to check the connection.
 
 ## 0.2.22 (2027-01-01)
 

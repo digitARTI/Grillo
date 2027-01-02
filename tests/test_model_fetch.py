@@ -600,6 +600,54 @@ def test_on_the_mac_nothing_is_said_missing_before_the_guide(disk, monkeypatch, 
     assert bool(f.spoken) is done and disk.downloads == []
 
 
+def _starts(disk, times, **values):
+    """What is said by a Grillo that starts times times with these settings."""
+    spoken = []
+    for _n in range(times):
+        f = fetcher(disk, read=settings(**values))
+        f.tell_what_is_missing()
+        spoken += f.spoken
+    return spoken
+
+
+def test_on_the_mac_what_is_missing_is_said_once(disk, monkeypatch):
+    """There the defaults want a Piper voice and models that whoever already has Grillo may never have had."""
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    everything = dict(general__start_assistant=True, reader__engine="piper")
+    assert len(_starts(disk, 3, **everything)) == 1
+    disk.present |= {"whisper"}   # one less: nothing new to say
+    assert _starts(disk, 2, **everything) == []
+    assert len(_starts(disk, 2, **everything, assistant__voice_engine="kokoro")) == 1   # one more: another set
+
+
+def test_on_the_mac_what_comes_to_miss_again_is_said_again(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+    disk.present |= {"piper:" + PAOLA}
+    assert _starts(disk, 1, reader__engine="piper") == []
+    disk.present.clear()
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+
+
+def test_on_the_mac_the_models_of_an_assistant_that_is_off_are_not_named(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    assert _starts(disk, 1, reader__engine="apple", assistant__voice_engine="kokoro") == []
+
+
+@pytest.mark.parametrize("content", [b"", b"[1, 2]", b"{}", b"\xff", b'{"versione": 1, "elementi": 3}'])
+def test_on_the_mac_a_broken_memory_of_what_was_said_says_it_again(disk, monkeypatch, content):
+    monkeypatch.setattr(model_fetch.sys, "platform", "darwin")
+    (disk.data / "modelli").mkdir(exist_ok=True)
+    (disk.data / "modelli" / model_fetch.TOLD).write_bytes(content)
+    assert len(_starts(disk, 2, reader__engine="piper")) == 1
+
+
+def test_on_windows_what_is_missing_is_said_at_every_start(disk, monkeypatch):
+    monkeypatch.setattr(model_fetch.sys, "platform", "win32")
+    assert len(_starts(disk, 3, reader__engine="piper")) == 3
+    assert not (disk.data / "modelli").exists()
+
+
 def test_the_daily_check_hears_the_voices_of_the_settings(supervisor_):
     s = supervisor_
     assert s._wanted_voices() == set()
