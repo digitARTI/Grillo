@@ -181,3 +181,17 @@ def test_a_row_marked_as_read_is_not_said_again(mail):
     mail.module._row = (rid, name, when - 10)
     mail.focus({**ROW, "nome": "Marco, Uno, Letto, Speciale"}, MAIL)
     assert mail.voice.spoken == ["Speciale"]
+
+
+OTHER = outside(card(40, 50000, "Cerca", classe="AXButton"))
+
+
+@pytest.mark.parametrize("where", ["another app", "another window", "a button", "the message"])
+def test_a_row_reached_again_is_said_again(mail, where):
+    """Out of the list and back a minute later, on the same row: nothing at all was heard."""
+    mail.focus(ROW, MAIL)
+    mail.focus(*{"another app": (whole.PAGE, whole.SAFARI), "another window": (OTHER, 77), "a button": (OTHER, MAIL),
+                 "the message": (in_message(whole.PAGE), MAIL)}[where])
+    mail.voice.spoken.clear()
+    mail.focus(ROW, MAIL)
+    assert any("Marco" in t for t in mail.voice.spoken)

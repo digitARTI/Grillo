@@ -26,12 +26,16 @@ class MacThunderbirdModule(ThunderbirdModule):
     def status_bar(self, window: int) -> str | None:
         return None   # the reader finds it by itself
 
+    def released(self) -> None:
+        self._said_by_row({})   # in another app: the row, reached again, is said again
+        super().released()
+
     def on_focus(self, d: dict, window: int) -> bool:
         page = self.l.web
         if page is None:
             return False
         if d.get("pagina_app") != "pagina":
-            self.released()
+            super().released()   # the page alone: the row may be the same, marked as read
             return self._said_by_row(d)
         self._said_by_row({})  # out of the list: its row, reached again, is said again
         index = page.index
