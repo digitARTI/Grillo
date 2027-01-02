@@ -443,6 +443,14 @@ def test_the_selected_row_of_the_popup_under_the_field_is_the_suggestion(fake_ax
     assert "wikipedia" in events.suggestion()["nome"]
 
 
+@pytest.mark.parametrize("role", ["AXTable", "AXOutline"])
+def test_the_table_that_a_search_field_filters_is_not_its_suggestions(fake_ax, monkeypatch, role):
+    """Its selected row stays the one of before while one writes: the field is what has to be read."""
+    row = Node("AXRow", [Node("AXCell", [Node("AXStaticText", AXValue="Fattura")])])
+    field_with(monkeypatch, AXLinkedUIElements=[Node(role, [row], AXSelectedRows=[row])])
+    assert events.suggestion() is None
+
+
 def test_no_suggestion_without_a_selected_item(fake_ax, monkeypatch):
     other = Node("AXWindow", [Node("AXTable", AXSelectedRows=[option("of another window")])])
     field_with(monkeypatch, [other, Node("AXScrollArea", [Node("AXTable", AXSelectedRows=[])])],

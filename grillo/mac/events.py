@@ -639,7 +639,9 @@ def _suggestion_here() -> dict | None:
     active = ax.answer(el, "AXActiveElement")  # the option of a page (aria-activedescendant)
     if active is not None and not ax.same(active, el):
         return describe(active)
-    lists = [x for name in ("AXSharedFocusElements", "AXLinkedUIElements") for x in ax.answer(el, name) or []]
+    # Linked to a field there can also be the table that it filters, with a selected row of its own: only a list counts.
+    lists = [*(ax.answer(el, "AXSharedFocusElements") or []),
+             *(x for x in ax.answer(el, "AXLinkedUIElements") or [] if ax.attr(x, "AXRole") == "AXList")]
     chosen = next((c for c in map(_chosen, lists[:4]) if c is not None), None)
     if chosen is None:  # the address bar of Safari: the list is in a small window of its own, not linked to the field
         for window in ax.answer(ax.app(ax.pid_of(el)), "AXWindows") or []:
