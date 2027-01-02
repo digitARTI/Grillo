@@ -29,10 +29,20 @@ def may_ask(pid: int, service: str) -> bool:
     return check(pid, b"mach-lookup", 0x40000000 | 2, ctypes.c_char_p(service.encode())) == 0   # no report | its name
 
 
+def _whose(pid: int, mark: str) -> bool | None:
+    """Whether that process is of the sandbox with that mark: the sandbox stays on whoever leaves the group, or loses its
+    parent. Outside any sandbox both names are allowed, in another one both are denied.
+
+    The dead are denied everything too. So one of others that ends between the two questions, or enters a sandbox of its
+    own, would look like ours: the mark is asked for again. None: it changed meanwhile, this time nothing is known."""
+    if not may_ask(pid, mark) or may_ask(pid, mark + ".other"):
+        return False
+    return True if may_ask(pid, mark) else None
+
+
 def ours(pid: int, mark: str) -> bool:
-    """A process of the sandbox with that mark: the sandbox stays on whoever leaves the group, or loses its parent.
-    Outside any sandbox both are allowed, in another one both are denied."""
-    return may_ask(pid, mark) and not may_ask(pid, mark + ".other")
+    """A process of the sandbox with that mark, for sure."""
+    return _whose(pid, mark) is True
 
 
 def _pids() -> set[int]:
@@ -58,15 +68,14 @@ def _newborn() -> int:
     return pid
 
 
-def _end(pid: int, mark: str) -> bool:
-    """Ends that process if it is of that sandbox."""
-    if not ours(pid, mark):
-        return False
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except OSError:
-        pass
-    return True
+def _end(pid: int, mark: str) -> bool | None:
+    """Ends that process if it is of that sandbox. The answer is that of _whose."""
+    if whose := _whose(pid, mark):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    return whose
 
 
 def close(mark: str, seconds: float) -> tuple[int, bool]:
@@ -84,9 +93,10 @@ def close(mark: str, seconds: float) -> tuple[int, bool]:
         sure = bool(there)
         others &= there   # the number of one that ended can go to a new one
         for pid in sorted(there - others, reverse=True):   # the newest first
-            if _end(pid, mark):
-                closed.add(pid)
-                sure = False
+            if (ended := _end(pid, mark)) is not False:
+                if ended:
+                    closed.add(pid)
+                sure = False   # also when nothing is known of it: it is looked at again
             elif status := _status(pid):
                 others.add(pid)
                 sure = sure and status != _ZOMBIE   # dead since when? Maybe after this look, with a child
@@ -99,8 +109,9 @@ def close(mark: str, seconds: float) -> tuple[int, bool]:
         pid, until = after + 1, time.monotonic() + 0.01
         while time.monotonic() < until:
             for near in range(pid, pid + 6):
-                if _end(near, mark):
-                    closed.add(near)
+                if (ended := _end(near, mark)) is not False:   # None: maybe one of the chain, already gone
+                    if ended:
+                        closed.add(near)
                     pid, until = near + 1, time.monotonic() + 0.01
                     break
     return len(closed), False
