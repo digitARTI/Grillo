@@ -760,14 +760,21 @@ _BUSY_LONG = 4                  # times its height
 _NO_BARS = {"AXWebArea", "AXMenuBar", "AXMenu", "AXTextArea", "AXScrollBar"}
 _BAR_FIELDS = ["AXRole", "AXValue", "AXMinValue", "AXMaxValue", "AXTitle", "AXDescription", "AXPosition", "AXSize"]
 _BAR_ELEMENTS, _BAR_TIME = 3000, 1.5  # elements looked at, and seconds, at most: the app answers nobody else meanwhile
+_CHANGE_WAIT, _SLOW_FOR = 0.1, 10.0   # seconds to say what has changed its value; without an answer, before asking again
+_CHANGED_MAX = 500                    # elements of which it is remembered
 _bars_known: dict[int, tuple[list, float]] = {}  # window -> the elements of its bars, and until when only they are read
 
 
+class _CutShort(Exception):
+    """A search has stopped before the end: what it has not found may be there all the same."""
+
+
 def _shown(window: int):
-    """(element, role) of what a window shows, in its order: of the lists only the visible rows. Raises ax.Hung."""
+    """(element, role) of what a window shows, in its order: of the lists only the visible rows. Raises _CutShort, or
+    ax.Hung if the app, or only a part of the window, does not answer."""
     root = ax.element(window)
     if ax.answer(root, "AXRole") is None:
-        return
+        raise _CutShort  # it has just closed: progress_probe.py will see it
     bounds = ax.frame(*ax.attrs(root, ["AXPosition", "AXSize"]))
     end = time.monotonic() + _BAR_TIME
     stack, seen = [root], 0
@@ -775,7 +782,7 @@ def _shown(window: int):
         el = stack.pop()
         seen += 1
         role, position, extent, rows, children = ax.attrs(el, ["AXRole", "AXPosition", "AXSize", "AXVisibleRows",
-                                                               "AXChildren"])
+                                                               "AXChildren"], strict=True)
         if role in _NO_BARS:
             continue
         place = ax.frame(position, extent)
@@ -785,11 +792,13 @@ def _shown(window: int):
             if place[2] > place[0] and place[3] > place[1]:
                 yield el, role
         stack += reversed(list(rows or children or []))
+    if stack:
+        raise _CutShort
 
 
 def _bar(el) -> Bar | None:
-    """None if it has gone."""
-    role, value, low, high, title, description, position, extent = ax.attrs(el, _BAR_FIELDS)
+    """None if it has gone. Raises ax.Hung."""
+    role, value, low, high, title, description, position, extent = ax.attrs(el, _BAR_FIELDS, strict=True)
     place = _rect(position, extent)
     if role == _BUSY_ROLE:
         if not place or place[2] < _BUSY_LONG * place[3]:
@@ -806,14 +815,19 @@ def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
     began = time.perf_counter()
     known, again = _bars_known.pop(window, (None, 0.0))
     if known and (hidden or began < again):
-        ax.answer(known[0], "AXRole")  # raises if the app hangs
         bars = [_bar(el) for el in known]
         if all(bars):
             _bars_known[window] = known, again
             return bars
     if hidden:
         return None
-    found = [(el, _bar(el)) for el, role in _shown(window) if role in (_BAR_ROLE, _BUSY_ROLE)]
+    found, whole = [], True
+    try:
+        for el, role in _shown(window):
+            if role in (_BAR_ROLE, _BUSY_ROLE):
+                found.append((el, _bar(el)))
+    except (_CutShort, ax.Hung):
+        whole = False
     elements = [el for el, bar in found if bar][:BARS_MAX]
     bars = [bar for _el, bar in found if bar][:BARS_MAX]
     if bars:
@@ -821,11 +835,12 @@ def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
             _bars_known.pop(next(iter(_bars_known)))
         now = time.perf_counter()
         _bars_known[window] = elements, now + max(SEARCH_AGAIN, 50 * (now - began))
-    return bars
+    return bars if bars or whole else None  # not found in a part of the window: it does not mean that it has gone
 
 
 def progress_bars(window: int, hidden: bool = False) -> list[Bar] | None:
-    """The visible progress bars of a window; None if the app does not answer. hidden: the window is minimised, and
+    """The visible progress bars of a window; None if the app does not answer, or none was found in a search that did
+    not get to the end. hidden: the window is minimised, and
     only the bars already known are read (None if there are none)."""
     return _ask(lambda: _bars_here(window, hidden), None, PROGRESS_WAIT, _progress)
 
@@ -834,12 +849,15 @@ def window_texts(window: int) -> tuple[str, ...]:
     """The texts a window shows, in order."""
     def read_them() -> tuple[str, ...]:
         texts: list[str] = []
-        for el, role in _shown(window):
-            if role in ax.TEXT_ROLES:
-                value, title = ax.attrs(el, ["AXValue", "AXTitle"])
-                texts += [" ".join((ax.text(value) or ax.text(title)).split())]
-                if len(texts) >= PROGRESS_TEXTS:
-                    break
+        try:
+            for el, role in _shown(window):
+                if role in ax.TEXT_ROLES:
+                    value, title = ax.attrs(el, ["AXValue", "AXTitle"])
+                    texts += [" ".join((ax.text(value) or ax.text(title)).split())]
+                    if len(texts) >= PROGRESS_TEXTS:
+                        break
+        except (_CutShort, ax.Hung):
+            pass  # those read until here
         return tuple(t for t in texts if t)
 
     return _ask(read_them, (), PROGRESS_WAIT, _progress)
@@ -1111,6 +1129,8 @@ class Signals(_Notifications):
         self.on_choice = on_choice
         self.wants_choice = wants_choice
         self._open_menus: dict[int, object] = {}  # identity -> AXMenu: only on the reading thread
+        self._bar_windows: dict[int, int] = {}    # identity of what changed -> window of the bar, 0 if it is not one
+        self._slow_apps: dict[int, float] = {}    # pid -> until when its values are not asked about
         super().__init__()
 
     def _menu_opened(self, menu) -> None:
@@ -1201,8 +1221,34 @@ class Signals(_Notifications):
                 self.on_signal("cursore", t)
         elif name == "AXValueChanged":
             self.on_signal("cambio", t)
-            if self.on_change and ax.attr(element, "AXRole") == _BAR_ROLE:
-                self.on_change(VALUE_CHANGED, ax.number(ax.pid_of(element), ax.attr(element, "AXWindow")))
+            window = self._bar_window(element) if self.on_change else 0
+            if window:
+                self.on_change(VALUE_CHANGED, window)
+
+    def _bar_window(self, element) -> int:
+        """The window of a progress bar that has moved, 0 for anything else. The signals of the focus wait behind this
+        question: it is asked once for each element, with little time, and not at all for a while to an app that has
+        not answered (the bars are looked at all the same every few seconds)."""
+        key = ax.identity(element)
+        window = self._bar_windows.get(key)
+        if window is not None:
+            return window
+        pid, now = ax.pid_of(element), time.monotonic()
+        if now < self._slow_apps.get(pid, 0.0):
+            return 0
+        ax.hurry(element, _CHANGE_WAIT)
+        try:
+            bar = ax.answer(element, "AXRole") == _BAR_ROLE
+            root = ax.answer(element, "AXWindow") if bar else None
+        except ax.Hung:
+            self._slow_apps = {p: t for p, t in self._slow_apps.items() if t > now} | {pid: now + _SLOW_FOR}
+            return 0
+        window = ax.number(pid, root) if root is not None else 0
+        if window or not bar:
+            while len(self._bar_windows) >= _CHANGED_MAX:
+                self._bar_windows.pop(next(iter(self._bar_windows)))
+            self._bar_windows[key] = window
+        return window
 
 
 def menu_open() -> bool:

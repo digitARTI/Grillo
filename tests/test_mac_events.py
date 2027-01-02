@@ -65,7 +65,11 @@ def fake_ax(monkeypatch):
     """ax answered by Node trees: elements of app 42, all in window number 7."""
     monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
-    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    def attrs(el, names, strict=False):
+        if strict and el.get("hangs"):
+            raise ax.Hung
+        return [None if el.get("hangs") else el.get(n) for n in names]
+    monkeypatch.setattr(ax, "attrs", attrs)
     monkeypatch.setattr(ax, "attr_names", lambda el: [n for n in el.values if n not in el.values.get("unlisted", ())])
     monkeypatch.setattr(ax, "pid_of", lambda el: 42)
     monkeypatch.setattr(ax, "number", lambda pid, window: 7)
@@ -431,6 +435,36 @@ def test_a_program_that_hangs_gives_no_answer(bar_window, monkeypatch):
     assert events.progress_bars(7) is None
 
 
+def test_a_search_cut_short_does_not_say_that_the_bar_has_gone(bar_window, monkeypatch):
+    """The bar is at the end of a big window: «gone at 41 percent» was said with the copy still going on."""
+    bar_window(*[Node("AXGroup") for _n in range(20)], bar())
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert events.progress_bars(7) is None
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 3000)
+    monkeypatch.setattr(events, "_BAR_TIME", 0.0)
+    assert events.progress_bars(7) is None
+
+
+def test_a_group_that_does_not_answer_does_not_say_that_the_bar_has_gone(bar_window):
+    bar_window(Node("AXGroup", [bar()], hangs=True))
+    assert events.progress_bars(7) is None
+    bar_window(bar(hangs=True))
+    assert events.progress_bars(7) is None
+
+
+def test_the_bars_found_before_the_search_is_cut_short_count(bar_window, monkeypatch):
+    bar_window(bar(), *[Node("AXGroup") for _n in range(20)])
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert [b.percent for b in events.progress_bars(7)] == [30.0]
+
+
+def test_the_texts_read_before_the_search_is_cut_short_count(bar_window, monkeypatch):
+    bar_window(Node("AXStaticText", AXValue="Copying", AXPosition=(10, 10), AXSize=(300, 20)),
+               *[Node("AXGroup") for _n in range(20)])
+    monkeypatch.setattr(events, "_BAR_ELEMENTS", 10)
+    assert events.window_texts(7) == ("Copying",)
+
+
 def test_the_texts_of_a_window(bar_window):
     bar_window(Node("AXStaticText", AXValue="Copying 3 files", AXPosition=(10, 10), AXSize=(300, 20)),
            Node("AXGroup", [Node("AXStaticText", AXTitle="2 minutes", AXPosition=(10, 60), AXSize=(300, 20))]),
@@ -446,14 +480,62 @@ def test_the_focus_for_the_bars_does_not_hold_the_reader_s_questions(fake_ax, mo
     assert events.focus_probed()["nome"] == "Done"
 
 
-def test_a_bar_that_moves_is_told_with_its_window(fake_ax):
-    got = []
+@pytest.fixture
+def moved(fake_ax, monkeypatch):
+    """moved(element): its value has changed. moved.told: the bars told; moved.asked: the elements asked."""
     s = events.Signals.__new__(events.Signals)
     s.on_signal, s.on_menu, s._open_menus = lambda kind, t: None, None, {}
-    s.on_change = lambda kind, window: got.append((kind, window))
-    s._one("AXValueChanged", bar(AXWindow=Node("AXWindow")), None, 1.0)
-    s._one("AXValueChanged", Node("AXTextField", AXWindow=Node("AXWindow")), None, 1.0)
-    assert got == [(0x800E, 7)]
+    s._bar_windows, s._slow_apps = {}, {}
+
+    def asked(el, name):
+        run.asked.append(el)
+        if el.get("hangs"):
+            raise ax.Hung
+        return el.get(name)
+
+    def run(el):
+        s._one("AXValueChanged", el, None, 1.0)
+    run.told, run.asked, run.clock = [], [], 100.0
+    s.on_change = lambda kind, window: run.told.append((kind, window))
+    def without_raising(el, name):
+        try:
+            return asked(el, name)
+        except ax.Hung:
+            return None
+    monkeypatch.setattr(ax, "answer", asked)
+    monkeypatch.setattr(ax, "attr", without_raising)
+    monkeypatch.setattr(ax, "identity", id)
+    monkeypatch.setattr(ax, "hurry", lambda el, seconds: None, raising=False)
+    monkeypatch.setattr(ax, "pid_of", lambda el: el.get("pid") or 42)
+    monkeypatch.setattr(events.time, "monotonic", lambda: run.clock)
+    return run
+
+
+def test_a_bar_that_moves_is_told_with_its_window(moved):
+    moved(bar(AXWindow=Node("AXWindow")))
+    moved(Node("AXTextField", AXWindow=Node("AXWindow")))
+    assert moved.told == [(0x800E, 7)]
+
+
+def test_what_has_changed_is_asked_only_once(moved):
+    """The signals of the focus wait behind these questions."""
+    one, field = bar(AXWindow=Node("AXWindow")), Node("AXTextField")
+    for _n in range(50):
+        moved(one)
+        moved(field)
+    assert len(moved.told) == 50 and len(moved.asked) <= 3
+
+
+def test_an_app_that_hangs_is_left_alone_for_a_while(moved):
+    for _n in range(20):   # each another element
+        moved(bar(hangs=True, AXWindow=Node("AXWindow")))
+    assert len(moved.asked) == 1
+    moved(bar(pid=43, AXWindow=Node("AXWindow")))   # another app
+    assert moved.told == [(0x800E, 7)]
+    moved.clock += events._SLOW_FOR
+    moved(bar(AXWindow=Node("AXWindow")))
+    assert len(moved.told) == 2
+
 
 
 # --- object navigation and windows ----------------------------------------------------
