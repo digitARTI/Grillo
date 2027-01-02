@@ -220,7 +220,9 @@ normalmente non chiedono, ma alcuni casi sì: ogni voce lo dice.
 ### I comandi della shell sul Mac
 
 Sul Mac l'assistente può eseguire un comando della shell (zsh), come PowerShell su Windows. **Ogni comando chiede
-conferma**, e la domanda legge il comando intero. Prima del comando Grillo avvisa se può cancellare file, scaricare ed
+conferma**, e la domanda legge il comando intero, con i segni a parole: `a > b` è «a spazio maggiore spazio b». **Il sì
+vale solo quando la domanda è stata letta fino in fondo**; il no, o Esc, vale subito. Se zittisci la voce a metà, premendo
+S la domanda si rilegge dall'inizio. La barra braille mostra il comando com'è scritto. Prima del comando Grillo avvisa se può cancellare file, scaricare ed
 eseguire qualcosa, cambiare impostazioni, chiudere programmi o eseguire un file. L'avviso non riconosce tutto: ascolta il
 comando.
 
@@ -228,14 +230,17 @@ Il comando gira in un recinto di macOS, che vale anche per i programmi che avvia
 - diventare amministratore (`sudo`), né usare `ps` e `top`;
 - comandare altre app, aprirle, leggere lo schermo, premere tasti o usare gli appunti;
 - leggere il portachiavi e il `.env` di Grillo;
-- cambiare Grillo, le sue impostazioni e il suo Python, o i file che partono da soli più tardi (`LaunchAgents`, `.zshrc`,
-  `.ssh`).
+- cambiare Grillo, le sue impostazioni, il suo Python e le librerie che carica, o i file che partono da soli più tardi
+  (`LaunchAgents`, `.zshrc` e gli altri file delle shell, `.ssh`), anche passando per i collegamenti che ci portano.
 
-Niente resta acceso dopo il comando, che dura al massimo 60 secondi. Comandi oltre 1000 caratteri o con caratteri
+Un comando dura al massimo 60 secondi, poi quello che ha avviato viene chiuso, anche se intanto Grillo è caduto. Se
+qualcosa non si lascia chiudere, Grillo dice che il comando non è finito. Comandi oltre 1000 caratteri o con caratteri
 invisibili sono rifiutati, perché a voce non si possono giudicare. Se macOS non avvia il recinto, nessun comando parte.
 
 **Il recinto non protegge i tuoi file e la rete**: dopo il tuo sì un comando può cancellare i tuoi documenti o mandarli
-in internet, come su Windows. Può anche lasciare un file che fa danni se poi lo apri tu.
+in internet, come su Windows. Può anche lasciare un file che fa danni se poi lo apri tu. Le chiavi dei servizi restano
+fuori dall'ambiente dei processi di Grillo, dove un comando potrebbe leggerle; una chiave che esporti nella tua shell
+resta invece nell'ambiente degli altri programmi avviati da lì.
 
 Per aggiungere uno strumento basta una funzione con `@tool` in [grillo/tools.py](../../grillo/tools.py).
 

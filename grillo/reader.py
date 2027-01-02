@@ -34,7 +34,7 @@ from .diagnosis import element_card
 from .consequences import SETTLE_MAX, SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
 from .gestures import Gestures
 from . import command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling, unexpected
-from .i18n import _, current_language
+from .i18n import _, current_language, pgettext
 from .private_log import said
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker
@@ -445,6 +445,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.ui_alive = False
         self.grillo_pids: set[int] = set()    # the processes of the whole Grillo (message "pid"): their windows count on the Mac
         self._speaking = False                # Grillo+V held: the assistant is listening
+        self._confirm_heard, self._confirm_reading = True, None  # a question that must be heard whole (_read_whole)
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
@@ -2142,7 +2143,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if t == "parla_col_focus":
             self._speak_with_focus(msg.get("testo", ""))
         elif t == "conferma":
-            self._ask_confirm(msg.get("testo", ""), msg.get("n"))
+            self._ask_confirm(msg.get("testo", ""), msg.get("n"), msg.get("detto", ""))
         elif t == "conferma_chiusa":
             if self._confirm_asked is not None:
                 self._end_question()
@@ -2171,20 +2172,27 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 finally:
                     command_gate.from_channel.reset(token)
 
-    def _ask_confirm(self, text: str, n: int | None = None) -> None:
+    def _ask_confirm(self, text: str, n: int | None = None, aloud: str = "") -> None:
         """A risky assistant action: the question is said at once and S or N is awaited. Then the keys go back to who
         had them (the chart exploration, the review...): not to an earlier question, which this one replaces.
-        n: the number of the question, for the assistant (Grillo._confirm)."""
+        n: the number of the question, for the assistant (Grillo._confirm).
+        aloud: how it is said, when it must be heard whole: until the voice has said it all a yes does not count, a no
+        does. The bar shows text, exactly as it is."""
         if self._confirm_asked is None:
             self._capture_after = self.keys.capture
         self._confirm_asked = time.perf_counter()
-        self._confirm_text, self._confirm_n = text, n
+        self._confirm_text, self._confirm_n = aloud or text, n
+        self._confirm_heard, self._confirm_reading = not aloud, None
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
-        self.voice.say(_("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=text),
-                     force=True)
+        phrase_ = _("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=aloud or text)
+        if aloud:
+            self._read_whole(phrase_)
+            text = text.replace("\n", f" [{_('new line')}] ").replace("\t", f" [{pgettext('character', 'tab')}] ")
+        else:
+            self.voice.say(phrase_, force=True)
         # Also on the bar, until it is answered (s or n also from the braille keyboard).
         self.braille.message(_("{question} y/n").format(question=text), time.perf_counter(), duration=0)
-        if n is not None:
+        if n is not None and not aloud:
             threading.Thread(target=self._tell_when_read, args=(n,), name="conferma-letta", daemon=True).start()
 
     def _tell_when_read(self, n: int) -> None:
@@ -2197,6 +2205,39 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 return
             time.sleep(0.05)
 
+    def _read_whole(self, text: str) -> None:
+        """Says a question that must be heard to the end, and follows it (_hear_whole)."""
+        started = threading.Event()
+        self.voice.say(text, force=True, on_start=started.set)
+        self._confirm_reading = reading = (self.voice.generation(), started)
+        threading.Thread(target=self._hear_whole, args=(self._confirm_n, reading), name="conferma-intera", daemon=True).start()
+
+    def _how_read(self, reading) -> str:
+        """"reading", "whole" (the voice has said it all) or "cut": silenced, another sentence in its place, or the voice
+        could not say it."""
+        generation, started = reading
+        if self.voice.generation() == generation and self.voice.speak():
+            return "reading"
+        whole = self.voice.generation() == generation and started.is_set() and self.voice.failed != generation
+        return "whole" if whole else "cut"
+
+    def _hear_whole(self, n: int | None, reading) -> None:
+        """Off the reader's thread: when the voice has said the whole question the yes counts, and the assistant knows."""
+        time.sleep(0.3)  # the voice takes the text in a moment
+        while self._confirm_asked is not None and self._confirm_reading is reading and not self._confirm_heard:
+            how = self._how_read(reading)
+            if how == "whole":
+                self._question_heard(n)
+            elif how == "cut":
+                log.info("The question was not read to the end: a yes does not count yet")
+                return
+            time.sleep(0.05)
+
+    def _question_heard(self, n: int | None) -> None:
+        if n is not None:   # before the yes: the assistant too refuses one that comes earlier
+            self.channel.send({"t": "conferma_letta", "a": "assistente", "n": n})
+        self._confirm_heard = True
+
     def _confirm_key(self, vk: int, t: float) -> None:
         if self._confirm_asked is None:
             return
@@ -2204,8 +2245,18 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return  # pressed before hearing the question: it does not count
         if vk in (VK["s"], VK["y"]):  # Italian S and English Y count the same
             ok = True
+            if not self._confirm_heard:
+                how = self._how_read(self._confirm_reading)
+                if how == "cut":
+                    self._read_again()
+                if how != "whole":
+                    return  # still reading: it ends by saying which keys to press
+                self._question_heard(self._confirm_n)
         elif vk in (VK["n"], VK["esc"]):
             ok = False
+        elif self._confirm_reading is not None and not self._confirm_heard:
+            self._read_again()
+            return
         else:
             self.voice.say(_("{question}. Press Y for yes, N for no.").format(
                 question=getattr(self, "_confirm_text", "")), force=True)  # repeats the question
@@ -2216,6 +2267,13 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         answer = {"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"}
         n = getattr(self, "_confirm_n", None)
         self.channel.send(answer if n is None else {**answer, "n": n})
+
+    def _read_again(self) -> None:
+        """A question that must be heard whole, from the start: the assistant gives it the time again."""
+        if self._confirm_n is not None:
+            self.channel.send({"t": "conferma_letta", "a": "assistente", "n": self._confirm_n, "ancora": True})
+        self._read_whole(_("To say yes, first listen to the whole question. {question}. Press Y for yes, N for no.").format(
+            question=self._confirm_text))
 
     def _end_question(self) -> None:
         self._confirm_asked = None

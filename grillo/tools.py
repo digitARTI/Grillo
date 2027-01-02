@@ -176,6 +176,21 @@ def describe_call(name: str, args: dict) -> str:
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
 
 
+# The commands whose question is read sign by sign, and whose yes counts only once it has been read to the end
+# (reader._confirm_key). To switch it on for PowerShell too, its name goes here: nothing else is needed.
+HEARD_WHOLE = {"run_shell"}
+
+
+def describe_aloud(name: str, args: dict) -> str:
+    """The question of describe_call as it is said aloud, for the tools of HEARD_WHOLE; '' for the others."""
+    if name not in HEARD_WHOLE:
+        return ""
+    from . import spelling_code
+
+    command = str(args.get("command", ""))
+    return describe_call(name, args).removesuffix(command) + spelling_code.aloud(command)
+
+
 def _describe_keys(args: dict) -> str:
     where, keys = _where_typed(), args.get("keys", "")
     text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""

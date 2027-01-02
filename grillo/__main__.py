@@ -105,6 +105,8 @@ class Grillo:
         self._confirm_q: queue.Queue[bool | None] = queue.Queue()  # None: the question has been read aloud
         self._confirm_n = 0  # the number of the question: an answer to an earlier one does not count
         self._awaiting_confirm = False
+        self._confirm_what = self._confirm_aloud = ""  # the question, and how it is said if it must be heard whole
+        self._confirm_heard = False
         self._console_only = False  # confirmation too long for the display: only the one in the console counts
         self._reminders: list[str] = []  # reminders that arrived while Grillo was busy
         # The hands-free conversation (Grillo+V with assistant.conversation on): a new one each time it opens.
@@ -144,7 +146,8 @@ class Grillo:
             log.info("An answer to an earlier confirmation: ignored")
         elif t == "conferma_letta":
             if self._awaiting_confirm:
-                self._confirm_q.put(None)
+                self._confirm_heard = self._confirm_heard or not ev.get("ancora")
+                self._confirm_q.put("again" if ev.get("ancora") else None)
         elif t == "confirm":
             if self._awaiting_confirm:
                 # console and overlay show the whole text and the core says all of it; the display
@@ -152,6 +155,10 @@ class Grillo:
                 if ev.get("v") and self._console_only and ev.get("src") not in ("console", "overlay", "nucleo"):
                     self._notice(_("The text is long: read it and confirm it here") if self.overlay else
                                  _("The text is long: read it and confirm it in the console (y/n)"))
+                    return
+                if ev.get("v") and self._confirm_aloud and not self._confirm_heard and self._core_reads():
+                    log.info("A yes before the question was read to the end: it does not count")
+                    self.overlay.confirm_read(self._confirm_what, CONFIG.confirm_wait)  # its buttons come back
                     return
                 self._confirm_q.put(bool(ev.get("v")))
         elif t == "talk" and ev.get("s") == "down":
@@ -441,8 +448,16 @@ class Grillo:
 
     # --- brain callbacks -------------------------------------------------
 
-    def _confirm(self, what: str) -> bool:
+    def _core_reads(self) -> bool:
+        """The core is there, and reads the questions aloud."""
+        reads = getattr(self.overlay, "core_reads", None)
+        return bool(reads and reads())
+
+    def _confirm(self, what: str, aloud: str = "") -> bool:
+        """aloud: the question as it is said, when it is not the same as what is written (tools.describe_aloud). Its yes
+        counts only once it has been read to the end, wherever it comes from."""
         self._confirm_n += 1
+        self._confirm_what, self._confirm_aloud, self._confirm_heard = what, aloud, False
         while not self._confirm_q.empty():
             self._confirm_q.get_nowait()
         # The display shows about 100 characters: beyond that, the risky part might not be visible,
@@ -454,7 +469,7 @@ class Grillo:
         self._awaiting_confirm = True
         self._state("confirm", shown)
         if self.overlay:
-            self.overlay.confirm(what, CONFIG.confirm_wait, self._confirm_n)
+            self.overlay.confirm(what, CONFIG.confirm_wait, self._confirm_n, **({"aloud": aloud} if aloud else {}))
         print("\n" + _(">>> Do you confirm? {what}  [y/n]").format(what=what))
         with self._confirm_lock:  # the answer is Y or N on the keyboard: the microphone does not listen meanwhile
             conv = self.conversation
@@ -484,9 +499,12 @@ class Grillo:
         aloud, the time to answer starts when it has finished: a long question would eat it all."""
         deadline = time.monotonic() + CONFIG.confirm_wait
         if hasattr(self.overlay, "confirm_done"):
-            deadline += READING_SPARE + len(what) / SLOW_READING
+            deadline += READING_SPARE + len(self._confirm_aloud or what) / SLOW_READING
         while True:
             ok = self._confirm_q.get(timeout=max(0.0, deadline - time.monotonic()))
+            if ok == "again":  # the core reads it from the start again
+                deadline = time.monotonic() + CONFIG.confirm_wait + READING_SPARE + len(self._confirm_aloud or what) / SLOW_READING
+                continue
             if ok is not None:
                 return ok
             deadline = time.monotonic() + CONFIG.confirm_wait

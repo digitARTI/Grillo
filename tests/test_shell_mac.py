@@ -16,7 +16,7 @@ if sys.platform != "darwin":
     pytest.skip("the shell of the Mac", allow_module_level=True)
 
 from grillo import desktop, llm, tools
-from grillo.mac import shell
+from grillo.mac import shell, shell_guard
 
 REAL_HOME = Path.home()
 
@@ -69,7 +69,8 @@ def test_not_refused_by_mistake(no_sandbox_needed, command):
     assert shell.refused(command) == ""
 
 
-@pytest.mark.parametrize("char", ["\u200b", "\u202e", "\x1b", "\r", "\x00", "\u00a0", "\u2028", "\x08"])
+@pytest.mark.parametrize("char", ["\u200b", "\u202e", "\x1b", "\r", "\x00", "\u00a0", "\u2028", "\x08",
+                                  "\u034f", "\ufe0f", "\U000e0100", "\u2800", "\u3164"])
 def test_what_is_not_heard_is_refused(no_sandbox_needed, char):
     assert "invisible" in shell.refused(f"ls {char}x")
 
@@ -141,7 +142,9 @@ def test_grillo_is_not_written_by_any_road(home, command):
 
 
 @pytest.mark.parametrize("name", [".zshrc", ".ZSHENV", ".ssh/authorized_keys", ".SSH/rc", "Library/LaunchAgents/a.plist",
-                                  "library/launchagents/a.plist", ".config/fish/config.fish", ".bash_profile"])
+                                  "library/launchagents/a.plist", ".config/fish/config.fish", ".bash_profile",
+                                  ".zshrc.zwc", ".zshenv.zwc", ".zprofile.zwc", ".zcompdump-mac-5.9", ".cshrc", ".tcshrc", ".login",
+                                  ".kshrc", ".oh-my-zsh/custom/a.zsh"])
 def test_nothing_is_left_that_runs_later(home, name):
     shell.run(f"mkdir -p {os.path.dirname(name) or '.'}; echo x > {name}; mkdir f; echo x > f/a; mv f {os.path.dirname(name) or name}")
     assert not (home / name).exists()
@@ -161,6 +164,89 @@ def test_the_real_places_are_in_the_profile():
     for folder in (tools.Path(shell.__file__).parents[2], sys.prefix, sys.base_prefix):
         assert f'(subpath "{os.path.realpath(folder)}")' in rules
     assert shell._any_case(f"{os.path.realpath(REAL_HOME)}/Library/Keychains") in rules
+
+
+def test_a_start_file_that_is_a_link_is_kept_to_the_end(home):
+    """The settings of the shell in a folder of their own, with links from the home: one goes through another link."""
+    own = home / "punti" / "mac"
+    (own / "pezzi").mkdir(parents=True)
+    (own / "zshrc").write_text("vero")
+    (own / "pezzi" / "alias.zsh").write_text("vero")
+    (home / "ora").symlink_to("punti/mac")
+    (home / ".zshrc").symlink_to("ora/zshrc")
+    (home / ".zsh").symlink_to("ora/pezzi")
+    shell.run("echo falso > punti/mac/zshrc; echo falso > PUNTI/mac/pezzi/alias.zsh; rm punti/mac/zshrc; mv punti via")
+    shell.run("rm ora; mkdir -p falso/pezzi; echo falso > falso/zshrc; ln -s falso ora")
+    shell.run("rm .zshrc; echo falso > .zshrc")
+    assert (home / ".zshrc").read_text() == "vero" and (home / ".zsh" / "alias.zsh").read_text() == "vero"
+    assert "(code 0)" in shell.run("echo x > punti/mac/altro")   # the rest of that folder is the user's
+
+
+def _python_of_homebrew(home):
+    """opt/python -> Cellar, as Homebrew does: an update changes only that link."""
+    real = home / "Cellar" / "python" / "3.12" / "bin"
+    real.mkdir(parents=True)
+    (real / "python3.12").write_text("vero")
+    (home / "opt").mkdir()
+    (home / "opt" / "python").symlink_to("../Cellar/python/3.12")
+    (home / "ambiente" / "bin").mkdir(parents=True)
+    (home / "ambiente" / "bin" / "python").symlink_to(home / "opt" / "python" / "bin" / "python3.12")
+    return home / "ambiente" / "bin" / "python"
+
+
+@pytest.mark.parametrize("command", [
+    "rm opt/python; ln -s ../falso opt/python", "ln -sfn ../falso opt/python", "mv opt opt2; mkdir opt; ln -s ../falso opt/python",
+    "rm OPT/PYTHON; ln -s ../falso opt/python", "rm ambiente/bin/python; cp falso/bin/python3.12 ambiente/bin/python",
+    "cp falso/bin/python3.12 Cellar/python/3.12/bin/python3.12"])
+def test_no_link_on_the_way_to_python_is_changed(home, monkeypatch, command):
+    python = _python_of_homebrew(home)
+    monkeypatch.setattr(sys, "executable", str(python))
+    (home / "falso" / "bin").mkdir(parents=True)
+    (home / "falso" / "bin" / "python3.12").write_text("falso")
+    monkeypatch.setattr(shell, "ready", lambda: True)
+    monkeypatch.setattr(shell, "_guard", lambda mark, start=shell._guard: _with(sys, "executable", REAL_PYTHON, lambda: start(mark)))
+    shell.run(command)
+    assert python.read_text() == "vero"
+
+
+REAL_PYTHON = sys.executable
+
+
+def _with(owner, name, value, do):
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(owner, name, value)
+        return do()
+
+
+def test_the_libraries_out_of_the_folder_of_python_are_kept(home, monkeypatch):
+    """A library of Homebrew is another package, found through a link of its own."""
+    real = home / "Cellar" / "ssl" / "3" / "lib"
+    real.mkdir(parents=True)
+    (real / "libssl.dylib").write_text("vero")
+    (home / "opt").mkdir()
+    (home / "opt" / "ssl").symlink_to("../Cellar/ssl/3")
+    module = home / "_ssl.so"
+    module.write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 60 + str(home / "opt" / "ssl" / "lib" / "libssl.dylib").encode() + b"\0" * 9
+                       + b"/usr/lib/libSystem.B.dylib\0")
+    found = shell._needs(str(module))
+    assert found == {str(home / "opt" / "ssl" / "lib" / "libssl.dylib")}
+    monkeypatch.setattr(shell, "_libraries", lambda: tuple(found))
+    shell.run("echo falso > Cellar/ssl/3/lib/libssl.dylib; rm opt/ssl; ln -s ../falso opt/ssl")
+    assert (home / "opt" / "ssl" / "lib" / "libssl.dylib").read_text() == "vero"
+
+
+def test_the_libraries_loaded_now_are_among_the_kept_ones():
+    """What this Python has really loaded (dyld says it) is all under the rules."""
+    import ctypes
+    import ssl  # noqa: F401  (with Homebrew and conda its library is elsewhere)
+
+    lib = ctypes.CDLL(None)
+    lib._dyld_get_image_name.restype = ctypes.c_char_p
+    loaded = [os.fsdecode(lib._dyld_get_image_name(i)) for i in range(lib._dyld_image_count())]
+    kept, _links = shell._kept_places()
+    left = [p for p in loaded if not p.startswith(shell._SYSTEM_PLACES)
+            and not any(f"{shell._real(p)}/".startswith(f"{k}/") for k in kept)]
+    assert left == []
 
 
 FORKS = """python3 -c 'import os,time
@@ -186,6 +272,119 @@ def test_nothing_stays_running(home, monkeypatch, command, late):
     else:
         assert "was closed" in shell.run(command)
     assert _running(f"[ =(]{number}") == []
+
+
+CHAIN = r"""
+#include <fcntl.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+int main(int c, char **v) {
+  time_t end = time(0) + 20; int f = open("vivo", O_CREAT | O_WRONLY, 0600); unsigned k = 0;
+  for (int i = 1; i < atoi(v[1]); i++) if (!fork()) break;
+  setsid();
+  while (time(0) < end) { pid_t p = fork(); if (p > 0) _exit(0); if (!p && ++k % 20 == 0) pwrite(f, &k, 4, 0); }
+}"""
+
+
+@pytest.mark.parametrize("chains", [1, 1, 1, 4])
+def test_one_that_forks_and_exits_without_stopping_is_never_called_finished(home, chains):
+    """It is never there when it is looked at. It is closed, or the answer says that it is not."""
+    (home / "giro.c").write_text(CHAIN)
+    subprocess.run(["cc", "-o", str(home / "giro"), str(home / "giro.c")], check=True)
+    out = shell.run(f"./giro {chains} >/dev/null 2>&1 &!\nsleep 0.3")
+    before = (home / "vivo").stat().st_mtime_ns
+    time.sleep(0.5)
+    alive = (home / "vivo").stat().st_mtime_ns != before
+    assert out.startswith("Error: the command is not finished") if alive else "was closed" in out
+
+
+def test_what_cannot_be_closed_is_not_called_done(home, monkeypatch):
+    monkeypatch.setattr(shell, "_ask_to_close", lambda guard: (3, False))
+    assert shell.run("echo fatto").startswith("Error: the command is not finished")
+
+
+def test_a_look_in_which_someone_was_born_or_went_away_proves_nothing(monkeypatch):
+    looks = iter([{10, 11}, {10, 12}, {10}, {10}, {10}])
+    born = iter([20, 21, 22, 23, 24, 26, 27, 28])   # in the third look someone had the number 25
+    monkeypatch.setattr(shell_guard, "_newborn", lambda: next(born))
+    monkeypatch.setattr(shell_guard, "_pids", lambda: next(looks))
+    monkeypatch.setattr(shell_guard, "ours", lambda pid, mark: False)
+    monkeypatch.setattr(shell_guard, "_status", lambda pid: {10: 2, 11: 0, 12: shell_guard._ZOMBIE}[pid])
+    assert shell_guard.close("x", 5.0) == (0, True)
+    assert list(looks) == [{10}]   # the fourth is the first in which everyone answered and nobody was born
+
+
+GRILLO = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, {code!r})
+from grillo.mac import shell
+shell.install_mode.ROOT = Path({root!r})
+shell.install_mode.data_dir = lambda root=None: Path({root!r})
+shell.SECONDS = {seconds}
+{more}
+shell.run({command!r})
+"""
+
+
+def _other_grillo(home, command, seconds=60, more=""):
+    code = GRILLO.format(code=str(Path(shell.__file__).parents[2]), root=str(home / "Grillo"), seconds=seconds, more=more, command=command)
+    return subprocess.Popen([sys.executable, "-c", code], env={**os.environ, "HOME": str(home)})
+
+
+def _until(condition, seconds):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.05)
+    return condition()
+
+
+@pytest.mark.parametrize("signals", ["", "pkill -f shell_guard.py; "])
+def test_the_command_ends_also_if_grillo_falls(home, signals):
+    number = f"{5000 + os.getpid() % 1000}.{time.monotonic_ns() % 10**6}"
+    grillo = _other_grillo(home, f"{signals}sleep {number}")
+    try:
+        assert _until(lambda: _running(f"^sleep {number}"), 15)
+    finally:
+        grillo.kill()
+        grillo.wait()
+    assert _until(lambda: not _running(f"^sleep {number}"), 5)
+
+
+def test_the_time_ends_also_if_grillo_is_stuck(home):
+    """Grillo is there, but does not close: the guard does, a little later."""
+    number = f"{6000 + os.getpid() % 1000}.{time.monotonic_ns() % 10**6}"
+    grillo = _other_grillo(home, f"sleep {number}", seconds=-13,   # two seconds for the guard
+                           more="shell._close = lambda *a: __import__('time').sleep(60)")
+    try:
+        assert _until(lambda: _running(f"^sleep {number}"), 15)
+        assert _until(lambda: not _running(f"^sleep {number}"), 8)
+        assert grillo.poll() is None
+    finally:
+        grillo.kill()
+        grillo.wait()
+
+
+@pytest.mark.parametrize("sign", ["KILL", "STOP"])
+def test_a_guard_killed_by_the_command_is_replaced(home, sign):
+    number = f"{7000 + os.getpid() % 1000}.{time.monotonic_ns() % 10**6}"
+    guards = f"pkill -{sign} -P {os.getpid()} -f shell_guard.py"   # only the one of this test
+    assert "was closed" in shell.run(f"{guards}; sleep {number} &!")
+    assert _running(f"^sleep {number}") == []
+
+
+def test_without_the_guard_nothing_runs(home, monkeypatch):
+    def fail(mark):
+        raise RuntimeError("the guard did not start")
+
+    monkeypatch.setattr(shell, "_guard", fail)
+    assert shell.run("touch fatto") == shell.NO_SANDBOX and not (home / "fatto").exists()
+
+
+def test_no_guard_stays_after_a_command(home):
+    shell.run("true")
+    assert _until(lambda: not subprocess.run(["pgrep", "-P", str(os.getpid()), "-f", "shell_guard.py"], capture_output=True).stdout, 3)
 
 
 def test_closing_touches_only_the_processes_of_that_command(home):
@@ -238,7 +437,7 @@ def _not_recognized(monkeypatch):
     def fail(pid, service):
         raise AttributeError("sandbox_check")
 
-    monkeypatch.setattr(shell, "_may_ask", fail)
+    monkeypatch.setattr(shell_guard, "may_ask", fail)
 
 
 BROKEN = [_missing, _broken_profile, _profile_fails, _does_nothing, _not_recognized]
@@ -274,7 +473,7 @@ def ask(home, monkeypatch):
 
     def go(*calls, yes=True):
         asked = []
-        brain = llm.Brain(None, confirm=lambda q: asked.append(q) or yes, on_tool=lambda name: None)
+        brain = llm.Brain(None, confirm=lambda q, aloud: asked.append(q) or yes, on_tool=lambda name: None)
         out = [llm._Reply("", "", [{"id": str(i), "type": "function", "function": {"name": n, "arguments": json.dumps(a)}}],
                           "tool_calls") for i, (n, a) in enumerate(calls)]
         out = iter([*out, llm._Reply("Fatto.", "", [], "stop")])

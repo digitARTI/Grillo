@@ -266,7 +266,7 @@ class _Strayed:
 
 
 class Brain:
-    def __init__(self, api: OpenAI, confirm: Callable[[str], bool], on_tool: Callable[[str], None],
+    def __init__(self, api: OpenAI, confirm: Callable[..., bool], on_tool: Callable[[str], None],
                  on_text: Callable[[str | None], None] | None = None):
         self._api = api
         self._confirm = confirm
@@ -752,7 +752,8 @@ class Brain:
                 return self._note(name, args, "Error: the program does not say which field is active, so I did not ask "
                                               "for the confirmation and did nothing: click the field or the button")
             question = tools.describe_call(name, args)
-            if not self._confirm(question):
+            aloud = tools.describe_aloud(name, args)
+            if not (self._confirm(question, aloud) if aloud else self._confirm(question)):
                 log.info("Cancelled by the user")
                 self._undone.pop(deed, None)  # who said no knows it
                 return self._note(name, args, "The user cancelled the action")

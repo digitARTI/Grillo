@@ -21,7 +21,7 @@ import threading
 import time
 
 from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, instance, model_fetch,
-               reporting, secure_settings, settings, unexpected, updater, channel, versions)
+               private_env, reporting, secure_settings, settings, unexpected, updater, channel, versions)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -213,7 +213,7 @@ class Supervisor:
             self._wait_for_guardian(f, voiceover=False)  # a deliberate restart whose old core had to be killed
             if self.exit.is_set():
                 return
-        extra = self.hub.environment()
+        extra = {}
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
         if who == "nucleo" and sys.platform == "darwin":
@@ -234,15 +234,15 @@ class Supervisor:
             log.info("The core starts with the uiAccess launcher")
         if launcher:
             try:
-                f.process = core_launch.shell_start(launcher, ROOT, extra)
+                f.process = core_launch.shell_start(launcher, ROOT, {**self.hub.environment(), **extra})
                 f.with_launcher = True
             except OSError as e:
                 log.error("The uiAccess launcher did not start (%s): starting the core without it", e)
                 self._ui_access_failed()
         if f.process is None:
             # On the Mac a child of its own session: the Ctrl+C of the Terminal reaches the supervisor, which closes them
-            f.process = subprocess.Popen(self._command(who), cwd=ROOT, env={**os.environ, **extra},
-                                         start_new_session=sys.platform != "win32")
+            f.process = private_env.start(self._command(who), self.hub.environment(), {**os.environ, **extra}, cwd=ROOT,
+                                          start_new_session=sys.platform != "win32")
         f.starts.append(time.monotonic())
         f.connected = False
         f.heartbeat = 0.0

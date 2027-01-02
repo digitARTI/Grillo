@@ -114,6 +114,7 @@ def make(tmp_path, monkeypatch):
         launches = Launches()
         monkeypatch.setattr(supervisor, "ROOT", root)
         monkeypatch.setattr(supervisor.channel, "Hub", FakeHub)
+        monkeypatch.setattr(supervisor.private_env, "MAC", False)   # the starts of Windows, also where it is not
         monkeypatch.setattr(supervisor.updater, "Updater", lambda *a, **kw: None)
         monkeypatch.setattr(supervisor.subprocess, "Popen", launches.popen)
         monkeypatch.setattr(core_launch, "shell_start", launches.shell_start)

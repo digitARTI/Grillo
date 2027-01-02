@@ -4728,6 +4728,11 @@ msgstr ""
 "Sistema, Privacy e sicurezza."
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "To say yes, first listen to the whole question. {question}. Press Y for yes, N for no."
+msgstr "Per dire sì ascolta prima tutta la domanda. {question}. Premi S per sì, N per no."
+
+#: grillo/reader.py
 msgid "Too long to spell"
 msgstr "Troppo lungo da compitare"
 
@@ -6393,7 +6398,7 @@ msgstr "riassume la pagina o il documento, con il modello"
 msgid "switch"
 msgstr "interruttore"
 
-#: grillo/spelling.py
+#: grillo/spelling.py grillo/spelling_code.py
 msgid "symbol"
 msgstr "simbolo"
 
@@ -6401,7 +6406,7 @@ msgstr "simbolo"
 msgid "tab"
 msgstr "scheda"
 
-#: grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py
 msgctxt "character"
 msgid "tab"
 msgstr "tabulazione"

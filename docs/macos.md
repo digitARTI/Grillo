@@ -29,21 +29,27 @@ and the updates are Windows only: on the Mac Grillo is updated with `git pull`.
 ### Shell commands
 
 Where Windows has PowerShell, the assistant on the Mac has the shell (zsh). **Every command asks first**, and the question
-reads the whole command. Before it, Grillo says if the command can delete files, download and run something, change
+reads the whole command, with its signs in words: `a > b` is «a space greater than space b». **The yes counts only when
+the question has been read to the end**; a no, or Esc, counts at once. If you silence the voice halfway, pressing Y reads
+it again from the start. The braille display shows the command as it is written. Before the command, Grillo says if the command can delete files, download and run something, change
 settings, close programs or run a file. This warning does not recognize everything: listen to the command.
 
 The command runs in a sandbox of macOS, which also holds the programs it starts. From there it cannot:
 - become administrator (`sudo`), nor use `ps` and `top`;
 - command other apps, open them, read the screen, press keys or use the clipboard;
 - read the keychain and Grillo's `.env`;
-- change Grillo, its settings and its Python, or the files that run by themselves later (`LaunchAgents`, `.zshrc`, `.ssh`).
+- change Grillo, its settings, its Python and the libraries it loads, or the files that run by themselves later
+  (`LaunchAgents`, `.zshrc` and the other files of the shells, `.ssh`), also through the links that lead to them.
 
-Nothing stays running after a command, which lasts at most 60 seconds. Commands longer than 1000 characters, or with
+A command lasts at most 60 seconds, and then what it started is closed, also if Grillo has fallen meanwhile. If something
+does not let itself be closed, Grillo says that the command is not finished. Commands longer than 1000 characters, or with
 invisible characters, are refused: they cannot be judged by ear. If macOS does not start the sandbox, no command runs.
 «Allow shell commands» in the settings, Security and privacy, turns them off.
 
 **The sandbox does not protect your files and the network**: after your yes a command can delete your documents or send
-them to the internet, as on Windows. It can also leave a file that does harm if you open it later.
+them to the internet, as on Windows. It can also leave a file that does harm if you open it later. The keys of the
+services are kept out of the environment of Grillo's processes, where a command could read them; a key you export in your
+shell stays in the environment of the other programs started from there.
 
 The sandbox is `sandbox-exec`, which Apple calls deprecated; it was tried on macOS 15 with an Intel processor.
 

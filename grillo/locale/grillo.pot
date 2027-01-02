@@ -4483,6 +4483,11 @@ msgid ""
 msgstr ""
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "To say yes, first listen to the whole question. {question}. Press Y for yes, N for no."
+msgstr ""
+
+#: grillo/reader.py
 msgid "Too long to spell"
 msgstr ""
 
@@ -6101,7 +6106,7 @@ msgstr ""
 msgid "switch"
 msgstr ""
 
-#: grillo/spelling.py
+#: grillo/spelling.py grillo/spelling_code.py
 msgid "symbol"
 msgstr ""
 
@@ -6109,7 +6114,7 @@ msgstr ""
 msgid "tab"
 msgstr ""
 
-#: grillo/reader_text.py
+#: grillo/reader.py grillo/reader_text.py
 msgctxt "character"
 msgid "tab"
 msgstr ""

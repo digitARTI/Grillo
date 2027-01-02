@@ -26,7 +26,7 @@ Manager, under the entry "Grillo:<0.1.x key>" (for example "Grillo:servizi.opena
 variables count for them too.
 
 In development (there is a .git next to the code) the .env is loaded into the environment variables as before, and
-wins over the user's file. Installed, the package's .env is imported at the first start (and again
+wins over the user's file (on the Mac its keys do not stay there: private_env.py). Installed, the package's .env is imported at the first start (and again
 if it changes): the values into the user's file, the keys into the credentials. After that it is not read any more.
 
 Light on purpose: the reader imports it at startup. No Qt or openai; win32cred only when
@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from . import machine_policies, migrate, secure_mode
+from . import machine_policies, migrate, private_env, secure_mode
 from .credentials import Credentials
 from .i18n import N_, _
 from .languages import all_profiles
@@ -640,7 +640,7 @@ class Settings:
         self.user_file = None if fixed is not None else user_file
         self.policy_files = list(policy_files)
         self.machine_files = set(machine)
-        self.environment = os.environ if environment is None else environment
+        self.environment = private_env.everything() if environment is None else environment
         self.credentials = credentials or Credentials()
         self.problems: dict[str, str] = {}   # key (or "_file", "_criteri") -> what is wrong
         self.note: list[str] = []            # things to write in the journal when there is one (in English, like the journal)
@@ -1071,9 +1071,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
     env = ROOT / ".env"
     if DEVELOPMENT or user is None or not env.exists():
         if env.exists():
-            from dotenv import load_dotenv
-
-            load_dotenv(env)  # as before: does not replace the variables already set
+            private_env.load(env)  # does not replace the variables already set
         spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
                         machine == machine_default else ())
         spec.note[:0] = notes + _migrate_history(spec)
@@ -1091,9 +1089,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
                             + (f"; discarded {'; '.join(outcome['scartate'])}" if outcome["scartate"] else ""))
         except Exception as e:
             # Better to start as before than not to start: for this time the .env counts.
-            from dotenv import load_dotenv
-
-            load_dotenv(env)
+            private_env.load(env)
             spec.note.append(f"Import of {env} failed ({type(e).__name__}: {e}): using the .env")
     return spec
 
