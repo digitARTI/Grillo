@@ -29,6 +29,7 @@ from .platform import events, Keys  # the system's engines: events.py and keys.p
 from .dictionary import Pronunciation
 from . import labels
 from .labels import LABELS
+from .mac import app_install
 from .app_modules import Registry
 from .diagnosis import element_card
 from .consequences import SETTLE_MAX, SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, snapshot, unchanged
@@ -2071,7 +2072,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.voice.say(_("Stopping the assistant"))
 
     def update(self) -> None:
-        if platform.MAC:
+        if platform.MAC and not app_install.is_app():
             self.voice.say(_("On the Mac Grillo is updated from its source code: git pull."))
             return
         if not (self.channel and self.ui_alive):

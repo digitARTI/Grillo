@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The first-start wizard on the Mac (Qt offscreen): the voice page with Piper and Apple voices, no Grillo key page
-when only one key works, no "Start with Windows" page, and the assistant text without Windows. Skipped on Windows
+when only one key works, no "Start with Windows" page but that of the app, and the assistant text without Windows. Skipped on Windows
 (test_guide_windows.py covers it there)."""
 
 import os
@@ -127,6 +127,24 @@ def test_no_start_with_windows_page_on_mac(guide, settings_tmp):
     before = settings_tmp.value("updates.mode")
     w.accept()
     assert settings_tmp.value("updates.mode") == before
+
+
+@pytest.mark.parametrize("start", [True, False])
+def test_the_app_has_the_page_of_the_start_and_applies_it(guide, settings_tmp, monkeypatch, start):
+    """The same page as on Windows. Applied even where nothing was changed: no installer has done it before."""
+    from grillo.mac import app_install
+
+    monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
+    w = guide()
+    assert "Start with the Mac" in _titles(w) and "Start with Windows" not in _titles(w)
+    assert w.avvio.isChecked() and w.aggiorna.isChecked()
+    w.avvio.setChecked(start)
+    w.aggiorna.setChecked(False)
+    told = []
+    monkeypatch.setattr(w.ui, "settings_changed", lambda keys: told.extend(keys) or [])
+    w.accept()
+    assert "general.start_with_windows" in told
+    assert settings_tmp.value("general.start_with_windows") is start and settings_tmp.value("updates.mode") == "off"
 
 
 def test_assistant_text_does_not_name_windows_on_mac(guide):

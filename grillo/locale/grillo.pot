@@ -151,6 +151,10 @@ msgstr ""
 msgid "&Settings…"
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "&Start Grillo when you log in to the Mac"
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "&Test the connection"
 msgstr ""
@@ -1344,13 +1348,29 @@ msgid "Grillo already has its own support for this program"
 msgstr ""
 
 #: grillo/ui/guide.py
+msgid "Grillo can start by itself when you log in to the Mac."
+msgstr ""
+
+#: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
+msgstr ""
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/mac/startup.py
 msgid ""
 "Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
 " on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1363,6 +1383,12 @@ msgstr ""
 msgid ""
 "Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, turn"
 " on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
+#: grillo/mac/permissions.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on Grillo. Grillo goes on by itself."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1424,6 +1450,10 @@ msgstr ""
 
 #: grillo/installa.py
 msgid "Grillo is installed"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Grillo is installing an update: try again when it has opened again."
 msgstr ""
 
 #: grillo/reader_start.py
@@ -1742,7 +1772,16 @@ msgstr ""
 
 #: grillo/updater.py
 #, python-brace-format
+msgid "I am installing Grillo {version}: Grillo closes and opens again by itself."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
 msgid "I am opening the installer of Grillo {version}. It speaks by itself."
+msgstr ""
+
+#: grillo/updater.py
+msgid "I am preparing the installation."
 msgstr ""
 
 #: grillo/installa.py
@@ -1852,6 +1891,10 @@ msgstr ""
 msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
 msgstr ""
 
+#: grillo/ui/__init__.py
+msgid "I could not change whether Grillo starts when you log in."
+msgstr ""
+
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
 msgstr ""
@@ -1864,6 +1907,13 @@ msgstr ""
 msgid ""
 "I could not go back to the previous version. If the disk is full, free some space and restart "
 "Grillo."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"I could not install Grillo {version}. Press Grillo plus U to try again, or run the install "
+"command again."
 msgstr ""
 
 #: grillo/updater.py
@@ -3672,6 +3722,10 @@ msgid "Start Grillo when you &sign in to Windows"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Start Grillo when you log in to the Mac"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Start Grillo when you sign in to Windows"
 msgstr ""
 
@@ -3689,6 +3743,10 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid "Start with Windows"
+msgstr ""
+
+#: grillo/ui/guide.py
+msgid "Start with the Mac"
 msgstr ""
 
 #: grillo/app_modules/audacity.py
@@ -4230,6 +4288,12 @@ msgid "The update did not start: I put the previous version back."
 msgstr ""
 
 #: grillo/updater.py
+msgid ""
+"The update does not work and I could not put the previous version back. If the disk is full, free"
+" some space and open Grillo again; otherwise install it again. I am closing Grillo."
+msgstr ""
+
+#: grillo/updater.py
 msgid "The update does not work: I am going back to the previous version. I am restarting."
 msgstr ""
 
@@ -4392,6 +4456,10 @@ msgstr ""
 #: grillo/download_voices.py
 #, python-brace-format
 msgid "There is not enough room on the disk to download the voice {voice}."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to install Grillo."
 msgstr ""
 
 #: grillo/installa.py
@@ -4932,6 +5000,10 @@ msgstr ""
 msgid ""
 "With Piper, for the pages in Italian or English. Without it, a voice of the system is used, if "
 "there is one."
+msgstr ""
+
+#: grillo/mac/permission_wait.py
+msgid "Without it, Grillo goes on all the same in one minute."
 msgstr ""
 
 #: grillo/ui/guide.py
