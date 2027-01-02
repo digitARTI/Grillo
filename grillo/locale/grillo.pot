@@ -4948,6 +4948,18 @@ msgstr ""
 msgid "What Grillo says by itself of the progress bars: a copy, an installation."
 msgstr ""
 
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said."
+msgstr ""
+
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said. To hear it press F1, then Shift+Alt+F1, then Escape."
+msgstr ""
+
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said. To hear it press F1, then Shift+Option+F1, then Escape."
+msgstr ""
+
 #: grillo/settings.py
 msgid ""
 "When it starts, Grillo tells you if NVDA, JAWS or Narrator are running too: the two voices would "

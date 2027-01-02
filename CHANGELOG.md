@@ -7,8 +7,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 - The terminal inside Visual Studio Code, on Windows and macOS: a key is said only when its letter has appeared on the
   screen, as in the console. Passwords that are not shown were read aloud, and with them the whole field. On Windows
-  VS Code must have its support for screen readers on (Shift+Alt+F1 in the editor); until then what you type in its
-  terminal is not said.
+  VS Code must have its support for screen readers on (F1, then Shift+Alt+F1, then Escape); until then what you type in
+  its terminal is not said, and Grillo tells you once.
+- PuTTY, on Windows: a letter is said only if the window shows it. Passwords, hidden or covered by asterisks or other
+  signs, were read aloud.
 
 ## 0.2.23 (2027-01-02)
 

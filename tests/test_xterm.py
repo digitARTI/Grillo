@@ -230,7 +230,7 @@ def test_it_looks_seldom_when_nobody_types(typing):
 def test_a_terminal_that_closes_says_nothing(typing):
     typing.press("p")
     typing.t.broken = True
-    assert typing.look() == [] and not typing.m._echo.waiting
+    assert typing.wait(0.1) == [] and not typing.m._echo.waiting
     typing.t.broken = False               # drawn again: its rows are looked for again
     typing.now[0] += console.NO_ANSWER
     typing.m.turn(typing.now[0])
@@ -415,3 +415,172 @@ def test_a_terminal_that_is_opening_is_looked_at_until_it_is_known():
     r._last_element = {"classe": xterm.CLASS}
     reader.Reader._still_arriving(r)
     assert not r._verify and not r._arriving
+
+
+@pytest.fixture
+def blind(typing, monkeypatch):
+    """The terminal of a VS Code that does not know there is a screen reader."""
+    def screen(rid):
+        raise xterm.NoRows
+
+    monkeypatch.setattr(typing.m, "_screen", screen)
+    monkeypatch.setattr(module.programs, "name", lambda pid: "code")
+    typing.now[0] += 10
+
+    def turns(seconds):
+        out = []
+        for _i in range(round(seconds / 0.05)):
+            typing.now[0] += 0.05
+            typing.m.turn(typing.now[0])
+            while not typing.m.l._q.empty():
+                out.append(typing.m.l._q.get())
+        return out
+
+    typing.turns = turns
+    typing.m.on_focus({**FIELD, "rid": 8, "pid": 5}, 1)
+    return typing
+
+
+def test_without_the_rows_it_says_once_why_it_is_silent(blind):
+    said = blind.turns(10)
+    assert len(said) == 1 and said[0][0] == "annuncio" and "F1" in said[0][1] and said[0][2] == 0
+    assert blind.press("k") and blind.turns(3) == []
+    blind.m.on_focus({**FIELD, "rid": 9, "pid": 5}, 1)
+    assert blind.turns(10) == []              # not at every terminal
+
+
+def test_a_terminal_that_is_opening_is_not_warned_about(blind, monkeypatch):
+    assert blind.turns(1) == []
+    monkeypatch.setattr(blind.m, "_screen", lambda rid: blind.t)
+    assert blind.turns(10) == []
+
+
+def test_the_echo_comes_back_when_the_rows_do(blind, monkeypatch):
+    blind.turns(10)
+    monkeypatch.setattr(blind.m, "_screen", lambda rid: blind.t)
+    blind.turns(2.5)
+    blind.press("a")
+    blind.t.write("a")
+    blind.t.refresh()
+    assert blind.look() == ["a"]
+
+
+def test_the_keys_are_told_only_in_vs_code():
+    assert "F1" in module.not_said("code") and "F1" not in module.not_said("hyper")
+
+
+# --- the arrows: the terminal moves its cursor later than the other programs -------------------
+
+LEFT_ARROW, UP_ARROW = 0x25, 0x26
+
+
+@pytest.fixture
+def arrow(typing):
+    """Presses an arrow; the jobs for the reader come from looks()."""
+    def press(vk, unit):
+        typing.now[0] += 0.001
+        typing.m.key(vk, unit)
+        typing.m.typed(vk, "", typing.now[0])
+
+    def looks(seconds):
+        jobs = []
+        for _i in range(round(seconds / 0.03)):
+            typing.now[0] += 0.03
+            typing.m._look_for_letters(typing.now[0])
+            while not typing.m.l._q.empty():
+                jobs.append(typing.m.l._q.get())
+        return jobs
+
+    typing.t.write("abc")
+    typing.t.refresh()
+    typing.wait(0.3)
+    typing.arrow, typing.looks = press, looks
+    return typing
+
+
+def test_after_an_arrow_the_character_is_read_once_the_cursor_has_moved(arrow):
+    arrow.arrow(LEFT_ARROW, module.CHARACTER)
+    assert arrow.m.reads_later() and arrow.looks(0.15) == []
+    arrow.t.col -= 1
+    (job,) = arrow.looks(0.5)
+    assert job == ("cursore_fermo", arrow.m, module.CHARACTER, arrow.m.generation)
+    assert not arrow.m.reads_later() and arrow.m.text_at_cursor({}, module.CHARACTER) == "c"
+
+
+def test_with_arrows_in_a_hurry_only_the_last_place_is_read(arrow):
+    for _i in range(3):
+        arrow.arrow(LEFT_ARROW, module.CHARACTER)
+        assert arrow.looks(0.03) == []
+    for _i in range(3):
+        arrow.t.col -= 1
+        assert arrow.looks(0.03) == []
+    (job,) = arrow.looks(0.5)
+    assert job[3] == arrow.m.generation and arrow.m.text_at_cursor({}, module.CHARACTER) == "a"
+
+
+def test_the_recalled_command_is_read_when_its_row_is_written_again(arrow):
+    arrow.arrow(UP_ARROW, module.LINE)
+    arrow.t.write("def")
+    assert arrow.looks(0.9) == []       # the cursor has moved, the row is the one of before
+    arrow.t.refresh()
+    assert len(arrow.looks(0.3)) == 1
+    assert arrow.m.text_at_cursor({}, module.LINE) == "prova$ abcdef"
+
+
+def test_a_row_equal_to_the_one_before_is_another_row(arrow):
+    arrow.t.write("\nx\nx")
+    arrow.t.refresh()
+    arrow.looks(0.3)
+    arrow.arrow(UP_ARROW, module.LINE)
+    arrow.t.row -= 1
+    assert len(arrow.looks(0.3)) == 1
+
+
+def test_an_arrow_that_moves_nothing_still_reads(arrow):
+    arrow.arrow(LEFT_ARROW, module.CHARACTER)
+    assert len(arrow.looks(1)) == 1
+    arrow.arrow(UP_ARROW, module.LINE)
+    assert arrow.looks(1.4) == [] and len(arrow.looks(0.5)) == 1
+
+
+def test_another_key_or_terminal_takes_the_place_of_the_arrow(arrow):
+    arrow.arrow(LEFT_ARROW, module.CHARACTER)
+    arrow.press("x")
+    assert not arrow.m.reads_later()
+    arrow.arrow(LEFT_ARROW, module.CHARACTER)
+    arrow.m._leave()
+    arrow.now[0] += 1
+    assert not arrow.m.reads_later() and not arrow.m._soon() and arrow.looks(1) == []
+
+
+def test_the_reader_leaves_the_arrow_to_the_module():
+    from grillo import reader
+
+    said = []
+    m = SimpleNamespace(reads_later=lambda: True, generation=4)
+    l = SimpleNamespace(module=m, _read=(module.CHARACTER, 1.0), _vk=LEFT_ARROW, _last_element={}, _key_at=1.0)
+    reader.Reader._cursor(l, 2.0)
+    assert l._read is None
+    l._cursor = lambda t: said.append((l._read, t))
+    reader.Reader._cursor_still(l, m, module.CHARACTER, 3)      # a key came meanwhile
+    assert said == []
+    reader.Reader._cursor_still(l, m, module.CHARACTER, 4)
+    assert said == [((module.CHARACTER, 1.0), 1.0)]
+
+
+def test_a_row_written_again_while_it_is_read_loses_no_letter(typing):
+    typing.press("p")
+    typing.t.write("p")
+    typing.t.refresh()
+    typing.t.broken = True
+    assert typing.look() == [] and typing.look() == []
+    typing.t.broken = False
+    assert typing.look() == ["p"]
+
+
+def test_a_terminal_that_has_gone_is_not_asked_at_every_look(typing):
+    typing.t.broken = True
+    typing.t.looks = 0
+    typing.press("p")
+    typing.wait(1.5)
+    assert typing.t.looks <= 4 and typing.m._before is None

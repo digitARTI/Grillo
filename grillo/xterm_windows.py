@@ -128,11 +128,11 @@ def screen(window: int) -> "Screen":
 
 
 class Screen:
-    """The rows of a terminal. LookupError if it does not show them: VS Code does not know there is a screen reader."""
+    """The rows of a terminal. xterm.NoRows if it does not show them: VS Code does not know there is a screen reader."""
 
     def __init__(self, parts: _Parts):
         if parts.rows is None:
-            raise LookupError("no rows")
+            raise xterm.NoRows
         self._parts = parts
 
     def look(self) -> xterm.Look | None:

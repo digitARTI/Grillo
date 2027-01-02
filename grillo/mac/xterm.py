@@ -29,7 +29,7 @@ def _frame(el, *more: str) -> tuple:
 
 
 class Screen:
-    """The rows of the terminal the field is in. LookupError if it does not show them: VS Code has its support for
+    """The rows of the terminal the field is in. xterm.NoRows if it does not show them: VS Code has its support for
     screen readers turned off."""
 
     def __init__(self, field):
@@ -41,7 +41,7 @@ class Screen:
             self._rows = next((el for el in level if _has(el, _ROWS)), None)
             if self._rows is not None:
                 return
-        raise LookupError("no rows")
+        raise xterm.NoRows
 
     def look(self) -> xterm.Look | None:
         field, screen = _frame(self._field)[0], _frame(self._cells)[0]

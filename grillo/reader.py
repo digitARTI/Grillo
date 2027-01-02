@@ -116,6 +116,7 @@ _JOBS = {
     "conseguenza": "_consequence",
     "cursore": "_cursor",
     "cursore_barra": "_cursor_to_bar",
+    "cursore_fermo": "_cursor_still",
     "detto_da_app": "_spoken_from_app",
     "dita": "_fingers",
     "eco_apparsa": "_appeared",
@@ -838,6 +839,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         """The text cursor moved after an arrow: what is there is read."""
         if not self._read:
             return
+        if self.module.reads_later():
+            self._read = None   # see _cursor_still
+            return
         unit, when = self._read
         if (unit == events.LINE and self._vk in (0x26, 0x28) and _has_suggestions(self._last_element or {})
                 and not self._more_lines(when)):
@@ -884,6 +888,12 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if self._line:
             self._formats_of(self._line[0])   # the new line: its formatting, once
         self._line_to_braille()
+
+    def _cursor_still(self, module, unit: int, generation: int) -> None:
+        """The cursor that moved late after an arrow is in its place (see Module.reads_later)."""
+        if module is self.module and generation == module.generation:   # no other key came meanwhile
+            self._read = unit, self._key_at
+            self._cursor(self._key_at)
 
     def _value_changing(self, unit) -> bool:
         """Up or down in a one-line field whose line is no longer its value: the arrows are changing the value

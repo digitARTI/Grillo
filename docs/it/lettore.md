@@ -819,17 +819,26 @@ parole e righe.
   programmi come vim, e per una lettera scritta prima che compaia quello che Tab completa. Resta un caso: se in quel
   mezzo secondo un programma scrive da solo, dove sta il cursore, lo stesso carattere che hai digitato, quel carattere può essere detto. Provato nella console classica di Windows 10; in Windows Terminal e nella console di Windows 11
   è fatto nello stesso modo, e non è ancora provato. Del terminale di Visual Studio Code si parla
-  qui sotto; PuTTY e gli altri terminali non sono seguiti: lì quello che scrivi a una domanda nascosta può sentirsi.
+  qui sotto; gli altri terminali non sono seguiti: lì quello che scrivi a una domanda nascosta può sentirsi.
+- **PuTTY** (Windows) non dà nessun testo: Grillo non può leggere quello che scrive il server. Quello che scrivi si sente
+  solo dove la finestra lo mostra: Grillo guarda la cella appena scritta e dice la lettera se la riconosce. Una password
+  che non viene mostrata, o è coperta da asterischi, pallini o altri segni, non si sente, e non si sente neanche
+  «asterisco». Un segno che potrebbe essere una copertura (punto, trattino, x, o, 0) all'inizio di una riga si sente
+  insieme alla lettera dopo. Grillo tace quando non può saperlo: un'eco più lenta di mezzo secondo, l'ultima colonna, il
+  testo sottolineato, colori molto tenui, un carattere a larghezza variabile, i caratteri cinesi e giapponesi. La cella
+  si confronta in memoria, sul computer, e non si conserva. Provato con PuTTY 0.85 su Windows 10, al 100% di
+  ingrandimento.
 - **Il terminale dentro Visual Studio Code**, su Windows e sul Mac. Anche qui un tasto si sente solo quando la sua
   lettera è comparsa: una password che non viene mostrata non si sente, neanche come parola intera, e non va in braille;
-  gli asterischi sono «asterisco». VS Code comunica il suo schermo al massimo una volta al secondo: se scrivi piano senti
-  subito la lettera, se scrivi veloce le lettere possono arrivare insieme, fino a un secondo dopo. Una lettera scritta
-  entro un secondo da una risposta del programma può non sentirsi. A Grillo serve il supporto per gli screen reader di
-  VS Code. Sul Mac si accende da solo. Su Windows VS Code non riconosce Grillo: premi una volta Maiuscolo+Alt+F1,
-  nell'editor e non nel terminale; l'impostazione resta. Fino ad allora quello che scrivi nel terminale non si sente,
-  perché Grillo non può sapere se viene mostrato. Provato con VS Code 1.100 su Windows 10 e 1.92 su macOS. Altri
-  programmi con lo stesso terminale (xterm.js) dovrebbero funzionare se ne mostrano le righe; un terminale in una pagina
-  del browser non è seguito.
+  gli asterischi sono «asterisco». VS Code comunica il suo schermo al massimo una volta al secondo: se scrivi piano
+  senti subito la lettera, se scrivi veloce le lettere possono arrivare insieme, fino a un secondo dopo. Una lettera
+  scritta entro un secondo da una risposta del programma può non sentirsi. A Grillo serve il supporto per gli screen
+  reader di VS Code. Sul Mac si accende da solo. Su Windows VS Code non riconosce Grillo: nel terminale premi F1, poi
+  Maiuscolo+Alt+F1, poi Esc. Basta una volta, l'impostazione resta. Fino ad allora quello che scrivi nel terminale non
+  si sente, perché Grillo non può sapere se viene mostrato: te lo dice, una volta a ogni avvio, con i tasti da premere.
+  Negli altri programmi i tasti non sono questi, e non vengono detti. Provato con VS Code 1.100 su Windows 10 e 1.92 su
+  macOS. Altri programmi con lo stesso terminale (xterm.js) dovrebbero funzionare se ne mostrano le righe; un terminale
+  in una pagina del browser non è seguito.
 - **Sul Mac** è lo stesso nel Terminale. Il prompt si sente quando cambia, non dopo ogni comando. Una domanda che
   aspetta sulla sua riga («Password:», «yes/no?») si sente appena il comando si ferma; una percentuale che sale sulla
   sua riga non si ripete. Di un risultato oltre i 20.000 caratteri si sentono «altre righe sopra» e le ultime 20 righe. I programmi che prendono tutta la finestra (less, nano, vim, top)

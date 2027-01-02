@@ -13,11 +13,18 @@ screen: an object with look().
 import unicodedata
 from typing import Callable, NamedTuple
 
+from . import unexpected
+
 CLASS = "xterm-helper-textarea"   # of the field with the focus
 ROWS = 6                          # read at each look, the one of the cursor and those above it
+FAILURES = 3                      # looks failed in a row after which the terminal is taken as gone
 _WHOLE = 0.15                     # how far from a whole number a count of cells can be, for the rounding of the rectangles
 
 Rect = tuple[float, float, float, float]   # left, top, width, height
+
+
+class NoRows(LookupError):
+    """The terminal is there, but it does not show its rows: the program does not know there is a screen reader."""
 
 
 class Look(NamedTuple):
@@ -74,10 +81,19 @@ class BeforeCursor:
         self._rows: list[str] = []    # those of the last look, each with its end, and the last one up to the cursor
         self._begin = 0               # the place of the first
         self._line: tuple[str, int] | None = None
+        self._failed = 0              # looks that failed, one after the other
 
     def read(self, waiting: bool = False) -> tuple[int, str] | None:
         """(the place where it begins, the text up to the cursor); None if the terminal does not show its rows."""
-        seen = self._screen.look()
+        try:
+            seen = self._screen.look()
+        except Exception:   # most often a row written again while it was read: the next look finds the new one
+            self._failed += 1
+            if self._failed >= FAILURES:
+                raise
+            unexpected.note()
+            return None
+        self._failed = 0
         if seen is None or not seen.rows:
             return None
         before = _up_to(seen.rows[-1], seen.column)
@@ -99,6 +115,10 @@ class BeforeCursor:
                     not down or rows[len(same)].startswith(old[-1])):
                 return sum(len(r) for r in old[:first])
         return 1_000_000
+
+    def row(self) -> int:
+        """The place where the row of the cursor begins, at the last read."""
+        return self._begin + sum(len(r) for r in self._rows[:-1])
 
     def line(self) -> tuple[str, int] | None:
         """The row of the cursor at the last read and how many characters come before it, for the braille display."""
