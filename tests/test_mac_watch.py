@@ -86,6 +86,13 @@ def test_the_short_texts_and_the_fields_of_the_window_are_watched(desk):
     assert desk.reader.again == [7]
 
 
+def test_the_title_of_the_window_is_not_watched(desk):
+    title = text("Documento 1")
+    desk.fill(title, text("Totale"))
+    desk.window.values["AXTitleUIElement"] = title
+    assert texts(desk.found()) == ["Totale"]
+
+
 @pytest.mark.parametrize("role", ["AXWebArea", "AXTable", "AXOutline", "AXList", "AXBrowser", "AXToolbar", "AXTextArea"])
 def test_not_what_has_its_own_way_to_be_read(desk, role):
     desk.fill(Node(role, [text("riga")], AXSize=(300, 200)), text("Totale"))
@@ -172,6 +179,17 @@ def test_an_element_with_an_identifier_is_followed_by_it(desk):
     desk.reader._last_element = {"tipo": BUTTON}
     assert texts(desk.module.fields(7)) == ["3"]   # the button with the same identifier is another kind
     assert desk.module.command_kind(0x27, False, False, False) == "change"
+    assert desk.module.report(1) == "3"
+
+
+def test_a_followed_element_is_looked_for_as_soon_as_the_window_is_in_front(desk, monkeypatch):
+    desk.fill(text("3", AXIdentifier="total"))
+    desk.module.toggle_follow({"id_auto": "total", "tipo": TEXT, "nome": "Totale"}, 7)
+    jobs = []
+    monkeypatch.setattr(watch, "_in_background", jobs.append)
+    desk.module.fields(7)
+    assert len(jobs) == 1   # before the first key and the first Grillo+P
+    jobs[0]()
     assert desk.module.report(1) == "3"
 
 

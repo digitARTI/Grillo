@@ -81,8 +81,10 @@ def _text(el) -> str:
 
 def chosen(window: int) -> list:
     """The elements of the window worth watching, at most MAX_FIELDS."""
-    out = []
+    out, title = [], ax.attr(ax.element(window), "AXTitleUIElement")
     for el, role, subrole in _walk(window, _SKIPPED):
+        if title is not None and ax.same(el, title):
+            continue
         field = role == "AXTextField" and subrole != "AXSecureTextField"
         if not field and role != "AXStaticText":
             continue
@@ -181,10 +183,13 @@ class _Followed(_AxText):
         self.looking, self.looked = False, float("-inf")
 
     def raw(self) -> str | None:
+        self.search()
+        return super().raw()
+
+    def search(self) -> None:
         if self.el is None and not self.looking and time.monotonic() - self.looked >= FIND_AGAIN:
             self.looking, self.looked = True, time.monotonic()
             _in_background(self._look)
-        return super().raw()
 
     def _look(self) -> None:
         try:
@@ -217,6 +222,7 @@ class MacWatchModule(WatchModule):
         for item in self.followed.of(self._program):
             key = f"f{item['id']}"
             source = self._sources.setdefault(key, _Followed(self, window, item))
+            source.search()
             self._pinned.append(Field(key, str(item.get("nome") or ""), source, as_is))
         if not read("reader.watch_fields"):
             self._auto = []
