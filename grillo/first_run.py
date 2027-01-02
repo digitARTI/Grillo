@@ -17,7 +17,8 @@ package has no models, and nothing is downloaded unless asked. Two steps, in thi
 
 On the Mac there is no installer: only the assistant was on by default, up to 0.2.22. Whoever already used Grillo there
 and never chose keeps it on (keep_mac_assistant), once per account, with the same mark; a new user finds it off,
-and so does whoever had a damaged settings file. «Restore the defaults» leaves the mark.
+and so does whoever had a damaged settings file and did not finish the guided setup again. «Restore the defaults»
+leaves the mark.
 
 Nothing here downloads. Nothing here may stop Grillo from starting: an error is logged and the reader starts.
 """
@@ -65,27 +66,16 @@ def _piper_of_before() -> bool:
 def _used_before(spec: settings.Settings) -> bool:
     """Grillo was already used on this Mac: the guided setup was finished, or the assistant started at least once from
     this folder (the guide can be closed without finishing it). The settings file alone says nothing: at a first start
-    the import of the .env has just written it. After a damaged file what the person had chosen is not known: no."""
-    if _damaged(spec):
-        return False
-    done = spec.origin("general.first_start_done") == "utente" and spec.value("general.first_start_done")
-    return bool(done) or (install_mode.data_dir() / "logs" / "assistant.log").is_file()
+    the import of the .env has just written it. After a damaged file what the person had chosen is not
+    known: no, unless they finished the guided setup again."""
+    if spec.origin("general.first_start_done") == "utente" and spec.value("general.first_start_done"):
+        return True
+    return not _damaged(spec) and (install_mode.data_dir() / "logs" / "assistant.log").is_file()
 
 
 def _damaged(spec: settings.Settings) -> bool:
     """The settings file could not be read, now or earlier: then whoever found it set it aside (Settings._read_json)."""
     return "_file" in spec.problems or any(spec.user_file.parent.glob(f"{spec.user_file.name}.damaged-*"))
-
-
-def _opens(file: Path) -> bool:
-    """False: the file is there, and does not let itself be read now."""
-    try:
-        with open(file, "rb"):
-            return True
-    except FileNotFoundError:
-        return True
-    except OSError:
-        return False
 
 
 def keep_old_defaults(spec: settings.Settings) -> list[str]:
@@ -97,9 +87,6 @@ def keep_old_defaults(spec: settings.Settings) -> list[str]:
 
 def keep_mac_assistant(spec: settings.Settings) -> list[str]:
     """On the Mac: the assistant stays on for whoever had it on without choosing; the keys written."""
-    if not _opens(spec.user_file):   # writing would put a new file in its place
-        log.warning("The settings file does not open: the defaults of the previous version wait for the next start")
-        return []
     return _keep(spec, (("general.start_assistant", True, lambda: _used_before(spec)),))
 
 
@@ -189,6 +176,9 @@ def prepare(spec: settings.Settings) -> bool:
     """The two steps, in this order; on the Mac only the assistant of before. True: the installer asked for downloads
     (supervisor.main keeps it for them). Never raises."""
     if sys.platform not in ("win32", "darwin") or spec.user_file is None:
+        return False
+    if not spec.readable():
+        log.warning("The settings file does not open: the first start waits for the next one")
         return False
     mac = sys.platform == "darwin"
     try:

@@ -102,8 +102,9 @@ mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impos
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
 [installatore.md](installatore.md#voci-e-modelli-a-richiesta). Anche sul Mac l'assistente è spento finché non lo
 accendi: nella procedura guidata (Grillo + N) scrivi la chiave del servizio e spunta «Usa anche l'assistente»,
-oppure accendi «Avvia l'assistente» nelle impostazioni, categoria Generale. Chi usava già Grillo sul
-Mac fino alla 0.2.22, e non ha mai toccato l'impostazione, lo ritrova acceso.
+oppure accendi «Avvia l'assistente» nelle impostazioni, categoria Generale. Non serve riavviare
+Grillo, ma la prima volta l'assistente non parte subito: prima va scaricato Whisper, il modello che capisce la voce. Chi
+usava già Grillo sul Mac fino alla 0.2.22, e non ha mai toccato l'impostazione, lo ritrova acceso.
 
 ## La conversazione
 

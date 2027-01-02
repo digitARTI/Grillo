@@ -248,6 +248,8 @@ class Interface(QObject):
             self.show_overlay(self.overlay is None)
             try:
                 settings.SETTINGS.set("appearance.overlay", self.overlay is not None)
+            except settings.Unreadable as e:
+                self.say(str(e))
             except Exception as e:
                 log.warning("Overlay: setting not saved (%s)", e)
             return
@@ -277,6 +279,10 @@ class Interface(QObject):
             return
         w = self._windows.get(what)
         if w is None or not w.isVisible():
+            if what in ("impostazioni", "guida") and not settings.SETTINGS.readable():
+                # They would show the defaults, and then save them in place of the person's choices.
+                ask(_("Grillo settings"), str(settings.Unreadable()), question=False)
+                return
             w = self._windows[what] = factories[what]()
         bring_to_front(w)
 
@@ -366,6 +372,9 @@ def main(settings_only: bool = False) -> int:
     if settings_only or not channel.present():
         from .settings_window import SettingsWindow
 
+        if not settings.SETTINGS.readable():
+            ask(_("Grillo settings"), str(settings.Unreadable()), question=False)
+            return 1
         w = SettingsWindow(_SettingsOnly())
         bring_to_front(w)
         return app.exec()

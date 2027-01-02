@@ -163,8 +163,9 @@ an artificial intelligence service. To turn it on:
   of your service and check «Use the assistant too»;
 - or in the settings (Grillo + N, "Settings"): «Start the assistant» in General, and the key in Assistant engines.
 
-It starts at once, without restarting Grillo. Whoever already used Grillo on this Mac up to version 0.2.22
-and never touched this setting keeps the assistant on.
+Grillo does not need a restart. The first time the assistant does not start at once: its model for understanding speech,
+Whisper, has to be downloaded first. Whoever already used Grillo on this Mac up to version 0.2.22 and never touched this
+setting keeps the assistant on.
 
 ## Permissions
 

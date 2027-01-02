@@ -2713,11 +2713,11 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
 
     def change_setting(self, key: str, value):
         """Saves a setting changed from the keys or the rotor, applies it and notifies the interface.
-        Returns the saved value; None if the IT policies fix it (and says so).
+        Returns the saved value; None if the IT policies fix it or the file cannot be read (and says so).
         Without a user file (--reader in tests) it just applies it."""
         try:
             v = settings.SETTINGS.set(key, value)
-        except settings.Locked as e:
+        except (settings.Locked, settings.Unreadable) as e:
             self.voice.say(str(e))
             return None
         except RuntimeError:

@@ -297,30 +297,47 @@ def test_after_a_damaged_file_the_assistant_stays_off(tmp_path, mac, content):
     first_run.prepare(_settings(tmp_path))
     spec = _settings(tmp_path)
     first_run.prepare(spec)
-    assert spec.value("general.start_assistant") is False and _saved(tmp_path) == MARK
+    assert spec.value("general.start_assistant") is False
+    spec.set("general.first_start_done", True)
+    first_run.prepare(spec := _settings(tmp_path))
+    assert spec.value("general.start_assistant") is False and _saved(tmp_path) == {"general.first_start_done": True, **MARK}
 
 
 def test_also_if_another_process_found_the_damaged_file(tmp_path, mac):
     """The reader or the interface set it aside while Grillo was open: at the next start the file is a new one."""
     _log(mac)
     (tmp_path / "settings.json").write_text("{damaged", encoding="utf-8")
-    _settings(tmp_path).set("general.first_start_done", True)
+    _settings(tmp_path)
+    _settings(tmp_path).set("general.first_start_done", True)   # a third one, which did not see the damage
     spec = _settings(tmp_path)
     first_run.prepare(spec)
     assert spec.value("general.start_assistant") is False
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the permissions of the Mac's files")
-def test_a_file_that_does_not_open_now_is_left_for_the_next_start(tmp_path, mac, monkeypatch):
-    _log(mac)
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_a_file_that_does_not_open_now_is_left_for_the_next_start(tmp_path, mac, monkeypatch, busy, platform):
+    """Neither the mark nor the installer's choices replace it: both wait, and then apply."""
+    monkeypatch.setattr(sys, "platform", platform)
+    _everything(mac)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    (tmp_path / "Grillo").mkdir()
+    choices = _choices(tmp_path / "Grillo", True)
     f = tmp_path / "settings.json"
-    f.write_text(json.dumps({"values": {"general.start_assistant": False}}), encoding="utf-8")
-    f.chmod(0)
-    try:
-        first_run.prepare(_settings(tmp_path))
-    finally:
-        f.chmod(0o600)
-    assert _saved(tmp_path) == {"general.start_assistant": False}
+    f.write_text(json.dumps({"values": {"reader.rate": 3}}), encoding="utf-8")
+    busy(f)
+    spec = _settings(tmp_path)
+    assert first_run.prepare(spec) is False
+    busy(None)
+    assert _saved(tmp_path) == {"reader.rate": 3} and choices.exists()
+    assert first_run.prepare(_settings(tmp_path)) is (platform == "win32")
+    assert _saved(tmp_path)["reader.rate"] == 3 and _saved(tmp_path)["general.old_defaults_kept"] is True
+
+
+def test_an_old_damaged_copy_does_not_count_for_who_set_grillo_up_again(tmp_path, mac):
+    (tmp_path / "settings.json.damaged-20260101-101010").write_text("{damaged", encoding="utf-8")
+    spec = _settings(tmp_path, user={"general.first_start_done": True})
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is True
 
 
 @pytest.mark.parametrize("origin", ["utente", "criteri", "bloccata"])

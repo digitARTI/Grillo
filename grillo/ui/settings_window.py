@@ -547,7 +547,7 @@ class SettingsWindow(QDialog):
             if alone:
                 model_fetch.ask_at_start(items)
             return set()
-        if extra:
+        if extra and I.SETTINGS.readable():   # if not, whoever saves the rest says it
             I.SETTINGS.set("reader.voice_by_language_download", False)
             bringing = bringing - {"reader.voice_by_language"}
             self.aggiorna(["reader.voice_by_language_download"])
@@ -578,6 +578,9 @@ class SettingsWindow(QDialog):
                     changed_ones.append(key)
             except (ValueError, I.Locked) as e:
                 errors.append(f"{spec.label_text()}: {e}")
+            except I.Unreadable as e:   # of the whole file: said once
+                if str(e) not in errors:
+                    errors.append(str(e))
             except Exception as e:
                 errors.append(f"{spec.label_text()}: {type(e).__name__}: {e}")
         self.delete.clear()
@@ -752,6 +755,8 @@ class SettingsWindow(QDialog):
         except (OSError, ValueError, AttributeError) as e:
             QMessageBox.warning(self, _("Import settings"), _("The file cannot be read: {error}").format(error=e))
             return
+        if not self._can_save():
+            return
         changed_ones, discarded = [], []
         delicate = {key: f"{label}: {address}" + (" (" + _("not protected: others on the network can read it") + ")"
                                                   if I.in_the_clear(address) else "")
@@ -789,11 +794,17 @@ class SettingsWindow(QDialog):
         return QMessageBox.question(self, _("Import settings"), question, QMessageBox.Yes | QMessageBox.No,
                                     QMessageBox.No) == QMessageBox.Yes
 
+    def _can_save(self) -> bool:
+        if I.SETTINGS.readable():
+            return True
+        QMessageBox.warning(self, _("Settings not saved"), str(I.Unreadable()))
+        return False
+
     def _restore_everything(self) -> None:
         r = QMessageBox.question(self, _("Restore the defaults"), _("Shall I remove all your choices and go back to the "
                                                                    "default values? The keys stay."),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if r != QMessageBox.Yes:
+        if r != QMessageBox.Yes or not self._can_save():
             return
         changed_ones = [k for k, spec in I.SCHEMA.items() if spec.kind != "segreto" and I.SETTINGS.origin(k) == "utente"
                         and not (sys.platform == "darwin" and k == "general.old_defaults_kept")]   # not a choice: first_run.py

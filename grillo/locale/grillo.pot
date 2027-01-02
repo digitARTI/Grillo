@@ -1530,7 +1530,7 @@ msgstr ""
 msgid "Grillo report {when}.txt"
 msgstr ""
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/__init__.py grillo/ui/settings_window.py
 msgid "Grillo settings"
 msgstr ""
 
@@ -3397,7 +3397,7 @@ msgstr ""
 msgid "Settings file: {file}"
 msgstr ""
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Settings not saved"
 msgstr ""
 
@@ -4136,6 +4136,12 @@ msgstr ""
 
 #: grillo/provider.py
 msgid "The service"
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"The settings file cannot be read now. Grillo changes nothing, so as not to lose your settings: "
+"try again in a moment."
 msgstr ""
 
 #: grillo/ui/windows.py
