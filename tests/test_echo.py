@@ -339,3 +339,14 @@ def test_a_letter_is_forgotten_after_the_limit_and_not_after_twice_it():
     while e.waiting and time.perf_counter() < end:
         time.sleep(0.01)
     assert not e.waiting
+
+
+def test_a_screen_that_comes_late_can_ask_for_more_time():
+    s = Screen()
+    s.echo = echo.Echo(limit=1.6, still=1.2)
+    s.look()
+    s.type("a")
+    assert s.wait(1.4) == []
+    assert s.write("a") == [(echo.LETTER, "a")]
+    s.type("b")
+    assert s.wait(2) == [] and not s.echo.waiting

@@ -40,13 +40,14 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
 from .. import command_gate, unexpected
 from ..app_modules import programs
 from ..text_units import WORDS
+from ..xterm import hide
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..events import (BARS_MAX, PROGRESS_TEXTS, PROGRESS_WAIT, SEARCH_AGAIN, VALUE_CHANGED, percent)
 from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReading, RegionText, _REGION_CHARACTERS,
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
 from ..progress import Bar
-from . import ax, java, libreoffice, load_now, thunderbird
+from . import ax, java, libreoffice, load_now, thunderbird, xterm
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
@@ -338,6 +339,8 @@ def _focus_now_here() -> dict | None:
         # An app that draws a web page (Mail, Slack, Teams, VS Code): the web module reads it as in a browser. Asked
         # here, in the same question with its time limit, not again on the reader's thread.
         d["pagina_app"] = web_place(el)
+        if d["pagina_app"] and xterm.is_field(el, d["classe"]):
+            hide(d)   # the terminal of VS Code: its value is what is typed, a password too
         if d["pagina_app"] == "pagina" and programs.name(d["pid"]) == thunderbird.PROGRAM:
             page = thunderbird.message(el)
             if page is None:
@@ -345,6 +348,15 @@ def _focus_now_here() -> dict | None:
             else:
                 d["documento"] = ax.identity(page)
     return d
+
+
+def xterm_screen(rid: int):
+    """The screen of the xterm.js terminal whose field has the focus (see grillo/xterm.py), for a thread of its own.
+    LookupError if the focus is elsewhere or the program does not show the rows."""
+    el = focus_element()
+    if el is None or ax.identity(el) != rid:
+        raise LookupError("the focus has moved")
+    return xterm.Screen(el)
 
 
 def web_place(el) -> str:

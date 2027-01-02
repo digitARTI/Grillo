@@ -44,10 +44,10 @@ class Echo:
     of the key: (LETTER, character), (DELETED, character that was there), (HIDDEN, character: it is on the screen but
     after something else, so it is known as typed and not said), (END, ""): Return.
     masks: a star in the place of a letter is told, as a star; without, nothing is. trimmed: the lines already ended
-    come without their trailing blanks."""
+    come without their trailing blanks. limit, still: LIMIT and STILL, longer where the screen is known late."""
 
-    def __init__(self, masks: bool = False, trimmed: bool = False):
-        self._masks, self._trimmed = masks, trimmed
+    def __init__(self, masks: bool = False, trimmed: bool = False, limit: float = LIMIT, still: float = STILL):
+        self._masks, self._trimmed, self._limit, self._still = masks, trimmed, limit, still
         self._lock = threading.Lock()
         self._waiting: list[Event] = []
         self._base: tuple[int, str] | None = None     # (where it starts, the text up to the cursor) before them
@@ -81,9 +81,9 @@ class Echo:
         with self._lock:
             self._waiting, self._base, self._states, self._other, self._ended = [], None, [], None, []
 
-    def _arm(self, wait: float = LIMIT) -> None:
+    def _arm(self, wait: float | None = None) -> None:
         if self._timer is None:
-            self._timer = threading.Timer(wait, self._expire)
+            self._timer = threading.Timer(self._limit if wait is None else wait, self._expire)
             self._timer.daemon = True
             self._timer.start()
 
@@ -91,12 +91,12 @@ class Echo:
         now = time.perf_counter()
         with self._lock:
             self._timer = None
-            old = [w for w in self._waiting if now - w[2] >= LIMIT]
-            self._waiting = [w for w in self._waiting if now - w[2] < LIMIT]
+            old = [w for w in self._waiting if now - w[2] >= self._limit]
+            self._waiting = [w for w in self._waiting if now - w[2] < self._limit]
             # A Return is no secret: the next look tells it. It does not wait, or who looks would never rest.
             self._ended = (self._ended + self._ends(old))[-_RETURNS:]
             if self._waiting:  # only for what is left of the oldest one, or it would be kept for up to twice the limit
-                self._arm(max(LIMIT - (now - self._waiting[0][2]), 0.001))
+                self._arm(max(self._limit - (now - self._waiting[0][2]), 0.001))
 
     # --- the screen -------------------------------------------------------------------------------
 
@@ -111,7 +111,7 @@ class Echo:
         """text: from begin (see start) to the cursor; now: when it had been read."""
         with self._lock:
             out, self._ended = self._ended, []
-            while self._waiting and now - self._waiting[0][2] >= LIMIT:
+            while self._waiting and now - self._waiting[0][2] >= self._limit:
                 out += self._ends(self._waiting[:1])
                 del self._waiting[0]
             if self._waiting:
@@ -152,7 +152,7 @@ class Echo:
             self._other = seen, now
             if self._base is not None:
                 return []     # perhaps a redraw half way, even from before where the text began: looked at again
-        elif now - self._other[1] < STILL:
+        elif now - self._other[1] < self._still:
             return []
         # Something else is there. In doubt, silence.
         waiting, self._waiting, self._other = self._waiting, [], None

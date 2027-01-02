@@ -260,8 +260,9 @@ class Registry:
             from .libreoffice_mac import MacLibreOfficeModule
             from .terminal_mac import MacTerminalModule
             from .thunderbird_mac import MacThunderbirdModule
+            from .xterm import XtermModule
 
-            return cls([ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
+            return cls([XtermModule(reader), ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
                         MacTerminalModule(reader), MacLibreOfficeModule(reader), MacThunderbirdModule(reader),
                         WebModule(reader)],
                        MacWatchModule(reader), window_name, window_class)
@@ -273,8 +274,9 @@ class Registry:
         from .teracopy import TeraCopyModule
         from .thunderbird import ThunderbirdModule
         from .watch import WatchModule
+        from .xterm import XtermModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
+        return cls([XtermModule(reader), JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
                     AudacityModule(reader), Mp3DirectCutModule(reader), TaskManagerModule(reader),
                     TeraCopyModule(reader), WebModule(reader), ThunderbirdModule(reader)],
                    WatchModule(reader), window_name, window_class)

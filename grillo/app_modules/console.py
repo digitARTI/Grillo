@@ -303,6 +303,7 @@ class ConsoleModule(Module):
     name = "console"
     classes = (TERMINAL,)
     window_classes = ("ConsoleWindowClass",)
+    echo_turn = ECHO_TURN
 
     def __init__(self, reader):
         super().__init__(reader)
@@ -346,7 +347,7 @@ class ConsoleModule(Module):
             if not self._soon():
                 self._wake.wait(TURN)
             self._wake.clear()
-            time.sleep(ECHO_TURN if self._soon() else 0)   # at every turn: the tests end the thread here
+            time.sleep(self.echo_turn if self._soon() else 0)   # at every turn: the tests end the thread here
             try:
                 now = time.perf_counter()
                 if now - at >= TURN:
@@ -364,7 +365,7 @@ class ConsoleModule(Module):
     def _look_for_letters(self, now: float) -> None:
         """What has been typed, if it has appeared: to the reader, which echoes it."""
         waiting = self._echo.waiting
-        if self._before is None or now < self._ask_from or not waiting and now - self._moved_at > MOVING:
+        if self._before is None or now < self._ask_from or not waiting and not self._worth_a_look(now):
             return
         try:
             found = self._before.read(waiting)
@@ -382,6 +383,10 @@ class ConsoleModule(Module):
             return
         if letters:
             self.l._q.put(("eco_apparsa", self, letters, line))
+
+    def _worth_a_look(self, now: float) -> bool:
+        """Whether the cursor is looked at with no letter awaited: what is there before the next one must be known."""
+        return now - self._moved_at <= MOVING
 
     def turn(self, now: float) -> None:
         """A turn: the requests for the classic console, the screen if it changed and calmed down, and the lines

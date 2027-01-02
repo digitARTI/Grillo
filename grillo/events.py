@@ -27,6 +27,7 @@ from os.path import commonprefix
 from typing import Callable, NamedTuple
 
 from . import command_gate, date_picker, edit_text, focus, menu, lines, month_calendar, secure_mode, unexpected
+from . import xterm, xterm_windows
 from .i18n import _, ngettext
 from .private_log import said
 from .progress import Bar
@@ -345,10 +346,21 @@ def focus_now() -> dict | None:
     return _ask(_focus_now_here)
 
 
+def xterm_screen(rid):
+    """The screen of the xterm.js terminal whose field has the focus (see grillo/xterm.py), for a thread of its own.
+    LookupError if the focus is elsewhere or the program does not show the rows."""
+    return xterm_windows.screen(_in_front())
+
+
 def _focus_now_here() -> dict | None:
     try:
         el = _col_focus()
         d = describe(el)
+        if xterm_windows.may_be(d):
+            if xterm_windows.is_field(_in_front(), d):
+                xterm.hide(d)   # the terminal of VS Code: its value is what is typed, a password too
+            elif not any(d["rect"]):
+                d["in_arrivo"] = True   # no place yet: a terminal that is opening is not known as such (reader)
     except Exception:
         unexpected.note()
         return None

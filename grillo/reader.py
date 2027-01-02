@@ -86,6 +86,7 @@ PRESSED_EVERY, PRESSED_WAIT = 0.05, 0.5  # seconds, macOS: how often and how lon
 # Seconds, macOS: how often and how long the name of a protected field is waited for before saying that it has the keys
 SECURE_EVERY, SECURE_WAIT = 0.1, 1.0
 LATE_VALUE = 0.4  # seconds, macOS: a drop-down button gets the value chosen in its menu a little after the menu closes
+ARRIVING, ARRIVING_MOST = 0.2, 15   # seconds between two looks at an element without its place yet, and how many
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
@@ -504,6 +505,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._key_at = 0.0                # when the last key was pressed
         self._vk = 0                       # and which one
         self._mute_since = 0.0                # since when the question "who has the focus?" gets no answer
+        self._arriving = 0               # how many times an element without its place has been looked at again
         self._verify = 0.0               # when to look at the focus again (0: not needed)
         self._looked_at = 0.0               # when the focus was last looked at
         self._deferred: tuple[dict, float] | None = None  # a passing element, and since when it has been seen
@@ -689,6 +691,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                     if self._verify and now >= self._verify:
                         self._verify = 0.0
                         self._look_again()
+                        self._still_arriving()
                     if self._col_focus and now >= self._col_focus[1] + COL_FOCUS:
                         self._without_focus()
                     if self._settle_next and now >= self._settle_next[0]:
@@ -1368,6 +1371,16 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._window = 0
         self._last_element = None
         self._look_again()
+
+    def _still_arriving(self) -> None:
+        """An element seen before it had its place on the screen (a terminal that is opening): once it has one it may
+        turn out to be another thing, with another module, and no event tells it."""
+        u = self._last_element
+        if not (u and u.get("in_arrivo")):
+            self._arriving = 0
+        elif self._arriving < ARRIVING_MOST:
+            self._arriving += 1
+            self._verify = time.perf_counter() + ARRIVING
 
     def _look_again(self) -> None:
         """After a key without a focus change: a tick, a value or an item may have changed."""

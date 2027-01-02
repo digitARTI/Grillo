@@ -757,8 +757,17 @@ repeated as output; with the arrow keys you read characters, words and lines.
   answer, if a program writes at the same moment, and for the keys that are commands in programs such as vim, and
   for a letter typed before what Tab completes has appeared. One case is left: if within that half second a program
   writes by itself, where the cursor is, the same character you typed, that character may be said. Tried in the classic console of Windows 10; in Windows Terminal and in the console of Windows 11 it is made the same way, and
-  not tried yet. The terminals inside other programs, such as Visual Studio Code and PuTTY, are not
-  followed: there what you type at a hidden question may be said.
+  not tried yet. The terminal of Visual Studio Code is told
+  below; PuTTY and the other terminals are not followed: there what you type at a hidden question may be said.
+- **The terminal inside Visual Studio Code**, on Windows and on the Mac. Here too a key is said only when its letter has
+  appeared, so a password that is not shown is not said, not as a whole word nor in braille; asterisks are «star». VS
+  Code tells its screen at most once a second: typing slowly you hear the letter at once, typing fast the letters may
+  come together, up to a second later. A letter typed within a second after an answer of the program may not be said.
+  Grillo needs VS Code's support for screen readers. On the Mac it turns on by itself. On Windows VS Code does not
+  recognize Grillo: press Shift+Alt+F1 once, in the editor and not in the terminal; the setting stays. Until then what
+  you type in the terminal is not said, because Grillo cannot know whether it is shown. Tried with VS Code 1.100 on
+  Windows 10 and 1.92 on macOS. Other programs with the same terminal (xterm.js) should work if they show its rows; a
+  terminal in a page of the browser is not followed.
 - **On the Mac** it is the same in Terminal. The prompt of the shell is said when it changes, not after each command. A
   question that waits on its line («Password:», «yes/no?») is said as soon as the command is still; a percentage that
   goes up on its line is not repeated. Of an output over 20,000 characters you hear «more lines above» and the last 20
