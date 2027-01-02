@@ -5142,6 +5142,15 @@ msgstr ""
 "Dove parlano il lettore e l'assistente: per esempio le cuffie, mentre gli altri suoni restano "
 "sulle casse. Predefinita: quella di Windows. Se è staccata, si usa quella predefinita di Windows."
 
+#: grillo/reporting.py
+#, python-brace-format
+msgid ""
+"While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is "
+"called {name}."
+msgstr ""
+"Mentre Grillo si chiudeva ho salvato la segnalazione nella cartella {folder}, dentro quella di Grillo. Il file si chiama "
+"{name}."
+
 #: grillo/settings.py
 msgid "Whisper model"
 msgstr "Modello Whisper"

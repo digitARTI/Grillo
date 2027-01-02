@@ -131,7 +131,7 @@ On the Mac the file also says the processor, which permissions of macOS are give
 The name of the Mac («Anna's MacBook») and your name in those of your devices are taken out too. The first time, macOS
 may ask whether the program you start Grillo from can use the Desktop: Grillo does not wait for the answer. After three
 seconds it saves in Documents and, if it cannot even there, in Grillo's `segnalazioni` folder, and says where. If you close
-Grillo while macOS is asking, the file goes in the `segnalazioni` folder, and nobody tells you. If your Desktop and Documents
+Grillo while macOS is asking, the file goes in the `segnalazioni` folder, and Grillo says so the next time it starts. If your Desktop and Documents
 are in iCloud Drive (System Settings, your name, iCloud), macOS uploads the file to your iCloud too, like everything else there.
 
 Send it with an issue on <https://github.com/digitARTI/Grillo/issues>, which everyone can read, describing what you

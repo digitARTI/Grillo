@@ -4852,6 +4852,13 @@ msgid ""
 "the speakers. Default: the Windows one. If it is unplugged, the Windows default one is used."
 msgstr ""
 
+#: grillo/reporting.py
+#, python-brace-format
+msgid ""
+"While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is "
+"called {name}."
+msgstr ""
+
 #: grillo/settings.py
 msgid "Whisper model"
 msgstr ""

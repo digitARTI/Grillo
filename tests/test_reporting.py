@@ -219,6 +219,45 @@ def test_closing_lets_the_process_save(r):
     assert len(r.started) == 1  # Grillo is closing
 
 
+@pytest.fixture
+def ours(tmp_path, monkeypatch):
+    """Grillo's own folder of the reports, with one in it."""
+    folder = tmp_path / "segnalazioni"
+    folder.mkdir()
+    (folder / ANSWER["name"]).write_text("x")
+    monkeypatch.setattr(reporting.report, "folders", lambda: [(tmp_path, "desktop"), (folder, "grillo")])
+    return folder
+
+
+def _closed_while_saving(r, **change):
+    r.record(5, ELEMENT)
+    r.started[-1].answers_on_close = {**ANSWER, **change}
+    r.close()
+
+
+def test_a_report_saved_in_grillo_s_folder_while_closing_is_said_once_at_the_next_start(r, ours):
+    _closed_while_saving(r, where="grillo")
+    assert r.said == [STARTED]
+    assert reporting.saved_while_closing() == ("Mentre Grillo si chiudeva ho salvato la segnalazione nella cartella segnalazioni, "
+                                               "dentro quella di Grillo. Il file si chiama Segnalazione.txt.")
+    assert reporting.saved_while_closing() == ""
+    assert [f.name for f in ours.iterdir()] == [ANSWER["name"]]
+
+
+@pytest.mark.parametrize("change", [{"where": "desktop"}, {"where": "grillo", "ok": False}])
+def test_nothing_to_say_at_the_next_start(r, ours, change):
+    _closed_while_saving(r, **change)
+    assert reporting.saved_while_closing() == ""
+
+
+@pytest.mark.parametrize("content", [b"", b"\xff", b"gone.txt", b"../elsewhere.txt", b"x" * 10_000])
+def test_a_note_that_is_not_ours_says_nothing(ours, content):
+    (ours.parent / "elsewhere.txt").write_text("x")
+    (ours / reporting.TO_SAY).write_bytes(content)
+    assert reporting.saved_while_closing() == ""
+    assert not (ours / reporting.TO_SAY).exists()
+
+
 def test_closing_does_not_wait_for_ever(r, monkeypatch):
     monkeypatch.setattr(reporting, "CLOSE_WAIT", 0.2)
     r.record(5, ELEMENT)

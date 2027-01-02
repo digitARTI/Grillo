@@ -53,7 +53,9 @@ def test_nothing_of_the_person_stays(luisa, text):
     ("[Errno 2] No such file or directory: '/Users/x/Perche no? Lettera'", "[Errno 2] No such file or directory: '<path>'"),
     ("cwd:/Users/x/Clinica Villa/Lettera", "cwd:<path>"), ("cwd:~/Clinica Villa/Lettera", "cwd:<path>"),
     ("'/Users/x/Clinica' -> '/Users/x/Lettera: due'", "'<path>' -> '<path>'"),
-    ("/Users/x/Clinica->/Users/x/Lettera", "<path>")])
+    ("/Users/x/Clinica->/Users/x/Lettera", "<path>"),
+    ("'/Users/x/Referto v2.pdf di Anna Rossi.pages' not read", "'<path>' not read"),
+    ('"/Users/x/Referto v2.pdf di Anna Rossi.docx", line 3', '"<path>.docx", line 3')])
 def test_a_path_of_the_mac_holds_what_windows_does_not_allow(luisa, text, out):
     """On the Mac only / and the end of the line cannot be in a name."""
     assert report.clean(text) == out
@@ -205,6 +207,16 @@ def test_a_question_of_macos_is_not_waited_for(folders, monkeypatch):
     while list((folders / "Desktop").iterdir()) and time.monotonic() < end:
         time.sleep(0.01)
     assert list((folders / "Desktop").iterdir()) == []
+
+
+@pytest.mark.parametrize("name", ["Niccol\u00f2 Bianchi", "Niccolo\u0300 Bianchi"])
+@pytest.mark.parametrize("written", ["Niccol\u00f2", "Niccolo\u0300"])
+def test_an_accent_is_the_same_however_it_is_written(luisa, monkeypatch, name, written):
+    """macOS writes ò as one character or as two, as it happens."""
+    monkeypatch.setattr(mac_report, "_full_name", lambda: name)
+    assert report.clean(f"Cuffie {written}") == "Cuffie <user>"
+    assert report.redact(f"by {written} now", name.split()[0], "", []) == "by <user> now"
+    assert report.redact(f"{written}123", "", "", [name.split()[0] + "123"]) == "<key>"
 
 
 def test_closing_grillo_while_macos_asks_does_not_lose_the_report(folders, monkeypatch):

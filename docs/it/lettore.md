@@ -487,7 +487,8 @@ touchpad](#il-rotore-sul-touchpad))
   in primo piano. Restano fuori anche il nome del Mac («MacBook di Anna») e il tuo nome in quelli dei dispositivi. La
   prima volta macOS può chiedere se il programma da cui avvii Grillo può usare la Scrivania: Grillo non aspetta la
   risposta. Dopo tre secondi salva in Documenti e, se non può nemmeno lì, nella cartella `segnalazioni` di Grillo, e
-  dice dove. Se chiudi Grillo mentre macOS fa la domanda, il file va nella cartella `segnalazioni`, e nessuno te lo dice.
+  dice dove. Se chiudi Grillo mentre macOS fa la domanda, il file va nella cartella `segnalazioni`, e Grillo te lo dice
+  al prossimo avvio.
   Se Scrivania e Documenti sono in iCloud Drive (Impostazioni di Sistema, il tuo nome, iCloud), macOS carica il file anche
   nel tuo iCloud, come tutto quello che c'è lì.
 - **Diagnosi più lunga**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con

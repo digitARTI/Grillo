@@ -898,6 +898,8 @@ class Supervisor:
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
             if self._notice:
                 self._say(self._notice)
+            if saved := reporting.saved_while_closing():
+                self._say(saved)
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()

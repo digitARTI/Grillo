@@ -12,6 +12,7 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -140,9 +141,9 @@ def telling(computers: list[str]) -> list[str]:
 def without_owner(text: str) -> str:
     """The devices take the name of their owner, each its own way («AirPods di Luisa», «Luisa’s iPhone», «Cuffie Luisa»).
     Written as a name it goes wherever it is; in small letters, where it can be a common word (will, page), only when what
-    is around says that it is a name."""
+    is around says that it is a name. text: with its accents as NFC."""
     with contextlib.suppress(OSError, KeyError, ImportError):
-        for name in re.findall(r"[^\W\d_]{2,}", _full_name()):
+        for name in re.findall(r"[^\W\d_]{2,}", unicodedata.normalize("NFC", _full_name())):
             text = re.sub(rf"(?<![^\W_])(di|de|of|von)([ _-]){name}(?![^\W_])", r"\1\2<user>", text, flags=re.IGNORECASE)
             text = re.sub(rf"(?<![^\W_]){name}(?=['’]s(?![^\W_]))", "<user>", text, flags=re.IGNORECASE)
             text = re.sub(rf"(?<![^\W_]){name}(?=[_-]+{_DEVICE}(?![^\W\d_]))", "<user>", text, flags=re.IGNORECASE)
@@ -159,9 +160,9 @@ def folders(home: Path, data: Path) -> list[tuple[Path, str]]:
 
 
 def write_in_time(write: Callable[[], Path], closing: threading.Event | None = None) -> Path:
-    """write(), within SAVE_WAIT seconds (CLOSING_WAIT from when closing is set), or TimeoutError. The first time a program uses the Desktop or Documents macOS
-    asks the person, and the write waits for the answer: nobody can tell beforehand. A file that comes later, when the
-    person has already been told of another one, is removed."""
+    """write(), within SAVE_WAIT seconds (CLOSING_WAIT from when closing is set), or TimeoutError. The first time a program
+    uses the Desktop or Documents macOS asks the person, and the write waits for the answer: nobody can tell beforehand.
+    A file that comes later, when the person has already been told of another one, is removed."""
     lock, done, late = threading.Lock(), threading.Event(), False
     result: list[Path | Exception] = []
 

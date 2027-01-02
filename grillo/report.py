@@ -16,6 +16,7 @@ import re
 import socket
 import sys
 import threading
+import unicodedata
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -71,7 +72,8 @@ _PATH_MAC = re.compile(r"(?:file:/+|(?<![\w/.%])(?<!\w>)(?<!\b[a-z]:)(?:/(?=(?:u
 # Without a start: in quotes with spaces too, otherwise one word; two separators at least, and a letter (not a date).
 _RELATIVE_QUOTED = re.compile(r"(?<!\w)(['\"])(?=[^'\"\r\n]*[^\W\d_])(?![<])[^'\"<>\r\n]*(?:[\\/]+[^'\"<>\\/\r\n]+){2,}\1")
 _RELATIVE = re.compile(r"(?<![\w\\/>%.:()+-])(?=[\d_.()+\\/-]*[^\W\d_])[\w.()+-]+(?:[\\/]+[\w.()+-]+){2,}")
-_PATH_ENCODED = re.compile(r"(?<![^\W_])[a-z](?:%3a|:)(?:%5c|%2f)[^\s\"']*", re.IGNORECASE)
+_PATH_ENCODED = re.compile(r"(?:(?<![^\W_])[a-z](?:%3a|:)(?:%5c|%2f)|%2f(?:users|home|volumes|private|tmp|var|opt|applications|library)%2f)"
+                           r"[^\s\"']*", re.IGNORECASE)
 # The files of Grillo and of Python: in their own folders, with names that have no spaces.
 _OUR_FILE = (r"(?=[\\/]+(?:grillo|nativo|python|libs?|dlls|logs|modelli|tools|tests|\.venv|scripts|bin)"
              r"(?:[\\/]+[\w.+-]+)*[\\/]+[\w.+-]+\.(?:" + _PROGRAMS + r")(?![\w\\/]))")
@@ -117,27 +119,33 @@ def _word(name: str) -> re.Pattern | None:
     return re.compile(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", re.IGNORECASE)
 
 
+def _without_name(rest: str, quoted: bool) -> str:
+    """What stays of a path: the extension, and what follows it. quoted: rest ends where the name does, so an extension
+    before the end is part of the name («Report v2.pdf of Anna.pages») and nothing of it stays."""
+    for found in _EXTENSION.finditer(rest, max(rest.rfind("\\"), rest.rfind("/")) + 1):
+        if not quoted or found.end() == len(rest):
+            return f"<path>{found[0].lower()}{rest[found.end():]}"
+    return "<path>"
+
+
 def _path(m: re.Match) -> str:
     """Of a path only the extension. Without a known one it goes to the end of the line: where a name with spaces ends
     is not known."""
     rest, after = m["rest"], ""
-    if m.start() and m.string[m.start() - 1] == "'" and (end := re.search(r"(?<!\\)'(?!\w)", rest)):
-        rest, after = rest[:end.start()], rest[end.start():]
-    last = max(rest.rfind("\\"), rest.rfind("/")) + 1
-    if found := _EXTENSION.search(rest, last):
-        return f"<path>{found[0].lower()}{rest[found.end():]}{after}"
-    return f"<path>{after}"
+    quote = m.string[m.start() - 1] if m.start() else ""
+    quoted = quote == '"' == m.string[m.end():m.end() + 1]  # rest never holds a "
+    if quote == "'" and (end := re.search(r"(?<!\\)'(?!\w)", rest)):
+        rest, after, quoted = rest[:end.start()], rest[end.start():], True
+    return _without_name(rest, quoted) + after
 
 
 def _path_mac(m: re.Match) -> str:
     """The same for _PATH_MAC: up to the quote that closes it, if it is in quotes, then whatever follows."""
-    rest, after = m["rest"], ""
+    rest, after, quoted = m["rest"], "", False
     quote = m.string[m.start() - 1] if m.start() else ""
     if quote in ("'", '"') and (end := re.search(rf"(?<!\\){quote}(?!\w)", rest)):
-        rest, after = rest[:end.start()], rest[end.start():]
-    if found := _EXTENSION.search(rest, rest.rfind("/") + 1):
-        return f"<path>{found[0].lower()}{rest[found.end():]}{_PATH_MAC.sub(_path_mac, after)}"
-    return f"<path>{_PATH_MAC.sub(_path_mac, after)}"
+        rest, after, quoted = rest[:end.start()], rest[end.start():], True
+    return _without_name(rest, quoted) + _PATH_MAC.sub(_path_mac, after)
 
 
 def _relative(m: re.Match) -> str:
@@ -179,6 +187,10 @@ def _ours(folder: str) -> re.Pattern | None:
 
 def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: Iterable[str],
             hidden: Iterable[str] = ()) -> str:
+    # An accent can be a character of its own or part of the letter: macOS writes both.
+    text = unicodedata.normalize("NFC", text)
+    users, computers, secrets, hidden = ([unicodedata.normalize("NFC", v) for v in values]
+                                         for values in (users, computers, secrets, hidden))
     # The longest first: a name inside another one would leave the rest of it.
     for secret in sorted({v for v in secrets if len(v) >= 4 and v.lower() not in _OWN_WORDS}, key=len, reverse=True):
         text = text.replace(secret, "<key>")
@@ -197,7 +209,7 @@ def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: 
     text = _EMAIL.sub("<email>", text)
     for folder, instead in sorted({(str(settings.ROOT), "<Grillo>"), (sys.base_prefix, "<Python>"), (sys.prefix, "<Python>")},
                                   key=lambda f: len(f[0]), reverse=True):
-        if ours := _ours(folder):
+        if ours := _ours(unicodedata.normalize("NFC", folder)):
             text = ours.sub(instead, text)
     if sys.platform == "darwin":
         text = _PATH_MAC.sub(_path_mac, text)
