@@ -99,7 +99,7 @@ the fixed grammar, and without the decider the brain chooses. If a model is miss
 menu has «Download the missing models…». The other Whisper sizes (`base`, `medium`), chosen in the settings, are
 downloaded by faster-whisper as before. How the download works, the allowed hosts and where the files go:
 [installer.md](installer.md#voices-and-models-on-request). On the Mac too the assistant is off until you turn it
-on ([how](macos.md#turning-on-the-assistant)); the first time it downloads Whisper and Kokoro by itself.
+on ([how](macos.md#turning-on-the-assistant)).
 
 ## The conversation
 

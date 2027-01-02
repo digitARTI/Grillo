@@ -284,6 +284,45 @@ def test_on_the_mac_it_is_kept_only_once(tmp_path, mac):
     assert _settings(tmp_path).value("general.start_assistant") is False
 
 
+def _log(mac) -> None:
+    (mac.data / "logs").mkdir(parents=True)
+    (mac.data / "logs" / "assistant.log").touch()
+
+
+@pytest.mark.parametrize("content", ["{damaged", '["not an object"]', '{"values": []}'])
+def test_after_a_damaged_file_the_assistant_stays_off(tmp_path, mac, content):
+    """What the person had chosen is not known any more: nobody turns the assistant on in their place."""
+    _log(mac)
+    (tmp_path / "settings.json").write_text(content, encoding="utf-8")
+    first_run.prepare(_settings(tmp_path))
+    spec = _settings(tmp_path)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is False and _saved(tmp_path) == MARK
+
+
+def test_also_if_another_process_found_the_damaged_file(tmp_path, mac):
+    """The reader or the interface set it aside while Grillo was open: at the next start the file is a new one."""
+    _log(mac)
+    (tmp_path / "settings.json").write_text("{damaged", encoding="utf-8")
+    _settings(tmp_path).set("general.first_start_done", True)
+    spec = _settings(tmp_path)
+    first_run.prepare(spec)
+    assert spec.value("general.start_assistant") is False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the permissions of the Mac's files")
+def test_a_file_that_does_not_open_now_is_left_for_the_next_start(tmp_path, mac, monkeypatch):
+    _log(mac)
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"values": {"general.start_assistant": False}}), encoding="utf-8")
+    f.chmod(0)
+    try:
+        first_run.prepare(_settings(tmp_path))
+    finally:
+        f.chmod(0o600)
+    assert _saved(tmp_path) == {"general.start_assistant": False}
+
+
 @pytest.mark.parametrize("origin", ["utente", "criteri", "bloccata"])
 def test_on_the_mac_a_choice_or_a_policy_is_not_touched(tmp_path, mac, origin):
     off, done = {"general.start_assistant": False}, {"general.first_start_done": True}

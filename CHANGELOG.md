@@ -3,6 +3,11 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- macOS: the assistant is off until you turn it on, as on Windows: in the guided setup or in the settings, «Start the
+  assistant». Whoever already used Grillo on the Mac and never touched that setting finds it on as before.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

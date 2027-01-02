@@ -795,7 +795,8 @@ class SettingsWindow(QDialog):
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r != QMessageBox.Yes:
             return
-        changed_ones = [k for k, spec in I.SCHEMA.items() if spec.kind != "segreto" and I.SETTINGS.origin(k) == "utente"]
+        changed_ones = [k for k, spec in I.SCHEMA.items() if spec.kind != "segreto" and I.SETTINGS.origin(k) == "utente"
+                        and not (sys.platform == "darwin" and k == "general.old_defaults_kept")]   # not a choice: first_run.py
         for k in changed_ones:
             I.SETTINGS.reset(k)
         to_restart = self.ui.settings_changed(changed_ones)

@@ -160,3 +160,25 @@ def test_the_box_turns_the_assistant_on(guide, settings_tmp):
     w.assistant.setChecked(True)
     w.accept()
     assert settings_tmp.value("general.start_assistant") is True and "general.start_assistant" in w.ui.changed
+
+
+def test_going_back_to_the_defaults_does_not_turn_the_assistant_on(qapp, settings_tmp, monkeypatch, tmp_path):
+    """«Restore the defaults», then the next start: who had used the assistant before does not find it on again."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import first_run, install_mode, settings
+    from grillo.ui.settings_window import SettingsWindow
+
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "assistant.log").touch()
+    first_run.prepare(settings_tmp)
+    assert settings_tmp.value("general.start_assistant") is True
+    settings_tmp.set("reader.rate", 3)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    SettingsWindow._restore_everything(SimpleNamespace(ui=SimpleNamespace(settings_changed=lambda keys: []),
+                                                       close=lambda: None))
+    assert settings_tmp.origin("reader.rate") == "predefinita"
+    again = settings._open()
+    first_run.prepare(again)
+    assert again.value("general.start_assistant") is False
