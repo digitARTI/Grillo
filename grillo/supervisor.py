@@ -127,7 +127,7 @@ class Supervisor:
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
-        # «Report a problem» (Windows only)
+        # «Report a problem»
         self.reporter = reporting.Reporter(self._say, self._start_report, time.monotonic)
         # The models and voices asked for, downloaded in the background (Windows only).
         self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
@@ -682,7 +682,7 @@ class Supervisor:
         """«Report a problem». From the reader (the key, or its answer to the menu) with the window and the element; from
         the menu without: the reader is asked, which knows the last window used before the menu."""
         mode, hwnd, element, double = msg.get("modo"), msg.get("hwnd"), msg.get("elemento"), msg.get("doppio", False)
-        if sys.platform != "win32" or mode not in ("tasto", "foto", "registra"):
+        if sys.platform not in ("win32", "darwin") or mode not in ("tasto", "foto", "registra"):
             return
         if since == "interfaccia" and mode != "tasto":
             number = self.reporter.asked("record" if mode == "registra" else "photo")
@@ -701,6 +701,7 @@ class Supervisor:
         environment = {k: v for k, v in os.environ.items() if k != channel.ENVIRONMENT}
         process = subprocess.Popen(command, cwd=ROOT, env=environment,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   start_new_session=sys.platform != "win32",  # Control+C in Terminal: it must save
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         process.stdin.write(json.dumps({**request, "processes": self.state()}).encode() + b"\n")
         process.stdin.flush()
@@ -921,6 +922,8 @@ class Supervisor:
                 self._say(self._notice)
                 if self.updater.failed_before_start and self.core_ready.is_set():
                     self.updater.not_back_said = True   # it was this notice, and the reader was there to say it
+            if saved := reporting.saved_while_closing():
+                self._say(saved)
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()

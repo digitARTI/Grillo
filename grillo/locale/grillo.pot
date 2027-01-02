@@ -3099,12 +3099,20 @@ msgid "Report saved in Documents. The file is called {name}."
 msgstr ""
 
 #: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Command plus V."
+msgstr ""
+
+#: grillo/reporting.py
 msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
 msgstr ""
 
 #: grillo/reporting.py
 #, python-brace-format
 msgid "Report saved in Grillo's folder. The file is called {name}."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Command plus V."
 msgstr ""
 
 #: grillo/reporting.py
@@ -3117,11 +3125,17 @@ msgid "Report saved on the Desktop. The file is called {name}."
 msgstr ""
 
 #: grillo/reporting.py
-msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
+#, python-brace-format
+msgctxt "Mac"
+msgid "Report saved on the Desktop. The file is called {name}."
 msgstr ""
 
-#: grillo/reader.py
-msgid "Reporting a problem is not available on the Mac yet"
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Command plus V."
+msgstr ""
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
 msgstr ""
 
 #: grillo/reader.py
@@ -3236,6 +3250,14 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Command plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
 msgstr ""
 
 #: grillo/commands.py
@@ -4840,6 +4862,13 @@ msgstr ""
 msgid ""
 "Where the reader and the assistant speak: for example headphones, while the other sounds stay on "
 "the speakers. Default: the Windows one. If it is unplugged, the Windows default one is used."
+msgstr ""
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid ""
+"While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is "
+"called {name}."
 msgstr ""
 
 #: grillo/settings.py

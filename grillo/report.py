@@ -15,6 +15,8 @@ import os
 import re
 import socket
 import sys
+import threading
+import unicodedata
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +24,7 @@ from urllib.parse import urlsplit
 
 from . import core_launch, install_mode, model_urls, private_log, settings, version, voices
 from .i18n import _, current_language
+from .mac import report as mac_report  # it asks macOS only when it is called
 
 log = logging.getLogger("grillo.report")
 
@@ -60,12 +63,17 @@ _END = r"(?![\w\\/]|\.\w)"
 _EXTENSION = re.compile(rf"\.(?:{_DOCUMENTS}|{_PROGRAMS}){_END}", re.IGNORECASE)
 # Where a path starts: a disk, a folder of the network, a variable of Windows, a folder of the Mac.
 _PATH = re.compile(r"(?:\\{2,}[?.]\\+(?:UNC\\+|[a-z]:[\\/]|(?=[^\\\s]))|(?:file:/+)?(?:(?<![^\W_])[a-z]:[\\/]|(?<![\w\\/>%])\\{2,}(?=[^\\\s])|%\w+%[\\/]"
-                   r"|(?<![\w/.:%>])/(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library)/)|file:/+(?=\S))"
+                   r"|(?<![\w/.:%>])/(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library|system|network)/"
+                   r"|(?<![\w/.:%>])~[\w.-]*/)|file:/+(?=\S))"
                    r"(?P<rest>(?:(?!(?<![^\W_])[a-z]:[\\/])[^:*?\"<>|\r\n])*)", re.IGNORECASE)
+# On the Mac only / and the end of the line cannot be in a name: the rest of the line may be part of it.
+_PATH_MAC = re.compile(r"(?:file:/+|(?<![\w/.%])(?<!\w>)(?<!\b[a-z]:)(?:/(?=(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library"
+                       r"|system|network)/)|~[\w.-]*/))(?P<rest>[^\r\n]+)", re.IGNORECASE)
 # Without a start: in quotes with spaces too, otherwise one word; two separators at least, and a letter (not a date).
 _RELATIVE_QUOTED = re.compile(r"(?<!\w)(['\"])(?=[^'\"\r\n]*[^\W\d_])(?![<])[^'\"<>\r\n]*(?:[\\/]+[^'\"<>\\/\r\n]+){2,}\1")
 _RELATIVE = re.compile(r"(?<![\w\\/>%.:()+-])(?=[\d_.()+\\/-]*[^\W\d_])[\w.()+-]+(?:[\\/]+[\w.()+-]+){2,}")
-_PATH_ENCODED = re.compile(r"(?<![^\W_])[a-z](?:%3a|:)(?:%5c|%2f)[^\s\"']*", re.IGNORECASE)
+_PATH_ENCODED = re.compile(r"(?:(?<![^\W_])[a-z](?:%3a|:)(?:%5c|%2f)|%2f(?:users|home|volumes|private|tmp|var|opt|applications|library)%2f)"
+                           r"[^\s\"']*", re.IGNORECASE)
 # The files of Grillo and of Python: in their own folders, with names that have no spaces.
 _OUR_FILE = (r"(?=[\\/]+(?:grillo|nativo|python|libs?|dlls|logs|modelli|tools|tests|\.venv|scripts|bin)"
              r"(?:[\\/]+[\w.+-]+)*[\\/]+[\w.+-]+\.(?:" + _PROGRAMS + r")(?![\w\\/]))")
@@ -111,16 +119,33 @@ def _word(name: str) -> re.Pattern | None:
     return re.compile(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", re.IGNORECASE)
 
 
+def _without_name(rest: str, quoted: bool) -> str:
+    """What stays of a path: the extension, and what follows it. quoted: rest ends where the name does, so an extension
+    before the end is part of the name («Report v2.pdf of Anna.pages») and nothing of it stays."""
+    for found in _EXTENSION.finditer(rest, max(rest.rfind("\\"), rest.rfind("/")) + 1):
+        if not quoted or found.end() == len(rest):
+            return f"<path>{found[0].lower()}{rest[found.end():]}"
+    return "<path>"
+
+
 def _path(m: re.Match) -> str:
     """Of a path only the extension. Without a known one it goes to the end of the line: where a name with spaces ends
     is not known."""
     rest, after = m["rest"], ""
-    if m.start() and m.string[m.start() - 1] == "'" and (end := re.search(r"(?<!\\)'(?!\w)", rest)):
-        rest, after = rest[:end.start()], rest[end.start():]
-    last = max(rest.rfind("\\"), rest.rfind("/")) + 1
-    if found := _EXTENSION.search(rest, last):
-        return f"<path>{found[0].lower()}{rest[found.end():]}{after}"
-    return f"<path>{after}"
+    quote = m.string[m.start() - 1] if m.start() else ""
+    quoted = quote == '"' == m.string[m.end():m.end() + 1]  # rest never holds a "
+    if quote == "'" and (end := re.search(r"(?<!\\)'(?!\w)", rest)):
+        rest, after, quoted = rest[:end.start()], rest[end.start():], True
+    return _without_name(rest, quoted) + after
+
+
+def _path_mac(m: re.Match) -> str:
+    """The same for _PATH_MAC: up to the quote that closes it, if it is in quotes, then whatever follows."""
+    rest, after, quoted = m["rest"], "", False
+    quote = m.string[m.start() - 1] if m.start() else ""
+    if quote in ("'", '"') and (end := re.search(rf"(?<!\\){quote}(?!\w)", rest)):
+        rest, after, quoted = rest[:end.start()], rest[end.start():], True
+    return _without_name(rest, quoted) + _PATH_MAC.sub(_path_mac, after)
 
 
 def _relative(m: re.Match) -> str:
@@ -162,6 +187,10 @@ def _ours(folder: str) -> re.Pattern | None:
 
 def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: Iterable[str],
             hidden: Iterable[str] = ()) -> str:
+    # An accent can be a character of its own or part of the letter: macOS writes both.
+    text = unicodedata.normalize("NFC", text)
+    users, computers, secrets, hidden = ([unicodedata.normalize("NFC", v) for v in values]
+                                         for values in (users, computers, secrets, hidden))
     # The longest first: a name inside another one would leave the rest of it.
     for secret in sorted({v for v in secrets if len(v) >= 4 and v.lower() not in _OWN_WORDS}, key=len, reverse=True):
         text = text.replace(secret, "<key>")
@@ -180,8 +209,10 @@ def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: 
     text = _EMAIL.sub("<email>", text)
     for folder, instead in sorted({(str(settings.ROOT), "<Grillo>"), (sys.base_prefix, "<Python>"), (sys.prefix, "<Python>")},
                                   key=lambda f: len(f[0]), reverse=True):
-        if ours := _ours(folder):
+        if ours := _ours(unicodedata.normalize("NFC", folder)):
             text = ours.sub(instead, text)
+    if sys.platform == "darwin":
+        text = _PATH_MAC.sub(_path_mac, text)
     text = _PATH.sub(_path, _PATH_ENCODED.sub("<path>", text))
     text = _RELATIVE.sub(_relative, _RELATIVE_QUOTED.sub(_relative, text))
     if "[Errno" in text or "[WinError" in text:
@@ -208,7 +239,11 @@ def identity() -> tuple[list[str], list[str]]:
         users.append(getpass.getuser())
     except (OSError, KeyError, ImportError):
         pass
-    return users, [socket.gethostname(), os.environ.get("COMPUTERNAME", "")]
+    computers = [socket.gethostname(), os.environ.get("COMPUTERNAME", "")]
+    if sys.platform == "darwin":
+        more_users, more_computers = mac_report.names()
+        return users + more_users, mac_report.telling(computers + more_computers)
+    return users, computers
 
 
 def _secrets() -> list[str]:
@@ -232,7 +267,8 @@ def _hidden() -> list[str]:
 def clean(text: str) -> str:
     """redact, with the names of this computer and what the settings hold."""
     users, computers = identity()
-    return _redact(text, users, computers, _secrets(), _hidden())
+    text = _redact(text, users, computers, _secrets(), _hidden())
+    return mac_report.without_owner(text) if sys.platform == "darwin" else text
 
 
 # --- the state of Grillo ------------------------------------------------------------------------
@@ -264,11 +300,12 @@ def _about() -> str:
     engine = settings.read("reader.engine")
     voice = f"reader.voice_{engine}"
     chosen = voice in settings.SCHEMA and settings.read(voice)
-    return "\n".join((
-        f"Version: {version.VERSION}, base {version.BASE}",
+    system = mac_report.facts() if sys.platform == "darwin" else (
         f"Windows: {_windows()}",
         f"Install: {'all users' if install_mode.all_users() else 'per user'}",
-        f"Token: {core_launch.token_kind()} (elevated: Grillo runs as administrator)",
+        f"Token: {core_launch.token_kind()} (elevated: Grillo runs as administrator)")
+    return "\n".join((
+        f"Version: {version.VERSION}, base {version.BASE}", *system,
         f"Language: {current_language()}",
         f"Voice: {_setting('reader.engine')}, {_setting(voice) if chosen else 'the default one'}",
         f"Texts in the logs: {'YES' if settings.read('security.log_texts') else 'no'}"))
@@ -290,6 +327,7 @@ _MODEL_WORDS = set("""gpt chatgpt oss claude sonnet opus haiku fable gemini gemm
     vision vl audio think thinking reasoning reasoner exp experimental free distil distill en r v k o l m a e b""".split())
 _MODEL = re.compile(r"[\w./:-]{1,80}", re.ASCII)
 _MICROSOFT_VOICE = re.compile(r"Microsoft [A-Z][a-z]+(?: Desktop| Mobile)?(?: - [A-Z][a-z]+ ?\([A-Z][A-Za-z ]+\))?")
+_APPLE_VOICE = re.compile(r"com\.apple\.(?:voice|ttsbundle|eloquence|speech\.synthesis\.voice)\.[\w.-]+")  # not a Personal Voice
 _DEVICES = ("listening.microphone", "audio.speech_output")
 
 
@@ -307,7 +345,7 @@ def _free_text(key: str, value: str) -> str:
         return address(value)
     if (value == spec.default or value in (spec.choices or ()) or (spec.data_format and re.fullmatch(spec.data_format, value))
             or value in {v["nome"] for v in model_urls.ALL_PIPER_VOICES} | {v for v, __ in voices.KOKORO_VOICE_CHOICES}
-            or (key.startswith("reader.voice_") and _MICROSOFT_VOICE.fullmatch(value))
+            or (key.startswith("reader.voice_") and (_MICROSOFT_VOICE.fullmatch(value) or _APPLE_VOICE.fullmatch(value)))
             or (key.rsplit(".", 1)[1] in ("model", "local_model", "jev_model", "whisper") and _known_model(value))):
         return value
     return f"<{len(value)} characters>"
@@ -579,6 +617,8 @@ def compose(sections: list[Section], notes: list[str]) -> str:
 
 def folders() -> list[tuple[Path, str]]:
     """Where the file goes, in order: the Desktop as Windows knows it (also moved to OneDrive), Documents, Grillo's."""
+    if sys.platform == "darwin":
+        return mac_report.folders(Path.home(), install_mode.data_dir())
     out = [(install_mode.known_folder(FOLDERID_DESKTOP), "desktop"),
            (install_mode.known_folder(FOLDERID_DOCUMENTS), "documents"),
            (Path(os.environ.get("LOCALAPPDATA") or install_mode.data_dir()) / "Grillo" / "segnalazioni", "grillo")]
@@ -611,8 +651,9 @@ def _administrator() -> bool:
     return core_launch.token_kind() == "elevated"
 
 
-def save(text: str, when: datetime) -> tuple[Path, str]:
-    """Saves the file and says where: "desktop", "documents" or "grillo". OSError if there is no place."""
+def save(text: str, when: datetime, closing: threading.Event | None = None) -> tuple[Path, str]:
+    """Saves the file and says where: "desktop", "documents" or "grillo". OSError if there is no place. closing: Grillo is
+    closing, and there is no time for a folder that does not answer (on the Mac)."""
     name = _("Grillo report {when}.txt").format(when=f"{when:%Y-%m-%d %H-%M}").removesuffix(".txt")
     data = text.encode("utf-8-sig", "replace")
     for folder, where in folders():
@@ -620,10 +661,14 @@ def save(text: str, when: datetime) -> tuple[Path, str]:
             # Any program of the user can make one, and would choose where an administrator writes.
             log.warning("The report was not saved in %s: the folder is a link", where)
             continue
-        try:
+
+        def write(folder=folder, where=where) -> Path:
             if where == "grillo":
                 folder.mkdir(parents=True, exist_ok=True)
-            return _write_new(folder, name, data), where
+            return _write_new(folder, name, data)
+
+        try:
+            return mac_report.write_in_time(write, closing) if sys.platform == "darwin" else write(), where
         except OSError as e:
             log.warning("The report was not saved in %s: %s", where, type(e).__name__)
     raise OSError("no folder for the report")

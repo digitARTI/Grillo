@@ -585,6 +585,7 @@ class _Voice(_FakeVoice):
 
 
 class _Engine:
+    front = 0  # the process of the app in front (Signals)
     made = []
 
     def __init__(self, *callbacks, **options):

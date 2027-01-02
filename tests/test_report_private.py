@@ -351,6 +351,13 @@ def test_the_name_of_an_audio_device_is_not_in_the_log(settings_tmp, caplog):
     (r"open 'Clinica Rossi\Lettere di Luisa\a.pages' now", "open '<path>' now"),
     ("open 'Lettera a Luisa.pages' and \"Mario.gdoc\"", "open '<file>' and \"<file>\""),
     (r"open D:\Luisa.txt.bak\segreto", "open <path>"),
+    # In quotes the end of the name is known: an extension in the middle does not end it.
+    (r"'C:\\Clinica\\Referto v2.pdf di Luisa Rossi.pages' is not there", "'<path>' is not there"),
+    (r'open "C:\Clinica\Referto v2.pdf di Luisa Rossi.pages" now', 'open "<path>" now'),
+    (r"'C:\\Clinica\\Referto v2.pdf di Luisa.docx'", "'<path>.docx'"),
+    (r'"C:\Clinica\Luisa.exe" --run', '"<path>.exe" --run'),
+    ("cwd=%2FUsers%2Fmario%2FClinica%20Rossi%2Fa.txt now", "cwd=<path> now"),
+    ("%2fhome%2fmario%2fsegreto", "<path>"),
     ("to mario%40clinica.it and mario@clinica.it", "to <email> and <email>"),
     ("Authorization: Bearer segreto.segreto", "Authorization: <key>"),
     ("Bearer segreto.segreto", "Bearer <key>"),
@@ -442,6 +449,7 @@ def test_the_framework_is_asked_with_the_rest_only_in_the_process_of_the_report(
         monkeypatch.setitem(sys.modules, f"grillo.{name}", module)
         monkeypatch.setattr(grillo, name, module, raising=False)
     monkeypatch.setattr(diagnosis, "Windows", lambda: None)
+    monkeypatch.setattr(diagnosis.platform, "MAC", False)
     diagnosis.load()
     assert fake.PROPERTIES["framework"] == diagnosis.FRAMEWORK
 

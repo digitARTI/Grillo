@@ -3279,6 +3279,10 @@ msgid "Report saved in Documents. The file is called {name}."
 msgstr "Segnalazione salvata in Documenti. Il file si chiama {name}."
 
 #: grillo/reporting.py
+msgid "Report saved in Documents. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Comando più V."
+
+#: grillo/reporting.py
 msgid "Report saved in Documents. To send it, open the chat and press Control plus V."
 msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Control più V."
 
@@ -3286,6 +3290,10 @@ msgstr "Segnalazione salvata in Documenti. Per inviarla, apri la chat e premi Co
 #, python-brace-format
 msgid "Report saved in Grillo's folder. The file is called {name}."
 msgstr "Segnalazione salvata nella cartella di Grillo. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved in Grillo's folder. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata nella cartella di Grillo. Per inviarla, apri la chat e premi Comando più V."
 
 #: grillo/reporting.py
 msgid "Report saved in Grillo's folder. To send it, open the chat and press Control plus V."
@@ -3297,12 +3305,18 @@ msgid "Report saved on the Desktop. The file is called {name}."
 msgstr "Segnalazione salvata sul Desktop. Il file si chiama {name}."
 
 #: grillo/reporting.py
+#, python-brace-format
+msgctxt "Mac"
+msgid "Report saved on the Desktop. The file is called {name}."
+msgstr "Segnalazione salvata sulla Scrivania. Il file si chiama {name}."
+
+#: grillo/reporting.py
+msgid "Report saved on the Desktop. To send it, open the chat and press Command plus V."
+msgstr "Segnalazione salvata sulla Scrivania. Per inviarla, apri la chat e premi Comando più V."
+
+#: grillo/reporting.py
 msgid "Report saved on the Desktop. To send it, open the chat and press Control plus V."
 msgstr "Segnalazione salvata sul Desktop. Per inviarla, apri la chat e premi Control più V."
-
-#: grillo/reader.py
-msgid "Reporting a problem is not available on the Mac yet"
-msgstr "Sul Mac la segnalazione di un problema non è ancora disponibile"
 
 #: grillo/reader.py
 msgid "Reporting a problem only works when Grillo is started normally"
@@ -3417,6 +3431,18 @@ msgstr "Salva la cronologia delle conversazioni"
 #: grillo/ui/settings_window.py
 msgid "Saves a file with the settings, without the keys"
 msgstr "Salva un file con le impostazioni, senza le chiavi"
+
+#: grillo/commands.py
+msgid ""
+"Saves on the Desktop a file with what Grillo knows of the program you are in, ready to paste in a"
+" chat with Command plus V. Pressed twice in a row, it records: do again what does not work, then "
+"press it once more. Normally the file does not hold what is on the screen or the keys you press, "
+"but have a look at it before you send it."
+msgstr ""
+"Salva sulla Scrivania un file con ciò che Grillo sa del programma in cui sei, pronto da incollare"
+" in una chat con Comando più V. Premuto due volte di seguito, registra: rifai quello che non "
+"funziona, poi premilo ancora una volta. Di norma il file non contiene ciò che è sullo schermo né "
+"i tasti che premi, ma dagli un'occhiata prima di inviarlo."
 
 #: grillo/commands.py
 msgid ""
@@ -5131,6 +5157,15 @@ msgid ""
 msgstr ""
 "Dove parlano il lettore e l'assistente: per esempio le cuffie, mentre gli altri suoni restano "
 "sulle casse. Predefinita: quella di Windows. Se è staccata, si usa quella predefinita di Windows."
+
+#: grillo/reporting.py
+#, python-brace-format
+msgid ""
+"While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is "
+"called {name}."
+msgstr ""
+"Mentre Grillo si chiudeva ho salvato la segnalazione nella cartella {folder}, dentro quella di Grillo. Il file si chiama "
+"{name}."
 
 #: grillo/settings.py
 msgid "Whisper model"

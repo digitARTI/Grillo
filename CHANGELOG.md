@@ -10,6 +10,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - Updates: Grillo no longer says «Grillo is updated» while it is going back to the previous version.
 - Updates: the reader turned off in the settings within two minutes of an update no longer undoes it, and no longer
   discards that version for ever. A reader that had fallen still does.
+- Mac: «Report a problem», Grillo+Shift+N, as on Windows: the same file on the Desktop and in the clipboard, ready for
+  Command+V in a chat, the recording with two presses, and the same two items in the Grillo menu. It also says the
+  processor, the permissions of macOS given or missing and whether VoiceOver is on. The name of the Mac and its owner's
+  name are taken out like those of a PC.
 
 ## 0.2.22 (2027-01-01)
 

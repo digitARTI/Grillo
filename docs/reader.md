@@ -95,7 +95,6 @@ also has a short explanation, and you can change its key.
   or recording a problem, diagnostics, guided setup, update, going back to the previous version, exit
 - **Shift + N**: reports a problem: saves on the Desktop a file to send, and puts it in the clipboard; pressed twice in a
   row, it records until you press it again (see [How do I report a problem?](faq.md#how-do-i-report-a-problem)).
-  Windows only
 - **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
 - **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
   reader alone, once is enough)
