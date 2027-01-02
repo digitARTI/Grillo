@@ -118,7 +118,7 @@ def test_which_windows_are_edit_controls(name, real, edit):
 def events(monkeypatch):
     from grillo import events
 
-    el = SimpleNamespace(GetCurrentPattern=lambda pid: None, CurrentNativeWindowHandle=7)
+    el = SimpleNamespace(GetCurrentPattern=lambda pid: None, CurrentNativeWindowHandle=7, CurrentControlType=50030)
     monkeypatch.setattr(events, "_col_focus", lambda: el)
     monkeypatch.setattr(events, "_text_pattern", lambda el: None)
     return events

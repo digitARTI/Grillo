@@ -169,7 +169,8 @@ def windows_events(monkeypatch):
     ranges: list[str] = []
     zone = SimpleNamespace(GetElement=lambda i: SimpleNamespace(GetText=lambda n: ranges[i][:n]))
     pattern = SimpleNamespace(GetSelection=lambda: SimpleNamespace(Length=len(ranges), GetElement=zone.GetElement))
-    el = SimpleNamespace(GetCurrentPattern=lambda pid: SimpleNamespace(QueryInterface=lambda ui: pattern))
+    el = SimpleNamespace(GetCurrentPattern=lambda pid: SimpleNamespace(QueryInterface=lambda ui: pattern),
+                         CurrentControlType=50030)
     client = SimpleNamespace(IUIAutomationTextPattern=object())
     monkeypatch.setitem(sys.modules, "comtypes", SimpleNamespace(gen=SimpleNamespace(UIAutomationClient=client)))
     monkeypatch.setitem(sys.modules, "comtypes.gen", SimpleNamespace(UIAutomationClient=client))

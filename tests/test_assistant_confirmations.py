@@ -337,7 +337,8 @@ def test_the_content_of_a_password_field_is_not_read():
 
     def uia(password):
         el = SimpleNamespace(CurrentControlType=50004, CurrentName="Password", CurrentIsPassword=password,
-                             GetCurrentPropertyValue=lambda p: "hunter2")
+                             GetCurrentPropertyValue=lambda p: "hunter2", CurrentProcessId=5, GetRuntimeId=lambda: (1,),
+                             CurrentBoundingRectangle=SimpleNamespace(left=0, top=0, right=300, bottom=20))
         return SimpleNamespace(GetFocusedElement=lambda: el)
 
     assert "hunter2" in screen._focused(uia(0))

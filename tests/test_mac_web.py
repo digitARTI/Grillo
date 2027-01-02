@@ -138,6 +138,7 @@ def browser(monkeypatch):
 
     state.show = show
     monkeypatch.setattr(ax, "attr", get)
+    monkeypatch.setattr(ax, "holds_keys", lambda el, role=None: False)
     monkeypatch.setattr(ax, "attrs", attrs)
     monkeypatch.setattr(ax, "answer", get)
     monkeypatch.setattr(ax, "param", lambda el, name, arg: (

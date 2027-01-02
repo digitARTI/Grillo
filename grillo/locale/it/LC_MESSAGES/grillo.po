@@ -5242,6 +5242,22 @@ msgstr "Benvenuto in Grillo"
 msgid "What Grillo says by itself of the progress bars: a copy, an installation."
 msgstr "Che cosa dice Grillo da solo delle barre di avanzamento: una copia, un'installazione."
 
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said."
+msgstr "Quello che scrivi qui non viene detto."
+
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said. To hear it press F1, then Shift+Alt+F1, then Escape."
+msgstr ""
+"Quello che scrivi qui non viene detto. Per sentirlo premi F1, poi Maiuscolo più Alt più F1, poi "
+"Esc."
+
+#: grillo/app_modules/xterm.py
+msgid "What you type here is not said. To hear it press F1, then Shift+Option+F1, then Escape."
+msgstr ""
+"Quello che scrivi qui non viene detto. Per sentirlo premi F1, poi Maiuscolo più Opzione più F1, "
+"poi Esc."
+
 #: grillo/settings.py
 msgid ""
 "When it starts, Grillo tells you if NVDA, JAWS or Narrator are running too: the two voices would "

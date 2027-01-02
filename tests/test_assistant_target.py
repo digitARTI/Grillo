@@ -1195,7 +1195,9 @@ def test_a_password_is_never_the_value_of_a_field(monkeypatch):
         field = SimpleNamespace(AXRole="AXTextField", AXSubrole=ax.SECURE, AXValue="segreto")
         plain = SimpleNamespace(AXRole="AXTextField", AXSubrole=None, AXValue="ciao")
     else:
-        field, plain = (SimpleNamespace(CurrentIsPassword=secret, GetCurrentPropertyValue=lambda p, v=value: v)
+        field, plain = (SimpleNamespace(CurrentIsPassword=secret, CurrentControlType=50004, CurrentProcessId=5,
+                                         GetRuntimeId=lambda: (1,), GetCurrentPropertyValue=lambda p, v=value: v,
+                                         CurrentBoundingRectangle=SimpleNamespace(left=0, top=0, right=300, bottom=20))
                         for secret, value in ((True, "segreto"), (False, "ciao")))
     assert screen._value(screen.Control(1, FIELD, "A", (0, 0, 9, 9), field)) == ""
     assert screen._value(screen.Control(1, FIELD, "A", (0, 0, 9, 9), plain)) == "ciao"

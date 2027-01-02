@@ -1247,6 +1247,8 @@ def test_the_key_job_carries_alt(fake_reader, reader):
 # --- a field read with UI Automation (events.UiaField) ----------------------------------------------------
 
 class _Element:
+    CurrentControlType = 50020
+
     def __init__(self, value="", name="", fails=False):
         self.value, self.name, self.fails = value, name, fails
         self.CachedName = name

@@ -25,7 +25,7 @@ import objc
 import AppKit
 from CoreFoundation import CFEqual
 
-from .. import page_wait, unexpected
+from .. import page_wait, unexpected, xterm
 from ..app_modules import programs
 from ..page_wait import Incomplete, Seen
 from . import load_now
@@ -78,7 +78,7 @@ def attr(el, name: str):
     except Exception:
         unexpected.note()
         return None
-    return value if err == 0 else None
+    return _without_keys(el, name, value) if err == 0 else None
 
 
 class Hung(Exception):
@@ -101,12 +101,63 @@ def answer(el, name: str):
         return None
     if err == CANNOT_COMPLETE:
         raise Hung(name)
-    return value if err == 0 else None
+    return _without_keys(el, name, value) if err == 0 else None
+
+
+# The field of a terminal drawn with xterm.js (VS Code, see grillo/xterm.py) holds the keys typed, a password too. What it
+# holds is never given, to anybody: every question for a text passes from here.
+_TEXT_FIELDS = {"AXTextField", "AXTextArea"}
+_CONTENTS = {"AXValue", "AXSelectedText", "AXStringForRange", "AXAttributedStringForRange"}
+_KEY_FIELDS_MOST = 200
+# The errors that say for sure that the element has no such thing. Any other one tells nothing: in doubt.
+_WITHOUT = {-25205, -25208, -25212}     # attribute not supported, accessibility not implemented, no value
+_key_fields: "collections.OrderedDict[int, bool]" = collections.OrderedDict()   # already met, by identity
+
+
+def holds_keys(el, role: str | None = None) -> bool | None:
+    """True if el is the field of an xterm.js terminal; None if the program has not said it. role: if it is known."""
+    if role is not None and role not in _TEXT_FIELDS:
+        return False
+    key = identity(el)
+    if key in _key_fields:
+        return True
+    try:
+        err, values = AS.AXUIElementCopyMultipleAttributeValues(el, ["AXRole", "AXDOMClassList"], 0, None)
+    except Exception:
+        unexpected.note()
+        return None
+    if err and err not in _WITHOUT or values and any(map(_error, values)):
+        return None
+    if err or not values or values[0] not in _TEXT_FIELDS or _is_error(values[1]):
+        return False
+    if xterm.CLASS not in [str(c) for c in values[1] or []]:
+        return False
+    with _lock:
+        _key_fields[key] = True
+        while len(_key_fields) > _KEY_FIELDS_MOST:
+            _key_fields.popitem(last=False)
+    return True
+
+
+def _without_keys(el, name: str, value, role: str | None = None):
+    """value, or "" if it is what has been typed in a terminal, or may be."""
+    if name not in _CONTENTS or value is None or isinstance(value, (bool, int, float)) or value == "":
+        return value
+    if not isinstance(value, str) and not hasattr(value, "attributesAtIndex_effectiveRange_"):
+        return value
+    return value if holds_keys(el, role) is False else ""
+
+
+def _all_without_keys(el, names: list[str], values: list) -> list:
+    role = values[names.index("AXRole")] if "AXRole" in names else None
+    return [_without_keys(el, n, v, role) for n, v in zip(names, values)]
 
 
 def attrs(el, names: list[str], strict: bool = False) -> list:
     """Several attributes in one call to the app (much faster on big windows); None for those missing. strict: Hung,
     as answer, if the app does not answer."""
+    if "AXRole" not in names and not _CONTENTS.isdisjoint(names):
+        return attrs(el, ["AXRole", *names], strict)[1:]   # asked together: it tells whose content it is
     try:
         err, values = AS.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     except Exception:
@@ -117,7 +168,7 @@ def attrs(el, names: list[str], strict: bool = False) -> list:
     if err != 0 or values is None:
         return [None] * len(names)
     # A missing attribute comes back as an AXValue of type error.
-    return [None if _is_error(v) else v for v in values]
+    return _all_without_keys(el, names, [None if _is_error(v) else v for v in values])
 
 
 def _is_error(v) -> bool:
@@ -243,6 +294,7 @@ def param(el, name: str, arg):
         return None
     if err != 0 or value is None:
         return None
+    value = _without_keys(el, name, value)
     if not isinstance(value, (str, int, float)):
         # An attributed string is not a value with a range in it: asking would be an error.
         return value if hasattr(value, "attributesAtIndex_effectiveRange_") else text_range(value) or value
@@ -813,7 +865,6 @@ SECURE = "AXSecureTextField"  # the subrole of a password field
 SEARCH_SECONDS = 4.0  # for one search of the password fields: past it there is no picture
 SEARCHES = 3  # tries, when the window changes under the search
 LONG = 100  # children: past it, of a list only the part in view is searched
-INVALID_ELEMENT = -25202
 
 # What a window is made of before its content is there: these alone say nothing about it.
 _FRAMES = {"AXWindow", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXUnknown", "AXLayoutArea"}
@@ -856,7 +907,7 @@ def _look(el, names: list[str]) -> list:
         raise Hung(names[0])
     if err or values is None or CANNOT_COMPLETE in codes:
         raise Incomplete(f"error {err or CANNOT_COMPLETE}")
-    return [None if _is_error(v) else v for v in values]
+    return _all_without_keys(el, names, [None if _is_error(v) else v for v in values])
 
 
 def _place(el) -> tuple[int, int, int, int] | None:

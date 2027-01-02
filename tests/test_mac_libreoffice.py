@@ -52,6 +52,7 @@ def writer(fake_ax, monkeypatch):  # noqa: F811
 
     cost = [0.0]
     monkeypatch.setattr(ax, "answer", answer)
+    monkeypatch.setattr(ax, "holds_keys", lambda el, role=None: False)
     monkeypatch.setattr(ax, "attrs", attrs)
     here = [None]
 

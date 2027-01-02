@@ -134,6 +134,11 @@ class Module:
         says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
         return d.get("tipo") in WRITABLE
 
+    def reads_later(self) -> bool:
+        """After key with a unit: True if the program moves its cursor late, and the module says when it can be read
+        (the job "cursore_fermo" of the reader). Until then the reader would read where the cursor was."""
+        return False
+
     # --- the consequences of a key (consequences.py) ------------------------------------------------
 
     def fields(self, window: int) -> "list[Field]":
@@ -260,8 +265,9 @@ class Registry:
             from .libreoffice_mac import MacLibreOfficeModule
             from .terminal_mac import MacTerminalModule
             from .thunderbird_mac import MacThunderbirdModule
+            from .xterm import XtermModule
 
-            return cls([ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
+            return cls([XtermModule(reader), ReaperModule(reader), ActivityMonitorModule(reader), AudacityModule(reader),
                         MacTerminalModule(reader), MacLibreOfficeModule(reader), MacThunderbirdModule(reader),
                         WebModule(reader)],
                        MacWatchModule(reader), window_name, window_class)
@@ -269,12 +275,14 @@ class Registry:
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
         from .mp3directcut import Mp3DirectCutModule
+        from .putty import PuttyModule
         from .taskmgr import TaskManagerModule
         from .teracopy import TeraCopyModule
         from .thunderbird import ThunderbirdModule
         from .watch import WatchModule
+        from .xterm import XtermModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
+        return cls([XtermModule(reader), PuttyModule(reader), JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
                     AudacityModule(reader), Mp3DirectCutModule(reader), TaskManagerModule(reader),
                     TeraCopyModule(reader), WebModule(reader), ThunderbirdModule(reader)],
                    WatchModule(reader), window_name, window_class)
