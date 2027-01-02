@@ -18,8 +18,8 @@ def test_menu_from_source_has_no_update_items_on_mac(monkeypatch):
 
     monkeypatch.setattr(app_install, "is_app", lambda root=None: False)
     keys = {k for k, __ in ui.menu_items()}
-    assert not keys & {"aggiorna", "indietro", "modelli"}
-    assert {"impostazioni", "esci"} <= keys
+    assert not keys & {"aggiorna", "indietro"}
+    assert {"impostazioni", "modelli", "segnala", "registra", "esci"} <= keys
 
 
 def test_menu_of_the_app_updates_and_goes_back(monkeypatch):
@@ -30,7 +30,7 @@ def test_menu_of_the_app_updates_and_goes_back(monkeypatch):
     monkeypatch.setattr(app_install, "is_app", lambda root=None: True)
     keys = [k for k, __ in ui.menu_items()]
     assert keys[-3:] == ["aggiorna", "indietro", "esci"]   # where Windows has them
-    assert "modelli" not in keys
+    assert {"modelli", "segnala", "registra"} <= set(keys)
 
 
 @pytest.mark.parametrize("item,message", [("aggiorna", "aggiorna"), ("indietro", "torna_indietro")])

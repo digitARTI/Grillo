@@ -42,7 +42,8 @@ def test_the_default_module_asks_the_mac_whether_a_menu_is_open(monkeypatch):
 
 @pytest.mark.parametrize("program, module", [("audacity", "predefinito"), ("soffice.bin", "predefinito"),
                                              ("taskmgr", "predefinito"), ("msedge", "predefinito"),
-                                             ("reaper", "reaper")])
+                                             ("reaper", "reaper"),
+                                             ("activity monitor", "activity_monitor")])
 def test_on_the_mac_the_windows_modules_never_apply(program, module):
     """Audacity, LibreOffice, the console, the Task Manager and Java ask UI Automation, IAccessible2 or the Java bridge:
     on the Mac they would crash. REAPER only keeps its letters silent, which holds everywhere. The web pages are for

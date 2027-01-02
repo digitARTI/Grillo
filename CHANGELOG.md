@@ -15,6 +15,24 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - macOS from the source code: the app and a copy of the source cannot run together, because they share the settings.
 - On Windows too: if two parts of Grillo fail after an update, Grillo now restarts once, not twice.
 - On Windows too: the packages carry more license texts, among them the LGPL of PySide6 (the Qt libraries).
+- Updates: with a full disk, a new version that does not work no longer stays at every start without a word. Grillo goes
+  back to the previous version, or says that it could not.
+- Updates: Grillo no longer says «Grillo is updated» while it is going back to the previous version.
+- Updates: the reader turned off in the settings within two minutes of an update no longer undoes it, and no longer
+  discards that version for ever. A reader that had fallen still does.
+- Mac: «Report a problem», Grillo+Shift+N, as on Windows: the same file on the Desktop and in the clipboard, ready for
+  Command+V in a chat, the recording with two presses, and the same two items in the Grillo menu. It also says the
+  processor, the permissions of macOS given or missing and whether VoiceOver is on. The name of the Mac and its owner's
+  name are taken out like those of a PC.
+- macOS: voices and models are downloaded as on Windows. «Download the missing models…» is in the Grillo menu, a change in
+  the settings that needs a download says how many megabytes and asks first, and with Piper the voice of the other
+  language can be downloaded too. The assistant no longer downloads Whisper and Kokoro by itself without asking: the first
+  guide says how much it needs. Every file is checked. What you already downloaded is used as it is; if something else is
+  missing, such as the decider or the classifier of the commands, Grillo says so once, not at every start.
+- macOS: the downloads work also with a Python that has no certificates of its own. On both systems, when the identity of
+  the site cannot be verified Grillo says that, and no longer tells you to check the connection.
+- Mac: the charts of Activity Monitor can be explored point by point with Grillo+Shift+G, as those of Task Manager on
+  Windows: CPU, memory, disk, network and, in the GPU History window, the graphics cards. Grillo measures the values.
 
 ## 0.2.22 (2027-01-01)
 

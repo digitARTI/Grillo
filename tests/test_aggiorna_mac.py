@@ -4,6 +4,7 @@
 nothing changes, with or without the new key in the manifest. A fake release on a local server, signed with a key
 made here; the app's root is a folder of the test."""
 
+import errno
 import importlib.util
 import json
 import subprocess
@@ -242,7 +243,8 @@ def test_marked_failed_reads_the_trial(tmp_path):
 
 
 GOING_BACK = "The update does not work: I am going back to the previous version. I am restarting."
-NOT_BACK = "The update does not work and I could not put the previous version back. I am closing Grillo: install it again."
+NOT_BACK = ("The update does not work and I could not put the previous version back. If the disk is full, free some space "
+            "and open Grillo again; otherwise install it again. I am closing Grillo.")
 
 
 @pytest.fixture
@@ -323,6 +325,34 @@ def test_in_the_app_a_rollback_from_the_menu_that_did_not_happen_counts_at_the_n
     assert (said, relaunched, closed) == ([NOT_BACK], [], [1])
 
 
+def test_in_the_app_with_a_full_disk_opening_grillo_again_goes_back(tmp_path, monkeypatch, english):
+    """What the sentence promises: once there is space, the start by hand puts the previous version back. Installing
+    again, which the sentence used to ask for first, needs even more space."""
+    for name, text in (("grillo", "new"), ("grillo.vecchia", "old")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "mark").write_text(text, encoding="utf-8")
+    _on_trial(tmp_path, fallita=True)
+    full = [True]
+    rename = aggiorna._rename
+
+    def renamed(since, a):
+        if full[0]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        rename(since, a)
+
+    monkeypatch.setattr(aggiorna, "_rename", renamed)
+    aggiorna.all_avvio(tmp_path)
+    assert (tmp_path / "grillo" / "mark").read_text(encoding="utf-8") == "new"
+    closed = []
+    u, said, relaunched = _failing(tmp_path, monkeypatch, lambda: closed.append(1))
+    u.fail()
+    assert (said, relaunched, closed) == ([NOT_BACK], [], [1])
+    assert said[0].index("free some space and open Grillo again") < said[0].index("install it again")
+    full[0] = False
+    aggiorna.all_avvio(tmp_path)
+    assert (tmp_path / "grillo" / "mark").read_text(encoding="utf-8") == "old"
+
+
 def test_in_the_app_a_grillo_already_closing_is_not_closed_again(tmp_path, monkeypatch):
     closed = []
     _on_trial(tmp_path, fallita=True)
@@ -332,12 +362,11 @@ def test_in_the_app_a_grillo_already_closing_is_not_closed_again(tmp_path, monke
     assert closed == [] and relaunched == []
 
 
-def test_elsewhere_a_failure_marked_before_the_start_restarts_as_before(tmp_path, monkeypatch, english):
+def test_elsewhere_a_failure_marked_before_the_start_does_not_restart_for_ever(tmp_path, monkeypatch, english):
     _on_trial(tmp_path, fallita=True)
     u, said, relaunched = _failing(tmp_path, monkeypatch, None)   # Windows, and Grillo from the source
-    assert not u._failed_before_start   # not even read
     u.fail()
-    assert (said, relaunched) == ([GOING_BACK], [1])
+    assert relaunched == [] and len(said) == 1 and said[0].startswith("I could not go back to the previous version.")
 
 
 def test_nothing_on_trial_does_not_use_up_the_one_failure(tmp_path, monkeypatch, english):

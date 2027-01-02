@@ -29,6 +29,7 @@ from .i18n import _, current_language
 from .keys import VK, TablePerLanguage
 
 log = logging.getLogger("grillo.commands")
+MAC = sys.platform == "darwin"
 # (control, shift, key code), and a fourth element true if Alt is also there: without Alt there are still
 # three elements, so the COMMANDS of old and today's keys.json do not change.
 Key = tuple[bool, bool, int] | tuple[bool, bool, int, bool]
@@ -81,7 +82,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, False, VK["r"]): ("summarize", "R", _("summarizes the page or document, with the model")),
         (False, False, VK["g"]): ("ask", "G", _("a question about the screen, with the model")),
         (False, True, VK["g"]): ("explore_chart", _("Shift plus G"),
-                                 _("explores the Task Manager chart point by point")),
+                                 _("explores the Activity Monitor chart point by point") if MAC
+                                 else _("explores the Task Manager chart point by point")),
         (False, False, VK["fine"]): ("read_status_bar", _("End"), _("the status bar")),
         (False, True, VK["s"]): ("read_selection", _("Shift plus S"), _("the selected text")),
         (False, False, VK["l"]): ("read_line", _("L, or up arrow"), _("the line with the cursor")),
@@ -213,7 +215,11 @@ def _explanations() -> dict[str, str]:
         "review": _("Turns the window into a list of text and icons recognized from the pixels, to move through with "
                     'the arrow keys and click with Enter. Escape leaves. All its keys are in the topic "Screen '
                     'review, without the Grillo key".'),
-        "explore_chart": _("In the Performance tab of Task Manager, explores the chart you are on point by point: "
+        "explore_chart": _("In Activity Monitor, explores the chart of the open tab point by point: the value of each "
+                           "second, the highest and lowest, the trend. Grillo measures the values itself while "
+                           "Activity Monitor is open. Escape leaves. All its keys are in the topic \"Chart "
+                           "exploration, without the Grillo key\".") if MAC else
+                         _("In the Performance tab of Task Manager, explores the chart you are on point by point: "
                            "the value of each second, the highest and lowest, the trend. Grillo measures the values "
                            'itself while Task Manager is open. Escape leaves. All its keys are in the topic "Chart '
                            'exploration, without the Grillo key".'),
@@ -265,6 +271,10 @@ def _explanations() -> dict[str, str]:
                            "touchpad."),
     }
     if sys.platform == "darwin":
+        table["report_problem"] = _("Saves on the Desktop a file with what Grillo knows of the program you are in, ready to "
+                                    "paste in a chat with Command plus V. Pressed twice in a row, it records: do again what "
+                                    "does not work, then press it once more. Normally the file does not hold "
+                                    "what is on the screen or the keys you press, but have a look at it before you send it.")
         table["touchpad_mode"] = _("Turns the rotor on the trackpad on and off, with the VoiceOver gestures: the "
                                    'gestures are in the topic "Rotor on the touchpad, gestures". While it is on, the '
                                    "trackpad and the mouse do not move the pointer: Escape to leave. It needs a "

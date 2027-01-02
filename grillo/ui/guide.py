@@ -319,8 +319,10 @@ class Guide(QWizard):
     def assistant_text(self) -> str:
         """The assistant's box, with the megabytes it downloads if ticking it brings a download (finishing the guide
         with the box ticked is the request: the supervisor asks for what is missing)."""
-        text = _("Use the &assistant too")
-        if read("general.start_assistant"):
+        text, self._ask_models = _("Use the &assistant too"), False
+        # On from the start and never chosen (the Mac): leaving it ticked in the first guide is the choice.
+        never_chosen = I.SETTINGS.origin("general.start_assistant") == "predefinita" and not read("general.first_start_done")
+        if read("general.start_assistant") and not never_chosen:
             return text   # already on: ticking it asks for nothing
         from .. import model_fetch
 
@@ -333,6 +335,8 @@ class Guide(QWizard):
         except Exception:
             log.exception("Models of the assistant")
             return text
+        # Turned on by the guide, the supervisor asks for them by itself: the setting changes.
+        self._ask_models = bool(items) and bool(read("general.start_assistant"))
         return _("Use the &assistant too (it downloads about {mb} megabytes)").format(mb=mb) if items else text
 
     def _key_placeholder(self) -> None:
@@ -478,6 +482,8 @@ class Guide(QWizard):
         if self.avvio is not None and not WINDOWS and "general.start_with_windows" not in changed_ones:
             changed_ones.append("general.start_with_windows")  # left as it was, but nobody has applied it yet
         to_restart = self.ui.settings_changed(changed_ones)  # it also turns the assistant on or off
+        if self._ask_models and self.assistant.isChecked():
+            self.ui.send("supervisore", {"t": "scarica_modelli"})
         for who in to_restart:
             if who == "assistente" and ("general.start_assistant" in changed_ones or not read("general.start_assistant")):
                 continue  # just turned on (starts already with the new choices) or off

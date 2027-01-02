@@ -305,6 +305,17 @@ was_absent() {
     grep -qxF -- "$2" "$1/absent" 2>/dev/null
 }
 
+exchange() {  # two folders change places in one step; whether it did is for exchanged to say
+    "$ROOT/python/bin/python3.12" -I -S -B -c '
+import ctypes, os, sys
+RENAME_SWAP = 2
+ctypes.CDLL(None).renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), RENAME_SWAP)' "$1" "$2" >/dev/null 2>&1
+}
+
+exchanged() {  # the folder of the install, that of the apps: whether NEW_APP is now the app of before
+    [ -s "$1/app" ] && [ "$(stat -f %i "$2/$NEW_APP" 2>/dev/null)" = "$(cat "$1/app")" ]
+}
+
 put_back() {  # the folder of the interrupted install
     local item apps
     for item in $ITEMS $STATE; do
@@ -316,7 +327,12 @@ put_back() {  # the folder of the interrupted install
     done
     apps=$(cat "$1/swapping") || return 1
     if [ -n "$apps" ]; then
-        if [ -e "$apps/$OLD_APP" ]; then
+        if exchanged "$1" "$apps"; then
+            exchange "$apps/$NEW_APP" "$apps/Grillo.app"
+            if exchanged "$1" "$apps"; then
+                rm -rf "${apps:?}/Grillo.app" && mv "$apps/$NEW_APP" "$apps/Grillo.app" || return 1
+            fi
+        elif [ -e "$apps/$OLD_APP" ]; then
             rm -rf "${apps:?}/Grillo.app" && mv "$apps/$OLD_APP" "$apps/Grillo.app" || return 1
         elif was_absent "$1" app && ours "$apps/Grillo.app"; then
             rm -rf "${apps:?}/Grillo.app" || return 1
@@ -576,16 +592,24 @@ swap() {  # the new files take the place of the old ones; sets SHOWN, the versio
     done
     if [ "$replace_app" = 1 ]; then
         if [ -e "$APPS/Grillo.app" ]; then
-            mv "$APPS/Grillo.app" "$APPS/$OLD_APP" || cannot_write
+            # In one step: if the power goes, there is always a Grillo.app that says at the next login what is missing
+            { stat -f %i "$APPS/Grillo.app" > "$STAGE/app"; } 2>/dev/null || cannot_write
+            exchange "$APPS/$NEW_APP" "$APPS/Grillo.app"
+            : # after-exchange
+            if ! exchanged "$STAGE" "$APPS"; then  # a disk that cannot do it
+                mv "$APPS/Grillo.app" "$APPS/$OLD_APP" || cannot_write
+            fi
         else
             note_absent app
         fi
-        mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write
+        if [ ! -e "$APPS/Grillo.app" ]; then
+            mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write  # no exchange
+        fi
     fi
     signed "$APPS/Grillo.app" || fail 2 "The installed app does not pass the signature check: I put things back." \
         "L'app installata non passa il controllo della firma: rimetto tutto com'era."
     { : > "$STAGE/done"; } 2>/dev/null || cannot_write
-    rm -rf "${APPS:?}/$OLD_APP"
+    rm -rf "${APPS:?}/$OLD_APP" "${APPS:?}/$NEW_APP"
 }
 
 install_grillo() {  # $1: the folder of --from, or nothing; $2: 1 for --open

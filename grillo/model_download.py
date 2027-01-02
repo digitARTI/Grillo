@@ -25,7 +25,7 @@ from urllib.error import HTTPError
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import model_files
+from . import certificates, model_files
 from .download_voices import ALLOWED as HUGGING_FACE
 from .i18n import _
 from .model_files import ModelFile
@@ -86,7 +86,7 @@ def _open(url: str, group: str, start: int):
     from .version import VERSION
 
     headers = {"User-Agent": f"Grillo/{VERSION}", **({"Range": f"bytes={start}-"} if start else {})}
-    r = build_opener(_AllowedOnly(group)).open(Request(url, headers=headers), timeout=30)
+    r = build_opener(_AllowedOnly(group), certificates.handler()).open(Request(url, headers=headers), timeout=30)
     if not _allowed(r.geturl(), group):  # also after the redirects
         r.close()
         raise _not_allowed()
@@ -153,7 +153,8 @@ def download_group(group: str, folder: Path, stopped: Callable[[], bool],
         if isinstance(cause, HTTPError):  # the server answered, with an error
             raise DownloadError(_("The server of the models answered with error {code}: try again later.")
                                 .format(code=cause.code)) from cause
-        raise DownloadError(_("Cannot download the models: check the connection and try again.")) from cause
+        raise DownloadError(certificates.refusal(cause)
+                            or _("Cannot download the models: check the connection and try again.")) from cause
     except OSError as e:  # the disk, not the network
         log.warning("Download of %s: the disk: %r", group, e)
         if e.errno == errno.ENOSPC:

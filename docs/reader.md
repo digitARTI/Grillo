@@ -63,8 +63,8 @@ also has a short explanation, and you can change its key.
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR; on the Mac the Apple one)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
   and click
-- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, the
-  chart point by point, with the values Grillo measures itself
+- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, and on
+  the Mac in Activity Monitor, the chart point by point, with the values Grillo measures itself
 - **E**: gives a name to the element you have reached, for example an icon with no name
 - **Shift + E**: like E, but the model suggests the name by looking at the element
 
@@ -95,7 +95,6 @@ also has a short explanation, and you can change its key.
   or recording a problem, diagnostics, guided setup, update, going back to the previous version, exit
 - **Shift + N**: reports a problem: saves on the Desktop a file to send, and puts it in the clipboard; pressed twice in a
   row, it records until you press it again (see [How do I report a problem?](faq.md#how-do-i-report-a-problem)).
-  Windows only
 - **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
 - **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
   reader alone, once is enough)
@@ -264,7 +263,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - With «Change voice according to the language of the page» in the settings (off by default), a text the page marks
     in another language (the `lang` attribute) is read by a voice of that language, with the arrows, the quick keys
     and «read from here»; its role stays in Grillo's language. Dates and times in that text
-    are left as written. With Piper it takes a Piper voice of that language (on Windows Grillo offers to download the
+    are left as written. With Piper it takes a Piper voice of that language (Grillo offers to download the
     Italian or English one), otherwise a system voice of that language. Without one the voice does not change. Not yet with Tab, in table cells, in fields and documents.
 - **Web pages on the Mac** (Safari, Chrome and Firefox; Edge has not been tried,
   [grillo/mac/web.py](../grillo/mac/web.py)): the same keys and the same two steps. In tables you press
@@ -433,6 +432,11 @@ touchpad](#the-rotor-on-the-touchpad))
     second». A chart of the page that Grillo does not measure is still
     reached with Tab, and says «Grillo does not measure this chart». You leave with Esc, or if the
     foreground window changes.
+  - On the Mac it is for Activity Monitor ([grillo/mac/meter.py](../grillo/mac/meter.py)), with the same keys: the chart
+    is the one of the open tab. CPU: total, user and system. Memory: the pressure (the part of the memory that macOS
+    does not count as free) and the memory used. Disk and Network: the data per second and, with Tab, the operations or
+    the packets per second. The energy impact cannot be measured, and Grillo says so. The window GPU History
+    (Command+4) has each graphics card. Tested with macOS 15.
 - **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
   topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
   at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,

@@ -59,8 +59,8 @@ niente e lo dice.
 - **Grillo.app** va nella cartella Applicazioni. Se non puoi scriverci, va nella cartella Applicazioni dentro la tua
   cartella Inizio.
 - Tutto il resto va nella tua cartella Inizio, in Libreria, Application Support, Grillo: Python e le sue librerie, il
-  codice di Grillo, le impostazioni, i diari, le voci e i modelli che Grillo scarica quando gli servono. Nel pacchetto
-  non ci sono.
+  codice di Grillo, le impostazioni, i diari, le voci e i modelli. Voci e modelli non sono nel pacchetto: Grillo li
+  scarica [quando li chiedi](#dal-codice-sorgente-per-chi-sviluppa).
 
 ## Il primo avvio
 
@@ -135,9 +135,12 @@ scegli «Aggiorna Grillo» nel menu di Grillo (Grillo più N, o l'icona nella ba
 versione precedente», per la versione prima dell'ultimo aggiornamento del codice; dopo un aggiornamento del pacchetto
 intero non ce n'è una.
 
-**Un aggiornamento del codice** è piccolo. Grillo dice «Scarico Grillo X.», poi «Aggiornamento pronto.» con le note, poi
-«Mi riavvio per aggiornarmi, torno tra pochi secondi». Dopo il riavvio dice che è aggiornato. Se la versione nuova non
-parte, Grillo torna da solo a quella precedente e lo dice.
+**Un aggiornamento del codice** è piccolo. Grillo dice «Scarico Grillo X.», poi «Aggiornamento pronto.» con le note,
+poi «Mi riavvio per aggiornarmi, torno tra pochi secondi». Dopo il riavvio dice che è aggiornato. Se la versione nuova
+non parte, Grillo torna da solo a quella precedente e lo dice. Se dice che non ci è riuscito, il disco può essere
+pieno: libera spazio e riapri Grillo, che riprova. C'è un caso in cui serve il tuo aiuto: se la versione nuova si ferma
+di colpo, con la finestra «Grillo si è fermato per un errore», apri di nuovo Grillo dalla cartella Applicazioni. Dopo
+due avvii non riusciti, il terzo rimette la versione precedente.
 
 **Un aggiornamento del pacchetto intero** serve quando cambiano le librerie. È grosso, e niente si scarica senza il tuo
 sì. Grillo chiama il pacchetto «l'installatore».
@@ -166,8 +169,8 @@ Apri Terminale ed esegui:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash -s -- --uninstall
 ```
 
-Chiude Grillo e toglie l'app, Python, il codice di Grillo e l'avvio all'accesso. Le impostazioni, i diari, le voci e i modelli scaricati
-restano nella cartella di Grillo, e macOS tiene i permessi.
+Chiude Grillo e toglie l'app, Python, il codice di Grillo e l'avvio all'accesso. Le impostazioni, i diari, le voci e i
+modelli scaricati restano nella cartella di Grillo, e macOS tiene i permessi.
 
 Per togliere anche quelli, aggiungi `--purge`:
 
@@ -183,7 +186,7 @@ restano nel Portachiavi.
 - L'app ritrova le tue **impostazioni e le chiavi**: sono già nella cartella di Grillo e nel Portachiavi. macOS può
   chiedere una volta se Grillo può usare una chiave salvata.
 - **Modelli, diari, memoria dell'assistente e `.env`** restano nella tua copia del codice sorgente. Non vengono spostati:
-  l'app riscarica i modelli quando le servono.
+  l'app riscarica i modelli quando li chiedi.
 - **L'app e il codice sorgente non possono girare insieme**, perché usano le stesse impostazioni. Se uno è acceso, l'altro
   non parte. Da Terminale leggi «Grillo è già aperto.»; l'app lo dice a voce, con la voce del Mac.
 - Il comando di installazione chiude anche un Grillo avviato dal codice sorgente.
@@ -201,7 +204,8 @@ restano nel Portachiavi.
 
 **Grillo non parte e lo dice** solo con la voce del Mac, senza finestra: «Grillo non parte. Attiva VoiceOver con Comando
 F5, apri Terminale ed esegui di nuovo il comando di installazione.» Se un aggiornamento era in prova, Grillo torna invece
-alla versione precedente e te lo dice.
+alla versione precedente e te lo dice; se si era fermato per un errore, solo
+[al terzo avvio](#aggiornare-grillo-più-u).
 
 **Il comando di installazione si ferma e dice perché.** Le frasi più comuni:
 
@@ -309,8 +313,18 @@ in un browser, con gli stessi tasti.
 - **La barra di stato** (Grillo + Fine): le app del Mac non hanno una barra di stato loro, quindi Grillo legge i testi in
   fondo alla finestra, da sinistra a destra, come li mostra il Finder con Vista › Mostra barra di stato. Se non ce ne sono,
   «Nessuna barra di stato».
+- **I grafici di Monitoraggio Attività** (Grillo + Maiuscolo + G): punto per punto, come quelli di Gestione attività su
+  Windows; vedi [l'esplorazione dei grafici](lettore.md#tasti-senza-il-tasto-grillo).
 - **Dare un nome a un elemento** (Grillo + E, Grillo + Maiuscolo + E) funziona anche quando l'app non gli dà un
   identificatore: Grillo lo riconosce dall'app, dal tipo e dal posto nella finestra. `labels.json` è lo stesso di Windows.
+- **Segnalare un problema** (Grillo + Maiuscolo + N, due volte di seguito per registrare; anche nel menu di Grillo), come
+  su Windows: vedi [la guida del lettore](lettore.md), «App che il lettore non legge». Il file va sulla Scrivania e negli
+  appunti, e Comando + V lo allega a una chat. Lo prepara un processo a parte, che ha i permessi dell'app Grillo, o del
+  programma da cui avvii il codice sorgente: senza Accessibilità il file lo dice, e la finestra non viene letta.
+- **I suggerimenti sotto un campo**: nella barra degli indirizzi di Safari e nei campi di ricerca delle pagine, le frecce
+  su e giù dicono il suggerimento scelto mentre il fuoco resta nel campo. Dove le frecce portano il fuoco fuori dal
+  campo, come in Impostazioni di Sistema, senti dove è andato. Gli elenchi che una pagina fa con `<datalist>` in Safari
+  non dicono niente: Safari non fa sapere quale è scelto.
 - **Il rotore sul trackpad** (Grillo + Maiuscolo + T): i gesti della [guida del lettore](lettore.md#rotore), con il
   trackpad integrato o un Magic Trackpad. Grillo legge le dita da sé: non serve né si cambia nessuna impostazione del
   trackpad. Mentre è acceso il puntatore sta fermo e non clicca; Esc o Grillo + Maiuscolo + T lo liberano subito, e se
@@ -323,8 +337,8 @@ in un browser, con gli stessi tasti.
 - Le barre braille.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
-parlano a un lettore di schermo, sono solo di Windows. Sono i grafici di Gestione attività (Grillo + Maiuscolo + G), la
-posizione in Audacity (Grillo + P), LibreOffice attraverso IAccessible2 e i programmi Java attraverso il loro ponte.
+parlano a un lettore di schermo, sono solo di Windows. Sono la posizione in Audacity (Grillo + P), LibreOffice
+attraverso IAccessible2 e i programmi Java attraverso il loro ponte.
 
 In Grillo intero i tasti che interrogano il modello dell'assistente sono stati provati su un Mac (macOS 15) con un
 servizio compatibile con OpenAI: il riassunto (Grillo + R) e la risposta a una domanda scritta (Grillo + G) con
@@ -366,6 +380,11 @@ lascerebbe il Mac muto.
   il microfono. Grillo + N, «Procedura guidata», la riapre.
 - **La voce**: Piper, se la sua voce è sul disco, oppure una delle **voci Apple** della lingua di Grillo (Alice, Federica,
   Luca…). Si sceglie nella procedura guidata o nelle impostazioni, Voce del lettore.
+- **Voci e modelli**: Grillo scarica quello che serve alle tue impostazioni solo quando lo chiedi, come su Windows: alla
+  fine della prima procedura guidata se la casella dell'assistente è selezionata, dopo un cambio nelle impostazioni che ne
+  ha bisogno (prima dice quanti megabyte), o con «Scarica i modelli mancanti…» nel menu di Grillo. Lavora in sottofondo e
+  dice quando è pronto. Se manca qualcosa e non l'hai chiesto, Grillo lo dice una volta sola. I particolari sono in
+  [assistente.md](assistente.md#i-modelli-dellassistente).
 - `python -m grillo --settings` apre le impostazioni: nel Grillo che gira, o da sole se Grillo è chiuso.
 - Grillo + N apre il menu di Grillo, Grillo + 1 la finestra dei comandi, Grillo + U dice che sul Mac Grillo si aggiorna dal
   codice sorgente.
@@ -399,7 +418,7 @@ All'avvio Grillo dice quale manca e apre la sua pagina. Dopo averlo attivato, ri
 solo del Mac: `ax.py` (finestre e controlli con AXUIElement, gli stessi tipi di controllo di UI Automation), `keyboard.py`
 (tasti, testo e clic con gli eventi Quartz), `system.py` (app, volume, blocco, spegnimento, Spotlight) e `permissions.py`.
 Per il lettore: `events.py` (il fuoco, il testo e le notifiche dell'app davanti), `keys.py` (il tasto Grillo e i tasti
-sentiti), `web.py` (le pagine web) e `vision_ocr.py` (l'OCR di Apple, che legge l'immagine a piena risoluzione Retina e
+sentiti), `diagnosis.py` e `report.py` (la parte Mac di «Segnala un problema»), `web.py` (le pagine web) e `vision_ocr.py` (l'OCR di Apple, che legge l'immagine a piena risoluzione Retina e
 risponde in punti). Su Windows non cambia niente: strumenti e lettore chiamano sempre le stesse funzioni di Windows.
 
 Grillo intero è fatto degli stessi quattro processi di Windows (`supervisor.py`, il nucleo, l'interfaccia, l'assistente),

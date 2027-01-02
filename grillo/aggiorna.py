@@ -17,6 +17,7 @@ addresses and the keys are fixed: no environment variable changes them. Whoever 
 changes them here. The exception texts are already fit to be said to the user.
 """
 
+import contextlib
 import errno
 import hashlib
 import json
@@ -619,6 +620,48 @@ def _write(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def _write_over(path: Path, data) -> None:
+    """Writes data in the place of what the file holds, which takes no room on the disk. Only if it is not longer: a
+    file that had to grow could be left cut in the middle. Spaces fill the rest: every version reads them."""
+    new = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    with open(path, "r+b") as f:
+        size = f.seek(0, os.SEEK_END)
+        if len(new) > size:
+            raise OSError(errno.ENOSPC, "It does not fit in the place of the old contents", str(path))
+        f.seek(0)
+        f.write(new.ljust(size))
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _make_room(root: Path) -> None:
+    """Deletes what Grillo can do without: the download already unpacked and the .pyc, which Python makes again."""
+    shutil.rmtree(_cart(root) / "scarico", ignore_errors=True)
+    for version in ("grillo.vecchia", "grillo"):
+        for folder in list((root / version).rglob("__pycache__")):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def _write_anyway(root: Path, path: Path, data, short=None) -> None:
+    """_write(), for what the going back depends on: it must be written with a full disk too. First in the place of the
+    old contents (short instead of data, if given: what says the same in the same room), then after making room. An
+    OSError if nothing helps."""
+    try:
+        _write(path, data)
+        return
+    except OSError as e:
+        log.warning("The state of the update cannot be written (%s): trying without more room on the disk", e.strerror)
+        with contextlib.suppress(OSError):
+            path.with_suffix(".tmp").unlink(missing_ok=True)
+    try:
+        _write_over(path, data if short is None else short)
+        return
+    except OSError as e:
+        log.warning("Nor over its old contents (%s): making room", e.strerror)
+    _make_room(root)
+    _write(path, data)
+
+
 def discarded(root: Path) -> list[str]:
     """The discarded versions. All-users install: the users cannot read stato.json (the system task's alone), they read
     the copy the administrator's rollback publishes, scartate.json."""
@@ -690,12 +733,29 @@ def applica(root: Path) -> str | None:
     return info["versione"]
 
 
+def _rename_anyway(root: Path, since: Path, a: Path) -> None:
+    """_rename(), and again after making room: on a Mac's full disk (APFS) a rename fails too."""
+    try:
+        _rename(since, a)
+    except PermissionError:
+        raise  # a file in use: already tried more than once
+    except OSError as e:
+        log.warning("A Grillo folder cannot be renamed (%s): making room", e.strerror)
+        _make_room(root)
+        _rename(since, a)
+
+
 def _swap_with_old(root: Path) -> None:
     grillo, old, faulty = root / "grillo", root / "grillo.vecchia", root / "grillo.guasta"
     shutil.rmtree(faulty, ignore_errors=True)
     if grillo.exists():
-        _rename(grillo, faulty)
-    _rename(old, grillo)
+        _rename_anyway(root, grillo, faulty)
+    try:
+        _rename_anyway(root, old, grillo)
+    except OSError:  # better the version that does not work well than no Grillo at all
+        if faulty.exists():
+            _rename(faulty, grillo)
+        raise
     shutil.rmtree(faulty, ignore_errors=True)
 
 
@@ -714,15 +774,28 @@ def all_avvio(root: Path) -> str | None:
         trial.unlink(missing_ok=True)
         return None
     if info["avvii"] <= START_TRIES and not info.get("fallita"):
-        _write(trial, info)
+        try:
+            _write_anyway(root, trial, info)
+        except OSError:
+            # Not counted: a full disk alone is no reason to undo an update that may be good, but it is not kept quiet.
+            log.exception("The starts of the new version cannot be counted")
+            return _("I cannot write on the disk, maybe it is full: if the update does not work, I may not go back to the "
+                     "previous version by myself. Free some space and restart Grillo.")
         return None
-    return _go_back(root, info.get("versione", ""), bool(info.get("richiesto")))
+    try:
+        return _go_back(root, info.get("versione", ""), bool(info.get("richiesto")))
+    except OSError:
+        log.exception("The previous version cannot be put back")
+        return _("I could not go back to the previous version. If the disk is full, free some space and restart Grillo.")
 
 
 def _go_back(root: Path, version: str, requested: bool = False) -> str:
     _swap_with_old(root)
     if version:
-        _discard(root, version)
+        try:
+            _discard(root, version)
+        except OSError:  # the previous version is back all the same, and it must be said
+            log.exception("The version that did not work cannot be marked as discarded")
     (_cart(root) / "in_prova.json").unlink(missing_ok=True)
     return _("I put the previous version back.") if requested else _("The update did not start: I put the previous version back.")
 
@@ -743,15 +816,15 @@ def mark_failed(root: Path) -> bool:
     info = _read(trial, None)
     if not info or not (root / "grillo.vecchia").is_dir():
         return False
-    _write(trial, {**info, "fallita": True})
+    # In the short form, more starts than START_TRIES of any version: all_avvio goes back for that too.
+    _write_anyway(root, trial, {**info, "fallita": True}, short={**info, "avvii": 9})
     return True
 
 
 def marked_failed(root: Path) -> bool:
-    """The version on trial was already marked as not working: the start that should have put the old one back did
-    not manage to."""
+    """The version on trial is marked as not working, or the user asked for the previous one: the next start goes back."""
     info = _read(_cart(root) / "in_prova.json", None)
-    return isinstance(info, dict) and bool(info.get("fallita"))
+    return isinstance(info, dict) and (bool(info.get("fallita")) or info.get("avvii") == 9)
 
 
 def fallita(root: Path) -> str | None:
@@ -768,7 +841,8 @@ def ask_rollback(root: Path) -> bool:
     if not (root / "grillo.vecchia").is_dir():
         return False
     version = _read(_cart(root) / "stato.json", {}).get("ultima", "")
-    _write(_cart(root) / "in_prova.json", {"versione": version, "avvii": 0, "fallita": True, "richiesto": True})
+    _write_anyway(root, _cart(root) / "in_prova.json",
+                  {"versione": version, "avvii": 0, "fallita": True, "richiesto": True})
     return True
 
 
