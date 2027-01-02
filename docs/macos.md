@@ -245,6 +245,19 @@ the app from before 23 December 2026 wrote them in `avvio.log`: if you used one,
   seconds, `browse_goal` about 10. A text field clicked with `click` takes the focus, also when it was read with
   `read_screen`: this too was checked only in Safari.
 
+### Turning on the assistant
+
+As on Windows, the assistant is off at the start: Grillo is only a screen reader, without the microphone and without
+an artificial intelligence service. To turn it on:
+
+- in the guide of the first start, or later with Grillo + N, "Guided setup": in the page «The assistant» write the key
+  of your service and check «Use the assistant too»;
+- or in the settings (Grillo + N, "Settings"): «Start the assistant» in General, and the key in Assistant engines.
+
+Grillo does not need a restart. The first time the assistant does not start at once: its model for understanding speech,
+Whisper, has to be downloaded first. Whoever already used Grillo on this Mac up to version 0.2.22 and never touched this
+setting keeps the assistant on.
+
 ### Shell commands
 
 Where Windows has PowerShell, the assistant on the Mac has the shell (zsh). **Every command asks first**, and the question
@@ -426,19 +439,6 @@ Grillo started: turning it off would leave the Mac silent.
 For development, `--console` and `--overlay` start the assistant alone, with the console or the glass card, and
 `--reader` the screen reader alone, which needs no API key. The API key and the models are set as on Windows (in the
 settings, or `.env`, see [configuration.md](configuration.md)).
-
-### Turning on the assistant
-
-As on Windows, the assistant is off at the start: Grillo is only a screen reader, without the microphone and without
-an artificial intelligence service. To turn it on:
-
-- in the guide of the first start, or later with Grillo + N, "Guided setup": in the page «The assistant» write the key
-  of your service and check «Use the assistant too»;
-- or in the settings (Grillo + N, "Settings"): «Start the assistant» in General, and the key in Assistant engines.
-
-Grillo does not need a restart. The first time the assistant does not start at once: its model for understanding speech,
-Whisper, has to be downloaded first. Whoever already used Grillo on this Mac up to version 0.2.22 and never touched this
-setting keeps the assistant on.
 
 ### Permissions from Terminal
 
