@@ -4269,8 +4269,8 @@ msgstr ""
 
 #: grillo/updater.py
 msgid ""
-"The update does not work and I could not put the previous version back. I am closing Grillo: "
-"install it again."
+"The update does not work and I could not put the previous version back. If the disk is full, free"
+" some space and open Grillo again; otherwise install it again. I am closing Grillo."
 msgstr ""
 
 #: grillo/updater.py

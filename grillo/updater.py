@@ -123,8 +123,9 @@ class Updater:
                 # Marked before this start, and that start did not put the old version back (a folder that cannot be
                 # renamed): another restart would find the same, with nothing to stop the round. Grillo closes for good.
                 log.error("The update does not work and the previous version did not come back: closing, no restart")
-                self.say(_("The update does not work and I could not put the previous version back. I am closing "
-                           "Grillo: install it again."))
+                # Space first: with a full disk the next start goes back by itself, and installing again needs more of it.
+                self.say(_("The update does not work and I could not put the previous version back. If the disk is full, "
+                           "free some space and open Grillo again; otherwise install it again. I am closing Grillo."))
                 if not self.stopped.wait(RESTART_WAIT):
                     self.give_up()
                 return

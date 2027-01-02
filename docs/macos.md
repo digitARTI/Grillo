@@ -122,10 +122,11 @@ Grillo checks for a new version once a day and tells you. Press Grillo plus U to
 Grillo menu (Grillo plus N, or the icon in the menu bar). The same menu has «Go back to the previous version», for the
 version before the last update of the code; after an update of the whole package there is none.
 
-**An update of the code** is small. Grillo says «Downloading Grillo X.», then «Update ready.» with the notes, then «I am
-restarting to update, I will be back in a few seconds.» After the restart it says that it is updated. If the new version
-does not start, Grillo goes back to the previous one by itself and says so. There is one case where you have to help: if the
-new version stops all at once, with the window «Grillo stopped because of an error», open Grillo again from the
+**An update of the code** is small. Grillo says «Downloading Grillo X.», then «Update ready.» with the notes, then «I
+am restarting to update, I will be back in a few seconds.» After the restart it says that it is updated. If the new
+version does not start, Grillo goes back to the previous one by itself and says so. If it says that it could not, the
+disk may be full: free some space and open Grillo again, and it tries again. There is one case where you have to help:
+if the new version stops all at once, with the window «Grillo stopped because of an error», open Grillo again from the
 Applications folder. After two starts that fail, the third brings the previous version back.
 
 **An update of the whole package** is needed when the libraries change. It is big, and nothing is downloaded without your

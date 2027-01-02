@@ -128,11 +128,12 @@ scegli «Aggiorna Grillo» nel menu di Grillo (Grillo più N, o l'icona nella ba
 versione precedente», per la versione prima dell'ultimo aggiornamento del codice; dopo un aggiornamento del pacchetto
 intero non ce n'è una.
 
-**Un aggiornamento del codice** è piccolo. Grillo dice «Scarico Grillo X.», poi «Aggiornamento pronto.» con le note, poi
-«Mi riavvio per aggiornarmi, torno tra pochi secondi». Dopo il riavvio dice che è aggiornato. Se la versione nuova non
-parte, Grillo torna da solo a quella precedente e lo dice. C'è un caso in cui serve il tuo aiuto: se la versione nuova si
-ferma di colpo, con la finestra «Grillo si è fermato per un errore», apri di nuovo Grillo dalla cartella Applicazioni.
-Dopo due avvii non riusciti, il terzo rimette la versione precedente.
+**Un aggiornamento del codice** è piccolo. Grillo dice «Scarico Grillo X.», poi «Aggiornamento pronto.» con le note,
+poi «Mi riavvio per aggiornarmi, torno tra pochi secondi». Dopo il riavvio dice che è aggiornato. Se la versione nuova
+non parte, Grillo torna da solo a quella precedente e lo dice. Se dice che non ci è riuscito, il disco può essere
+pieno: libera spazio e riapri Grillo, che riprova. C'è un caso in cui serve il tuo aiuto: se la versione nuova si ferma
+di colpo, con la finestra «Grillo si è fermato per un errore», apri di nuovo Grillo dalla cartella Applicazioni. Dopo
+due avvii non riusciti, il terzo rimette la versione precedente.
 
 **Un aggiornamento del pacchetto intero** serve quando cambiano le librerie. È grosso, e niente si scarica senza il tuo
 sì. Grillo chiama il pacchetto «l'installatore».
