@@ -995,6 +995,15 @@ def test_uninstall_removes_only_the_fixed_list(mac):
     assert mac.leftovers() == []
 
 
+def test_uninstall_takes_away_the_start_at_login(mac):
+    mac.installed()
+    agents = mac.home / "Library" / "LaunchAgents"
+    write(agents / "it.digitarti.grillo.login.plist", "x")
+    write(agents / "other.plist", "x")
+    said(mac.run("--uninstall"))
+    assert [f.name for f in agents.iterdir()] == ["other.plist"]
+
+
 def test_uninstall_leaves_nothing_of_a_run_but_the_logs(mac):
     """What a run of Grillo leaves in the root: Python's cache of avvio.py, the locks and the reader's heartbeats."""
     mac.installed()

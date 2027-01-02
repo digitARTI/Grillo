@@ -62,6 +62,23 @@ def menu_items() -> list[tuple[str, str]]:
 MENU_ITEMS = menu_items()
 
 
+def start_at_login(say) -> None:
+    """Applies general.start_with_windows from the next sign-in on."""
+    wanted = bool(read("general.start_with_windows"))
+    if sys.platform != "darwin":
+        from .. import installa
+
+        installa.autostart(wanted)
+        return
+    from ..mac import login
+
+    try:
+        login.autostart(wanted)
+    except OSError as e:  # LaunchAgents of another user, a policy of the Mac
+        log.warning("Start at login not changed: %s", type(e).__name__)
+        say(_("I could not change whether Grillo starts when you log in."))
+
+
 def bring_to_front(w) -> None:
     """Bring a Grillo window to the foreground even if a key pressed elsewhere asked for it
     (Windows allows that only to the process that got the last input: a fake Alt unlocks it. The reader
@@ -332,9 +349,7 @@ class Interface(QObject):
         if "appearance.theme" in keys and self.overlay:
             self.overlay.restyle()
         if "general.start_with_windows" in keys:
-            from .. import installa
-
-            installa.autostart(bool(read("general.start_with_windows")))
+            start_at_login(self.say)
         if "security.history" in keys:
             self.history.save_to_file(bool(read("security.history")))
         for key, who in (("general.start_assistant", "assistente"), ("general.start_reader", "nucleo")):
@@ -362,9 +377,7 @@ class _SettingsOnly:
 
     def settings_changed(self, keys: list[str]) -> list[str]:
         if "general.start_with_windows" in keys:
-            from .. import installa
-
-            installa.autostart(bool(read("general.start_with_windows")))
+            start_at_login(self.say)
         return []
 
 

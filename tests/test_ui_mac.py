@@ -47,7 +47,7 @@ def test_the_update_items_ask_the_supervisor(item, message):
 def test_windows_only_settings_not_offered_on_mac():
     from grillo import settings
 
-    for key in ("general.start_with_windows", "reader.secure_desktop", "reader.voice_onecore",
+    for key in ("reader.secure_desktop", "reader.voice_onecore",
                 "reader.voice_sapi5", "reader.voice_sapi5_other", "audio.microphone_api",
                 "audio.speech_output_api"):
         assert settings.offered(settings.SCHEMA[key]) is False, key

@@ -159,6 +159,10 @@ msgstr "S&ervizio:"
 msgid "&Settings…"
 msgstr "&Impostazioni…"
 
+#: grillo/ui/guide.py
+msgid "&Start Grillo when you log in to the Mac"
+msgstr "&Avvia Grillo quando accedi al Mac"
+
 #: grillo/ui/settings_window.py
 msgid "&Test the connection"
 msgstr "P&rova il collegamento"
@@ -1394,6 +1398,10 @@ msgid "Grillo already has its own support for this program"
 msgstr "Grillo ha già un supporto suo per questo programma"
 
 #: grillo/ui/guide.py
+msgid "Grillo can start by itself when you log in to the Mac."
+msgstr "Grillo può partire da solo quando accedi al Mac."
+
+#: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
 
@@ -1993,6 +2001,10 @@ msgid "I could not apply the update: a Grillo folder was locked. Press Grillo pl
 msgstr ""
 "Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. Premi Grillo"
 " più U per riprovare."
+
+#: grillo/ui/__init__.py
+msgid "I could not change whether Grillo starts when you log in."
+msgstr "Non sono riuscito a cambiare l'avvio di Grillo all'accesso."
 
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
@@ -3853,6 +3865,10 @@ msgid "Start Grillo when you &sign in to Windows"
 msgstr "Avvia Grillo all'acce&sso a Windows"
 
 #: grillo/settings.py
+msgid "Start Grillo when you log in to the Mac"
+msgstr "Avvia Grillo quando accedi al Mac"
+
+#: grillo/settings.py
 msgid "Start Grillo when you sign in to Windows"
 msgstr "Avvia Grillo all'accesso a Windows"
 
@@ -3871,6 +3887,10 @@ msgstr "Avvia il lettore di schermo"
 #: grillo/ui/guide.py
 msgid "Start with Windows"
 msgstr "Avvio con Windows"
+
+#: grillo/ui/guide.py
+msgid "Start with the Mac"
+msgstr "Avvio con il Mac"
 
 #: grillo/app_modules/audacity.py
 #, python-brace-format

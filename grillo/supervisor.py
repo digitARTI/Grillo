@@ -1192,5 +1192,9 @@ def main() -> int:
     # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
     # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).
     download_asked = first_run.prepare(settings.SETTINGS)
+    if sys.platform == "darwin":
+        from .mac import login
+
+        login.follow_setting(read)
     return Supervisor(download_asked=download_asked,
                       permissions_missing=missing if app_install.is_app() else None).run()

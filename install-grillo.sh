@@ -667,6 +667,7 @@ uninstall() {  # $1: 1 for --purge
     done <<EOF
 $(app_dirs)
 EOF
+    rm -f "$HOME/Library/LaunchAgents/$IDENTIFIER.login.plist" 2>/dev/null || left=1  # the start at login
     for item in $INSTALLED; do
         rm -rf "${ROOT:?}/$item" 2>/dev/null || left=1
     done

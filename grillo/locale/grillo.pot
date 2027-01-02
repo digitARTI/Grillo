@@ -151,6 +151,10 @@ msgstr ""
 msgid "&Settings…"
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "&Start Grillo when you log in to the Mac"
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "&Test the connection"
 msgstr ""
@@ -1344,6 +1348,10 @@ msgid "Grillo already has its own support for this program"
 msgstr ""
 
 #: grillo/ui/guide.py
+msgid "Grillo can start by itself when you log in to the Mac."
+msgstr ""
+
+#: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr ""
 
@@ -1869,6 +1877,10 @@ msgstr ""
 
 #: grillo/apply_pending.py
 msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
+msgstr ""
+
+#: grillo/ui/__init__.py
+msgid "I could not change whether Grillo starts when you log in."
 msgstr ""
 
 #: grillo/updater.py
@@ -3661,6 +3673,10 @@ msgid "Start Grillo when you &sign in to Windows"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Start Grillo when you log in to the Mac"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Start Grillo when you sign in to Windows"
 msgstr ""
 
@@ -3678,6 +3694,10 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid "Start with Windows"
+msgstr ""
+
+#: grillo/ui/guide.py
+msgid "Start with the Mac"
 msgstr ""
 
 #: grillo/app_modules/audacity.py

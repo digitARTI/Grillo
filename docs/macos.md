@@ -103,6 +103,12 @@ If VoiceOver was on, Grillo turns it off, says so, and turns it on again when it
 to VoiceOver, and back. The first time, the first-start guide opens once the screen reader works and has finished its
 greeting: the voice, the speed, the assistant's service and key, the microphone.
 
+**Starting by itself.** From then on Grillo starts when you log in to the Mac, as on Windows. You choose it in the
+first-start guide, page «Start with the Mac», or in the settings, page General, «Start Grillo when you log in to the Mac».
+macOS may say that Grillo was added to the items that open at login. What you turn off in System Settings, General, Login
+Items, stays off there until you turn it on again, whatever Grillo's setting says. Grillo run from the source code does
+not have this setting.
+
 The permissions are Grillo's and should stay after an update, because every version is signed with the same certificate.
 
 **A known limit.** Python and Grillo's code are in a folder of yours, where every program you run can write. A program
@@ -153,7 +159,7 @@ Open Terminal and run:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash -s -- --uninstall
 ```
 
-It closes Grillo and removes the app, Python and Grillo's code. Your settings, logs and downloaded voices and models stay
+It closes Grillo and removes the app, Python, Grillo's code and the start at login. Your settings, logs and downloaded voices and models stay
 in the Grillo folder, and macOS keeps the permissions.
 
 To remove those too, add `--purge`:

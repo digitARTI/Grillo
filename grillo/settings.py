@@ -153,6 +153,7 @@ class Setting:
     all_users_only: bool = False  # the interface offers it only with the all-users install (offered())
     windows_only: bool = False   # about Windows alone: the interface hides it on the Mac (offered())
     mac_only: bool = False       # about the Mac alone: the interface hides it on Windows (offered())
+    app_only: bool = False       # on the Mac, only with Grillo installed as an app (offered())
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
@@ -292,8 +293,10 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("Only with Grillo installed for all the users. When a Windows prompt asks for permission, a reduced "
            "Grillo reads it with your voice and your braille display."),
         process="supervisore", immediately=True, all_users_only=True, windows_only=True)
-    add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
-        process="interfaccia", immediately=True, windows_only=True)
+    # On the Mac too, whatever its name says: mac/login.py.
+    add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows") if windows else
+        N_("Start Grillo when you log in to the Mac"), "generale",
+        process="interfaccia", immediately=True, app_only=True)
     add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
         N_("A short sound when the assistant listens, thinks or fails, instead of words."),
         process="lettore", immediately=True)
@@ -1146,6 +1149,10 @@ def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
         return False
     if spec.mac_only and sys.platform == "win32":
         return False
+    if spec.app_only and sys.platform != "win32":
+        from .mac import app_install
+
+        return app_install.is_app()
     if not spec.all_users_only:
         return True
     if all_users is None:

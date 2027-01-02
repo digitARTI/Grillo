@@ -107,6 +107,12 @@ Se VoiceOver era acceso, Grillo lo spegne, lo dice, e lo riaccende quando si chi
 VoiceOver, e viceversa. La prima volta la procedura guidata si apre quando il lettore di schermo funziona e ha finito
 il saluto: la voce, la velocità, il servizio e la chiave dell'assistente, il microfono.
 
+**Avvio automatico.** Da quel momento Grillo parte quando accedi al Mac, come su Windows. Lo scegli nella procedura
+guidata, pagina «Avvio con il Mac», o nelle impostazioni, pagina Generale, «Avvia Grillo quando accedi al Mac». macOS può
+avvisare che Grillo è stato aggiunto agli elementi che si aprono all'accesso. Quello che spegni in Impostazioni di Sistema,
+Generali, Elementi login, lì resta spento finché non lo riaccendi, qualunque cosa dica l'impostazione di Grillo. Grillo
+avviato dal codice sorgente non ha questa impostazione.
+
 I permessi sono di Grillo e dovrebbero restare dopo un aggiornamento, perché ogni versione è firmata con lo stesso
 certificato.
 
@@ -159,7 +165,7 @@ Apri Terminale ed esegui:
 curl -fsSL https://github.com/digitARTI/Grillo/releases/latest/download/install-grillo.sh | bash -s -- --uninstall
 ```
 
-Chiude Grillo e toglie l'app, Python e il codice di Grillo. Le impostazioni, i diari, le voci e i modelli scaricati
+Chiude Grillo e toglie l'app, Python, il codice di Grillo e l'avvio all'accesso. Le impostazioni, i diari, le voci e i modelli scaricati
 restano nella cartella di Grillo, e macOS tiene i permessi.
 
 Per togliere anche quelli, aggiungi `--purge`:
