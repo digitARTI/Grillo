@@ -45,4 +45,6 @@ class Screen:
 
     @staticmethod
     def _text(row) -> str:
-        return "".join(str(ax.answer(part, "AXValue") or "") for part in ax.answer(row, "AXChildren") or [])
+        # The role with the value: alone, the value would cost a second question (ax.holds_keys), and rows are read often.
+        return "".join(str(ax.attrs(part, ["AXRole", "AXValue"], strict=True)[1] or "")
+                       for part in ax.answer(row, "AXChildren") or [])

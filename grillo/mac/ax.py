@@ -109,6 +109,8 @@ def answer(el, name: str):
 _TEXT_FIELDS = {"AXTextField", "AXTextArea"}
 _CONTENTS = {"AXValue", "AXSelectedText", "AXStringForRange", "AXAttributedStringForRange"}
 _KEY_FIELDS_MOST = 200
+# The errors that say for sure that the element has no such thing. Any other one tells nothing: in doubt.
+_WITHOUT = {-25205, -25208, -25212}     # attribute not supported, accessibility not implemented, no value
 _key_fields: "collections.OrderedDict[int, bool]" = collections.OrderedDict()   # already met, by identity
 
 
@@ -124,7 +126,7 @@ def holds_keys(el, role: str | None = None) -> bool | None:
     except Exception:
         unexpected.note()
         return None
-    if err in (CANNOT_COMPLETE, INVALID_ELEMENT) or values and any(map(_error, values)):
+    if err and err not in _WITHOUT or values and any(map(_error, values)):
         return None
     if err or not values or values[0] not in _TEXT_FIELDS or _is_error(values[1]):
         return False
@@ -154,6 +156,8 @@ def _all_without_keys(el, names: list[str], values: list) -> list:
 def attrs(el, names: list[str], strict: bool = False) -> list:
     """Several attributes in one call to the app (much faster on big windows); None for those missing. strict: Hung,
     as answer, if the app does not answer."""
+    if "AXRole" not in names and not _CONTENTS.isdisjoint(names):
+        return attrs(el, ["AXRole", *names], strict)[1:]   # asked together: it tells whose content it is
     try:
         err, values = AS.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     except Exception:

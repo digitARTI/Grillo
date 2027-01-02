@@ -161,13 +161,13 @@ def _holds_keys(d: dict) -> bool | None:
         return True
     if not xterm_windows.may_be(d):
         return False
-    try:
+
+    def ask() -> tuple:
         if tuple(uia().GetFocusedElement().GetRuntimeId() or ()) != tuple(d.get("rid") or ()):
-            return False
-        return xterm_windows.is_field(_in_front(), d)
-    except Exception:
-        unexpected.note()
-        return None
+            return (False,)
+        return (xterm_windows.is_field(_in_front(), d),)
+
+    return _ask(ask, (None,))[0]   # with its limit: the reader's thread describes elements too, and every key waits for it
 
 
 def holds_keys(el) -> bool:
@@ -393,7 +393,8 @@ def _focus_now_here() -> dict | None:
     try:
         el = _col_focus()
         d = describe(el)
-        if d.get("classe") != xterm.CLASS and xterm_windows.may_be(d) and not any(d["rect"]):
+        if (d.get("classe") != xterm.CLASS and xterm_windows.may_be(d) and not any(d["rect"])
+                and xterm_windows.draws_pages(_in_front())):
             # No place yet: a terminal that is opening is not known as such (reader).
             d.update(in_arrivo=True, ha_valore=False, valore="")
     except Exception:

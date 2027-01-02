@@ -158,3 +158,44 @@ def test_the_focus(apple, monkeypatch, browser):
     apple.silent = 9                       # not known yet: as a terminal, and looked at again
     d = events._focus_now_here()
     assert d["classe"] == xterm.CLASS and d["in_arrivo"] and TYPED not in repr(d)
+
+
+def test_a_generic_error_gives_nothing(apple):
+    """-25200 for the whole question is not an answer."""
+    apple.silent, apple.error = 1, -25200
+    assert ax.attr(field(), "AXValue") == ""
+
+
+@pytest.mark.parametrize("error", [-25205, -25208, -25212])
+def test_a_program_that_has_no_classes_keeps_its_fields(apple, error):
+    apple.silent, apple.error = 1, error
+    assert ax.attr(El("AXTextField", AXValue="Roma"), "AXValue") == "Roma"
+
+
+def test_the_role_is_asked_with_the_content(apple, monkeypatch):
+    """One question for each text, not two: the rows of the terminal, the texts of a window, what is watched."""
+    from grillo.mac import xterm as mac
+
+    texts = [El("AXStaticText", AXValue="riga") for _ in range(60)]
+    assert mac.Screen._text(El("AXGroup", children=texts)) == "riga" * 60
+    assert len(apple.asked) == 60
+    apple.asked.clear()
+    monkeypatch.setattr(events, "_shown", lambda window: [(el, "AXStaticText") for el in texts])
+    monkeypatch.setattr(events, "_ask", lambda fn, default=None, *more: fn())
+    assert events.window_texts(1) and len(apple.asked) == min(60, events.PROGRESS_TEXTS)
+    apple.asked.clear()
+    assert ax.attrs(texts[0], watch._TEXTS, strict=True) == ["riga", "Terminal 1", None] and len(apple.asked) == 1
+
+
+def test_nothing_is_said_of_what_the_terminal_holds(apple):
+    """Not even that it is empty: it is not."""
+    from grillo.i18n import _
+
+    assert _("empty") not in reader.phrase(events.describe(field()))
+    assert _("empty") in reader.phrase(events.describe(El("AXTextField", ["inputarea"], AXValue="")))
+
+
+def test_in_doubt_the_card_says_so(apple):
+    apple.silent = 9
+    d = events.describe(field(css=["inputarea"]))
+    assert d["in_arrivo"] and d["classe"] == xterm.CLASS and TYPED not in repr(d)

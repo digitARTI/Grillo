@@ -130,3 +130,36 @@ def test_the_rows_are_those_of_the_field_asked(page, monkeypatch):
 def test_a_field_that_does_not_answer_gives_nothing(page, monkeypatch):
     monkeypatch.setattr(El, "GetRuntimeId", lambda self: (_ for _ in ()).throw(OSError("no answer")))
     assert events.holds_keys(page.focus) and events._value_or_name(page.focus) == "Terminal 1"
+
+
+def test_a_program_that_hangs_does_not_hold_the_reader(page, monkeypatch):
+    """Object navigation describes elements on the reader's thread: every key waits for it."""
+    import threading
+    import time
+
+    go = threading.Event()
+    monkeypatch.setattr(xterm_windows, "_focus", lambda window: go.wait(20))
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.2)
+    try:
+        began = time.perf_counter()
+        d = events.describe(page.focus)
+        assert time.perf_counter() - began < 2 and d["in_arrivo"] and TYPED not in repr(d)
+    finally:
+        go.set()
+    monkeypatch.setattr(events, "hung", lambda *a: True)        # known as hung: not asked at all
+    monkeypatch.setattr(xterm_windows, "_focus", lambda window: pytest.fail("asked"))
+    assert TYPED not in repr(events.describe(page.focus))
+
+
+@pytest.mark.parametrize("chromium", [False, True])
+def test_a_field_without_a_place_is_hidden_only_in_a_page(page, monkeypatch, chromium):
+    page.terminal, page.focus = False, El((42, 3), (0, 0, 0, 0))
+    monkeypatch.setattr(xterm_windows, "draws_pages", lambda window: chromium, raising=False)
+    d = events._focus_now_here()
+    assert (TYPED in repr(d)) is not chromium and bool(d.get("in_arrivo")) is chromium
+
+
+def test_the_windows_of_chromium():
+    import ctypes
+
+    assert not xterm_windows.draws_pages(ctypes.windll.user32.GetDesktopWindow())

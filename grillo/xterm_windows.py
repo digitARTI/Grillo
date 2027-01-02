@@ -33,13 +33,18 @@ class _Unsure(Exception):
     """The page has answered nothing, or half: it may be a terminal that is drawn again."""
 
 
+def draws_pages(window: int) -> bool:
+    """True for a window of Chromium: VS Code, the browsers, the other programs made with it."""
+    name = ctypes.create_unicode_buffer(64)
+    ctypes.windll.user32.GetClassNameW(wintypes.HWND(window), name, 64)
+    return name.value.startswith(_WIDGET)
+
+
 def _focus(window: int):
     """The element with the focus in the page that fills the window, or None without a page. _Unsure without an answer."""
-    user32 = ctypes.windll.user32
-    name = ctypes.create_unicode_buffer(64)
-    user32.GetClassNameW(wintypes.HWND(window), name, 64)
-    if not name.value.startswith(_WIDGET):
+    if not draws_pages(window):
         return None
+    user32 = ctypes.windll.user32
     user32.FindWindowExW.restype = ctypes.c_void_p
     user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     page = user32.FindWindowExW(window, None, _PAGE, None)

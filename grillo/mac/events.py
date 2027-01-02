@@ -100,7 +100,8 @@ def _card(el, values: list) -> dict:
     (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
     unnamed_item = role in _MENU_ROLES and not (ax.text(title) or ax.text(description))
-    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" or unnamed_item else None
+    value = (ax.attrs(el, ["AXRole", "AXValue"])[1]
+             if role in _VALUE_ROLES or subrole == "AXToggle" or unnamed_item else None)
     kind = ax.uia_type(role, subrole)
     password = subrole == "AXSecureTextField"
     d = {"nome": " ".join(_name(el, role, title, description, value, placeholder, title_el).split()),
@@ -149,6 +150,13 @@ def _card(el, values: list) -> dict:
         # The tick of a menu item, said after its state (reader.states), as for Java's and classic menus: the one
         # key beyond those of events.describe.
         d["di_menu"] = [pgettext("menu item", "checked")]
+    if not value:
+        # Empty, or taken away: of the terminal of VS Code nothing is said, not even "empty". Also in doubt.
+        keys = ax.holds_keys(el, d["classe"])
+        if keys is not False:
+            hide(d)
+            if keys is None:
+                d["in_arrivo"] = True   # the reader looks again until it is known
     return java.put_right(el, role, d)
 
 
@@ -345,11 +353,6 @@ def _focus_now_here() -> dict | None:
                 d["pagina_app"] = "applicazione"  # a page too, but of Thunderbird itself: its keys are its own
             else:
                 d["documento"] = ax.identity(page)
-    keys = ax.holds_keys(el, d["classe"])
-    if keys is not False:
-        hide(d)   # the terminal of VS Code: in doubt too, or the letters of a password would be said
-        if keys is None:
-            d["in_arrivo"] = True   # the reader looks again until it is known
     return d
 
 
