@@ -123,6 +123,72 @@ def test_a_program_that_does_not_answer_is_asked_once(mac):
     assert fields[0].source.stalled
 
 
+def test_one_search_finds_both_fields(mac):
+    """Each field walked the whole window on its own."""
+    read(module())
+    assert mac.asked.count("AXChildren") <= 1 + len(mac.window.values["AXChildren"])
+
+
+def test_with_the_toolbar_hidden_the_searches_are_few(mac):
+    """Seen in review: with the toolbar hidden, or Audacity in another language, each field walked the whole window
+    again every second."""
+    mac.window.values["AXChildren"] = mac.window.values["AXChildren"][:3]
+    fields = module().fields(1)
+    searches = 0
+    for _second in range(60):
+        mac.asked.clear()
+        for f in fields:
+            f.source.read()
+        searches += bool(mac.asked)
+        mac.now += 1
+    assert searches <= 9
+
+
+def test_a_slow_program_does_not_hold_the_reader(mac, monkeypatch):
+    """Every element answers after a while: the reader goes on, and what was found serves the next reading."""
+    import time
+
+    from grillo.consequences import snapshot
+    from grillo.mac import ax
+
+    quick = ax.attrs
+
+    def slow(*args, **kw):
+        time.sleep(0.1)
+        return quick(*args, **kw)
+
+    monkeypatch.setattr(ax, "attrs", slow)
+    fields = module().fields(1)
+    started = time.perf_counter()
+    assert snapshot(fields) == {}
+    assert time.perf_counter() - started < 0.5
+    time.sleep(1.0)
+    assert set(snapshot(fields)) == {"start", "end"}
+
+
+def test_a_program_that_hangs_holds_the_reader_only_twice(mac, monkeypatch):
+    """A cut can take half a second: one reading without an answer is not the last. After two, a pause."""
+    import time
+
+    from grillo.consequences import snapshot
+    from grillo.mac import ax
+
+    fields = module().fields(1)
+    assert len(snapshot(fields)) == 2
+    monkeypatch.setattr(ax, "answer", lambda el, name: time.sleep(1.0))
+    started = time.perf_counter()
+    for _reading in range(12):
+        assert snapshot(fields) == {}
+    assert time.perf_counter() - started < 0.9
+
+
+def test_the_delete_key_of_the_mac_cuts():
+    """The key above Return arrives as Backspace: only Fn with it is the Delete of Windows."""
+    m = module()
+    assert m.command_kind(0x08, False, False, False) == "cut" and m.command_kind(0x2E, False, False, False) == "cut"
+    assert m.command_kind(0x08, False, True, False) is None
+
+
 def test_command_shift_z_is_redo():
     """Audacity on the Mac redoes with Command+Shift+Z: Command+Y is not its shortcut."""
     m = module()
@@ -137,17 +203,27 @@ def test_audacity_has_its_module_on_the_mac():
     assert Registry.stock(None, window_name=lambda w: "audacity").for_device({}, 1).name == "audacity"
 
 
-@pytest.mark.parametrize("down, expected", [
-    ({0x5B}, (True, False, False)),          # Command is what Control is on Windows
-    ({0x5B, 0xA0}, (True, True, False)),
-    ({0xA2}, (False, False, True)),          # Control is not: no command of the module
-    (set(), (False, False, False)),
+@pytest.mark.parametrize("down, audacity, others", [
+    ({0x5B}, (True, False, False), (False, False, False)),         # Command is what Control is on Windows
+    ({0x5B, 0xA0}, (True, True, False), (False, True, False)),
+    ({0xA2}, (False, False, True), (True, False, False)),          # Control is not: no command of Audacity
+    (set(), (False, False, False), (False, False, False)),
 ])
-def test_command_reaches_the_module_as_control(monkeypatch, down, expected):
-    """From the key pressed to the kind of command: the job of the reader, and what it gives the module."""
-    import inspect
-
+def test_command_reaches_only_audacity_as_control(monkeypatch, down, audacity, others):
+    """From the key pressed to the kind of command. The other modules are given Control as it is: the one that says
+    what a key changed leaves out the keys with Alt, and would say nothing after Control and a key."""
     from grillo import reader
+    from grillo.app_modules import Module
+
+    given = []
+
+    class Other(Module):
+        def command_kind(self, vk, *modifiers):
+            given.append(modifiers)
+
+    class Audacity(type(module())):
+        def command_kind(self, vk, *modifiers):
+            given.append(modifiers)
 
     jobs = []
     r = reader.Reader.__new__(reader.Reader)
@@ -156,8 +232,19 @@ def test_command_reaches_the_module_as_control(monkeypatch, down, expected):
     r.keys = types.SimpleNamespace(_down=down)
     r._q = types.SimpleNamespace(put=jobs.append)
     r._on_key(0x58, "")
-    given = inspect.signature(reader.Reader._key).bind(r, *jobs[0][1:])
-    given.apply_defaults()
-    a = given.arguments
-    assert a["from_bar"] is False
-    assert reader._command_modifiers(a["ctrl"], a["shift"], a["alt"], a["cmd"]) == expected
+    for m in (Audacity(None), Other(None)):
+        r.module, r._fields, r._stable, r._last_element, r._selected = m, [object()], {}, None, ""
+        r._consequence_gen, r._settler, r._settle_read, r._spoken = 0, None, None, []
+        r._typing = types.SimpleNamespace(end=lambda: None)
+        r._q = types.SimpleNamespace(put=lambda job: None)
+        with pytest.MonkeyPatch.context() as mp:
+            after = reader.Reader._after_key
+
+            def stop(self, *args):
+                after(self, *args)
+                raise StopIteration  # the rest of the key is not about this
+
+            mp.setattr(reader.Reader, "_after_key", stop)
+            with pytest.raises(StopIteration):
+                r._key(*jobs[0][1:])
+    assert given == [audacity, others]

@@ -304,12 +304,6 @@ class Pressed:
     when: float
 
 
-def _command_modifiers(ctrl: bool, shift: bool, alt: bool, cmd: bool) -> tuple[bool, bool, bool]:
-    """Control, Shift and Alt as the modules mean them in command_kind: on the Mac the commands of the programs are
-    with Command, and Control, which does something else there, is an Alt (no command of theirs has it)."""
-    return (cmd, shift, alt or ctrl) if platform.MAC else (ctrl, shift, alt)
-
-
 def _turns(closed: threading.Event):
     """The turns of the reader's loop until it is closed, on macOS each in an autorelease pool of its own: the thread
     never ends, and would never free what the accessibility gives it."""
@@ -1075,7 +1069,10 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
-            self._after_key(vk, *_command_modifiers(ctrl, shift, alt, cmd), t)
+            if platform.MAC and self.module.command_as_ctrl:
+                self._after_key(vk, cmd, shift, alt or ctrl, t)
+            else:
+                self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)

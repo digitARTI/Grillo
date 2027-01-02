@@ -22,7 +22,7 @@ from . import Module
 
 START_ID, END_ID = "2705", "2708"   # AutomationId of the selection toolbar's Start and End (Audacity 3.7.9)
 
-VK_DELETE, VK_LEFT, VK_RIGHT, VK_HOME, VK_END = 0x2E, 0x25, 0x27, 0x24, 0x23
+VK_BACK, VK_DELETE, VK_LEFT, VK_RIGHT, VK_HOME, VK_END = 0x08, 0x2E, 0x25, 0x27, 0x24, 0x23
 VK_COMMA, VK_PERIOD = 0xBC, 0xBE
 _CTRL_KINDS = {ord("X"): "cut", ord("K"): "cut", ord("I"): "split", ord("V"): "paste", ord("D"): "duplicate",
                ord("Z"): "undo", ord("Y"): "redo"}
@@ -73,6 +73,7 @@ def _selection(snap: Snapshot) -> float | None:
 class AudacityModule(Module):
     name = "audacity"
     programs = frozenset({"audacity"})
+    command_as_ctrl = True
 
     def __init__(self, reader):
         super().__init__(reader)
@@ -83,10 +84,11 @@ class AudacityModule(Module):
 
     def fields(self, window: int) -> list[Field]:
         if platform.MAC:
-            from ..mac.audacity import SelectionField
+            from ..mac.audacity import Toolbar
 
             keys = {START_ID: "start", END_ID: "end"}
-            return self._fields_from(lambda automation_id: SelectionField(window, keys[automation_id]))
+            toolbar = Toolbar(window)
+            return self._fields_from(lambda automation_id: toolbar.field(keys[automation_id]))
         from .. import events
 
         return self._fields_from(lambda automation_id: events.UiaField(window, (automation_id,), (), None,
@@ -104,7 +106,7 @@ class AudacityModule(Module):
             if platform.MAC and vk in (ord("Z"), ord("Y")):   # redo is Command+Shift+Z there, and Command+Y is not
                 return ("redo" if shift else "undo") if vk == ord("Z") else None
             return None if shift else _CTRL_KINDS.get(vk)
-        if vk == VK_DELETE and not shift:
+        if (vk == VK_DELETE or vk == VK_BACK and platform.MAC) and not shift:   # Backspace: the Delete key of the Mac
             return "cut"
         if vk in _MOVES:
             return "select" if shift else "move"

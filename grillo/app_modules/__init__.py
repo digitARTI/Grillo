@@ -135,6 +135,10 @@ class Module:
         before and after, what changed is said. Empty: the reader does no work after the keys."""
         return []
 
+    # On the Mac: True if command_kind is given Command as ctrl, and Control, which does something else there, as alt.
+    # False: it is given Control as it is, and nothing of Command.
+    command_as_ctrl = False
+
     def command_kind(self, vk: int, ctrl: bool, shift: bool, alt: bool) -> str | None:
         """The kind of command of a key ("cut", "split", "move"...), or None if it is not one the module follows."""
         return None
