@@ -232,6 +232,15 @@ def test_fallen_child_restarts_then_gives_up(make, log_file):
     assert not t.is_alive()
 
 
+def test_a_report_saved_while_closing_is_said_at_the_start(make, monkeypatch):
+    monkeypatch.setattr(supervisor.reporting, "saved_while_closing", lambda: "The report is there")
+    s = make(["interfaccia"])
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: "The report is there" in s.spoken)
+    s.exit.set()
+    t.join(20)
+
+
 def test_close_stops_children_and_removes_socket(make, log_file):
     s = make(["nucleo", "interfaccia"])
     t, result = run_in_thread(s)

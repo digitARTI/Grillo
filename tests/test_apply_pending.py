@@ -1323,9 +1323,7 @@ def test_kokoro_all_users_never_goes_through_the_task(env, monkeypatch):
 
     loaded = []
     monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *files: loaded.append(files)))
-    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
     monkeypatch.setattr(system_task, "request", lambda *a, **k: pytest.fail("Kokoro does not go through the task"))
-    monkeypatch.setattr(tts.urllib.request, "urlretrieve", lambda *a: pytest.fail("never downloaded here"))
     monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=env.root / "modelli"))
     monkeypatch.setattr(tts.Speaker, "_kokoro_audio", lambda self, text: None)
     monkeypatch.setattr(tts.Speaker, "_kokoro_worker", lambda self: None)

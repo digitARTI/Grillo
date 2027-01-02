@@ -89,6 +89,7 @@ class _Voice(_FakeVoice):
 class _Engine:
     """A fake event tap, Signals or Announcements: it keeps its callbacks and is ready at once."""
 
+    front = 0  # the process of the app in front (Signals)
     made = []
 
     def __init__(self, *callbacks, **options):

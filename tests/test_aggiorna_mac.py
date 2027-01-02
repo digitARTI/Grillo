@@ -332,12 +332,11 @@ def test_in_the_app_a_grillo_already_closing_is_not_closed_again(tmp_path, monke
     assert closed == [] and relaunched == []
 
 
-def test_elsewhere_a_failure_marked_before_the_start_restarts_as_before(tmp_path, monkeypatch, english):
+def test_elsewhere_a_failure_marked_before_the_start_does_not_restart_for_ever(tmp_path, monkeypatch, english):
     _on_trial(tmp_path, fallita=True)
     u, said, relaunched = _failing(tmp_path, monkeypatch, None)   # Windows, and Grillo from the source
-    assert not u._failed_before_start   # not even read
     u.fail()
-    assert (said, relaunched) == ([GOING_BACK], [1])
+    assert relaunched == [] and len(said) == 1 and said[0].startswith("I could not go back to the previous version.")
 
 
 def test_nothing_on_trial_does_not_use_up_the_one_failure(tmp_path, monkeypatch, english):

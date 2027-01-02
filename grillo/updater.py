@@ -62,12 +62,9 @@ class Updater:
         # Whether the version on trial was marked as not working before this Grillo started: then the start that
         # should have put the old one back did not manage to. Read now, not in fail(): the mark fail() finds may be
         # the one written a moment ago by this same Grillo (another fail(), or a rollback asked from the menu).
-        self._failed_before_start = False
-        if give_up is not None:
-            try:
-                self._failed_before_start = aggiorna.marked_failed(root)
-            except Exception:
-                log.exception("The update trial cannot be read")
+        self.failed_before_start = aggiorna.marked_failed(root)
+        self.not_back_said = False      # that it could not go back: once, except to who asks from the menu
+        self._not_back_lock = threading.Lock()
         self._fail_lock = threading.Lock()
         self._failing = False   # a fail() of this Grillo already acts: the others (one per process that gave up) do nothing
         # Not in the install folder: the installer replaces or removes it while it runs.
@@ -122,7 +119,7 @@ class Updater:
                 if self._failing or not aggiorna.mark_failed(self.root):
                     return
                 self._failing = True
-            if self.give_up is not None and self._failed_before_start:
+            if self.give_up is not None and self.failed_before_start:
                 # Marked before this start, and that start did not put the old version back (a folder that cannot be
                 # renamed): another restart would find the same, with nothing to stop the round. Grillo closes for good.
                 log.error("The update does not work and the previous version did not come back: closing, no restart")
@@ -131,10 +128,25 @@ class Updater:
                 if not self.stopped.wait(RESTART_WAIT):
                     self.give_up()
                 return
+            if self.failed_before_start:  # this start should have gone back and did not: another would be the same
+                log.error("The update does not work and the previous version did not come back: no restart")
+                self._say_not_back_once()
+                return
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
         except Exception:
             log.exception("Going back to the previous version failed")
+            self._say_not_back_once()
+
+    def _say_not_back_once(self) -> None:
+        with self._not_back_lock:  # the reader and the interface may give up together, each on its thread
+            if self.not_back_said:
+                return
+            self.not_back_said = True
+        self._say_not_back()
+
+    def _say_not_back(self) -> None:
+        self.say(_("I could not go back to the previous version. If the disk is full, free some space and restart Grillo."))
 
     def back(self) -> None:
         """From Grillo's menu: the previous version, if there is one."""
@@ -144,7 +156,13 @@ class Updater:
         if self._all_users():
             self._back_as_admin()
             return
-        if not aggiorna.ask_rollback(self.root):
+        try:
+            found = aggiorna.ask_rollback(self.root)
+        except OSError:
+            log.exception("Going back to the previous version failed")
+            self._say_not_back()
+            return
+        if not found:
             self.say(_("There is no previous version to go back to."))
             return
         self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
@@ -193,8 +211,7 @@ class Updater:
             if self.healthy():
                 aggiorna.mark_succeeded(self.root)
             else:
-                self.fail()
-                return
+                self.fail()  # if it restarts, Grillo is closing; if it cannot go back, a newer version may be the way out
         if self.stopped.wait(max(0.0, FIRST_CHECK - SUCCESS_AFTER)):
             return
         while True:

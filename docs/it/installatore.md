@@ -273,7 +273,8 @@ amministratore e conferma la finestra.
 ## Voci e modelli a richiesta
 
 Progetto: [reports/2026-12-15-installatore-leggero-design.md](../../reports/2026-12-15-installatore-leggero-design.md).
-Solo Windows: sul Mac i predefiniti e i download restano quelli di prima.
+L'installatore e i predefiniti descritti qui sono di Windows. Il download è lo stesso sul Mac: la voce del menu, la
+conferma nelle impostazioni, gli host, i controlli; lì i file vanno in `modelli`, accanto al codice di Grillo.
 
 Il pacchetto non ha voci né modelli. Grillo parla con una voce di Windows dal primo avvio, anche senza internet. Le
 altre voci e i modelli dell'assistente li scarica Grillo, mai l'installatore, e solo quando la persona li chiede.

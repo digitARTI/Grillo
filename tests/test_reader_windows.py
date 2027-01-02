@@ -474,6 +474,19 @@ def test_in_a_one_line_field_the_voice_of_the_suggestions_is_waited_for(arrow, m
     assert f.voice.spoken_texts == [] and f._read is not None and len(asked) == 1
 
 
+@pytest.mark.parametrize("mac, said", [(True, ["Aosta"]), (False, ["Seconda riga qui"])])
+def test_on_the_mac_the_field_of_a_page_with_suggestions_is_a_combo_box(arrow, monkeypatch, reader, mac, said):
+    # Safari says the chosen option without moving the focus to it; on Windows the browsers move it.
+    L, f = arrow
+    monkeypatch.setattr(reader.platform, "MAC", mac)
+    monkeypatch.setattr(reader.events, "more_lines", lambda: False)
+    f._last_element = {"tipo": 50003}
+    f._say_suggestion = lambda d: f.voice.say("Aosta") or True
+    f._read = (reader.events.LINE, 0.0)
+    L._cursor(f, 1.0)
+    assert f.voice.spoken_texts == said
+
+
 def test_in_a_one_line_field_a_value_changing_with_the_arrows_is_left_to_the_value(arrow, monkeypatch, reader):
     # Java spin boxes: the caret moves while the text is replaced ("" between "Medio" and "Alto"). The line read
     # then was "empty", or the number twice with _spun_value: the new value is said by _spun_value, once.

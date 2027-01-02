@@ -96,6 +96,12 @@ def test_control_starts_on_taskmgr_and_stops_60s_after_close():
     assert m.log == ["start", "stop"]
 
 
+def test_control_starts_on_activity_monitor_too():
+    m = FakeMeter()
+    MeterControl(m).tick("activity monitor", True, False, 0.0)
+    assert m.running
+
+
 def test_control_dead_timer_resets_when_taskmgr_returns():
     m = FakeMeter()
     c = MeterControl(m)

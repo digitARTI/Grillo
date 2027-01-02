@@ -262,8 +262,9 @@ account from Settings, Apps (the per-user entry), or install again as administra
 
 ## Voices and models on request
 
-Design: [reports/2026-12-15-installatore-leggero-design.md](../reports/2026-12-15-installatore-leggero-design.md). Windows only:
-on the Mac the defaults and the downloads stay as they were.
+Design: [reports/2026-12-15-installatore-leggero-design.md](../reports/2026-12-15-installatore-leggero-design.md). The
+installer and the defaults described here are of Windows. The download is the same on the Mac: the menu item, the
+confirmation in the settings, the hosts, the checks; there the files go into `modelli`, next to Grillo's code.
 
 The package has no voices and no models. Grillo speaks with a voice of Windows from the first start, also without
 internet. The other voices and the assistant's models are downloaded by Grillo, never by the installer, and only when

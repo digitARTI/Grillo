@@ -9,8 +9,11 @@ import logging
 import subprocess
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
-from .i18n import _
+from . import report
+from .i18n import _, pgettext
+from .platform import MAC
 from .report_run import PHOTO_TIME
 
 log = logging.getLogger("grillo.reporting")
@@ -20,6 +23,7 @@ AT_ONCE = 1.0  # seconds from the start of a recording in which another press do
 SILENT = 30.0  # seconds after the end without an answer: the process is closed
 CLOSE_WAIT = 3.0  # seconds a process has to save when Grillo closes
 READER_WAIT = 2.0  # seconds the menu waits for the reader to say which window
+TO_SAY = "da-dire.txt"  # in Grillo's folder of the reports: the name of the one saved while Grillo closed
 
 
 class _Job:
@@ -27,13 +31,27 @@ class _Job:
         self.process, self.recording, self.started = process, recording, now
         self.ending = not recording  # a photograph ends by itself
         self.deadline = now + PHOTO_TIME + SILENT  # of a recording: set when it ends
+        self.answer: object = None
         self.done = threading.Event()
+
+
+def _on_the_mac(where, name: str, clipboard: bool) -> str:
+    """The same sentences with the keys of the Mac, where the Desktop has another name in some languages."""
+    if clipboard:
+        return {"desktop": _("Report saved on the Desktop. To send it, open the chat and press Command plus V."),
+                "documents": _("Report saved in Documents. To send it, open the chat and press Command plus V.")}.get(
+                    where, _("Report saved in Grillo's folder. To send it, open the chat and press Command plus V."))
+    return {"desktop": pgettext("Mac", "Report saved on the Desktop. The file is called {name}."),
+            "documents": _("Report saved in Documents. The file is called {name}.")}.get(
+                where, _("Report saved in Grillo's folder. The file is called {name}.")).format(name=name)
 
 
 def outcome(answer: dict) -> str:
     """What is said of a report saved."""
     name, clipboard = str(answer.get("name", "")), answer.get("clipboard") is True
-    if clipboard:
+    if MAC:
+        text = _on_the_mac(answer.get("where"), name, clipboard)
+    elif clipboard:
         text = {"desktop": _("Report saved on the Desktop. To send it, open the chat and press Control plus V."),
                 "documents": _("Report saved in Documents. To send it, open the chat and press Control plus V.")}.get(
                     answer.get("where"),
@@ -45,6 +63,38 @@ def outcome(answer: dict) -> str:
     if answer.get("texts"):
         text += " " + _("The logs hold texts from the screen: read it all before you send it.")
     return text
+
+
+def _own_folder() -> Path | None:
+    return next((folder for folder, where in report.folders() if where == "grillo"), None)
+
+
+def _say_at_the_next_start(name: str) -> None:
+    """Grillo is closing and cannot say it: nobody would look for a report in that folder."""
+    try:
+        if folder := _own_folder():
+            (folder / TO_SAY).unlink(missing_ok=True)  # also a link in its place
+            with open(folder / TO_SAY, "x", encoding="utf-8") as f:
+                f.write(name)
+    except OSError as e:
+        log.warning("The next start will not say where the report is: %s", type(e).__name__)
+
+
+def saved_while_closing() -> str:
+    """At the start: what to say of a report saved in Grillo's folder while the last Grillo closed. Once, then ""."""
+    try:
+        if not (folder := _own_folder()):
+            return ""
+        with open(folder / TO_SAY, "rb") as f:
+            raw = f.read(1000)
+        (folder / TO_SAY).unlink()
+        name = raw.decode("utf-8")
+        if not name or Path(name).name != name or not (folder / name).is_file():
+            return ""
+    except (OSError, ValueError):
+        return ""
+    return _("While Grillo was closing I saved the report in the folder {folder}, inside Grillo's. The file is called "
+             "{name}.").format(folder=folder.name, name=name)
 
 
 class Reporter:
@@ -135,6 +185,8 @@ class Reporter:
             pass
         if not job.done.wait(CLOSE_WAIT):
             self._kill(job)
+        elif isinstance(job.answer, dict) and job.answer.get("ok") is True and job.answer.get("where") == "grillo":
+            _say_at_the_next_start(str(job.answer.get("name", "")))
 
     # --- with the lock ---------------------------------------------------------------------------
 
@@ -183,6 +235,7 @@ class Reporter:
             answer = json.loads(job.process.stdout.readline(100_000))
         except (OSError, ValueError):
             answer = None
+        job.answer = answer
         job.done.set()
         with self._lock:
             if self._job is not job:

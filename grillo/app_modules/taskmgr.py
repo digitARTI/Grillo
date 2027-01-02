@@ -20,6 +20,7 @@ from . import Module
 
 log = logging.getLogger("grillo.taskmgr")
 
+PROGRAM = "taskmgr"  # as programs.name gives it
 GIB = 1024 ** 3
 LOOPBACK_OR_VIRTUAL = ("loopback", "pseudo", "lo", "isatap", "teredo", "vethernet", "vmware", "virtualbox",
                        "vmnet", "bluetooth", "docker", "tailscale", "wsl")
@@ -343,7 +344,7 @@ def alive() -> bool:
 
 class TaskManagerModule(Module):
     name = "taskmgr"
-    programs = frozenset({"taskmgr"})
+    programs = frozenset({PROGRAM})
 
     def __init__(self, reader, meter=None):
         super().__init__(reader)
@@ -374,3 +375,6 @@ class TaskManagerModule(Module):
 
             meter = Meter([])
         return build_charts(refs, meter, 60, 1), build_charts(refs, meter, 60, 10), start
+
+
+MonitorModule = TaskManagerModule  # the module of the system's own monitor: the name reader_chart.py uses
