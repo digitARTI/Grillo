@@ -676,7 +676,7 @@ class Finder:
         searches = 0
         while not self._stop.is_set():
             if self.bar is None:
-                braille_io.wait_closed(5)   # the one just closed may be the one to open again
+                braille_io.wait_closed(2)   # the pauses some displays want; one still stuck is not opened: claim()
                 if self._stop.is_set():
                     return
                 try:
@@ -737,16 +737,26 @@ class Finder:
                                           "started it from").format(name=name)))
 
     def _connect_mac(self, p: str, name: str) -> bool:
+        from . import braille_io
         from .mac import hid as mac_hid
 
         device = None
         try:
+            braille_io.claim(p)
+        except OSError as e:
+            log.info("The display %s: %s", name, e)
+            return False     # a write to it is stuck: at the next pass
+        try:
             device = mac_hid.Device(p)
             bar = mac_hid.Bar(p, device, name, self._gesture, self._lost, self.blinks)
-        except OSError as e:
-            log.warning("The display %s cannot be used: %s", name, e)
+        except BaseException as e:
             if device is not None:
                 device.release()
+            braille_io.free(p)
+            if not isinstance(e, OSError):
+                raise
+            log.warning("The display %s cannot be used: %s", name, e)
+            if device is not None:
                 self._discarded.add(p)
             elif e.errno == mac_hid.BUSY:
                 self._say_busy(p, name)
@@ -871,6 +881,7 @@ class Finder:
         self._discarded_vendors &= present_ones
         now = time.monotonic()
         for t in found_ones:
+            closing = False     # Grillo itself has not let go of it yet
             if t.where in self._discarded_vendors or t.where.upper() in self._exclude or self._stop.is_set():
                 continue
             if t.bluetooth and now < self._bt_after.get(t.where, 0.0):
@@ -892,6 +903,9 @@ class Finder:
                     if e.errno in _HELD:
                         retry = True   # another reader holds it: when it lets go, it is taken
                         self._say_busy(t.where, t.name or m.NAME)
+                    elif MAC and e.errno == errno.EAGAIN:
+                        closing = True
+                        break
                     elif MAC and t.kind == "hid" and e.errno == 1:
                         self._say_denied(t.where, t.name or m.NAME)
                     elif "no response" in str(e):
@@ -903,6 +917,8 @@ class Finder:
                 if self._keep(bar):
                     self._tries.pop(t.where, None)
                     return True
+            if closing:
+                continue
             if t.bluetooth:
                 # Paired but off or far away: the port stays, tried now and then (opening it takes seconds).
                 self._bt_after[t.where] = time.monotonic() + 30.0

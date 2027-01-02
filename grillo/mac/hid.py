@@ -482,9 +482,14 @@ class Bar(h.Bar):
             self._alive -= 1
             last = self._alive == 0
         if last:
+            from .. import braille_io
+
             self._device.release()
+            braille_io.free(self.path)
 
     def _send_report(self, rid: int, chunks: list) -> None:
+        if self._closed:
+            raise OSError("the display is closed")     # after a stuck write: the other rows are old
         rows = {(r.LinkCollection, r.u.UsageMin): r for r in self._lines if r.ReportID == rid}
         bits = 0
         for collection, use, chunk in chunks:
@@ -511,13 +516,20 @@ class HidPort:
     """braille_io.HidPort on macOS: the same names and the same reports, for the drivers of the manufacturers."""
 
     def __init__(self, path: str, receive: Callable[[bytes], None], lost: Callable[[], None] | None = None):
+        from .. import braille_io
+
         self.path = path
         self._receive, self._lost = receive, lost
-        self._device = Device(path)
-        d = self._device
-        if d.d.page in _TYPING:
-            d.release()
-            raise OSError(f"{path} is a keyboard, a mouse or a remote control")
+        self.only: threading.Thread | None = None      # while closing: the one thread that may still write
+        braille_io.claim(path)
+        try:
+            self._device = d = Device(path)
+            if d.d.page in _TYPING:
+                d.release()
+                raise OSError(f"{path} is a keyboard, a mouse or a remote control")
+        except BaseException:
+            braille_io.free(path)
+            raise
         c = d.d.caps
         self.read_size, self.write_size, self.dim_feature = (c.InputReportByteLength, c.OutputReportByteLength,
                                                              c.FeatureReportByteLength)
@@ -536,7 +548,7 @@ class HidPort:
         if not size:
             raise OSError("the device has no such output report")
         with self._lock:
-            if self._closed:
+            if self._closed or self.only not in (None, threading.current_thread()):
                 raise OSError("the display is closed")
             self._device.send(data[:size].ljust(size, b"\0"))
 
@@ -570,9 +582,12 @@ class HidPort:
         try:
             there = self._device.read(self._take, lambda: self._closed)
         finally:
+            from .. import braille_io
+
             with self._lock:      # nobody is writing
                 lost, self._closed = not there and not self._closed, True
                 self._device.release()
+            braille_io.free(self.path)
         if lost:
             log.warning("HID display %s went away", self.path)
             if self._lost:

@@ -418,6 +418,155 @@ def test_waiting_while_a_display_begins_to_close(monkeypatch):
     assert begun.wait(2) and braille_io.wait_closed(2) and d.off
 
 
+class StuckDevice(FakeDevice):
+    """Its writes do not end until `free` is set."""
+
+    def __init__(self, descriptor):
+        super().__init__(descriptor)
+        self.free, self.vid, self.pid, self.product = threading.Event(), 1, 2, "Finta"
+
+    def send(self, report, kind=hid.OUTPUT):
+        super().send(report, kind)
+        self.free.wait(20)
+
+
+def _opened(monkeypatch):
+    opened = []
+
+    def device(path):
+        opened.append(StuckDevice(display(rows=2)))
+        return opened[-1]
+    monkeypatch.setattr(hid, "Device", device)
+    return opened
+
+
+def test_a_display_with_a_stuck_write_is_not_opened_again(finder, monkeypatch):
+    """Three changes of the settings, or three Grillo+F5, left three writers on the same display."""
+    from grillo import braille_io
+
+    c, _sent = finder
+    opened = _opened(monkeypatch)
+    c._find()
+    c.bar.write([1] * 8, None)
+    assert wait(lambda: opened[0].sent)
+    c.stop()
+    for _n in range(2):
+        sent = []
+        again = h.Finder(sent.append)
+        again._find()
+        again.stop()
+        assert len(opened) == 1 and not sent
+    assert not braille_io.wait_closed(0.05)
+    opened[0].free.set()
+    assert braille_io.wait_closed(2) and opened[0].released == 1
+    assert len(opened[0].sent) == 1              # the second row, by now old, is not sent
+    again = h.Finder(sent.append)
+    again._find()
+    assert len(opened) == 2 and sent == [("barra", again.bar)]
+    opened[1].free.set()
+    again.stop()
+    assert braille_io.wait_closed(2)
+
+
+def test_a_manufacturer_display_with_a_stuck_write_is_not_opened_again(finder, monkeypatch):
+    from grillo import braille_io
+
+    c, sent = finder
+    monkeypatch.setattr(braille_io, "MAC", True)
+    opened = _opened(monkeypatch)
+
+    class Driver(braille_io.DisplayDriver):
+        cells = 8
+
+        def __init__(self, t, *a):
+            super().__init__(*a)
+            self._convert = hid.HidPort(t.where, lambda r: None)
+            self._start()
+
+        def _send(self, cells):
+            for row in (1, 2):
+                self._convert.write(bytes([row, *cells[:4]]))
+
+        def _turn_off(self):
+            self._convert.write(bytes([1, 0xEE]))     # its goodbye
+            self._convert.close()
+    module = SimpleNamespace(NAME="Baum", DEVICES=[("hid", 1, 2)], Driver=Driver, __name__="x.baum")
+    monkeypatch.setattr(braille_io, "ports_present", lambda: ([], []))
+    monkeypatch.setattr(braille_io, "hid_present", lambda skip, failed: [braille_io.Found("hid", 1, 2, "hid:barra", "Conny")])
+    c._modules = [module]
+    assert c._try_vendors()
+    c.bar.write([1] * 8, None)
+    assert wait(lambda: opened[0].sent)
+    c.stop()
+    sent.clear()
+    again = h.Finder(sent.append)
+    again._modules = [module]
+    for _n in range(4):
+        again._try_vendors()
+    assert len(opened) == 1 and not sent and not again._discarded_vendors
+    opened[0].free.set()
+    assert braille_io.wait_closed(2) and opened[0].released == 1
+    assert [r[:2] for r in opened[0].sent] == [b"\1\1", b"\1\xee"]
+    assert again._try_vendors() and len(opened) == 2
+    opened[1].free.set()
+    again.stop()
+    assert braille_io.wait_closed(2)
+
+
+def test_a_standard_display_counts_as_closed_only_when_released(finder, monkeypatch):
+    from grillo import braille_io
+
+    class Slow(FakeDevice):
+        def read(self, receive, closed):
+            super().read(receive, closed)
+            time.sleep(0.3)          # the run loop looks up twice a second
+            return True
+    c, _sent = finder
+    device = Slow(display())
+    monkeypatch.setattr(hid, "Device", lambda path: device)
+    c._find()
+    c.stop()
+    assert not braille_io.wait_closed(0.05) and device.released == 0
+    assert braille_io.wait_closed(2) and device.released == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="le porte del Mac")
+def test_a_serial_port_is_not_opened_again_before_it_is_closed(monkeypatch):
+    import serial
+
+    from grillo import braille_io
+
+    monkeypatch.setattr(braille_io, "MAC", True)
+    let_go, log = threading.Event(), []
+
+    class Port:
+        def __init__(self, *a, **k):
+            log.append("open")
+
+        def read(self, n):
+            time.sleep(0.01)
+            return b""
+
+        def cancel_read(self):
+            pass
+
+        def cancel_write(self):
+            log.append("write freed")
+
+        def close(self):
+            let_go.wait(5)
+            log.append("closed")
+    monkeypatch.setattr(serial, "Serial", Port)
+    first = braille_io.SerialPort("/dev/cu.Finta", lambda b: None)
+    first.close()
+    with pytest.raises(OSError):
+        braille_io.SerialPort("/dev/cu.Finta", lambda b: None)
+    let_go.set()
+    braille_io.SerialPort("/dev/cu.Finta", lambda b: None).close()
+    assert log[:4] == ["open", "write freed", "closed", "open"]
+    assert braille_io.wait_closed(2)
+
+
 def test_the_next_search_waits_for_the_display_to_be_free(finder, monkeypatch):
     from grillo import braille_io
 
