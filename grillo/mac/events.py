@@ -753,7 +753,9 @@ def _status_bar_here(window: int) -> str:
 # --- the progress bars (progress_probe.py) ------------------------------------------------
 
 _progress = _PooledAsker("grillo-progress")  # its own questions: they never hold the reader's
-_BAR_ROLE = "AXProgressIndicator"  # not AXBusyIndicator: the small wheel that turns is no operation
+_BAR_ROLE = "AXProgressIndicator"
+_BUSY_ROLE = "AXBusyIndicator"  # a bar without a percentage, if it is long; otherwise the small wheel, no operation
+_BUSY_LONG = 4                  # times its height
 # Not looked into for a bar or the texts of an operation: a page, a menu, a document.
 _NO_BARS = {"AXWebArea", "AXMenuBar", "AXMenu", "AXTextArea", "AXScrollBar"}
 _BAR_FIELDS = ["AXRole", "AXValue", "AXMinValue", "AXMaxValue", "AXTitle", "AXDescription", "AXPosition", "AXSize"]
@@ -788,9 +790,13 @@ def _shown(window: int):
 def _bar(el) -> Bar | None:
     """None if it has gone."""
     role, value, low, high, title, description, position, extent = ax.attrs(el, _BAR_FIELDS)
-    if role != _BAR_ROLE:
-        return None
     place = _rect(position, extent)
+    if role == _BUSY_ROLE:
+        if not place or place[2] < _BUSY_LONG * place[3]:
+            return None
+        value = None
+    elif role != _BAR_ROLE:
+        return None
     return Bar((ax.identity(el),), " ".join((ax.text(title) or ax.text(description)).split()),
                percent(_number(value), _number(low), _number(high)), place[2] * place[3] if place else 0)
 
@@ -807,8 +813,9 @@ def _bars_here(window: int, hidden: bool) -> list[Bar] | None:
             return bars
     if hidden:
         return None
-    elements = [el for el, role in _shown(window) if role == _BAR_ROLE][:BARS_MAX]
-    bars = [bar for bar in map(_bar, elements) if bar]
+    found = [(el, _bar(el)) for el, role in _shown(window) if role in (_BAR_ROLE, _BUSY_ROLE)]
+    elements = [el for el, bar in found if bar][:BARS_MAX]
+    bars = [bar for _el, bar in found if bar][:BARS_MAX]
     if bars:
         while len(_bars_known) >= BARS_MAX:
             _bars_known.pop(next(iter(_bars_known)))

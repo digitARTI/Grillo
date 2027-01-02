@@ -3,6 +3,8 @@
 """The windows with a progress bar on macOS, for progress_probe.py: the same questions as on Windows, asked to ax.py
 with the window numbers of events.describe. The bars themselves are found by grillo/mac/events.py."""
 
+import os
+
 from .. import unexpected
 from . import ax
 
@@ -11,8 +13,18 @@ def _alive(window: int) -> bool:
     """False only if the window is certainly gone: a program that does not answer is not one that has closed it."""
     try:
         return ax.answer(ax.element(window), "AXRole") is not None
-    except ax.Hung:
-        return True
+    except ax.Hung:  # also the answer for a program that has ended
+        return _running(ax.pid(window))
+
+
+def _running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)  # no signal: it only tells whether the process is there
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass  # of another user: it is there
+    return True
 
 
 def _hung(window: int) -> bool:

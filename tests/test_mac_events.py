@@ -381,6 +381,30 @@ def test_the_bars_of_a_page_or_out_of_the_window_are_not_followed(bar_window):
     assert events.progress_bars(7) == []
 
 
+def test_a_bar_without_a_percentage_has_the_role_of_the_wheel_but_is_long(bar_window):
+    bar_window(Node("AXBusyIndicator", AXPosition=(10, 10), AXSize=(300, 20)),
+               Node("AXBusyIndicator", AXPosition=(10, 80), AXSize=(32, 32)))
+    assert [(b.percent, b.area) for b in events.progress_bars(7)] == [(None, 6000)]
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_the_window_of_a_program_that_has_ended_is_gone(monkeypatch, there):
+    # An ended program answers like one that hangs (Archive Utility at the end of its work).
+    from grillo.mac import progress
+
+    def hung(el, name):
+        raise ax.Hung
+
+    def kill(pid, signal):
+        assert (pid, signal) == (4321, 0)
+        if not there:
+            raise ProcessLookupError
+    monkeypatch.setattr(ax, "answer", hung)
+    monkeypatch.setattr(ax, "_windows", {7: (4321, object())})
+    monkeypatch.setattr(progress.os, "kill", kill)
+    assert progress._alive(7) is there
+
+
 def test_a_bar_found_is_only_read_again(bar_window, monkeypatch):
     one, here = bar(40.0), None
     here = bar_window(Node("AXGroup", [one]))
