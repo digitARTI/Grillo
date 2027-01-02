@@ -138,6 +138,37 @@ def test_the_search_stops_in_time(writer):
     assert len(writer.asked) < 1000 * libreoffice.SEARCH + 10
 
 
+def test_continuous_reading_has_a_limit_inside_a_table_too(writer):
+    first = par("Prima")
+    table = Node("AXTable", [Node("AXRow", [Node("AXCell", [par(f"cella {r} {c}")]) for c in range(4)]) for r in range(90)])
+    Node("AXGroup", [first, table, par("Dopo")])
+    writer.cost[0] = 0.01
+    text = libreoffice.after(first, 30000)
+    assert text.startswith("cella 0 0") and "Dopo" not in text
+    assert len(writer.asked) < 100 * libreoffice.SEARCH + 5
+
+
+def test_an_app_that_hangs_during_a_search_is_asked_once(writer, monkeypatch):
+    """Each question without an answer takes 1.5 seconds: the first one ends the search, and the reading."""
+    first, other = par("Prima"), par("Altra")
+    Node("AXGroup", [first, Node("AXGroup", [other]), Node("AXGroup", [par("Altra ancora")])])
+    writer.given(first)
+    asked = []
+
+    def hung(el, names, strict=False):
+        asked.append(names)
+        if strict:
+            raise ax.Hung
+        return [None] * len(names)
+
+    monkeypatch.setattr(ax, "attrs", hung)
+    for search in (lambda: libreoffice.paragraph(first), lambda: libreoffice.after(first, 100)):
+        asked.clear()
+        with pytest.raises(ax.Hung):
+            search()
+        assert len(asked) == 1
+
+
 def test_an_app_that_hangs_is_not_asked_again(writer, monkeypatch):
     first = par("Prima")
     Node("AXGroup", [first, par("Seconda")])

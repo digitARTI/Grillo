@@ -532,7 +532,10 @@ def _from_cursor_here(limit: int = 30000) -> str | None:
             return None
         text = _slice(el, start, min(limit, max(0, _length(el) - start)))
         if len(text) + 1 < limit and programs.name(ax.pid_of(el)) == libreoffice.PROGRAM:
-            rest = libreoffice.after(el, limit - len(text) - 1)   # each paragraph is an element of its own
+            try:
+                rest = libreoffice.after(el, limit - len(text) - 1)   # each paragraph is an element of its own
+            except ax.Hung:
+                rest = ""   # the paragraph with the cursor is read all the same
             text = f"{text}\n{rest}" if rest else text
         return text
     except Exception:

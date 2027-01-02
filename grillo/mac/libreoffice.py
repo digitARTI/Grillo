@@ -82,7 +82,7 @@ def _around(el, end: float):
             if _now() > end:
                 return None
             one = waiting.pop(0)
-            role, focused, children = ax.attrs(one, ["AXRole", "AXFocused", "AXChildren"])
+            role, focused, children = ax.attrs(one, ["AXRole", "AXFocused", "AXChildren"], strict=True)
             if role == "AXTextArea":
                 if focused is True:
                     return one
@@ -94,19 +94,19 @@ def _around(el, end: float):
 
 def after(el, limit: int) -> str:
     """The text of the paragraphs that follow el, one per line, for continuous reading: at most limit characters, and
-    what can be read within SEARCH seconds."""
+    what can be read within SEARCH seconds. ax.Hung if the app does not answer."""
     brothers = list(ax.answer(ax.answer(el, "AXParent"), "AXChildren") or [])
     at, end, lines, length = _index(brothers, el), _now() + SEARCH, [], 0
     for one in brothers[at + 1:] if at is not None else []:
         if length >= limit:
             break
-        if _now() > end:
-            log.info("LibreOffice: the continuous reading stops before the end, the paragraphs took too long")
-            break
         waiting, seen = [one], 0
         while waiting and seen < 400:   # a table between the paragraphs: its cells in order
+            if _now() > end:
+                log.info("LibreOffice: the continuous reading stops before the end, the paragraphs took too long")
+                return "\n".join(lines)[:limit]
             seen += 1
-            role, value, children = ax.attrs(waiting.pop(0), ["AXRole", "AXValue", "AXChildren"])
+            role, value, children = ax.attrs(waiting.pop(0), ["AXRole", "AXValue", "AXChildren"], strict=True)
             if role == "AXTextArea":
                 lines.append(value if isinstance(value, str) else "")
                 length += len(lines[-1]) + 1
