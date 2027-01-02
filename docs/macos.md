@@ -124,7 +124,9 @@ version before the last update of the code; after an update of the whole package
 
 **An update of the code** is small. Grillo says «Downloading Grillo X.», then «Update ready.» with the notes, then «I am
 restarting to update, I will be back in a few seconds.» After the restart it says that it is updated. If the new version
-does not start, Grillo goes back to the previous one by itself and says so.
+does not start, Grillo goes back to the previous one by itself and says so. There is one case where you have to help: if the
+new version stops all at once, with the window «Grillo stopped because of an error», open Grillo again from the
+Applications folder. After two starts that fail, the third brings the previous version back.
 
 **An update of the whole package** is needed when the libraries change. It is big, and nothing is downloaded without your
 yes. Grillo calls the package «the installer».
@@ -188,7 +190,8 @@ in the keychain.
 
 **Grillo does not start and says so** with the Mac's voice only, without a window: «Grillo does not start. Turn on
 VoiceOver with Command F5, open Terminal and run the install command again.» If an update was on trial, Grillo goes back
-to the previous version instead, and tells you.
+to the previous version instead, and tells you; if it stopped because of an error, only
+[at the third start](#updating-grillo-plus-u).
 
 **The install command stops and says why.** The most common sentences:
 

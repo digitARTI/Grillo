@@ -949,7 +949,7 @@ def test_an_install_stopped_between_two_renames_puts_things_back(mac, item, how)
 
 @pytest.mark.parametrize("edit", [
     stop_after("python", "kill -9 $$"), stop_after("avvio.py", "kill -9 $$"),
-    ('        mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write\n', "        kill -9 $$\n")],
+    ('            mv "$APPS/$NEW_APP" "$APPS/Grillo.app" || cannot_write  # no exchange\n', "            kill -9 $$\n")],
     ids=["python", "avvio", "app"])
 def test_the_next_run_undoes_an_install_that_was_killed(mac, edit):
     mac.installed()
@@ -964,6 +964,47 @@ def test_the_next_run_undoes_an_install_that_was_killed(mac, edit):
     mac.release(app="2")
     said(mac.run())
     assert mac.mark() == "new" and mac.app_version() == "2" and mac.leftovers() == []
+
+
+AFTER_EXCHANGE = ": # after-exchange"
+
+
+def real_python(mac, *folders: Path) -> None:
+    """The python of a package is a stub that does nothing: here one that works, as on a Mac."""
+    for folder in folders:
+        write(folder / "python" / "bin" / "python3.12", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', 0o755)
+
+
+def updating(mac) -> None:
+    mac.installed()
+    folder = mac.folder(app="2")
+    real_python(mac, mac.root, folder)
+    mac.release(folder=folder)
+
+
+def test_there_is_an_app_to_open_at_every_moment(mac):
+    """With the power gone between two renames, Grillo.app is what says at the next login that something is missing."""
+    updating(mac)
+    gone = mac.base / "gone"
+    mac.stub("mv", f'/bin/mv "$@"; r=$?; [ -e "{mac.apps}/Grillo.app" ] || echo "$*" >> "{gone}"; exit $r')
+    said(mac.run())
+    assert mac.app_version() == "2" and mac.leftovers() == []
+    assert not gone.exists(), gone.read_text()
+
+
+@pytest.mark.parametrize("how", ["cannot_write", "kill -9 $$"])
+def test_an_install_stopped_after_the_apps_changed_places_gives_the_old_one_back(mac, how):
+    updating(mac)
+    before = mac.snapshot()
+    r = mac.run(script=mac.script((AFTER_EXCHANGE, how)))
+    if how == "cannot_write":
+        said(r, 1)
+    else:
+        assert r.returncode == -signal.SIGKILL and mac.app_version() == "2"
+        mac.free()
+        (mac.releases / "latest").unlink()
+        said(mac.run(), 1)
+    assert mac.snapshot() == before and mac.app_version() == "1" and mac.leftovers() == []
 
 
 def test_a_full_disk_leaves_the_earlier_install(mac):
