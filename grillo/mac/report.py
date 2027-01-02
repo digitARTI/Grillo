@@ -11,12 +11,14 @@ import logging
 import re
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 log = logging.getLogger("grillo.report")
 
 SAVE_WAIT = 3.0  # seconds: how long a folder has to take the file, see write_in_time
+CLOSING_WAIT = 0.5  # the same while Grillo closes: it gives the process reporting.CLOSE_WAIT seconds for everything
 _ASK_WAIT = 3.0  # seconds: how long a command of the system has to answer
 _SYSTEM_VERSION = "/System/Library/CoreServices/SystemVersion.plist"
 
@@ -97,6 +99,11 @@ def facts() -> list[str]:
 # would spoil the rest of the report.
 _EVERY_MAC = {"mac", "imac", "macbook", "book", "pro", "air", "mini", "studio", "apple", "computer", "localhost", "local",
               "lan", "home"}
+# Words of Grillo and of the system that are somebody's name too: the report is full of them.
+_NOT_A_NAME = _EVERY_MAC | {"grillo", "windows", "reader", "user", "utente", "admin", "administrator", "desktop", "log"}
+# How a device is called, next to the name of its owner.
+_DEVICE = (r"(?:iphone|ipad|ipod|imac|macbook|mac|airpods?|beats|homepod|watch|headset|headphones?|earbuds|speaker|keyboard|mouse"
+           r"|trackpad|phone|tv|pc|cuffie|auricolari|altoparlante|tastiera|telefono|computer)")
 
 
 def _full_name() -> str:
@@ -131,12 +138,17 @@ def telling(computers: list[str]) -> list[str]:
 
 
 def without_owner(text: str) -> str:
-    """The devices of Apple take the first name of their owner («AirPods di Luisa», «Luisa’s iPhone»). Only there: alone,
-    a name can be a common word (Will, Page)."""
+    """The devices take the name of their owner, each its own way («AirPods di Luisa», «Luisa’s iPhone», «Cuffie Luisa»).
+    Written as a name it goes wherever it is; in small letters, where it can be a common word (will, page), only when what
+    is around says that it is a name."""
     with contextlib.suppress(OSError, KeyError, ImportError):
         for name in re.findall(r"[^\W\d_]{2,}", _full_name()):
             text = re.sub(rf"(?<![^\W_])(di|de|of|von)([ _-]){name}(?![^\W_])", r"\1\2<user>", text, flags=re.IGNORECASE)
             text = re.sub(rf"(?<![^\W_]){name}(?=['’]s(?![^\W_]))", "<user>", text, flags=re.IGNORECASE)
+            text = re.sub(rf"(?<![^\W_]){name}(?=[_-]+{_DEVICE}(?![^\W\d_]))", "<user>", text, flags=re.IGNORECASE)
+            text = re.sub(rf"(?<![^\W_])({_DEVICE}\d*[_-]+){name}(?![^\W_])", r"\1<user>", text, flags=re.IGNORECASE)
+            if len(name) > 2 and name.lower() not in _NOT_A_NAME:
+                text = re.sub(rf"(?<![^\W_])(?:{name.capitalize()}|{name.upper()})(?=s?(?![^\W_]))", "<user>", text)
     return text
 
 
@@ -146,8 +158,8 @@ def folders(home: Path, data: Path) -> list[tuple[Path, str]]:
     return [(home / "Desktop", "desktop"), (home / "Documents", "documents"), (data / "segnalazioni", "grillo")]
 
 
-def write_in_time(write: Callable[[], Path]) -> Path:
-    """write(), within SAVE_WAIT seconds, or TimeoutError. The first time a program uses the Desktop or Documents macOS
+def write_in_time(write: Callable[[], Path], closing: threading.Event | None = None) -> Path:
+    """write(), within SAVE_WAIT seconds (CLOSING_WAIT from when closing is set), or TimeoutError. The first time a program uses the Desktop or Documents macOS
     asks the person, and the write waits for the answer: nobody can tell beforehand. A file that comes later, when the
     person has already been told of another one, is removed."""
     lock, done, late = threading.Lock(), threading.Event(), False
@@ -167,7 +179,10 @@ def write_in_time(write: Callable[[], Path]) -> Path:
         done.set()
 
     threading.Thread(target=run, name="save", daemon=True).start()
-    done.wait(SAVE_WAIT)
+    end = time.monotonic() + SAVE_WAIT
+    while time.monotonic() < end and not done.wait(0.02):
+        if closing is not None and closing.is_set():
+            end, closing = min(end, time.monotonic() + CLOSING_WAIT), None
     with lock:
         late = not result
     if late:

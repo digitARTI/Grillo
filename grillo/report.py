@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import sys
+import threading
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -64,6 +65,9 @@ _PATH = re.compile(r"(?:\\{2,}[?.]\\+(?:UNC\\+|[a-z]:[\\/]|(?=[^\\\s]))|(?:file:
                    r"|(?<![\w/.:%>])/(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library|system|network)/"
                    r"|(?<![\w/.:%>])~[\w.-]*/)|file:/+(?=\S))"
                    r"(?P<rest>(?:(?!(?<![^\W_])[a-z]:[\\/])[^:*?\"<>|\r\n])*)", re.IGNORECASE)
+# On the Mac only / and the end of the line cannot be in a name: the rest of the line may be part of it.
+_PATH_MAC = re.compile(r"(?:file:/+|(?<![\w/.%])(?<!\w>)(?<!\b[a-z]:)(?:/(?=(?:users|home|volumes|private|tmp|var|opt|usr|etc|applications|library"
+                       r"|system|network)/)|~[\w.-]*/))(?P<rest>[^\r\n]+)", re.IGNORECASE)
 # Without a start: in quotes with spaces too, otherwise one word; two separators at least, and a letter (not a date).
 _RELATIVE_QUOTED = re.compile(r"(?<!\w)(['\"])(?=[^'\"\r\n]*[^\W\d_])(?![<])[^'\"<>\r\n]*(?:[\\/]+[^'\"<>\\/\r\n]+){2,}\1")
 _RELATIVE = re.compile(r"(?<![\w\\/>%.:()+-])(?=[\d_.()+\\/-]*[^\W\d_])[\w.()+-]+(?:[\\/]+[\w.()+-]+){2,}")
@@ -125,6 +129,17 @@ def _path(m: re.Match) -> str:
     return f"<path>{after}"
 
 
+def _path_mac(m: re.Match) -> str:
+    """The same for _PATH_MAC: up to the quote that closes it, if it is in quotes, then whatever follows."""
+    rest, after = m["rest"], ""
+    quote = m.string[m.start() - 1] if m.start() else ""
+    if quote in ("'", '"') and (end := re.search(rf"(?<!\\){quote}(?!\w)", rest)):
+        rest, after = rest[:end.start()], rest[end.start():]
+    if found := _EXTENSION.search(rest, rest.rfind("/") + 1):
+        return f"<path>{found[0].lower()}{rest[found.end():]}{_PATH_MAC.sub(_path_mac, after)}"
+    return f"<path>{_PATH_MAC.sub(_path_mac, after)}"
+
+
 def _relative(m: re.Match) -> str:
     quote = m[0][0] if m[0][0] in "'\"" else ""
     found = re.search(rf"\.(?:{_DOCUMENTS}|{_PROGRAMS})$", m[0].strip("'\""), re.IGNORECASE)
@@ -184,6 +199,8 @@ def _redact(text: str, users: Iterable[str], computers: Iterable[str], secrets: 
                                   key=lambda f: len(f[0]), reverse=True):
         if ours := _ours(folder):
             text = ours.sub(instead, text)
+    if sys.platform == "darwin":
+        text = _PATH_MAC.sub(_path_mac, text)
     text = _PATH.sub(_path, _PATH_ENCODED.sub("<path>", text))
     text = _RELATIVE.sub(_relative, _RELATIVE_QUOTED.sub(_relative, text))
     if "[Errno" in text or "[WinError" in text:
@@ -622,8 +639,9 @@ def _administrator() -> bool:
     return core_launch.token_kind() == "elevated"
 
 
-def save(text: str, when: datetime) -> tuple[Path, str]:
-    """Saves the file and says where: "desktop", "documents" or "grillo". OSError if there is no place."""
+def save(text: str, when: datetime, closing: threading.Event | None = None) -> tuple[Path, str]:
+    """Saves the file and says where: "desktop", "documents" or "grillo". OSError if there is no place. closing: Grillo is
+    closing, and there is no time for a folder that does not answer (on the Mac)."""
     name = _("Grillo report {when}.txt").format(when=f"{when:%Y-%m-%d %H-%M}").removesuffix(".txt")
     data = text.encode("utf-8-sig", "replace")
     for folder, where in folders():
@@ -638,7 +656,7 @@ def save(text: str, when: datetime) -> tuple[Path, str]:
             return _write_new(folder, name, data)
 
         try:
-            return mac_report.write_in_time(write) if sys.platform == "darwin" else write(), where
+            return mac_report.write_in_time(write, closing) if sys.platform == "darwin" else write(), where
         except OSError as e:
             log.warning("The report was not saved in %s: %s", where, type(e).__name__)
     raise OSError("no folder for the report")

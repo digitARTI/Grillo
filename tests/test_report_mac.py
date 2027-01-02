@@ -43,6 +43,36 @@ def test_nothing_of_the_person_stays(luisa, text):
     assert out.startswith("open ") and out.endswith("\nnext line")
 
 
+@pytest.mark.parametrize("text, out", [
+    ("/Users/x/Documents/Perche no? Lettera alla clinica.docx", "<path>.docx"),
+    ("'/Users/x/Perche no? Lettera alla clinica.docx' not read", "'<path>.docx' not read"),
+    ('"/Users/x/Clinica: lettera*", line 3', '"<path>", line 3'),
+    ("/Volumes/Clinica <Villa>|Lettera", "<path>"),
+    ("~/Clinica: Villa/Lettera.pdf (2)", "<path>.pdf (2)"),
+    ("file:///Users/x/Clinica: Villa/Lettera.pdf", "<path>.pdf"),
+    ("[Errno 2] No such file or directory: '/Users/x/Perche no? Lettera'", "[Errno 2] No such file or directory: '<path>'"),
+    ("cwd:/Users/x/Clinica Villa/Lettera", "cwd:<path>"), ("cwd:~/Clinica Villa/Lettera", "cwd:<path>"),
+    ("'/Users/x/Clinica' -> '/Users/x/Lettera: due'", "'<path>' -> '<path>'"),
+    ("/Users/x/Clinica->/Users/x/Lettera", "<path>")])
+def test_a_path_of_the_mac_holds_what_windows_does_not_allow(luisa, text, out):
+    """On the Mac only / and the end of the line cannot be in a name."""
+    assert report.clean(text) == out
+
+
+def test_on_windows_a_path_ends_where_a_name_cannot_go_on(luisa, monkeypatch):
+    monkeypatch.setattr(report.sys, "platform", "win32")
+    assert report.clean("/home/x/foo: 3 windows") == "<path>: 3 windows"
+    assert report.clean(r"C:\Clinica\Lettera: 3 windows") == "<path>: 3 windows"
+
+
+@pytest.mark.parametrize("text, out", [
+    ("Cuffie Luisa", "Cuffie <user>"), ("Luisa-iPhone", "<user>-iPhone"), ("iPhone (Luisa)", "iPhone (<user>)"),
+    ("luisa-iphone answered", "<user>-iphone answered"), ("ipad_luisa", "ipad_<user>"), ("LUISA HEADSET", "<user> HEADSET"),
+    ("Luisas iPhone", "<user>s iPhone")])
+def test_the_owner_s_name_in_a_device_goes_wherever_it_is(luisa, text, out):
+    assert report.clean(text) == out
+
+
 def test_the_rest_of_the_line_stays(luisa):
     assert report.clean("MacBook di Luisa: 3 windows") == "<computer>: 3 windows"
     assert report.clean("process 12 of Safari, AXButton:AXCloseButton") == "process 12 of Safari, AXButton:AXCloseButton"
@@ -175,6 +205,69 @@ def test_a_question_of_macos_is_not_waited_for(folders, monkeypatch):
     while list((folders / "Desktop").iterdir()) and time.monotonic() < end:
         time.sleep(0.01)
     assert list((folders / "Desktop").iterdir()) == []
+
+
+def test_closing_grillo_while_macos_asks_does_not_lose_the_report(folders, monkeypatch):
+    """The supervisor waits CLOSE_WAIT seconds, then ends the process: no folder that macOS asks about can take them all."""
+    import io
+    import json
+
+    from grillo import diagnosis, report_run, reporting
+
+    monkeypatch.setattr(mac_report, "SAVE_WAIT", 3.0)   # the real one
+    monkeypatch.setattr(report, "state_sections", lambda processes: [])
+    monkeypatch.setattr(diagnosis, "photograph", lambda write, hwnd, texts=False: write("WINDOW"))
+    monkeypatch.setattr(report_run, "to_clipboard", lambda path: False)
+    real, answer, asked = report._write_new, threading.Event(), threading.Event()
+
+    def write(folder, *a):
+        if folder.name != "segnalazioni":
+            asked.set()
+            answer.wait(20)
+        return real(folder, *a)
+
+    monkeypatch.setattr(report, "_write_new", write)
+
+    class Input:
+        lines = [json.dumps({"mode": "photo", "hwnd": 1}).encode() + b"\n"]
+
+        def readline(self, size=-1):
+            if self.lines:
+                return self.lines.pop()
+            assert asked.wait(10)
+            return b""   # Grillo closes, with the question on the screen
+
+    out = io.StringIO()
+    runner = threading.Thread(target=report_run.run, args=(Input(), out), daemon=True)
+    runner.start()
+    assert asked.wait(10)
+    runner.join(reporting.CLOSE_WAIT - 0.5)
+    answer.set()
+    assert not runner.is_alive(), "the supervisor would have ended it: no report"
+    assert json.loads(out.getvalue())["where"] == "grillo"
+    assert len(list((folders / "data" / "segnalazioni").iterdir())) == 1
+
+
+@MACOS
+def test_the_main_thread_hears_which_app_comes_in_front(monkeypatch):
+    """NSWorkspace learns it from the run loop of the main thread: without one it goes on naming the app of the start."""
+    Foundation = pytest.importorskip("Foundation")
+    from grillo import report_run
+
+    heard, seen = threading.Event(), []
+
+    def run(source, output):
+        Foundation.NSOperationQueue.mainQueue().addOperationWithBlock_(heard.set)
+        seen.append(heard.wait(5))
+
+    monkeypatch.setattr(report_run, "run", run)
+    monkeypatch.setattr(report_run, "Pipe", lambda fd: None)
+    monkeypatch.setattr(report_run.elevation, "prepare_comtypes", lambda: None)
+    monkeypatch.setattr(report_run.os, "_exit", seen.append)
+    monkeypatch.setattr(sys, "stdout", sys.stdout)
+    monkeypatch.setattr(sys, "coinit_flags", 0, raising=False)
+    report_run.main()
+    assert seen == [True, 0]
 
 
 # --- the clipboard --------------------------------------------------------------------------------------
