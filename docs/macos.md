@@ -89,7 +89,8 @@ browser, with the same keys.
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
   Grillo recognizes it by the app, its kind and its place in the window. `labels.json` is the same as on Windows.
 - **Long operations**: the percentages of a copy or an installation, how it ended and where the focus is, with the
-  sentences and the setting of [the reader's guide](reader.md).
+  sentences and the setting of [the reader's guide](reader.md). In a window with too many elements to look through, a
+  bar that the program makes anew during the operation can be said to be gone while it goes on.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
