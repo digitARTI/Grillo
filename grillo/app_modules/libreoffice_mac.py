@@ -15,7 +15,9 @@ from . import Module
 _PARAGRAPH, _FIELD = "AXTextArea", "AXTextField"
 _CELL_TYPE = 50029
 _CELL_NAME = re.compile(r"[A-Z]{1,3}[1-9][0-9]*")
-_F2, _SPACE = 0x71, 0x20
+_F2 = 0x71
+# The space, the digits, the keypad and the signs: they write, and make no word as the letters do.
+_SIGNS = frozenset({0x20, *range(0x30, 0x3A), *range(0x60, 0x70), *range(0xBA, 0xE3)})
 _ARROWS = range(0x21, 0x29)   # and the pages, Home and End
 AFTER_THE_KEY = 1.0  # seconds in which the new paragraph is where a key took the cursor
 
@@ -55,8 +57,8 @@ class MacLibreOfficeModule(Module):
             return True
         if before.get("classe") != _PARAGRAPH or before.get("rid") == d.get("rid") or now - when > AFTER_THE_KEY:
             return False
-        if unit is None and (self.l._word or vk == _SPACE):
-            return True   # Return and then a letter at once: a line read now would cover what is being typed
+        if unit is None and (self.l._word or vk in _SIGNS):
+            return True   # Return and then a letter or a sign at once: a line read now would cover what is being typed
         if self._read_from != (d.get("rid"), when):
             self.l.read_again(events.LINE if unit is None else unit, now)
         return True

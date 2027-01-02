@@ -32,12 +32,14 @@ NOT_FOUND = 2 ** 62  # kCFNotFound comes as 2^63-1: no text has so many characte
 _LEVELS = 6     # containers climbed from the paragraph given: cell, row, table, document...
 _DEPTH = 9      # containers from the window to a cell of a table inside a table
 _CONTAINERS = {"AXGroup", "AXCell", "AXRow", "AXTable", "AXScrollArea", "AXTextArea", "AXLayoutArea", "AXUnknown"}
+_ROWS = {"AXTable", "AXRow"}   # a text field straight inside one is a cell of a table of Writer, with its paragraphs
+_EVERYWHERE = object()
 _now = time.perf_counter
 log = logging.getLogger("grillo.mac")
 
 _lasts: dict[int, object] = {}   # for each paragraph given by the app (a document has its own), the right one found last
 _found = None      # the paragraph found last
-_search = None     # the search not finished: (the paragraph given, _places)
+_search = None     # the search not finished: (the paragraph or the window given, _places or _inside)
 _failed = -1e9     # when a search last ran out of time, or found nothing
 
 
@@ -49,55 +51,54 @@ def forget() -> None:
 
 def paragraph(el):
     """The paragraph that has the cursor, from the one the app gives as focused (el); None if it is not found."""
-    global _search, _failed
-    start = _now()
+    end = _end()
     focused, place = ax.attrs(el, ["AXFocused", "AXSelectedTextRange"], strict=True)
     if focused is not False and not _nowhere(place):
         return _keep(el, el)   # the right one, or an app that does not say it
-    end = start + (AGAIN if start - _failed < RETRYING else SEARCH)
-    given = ax.identity(el)
-    last = _lasts.get(given)
+    last = _lasts.get(ax.identity(el))
     if last is not None and not ax.same(last, el) and _now() < end and _has_cursor(last):
         return _keep(el, last)
-    if _search is None or _search[0] != given:
-        _search = (given, _places(last if last is not None else el))
-    places, _search = _search[1], None   # one that fails with Hung is not gone on with
-    while _now() < end:
-        found = next(places, el)
-        if found is el:     # everywhere: the next look starts again
-            _failed = _now()
-            log.debug("LibreOffice: no paragraph with the focus was found")
-            return el if focused is True else None
-        if found is not None:
-            _failed = -1e9
-            return _keep(el, found)
-    _search, _failed = (given, places), _now()
-    return None
+    found = _look(el, end, lambda: _places(last if last is not None else el))
+    if found is _EVERYWHERE:
+        # Nobody else has the cursor: what the app says, if it says where the cursor is, or that it has the focus.
+        return el if focused is True or ax.text_range(place) is not None and not _nowhere(place) else None
+    return _keep(el, found) if found is not None else None
 
 
 def in_window(window):
     """The paragraph that has the cursor in this window, when the app gives no focused element; None if none has it
     (before the first key none does)."""
-    global _failed
-    start = _now()
-    end = start + (AGAIN if start - _failed < RETRYING else SEARCH)
+    end = _end()
     last = _lasts.get(ax.identity(window))
     if last is not None and _has_cursor(last):
         return _keep(window, last)
-    waiting = deque([(window, 0)])
-    while waiting and _now() < end:
-        one, level = waiting.popleft()
-        for child in ax.answer(one, "AXChildren") or []:
-            if _now() >= end:
-                break
-            role, focused, place = ax.attrs(child, ["AXRole", "AXFocused", "AXSelectedTextRange"], strict=True)
-            if role == "AXTextArea":
-                if focused is True and not _nowhere(place):
-                    _failed = -1e9
-                    return _keep(window, child)
-            elif level < _DEPTH and (role in _CONTAINERS or role == "AXTextField"):   # a cell of a table of Writer
-                waiting.append((child, level + 1))
-    _failed = _now()
+    found = _look(window, end, lambda: _inside(window, last))
+    return _keep(window, found) if found not in (None, _EVERYWHERE) else None
+
+
+def _end() -> float:
+    """When a look that starts now must be over."""
+    now = _now()
+    return now + (AGAIN if now - _failed < RETRYING else SEARCH)
+
+
+def _look(given, end: float, places):
+    """Goes on with the search for given, or starts places(), until end: the paragraph, None if the time
+    is over, _EVERYWHERE if there is none (the next look starts again)."""
+    global _search, _failed
+    key = ax.identity(given)
+    if _search is None or _search[0] != key:
+        _search = (key, places())
+    going, _search = _search[1], None   # one that fails with Hung is not gone on with
+    while _now() < end:
+        found = next(going, _EVERYWHERE)
+        if found is None:
+            continue
+        _failed = _now() if found is _EVERYWHERE else -1e9
+        if found is _EVERYWHERE:
+            log.debug("LibreOffice: no paragraph with the focus was found")
+        return found
+    _search, _failed = (key, going), _now()
     return None
 
 
@@ -145,32 +146,57 @@ def _order(at: int, many: int):
                 yield i
 
 
+def _holds(role, parent) -> bool:
+    """True if an element with this role, inside one with the role parent, may have paragraphs of the text inside. A
+    text field may only as a cell of a table: elsewhere it is a field of a dialog."""
+    return role in _CONTAINERS or role == "AXTextField" and parent in _ROWS
+
+
+def _paragraphs(waiting: deque):
+    """Looks for the paragraph with the cursor in these elements, (element, role of its parent, level), and in what
+    they hold. Gives it when it finds it, and None after each question: who asks may stop there, and go on later."""
+    while waiting:
+        one, parent, level = waiting.popleft()
+        role, focused, children, place = ax.attrs(
+            one, ["AXRole", "AXFocused", "AXChildren", "AXSelectedTextRange"], strict=True)
+        if role == "AXTextArea":
+            yield one if focused is True and not _nowhere(place) else None
+        else:
+            if level < _DEPTH and _holds(role, parent):
+                waiting.extend((c, role, level + 1) for c in children or [])
+            yield None
+
+
 def _places(el):
-    """Looks for the paragraph with the cursor in the containers of el, one level up at a time, without going twice
-    into the same one. Gives it when it finds it, and None after each question: who asks may stop there, and go on
-    later."""
-    done = el
+    """Looks for the paragraph in the containers of el, one level up at a time, without going twice into the same one;
+    as _paragraphs."""
+    done, container = el, ax.answer(el, "AXParent")
+    yield None
     for _level in range(_LEVELS):
-        container = ax.answer(done, "AXParent")
+        role, above, brothers = (ax.attrs(container, ["AXRole", "AXParent", "AXChildren"], strict=True)
+                                 if container is not None else (None, None, None))
         yield None
-        if container is None or ax.attr(container, "AXRole") not in _CONTAINERS:
+        if role == "AXTextField" and above is not None:
+            parent = ax.attr(above, "AXRole")
+            yield None
+        else:
+            parent = None
+        if not _holds(role, parent):
             return
-        yield None
-        brothers = list(ax.answer(container, "AXChildren") or [])
-        yield None
+        brothers = list(brothers or [])
         at = _index(brothers, done)
-        waiting = deque(brothers[i] for i in _order(-NEAR - 1 if at is None else at, len(brothers)))
-        while waiting:
-            one = waiting.popleft()
-            role, focused, children, place = ax.attrs(
-                one, ["AXRole", "AXFocused", "AXChildren", "AXSelectedTextRange"], strict=True)
-            if role == "AXTextArea":
-                yield one if focused is True and not _nowhere(place) else None
-            else:
-                if role in _CONTAINERS:
-                    waiting.extend(children or [])
-                yield None
-        done = container
+        yield None
+        yield from _paragraphs(deque((brothers[i], role, 0) for i in _order(-NEAR - 1 if at is None else at, len(brothers))))
+        done, container = container, above
+
+
+def _inside(window, last):
+    """Looks for the paragraph around the last one, then in the whole window; as _paragraphs."""
+    if last is not None:
+        yield from _places(last)
+    children = ax.answer(window, "AXChildren")
+    yield None
+    yield from _paragraphs(deque((c, None, 0) for c in children or []))
 
 
 def after(el, limit: int) -> str:
@@ -181,16 +207,17 @@ def after(el, limit: int) -> str:
     for one in brothers[at + 1:] if at is not None else []:
         if length >= limit:
             break
-        waiting, seen = [one], 0
+        waiting, seen = [(one, None)], 0
         while waiting and seen < 400:   # a table between the paragraphs: its cells in order
             if _now() > end:
                 log.info("LibreOffice: the continuous reading stops before the end, the paragraphs took too long")
                 return "\n".join(lines)[:limit]
             seen += 1
-            role, value, children = ax.attrs(waiting.pop(0), ["AXRole", "AXValue", "AXChildren"], strict=True)
+            part, parent = waiting.pop(0)
+            role, value, children = ax.attrs(part, ["AXRole", "AXValue", "AXChildren"], strict=True)
             if role == "AXTextArea":
                 lines.append(value if isinstance(value, str) else "")
                 length += len(lines[-1]) + 1
-            elif role in _CONTAINERS:
-                waiting = list(children or []) + waiting
+            elif _holds(role, parent):
+                waiting = [(c, role) for c in children or []] + waiting
     return "\n".join(lines)[:limit]

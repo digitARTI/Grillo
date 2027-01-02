@@ -104,6 +104,42 @@ def test_a_table_a_header_and_a_note_are_reached_and_left(writer):
         assert events._focused() is p
 
 
+def cells_of_writer(rows, columns, cell="AXTextField"):
+    """A table of Writer as 26.8.4 gives it: a cell is a text field, with its paragraphs inside."""
+    cells = [par(f"cella {r} {c}") for r in range(rows) for c in range(columns)]
+    return cells, Node("AXTable", [Node(cell, [c], AXDescription=f"A{i}") for i, c in enumerate(cells)])
+
+
+@pytest.mark.parametrize("cell", ["AXTextField", "AXCell"])
+def test_the_arrows_go_into_a_table_through_it_and_out(writer, cell):
+    first, last = par("Prima"), par("Dopo")
+    cells, table = cells_of_writer(2, 2, cell)
+    Node("AXWindow", [Node("AXGroup", [first, table, last])])
+    for given in (first, cells[0]):      # the app goes on giving where the focus came in
+        libreoffice.forget()
+        writer.given(given)
+        for p in (first, *cells, last, cells[3], first):
+            writer.clock[0] += 5
+            writer.cursor(p)
+            assert events._focused() is p
+            assert events._text_at_cursor_here(events.LINE) == p.values["AXValue"]
+    assert libreoffice.after(first, 999) == "cella 0 0\ncella 0 1\ncella 1 0\ncella 1 1\nDopo"
+
+
+def test_a_field_that_is_not_a_cell_of_a_table_is_not_looked_into(writer):
+    first, inside = par("Prima"), par("Dentro un campo")
+    Node("AXWindow", [Node("AXGroup", [first, Node("AXTextField", [inside]), Node("AXTable", [Node("AXTextField")])])])
+    writer.given(first)
+    writer.cursor(inside)
+    assert events._focused() is None and libreoffice.after(first, 999) == ""
+    assert libreoffice.in_window(Node("AXWindow", [Node("AXGroup", [Node("AXTextField", [inside])])])) is None
+    other = par("Accanto")               # and the search does not come out of one
+    Node("AXGroup", [Node("AXTextField", [first]), other])
+    libreoffice.forget()
+    writer.cursor(other)
+    assert events._focused() is None
+
+
 def test_the_search_does_not_leave_the_document(writer):
     first, elsewhere = par("Prima"), par("Un altro campo")
     Node("AXWindow", [Node("AXGroup", [first]), Node("AXToolbar", [elsewhere])])
@@ -349,6 +385,14 @@ def test_return_and_a_letter_right_after_read_nothing_over_the_writing(module):
     assert module.on_focus(paragraph(2), 7) and module.reads == []
 
 
+@pytest.mark.parametrize("sign", [0x20, 0x31, 0x6D, 0xBD, 0xBE, 0xE2])   # space, 1 or !, minus, hyphen, full stop, <
+def test_return_and_a_sign_right_after_read_nothing_over_the_writing(module, sign):
+    """A list written by hand: Return, a hyphen. A sign makes no word, as a letter does."""
+    module.key(0x0D)
+    module.key(sign)
+    assert module.on_focus(paragraph(2), 7) and module.reads == []
+
+
 def test_a_paragraph_not_reached_with_a_key_is_said_as_an_element(module):
     module.key(0x28, events.LINE)
     module.now[0] += 5
@@ -403,6 +447,37 @@ def test_when_libreoffice_gives_no_focus_the_cursor_is_found_in_the_window(write
     writer.cost[0] = 0.01
     start = writer.clock[0]
     assert events._focused() is window and writer.clock[0] - start < libreoffice.SEARCH + 0.1
+
+
+def test_the_search_in_the_window_goes_on_where_it_was(writer):
+    """A big table, an arrow every 0.4 seconds, one look for each: it started again each time, and stayed silent."""
+    cells, table = cells_of_writer(60, 6)
+    window = Node("AXWindow", [Node("AXGroup", [par("Prima"), table])])
+    writer.cost[0] = 0.0002
+    assert libreoffice.in_window(window) is None
+    found = []
+    for i in range(200, 212):
+        writer.clock[0] += 0.4
+        writer.cursor(cells[i])
+        before = writer.clock[0]
+        found.append(libreoffice.in_window(window))
+        assert writer.clock[0] - before < libreoffice.SEARCH + 0.01
+    assert found[4:] == cells[204:212]   # and then from the cell next to it, at once
+
+
+def test_a_text_that_says_where_the_cursor_is_is_read_if_no_other_has_it(writer):
+    """A text area that says it has not the focus, with a cursor at a possible place."""
+    area, other = par("testo"), par("Altro")
+    Node("AXGroup", [area, other])
+    area.values["AXSelectedTextRange"] = (3, 0)
+    writer.given(area)
+    assert events._focused() is area
+    writer.cursor(other)
+    assert events._focused() is other    # the one that says it has the focus comes first
+    nothing = Node("AXTextArea", AXValue="x", AXFocused=False)
+    Node("AXGroup", [nothing])
+    writer.given(nothing)
+    assert events._focused() is None
 
 
 def test_the_first_arrow_in_a_document_just_opened_reads_the_line(module):
