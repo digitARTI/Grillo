@@ -82,8 +82,8 @@ class MacTerminalModule(ConsoleModule):
 
         # The text area is as tall as the whole history: the window is the scroll area around it. What is left of a row
         # in the height of the text is its margin. The height of the window comes rounded: 343 for 24 rows of 343.35.
-        whole = ax.size(ax.attr(element, "AXSize"))
-        size = ax.size(ax.attr(ax.attr(element, "AXParent"), "AXSize"))
+        whole = ax.size(ax.answer(element, "AXSize"))
+        size = ax.size(ax.answer(ax.answer(element, "AXParent"), "AXSize"))
         letter = ax.rect_size(ax.param(element, "AXBoundsForRange", (0, 1)))
         if not whole or not size or not letter or not letter[0] or not letter[1]:
             log.debug("Terminal: the size of the window is not known, a full-screen program is not recognized")

@@ -323,6 +323,25 @@ def test_the_rows_of_the_window_come_from_the_real_measures(module, monkeypatch,
     monkeypatch.setattr(ax, "param", lambda el, name, arg: answers[name](arg))
     area, scroll = object(), object()   # the area is as tall as all the rows, the scroll area as the window
     heights = {area: len(rows) * 14 + 7.35, scroll: height}
-    monkeypatch.setattr(ax, "attr", lambda el, name: scroll if name == "AXParent" else AS.AXValueCreate(
+    monkeypatch.setattr(ax, "answer", lambda el, name: scroll if name == "AXParent" else AS.AXValueCreate(
         AS.kAXValueCGSizeType, Quartz.CGSizeMake(570, heights[el])))
     assert module._full_screen(area, w.length) == w.text.index("testo")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+def test_a_terminal_that_hangs_is_not_taken_for_one_without_a_program(module, monkeypatch):
+    """Without the size of the window less is not recognized, and its page would be said as output."""
+    from grillo.mac import ax
+
+    asked = []
+
+    def hung(el, name):
+        asked.append(name)
+        raise ax.Hung
+
+    monkeypatch.setattr(ax, "answer", hung)
+    monkeypatch.setattr(ax, "attr", lambda el, name: asked.append(name))
+    monkeypatch.setattr(ax, "param", lambda el, name, arg: asked.append(name))
+    with pytest.raises(ax.Hung):
+        module._full_screen(object(), 100)
+    assert len(asked) == 1

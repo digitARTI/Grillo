@@ -48,9 +48,9 @@ def _common(a: str, b: str) -> str:
 
 
 def full_screen(length: int, rows: int, columns: int, row_of, row_start, read) -> int:
-    """Where the screen of a full-screen program may start, 0 if there is none. length: of the text as the Terminal says it, without the empty rows at its
-    end; rows, columns: of the window; row_of(index): the screen row of a position, None beyond the end;
-    row_start(row): where it starts."""
+    """Where the screen of a full-screen program may start, 0 if there is none. length: of the text as the Terminal
+    says it, without the empty rows at its end; rows, columns: of the window; row_of(index): the screen row of a
+    position, None beyond the end; row_start(row): where it starts."""
     low, high = length, length + rows * (columns + 1) + 1   # the end of the text, empty rows included
     while high - low > 1:
         middle = (low + high) // 2
