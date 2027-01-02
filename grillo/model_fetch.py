@@ -5,8 +5,8 @@ r"""The assistant's models and the Piper voices the user asked for, downloaded i
 The items: "whisper", "decisore", "classificatore", "kokoro" (model_files.GROUPS) and "piper:<voice>" (a voice of the
 catalog). wanted() says which ones the settings use, missing() which of them are not on the disk.
 
-Nothing is downloaded unless asked: by the installer (first_run.prepare), by the first-run guide on the Mac, or by a change of the settings, which the
-window confirms with the megabytes before writing it. The request is remembered in <data>\modelli\richiesta.json
+Nothing is downloaded unless asked: by the installer (first_run.prepare), by the first-run guide on the Mac, by the
+menu item, or by a change of the settings, which the window confirms with the megabytes before writing it. The request is remembered in <data>\modelli\richiesta.json
 (install_mode.data_dir(): each account has its own) until every item is there, so it goes on at the next start.
 The groups go into <data>\modelli, never into the install folder; a Piper voice goes where the reader loads it
 (download_voices.download, through the system task in an all-users install).

@@ -808,7 +808,8 @@ class Supervisor:
             self.fetcher.tell_what_is_missing()
 
     def _models_asked(self) -> None:
-        """From the Grillo menu, "Download the missing models" (confirmed there), or the first-run guide: everything the settings use."""
+        """From the Grillo menu, "Download the missing models" (confirmed there), or the first-run guide:
+        everything the settings use."""
         settings.SETTINGS.reload()
         self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
 
