@@ -363,14 +363,15 @@ python3.12 -m venv .venv
 ```
 
 This is the normal start: the screen reader speaks within a couple of seconds, then the icon appears in the menu bar
-(Grillo has no icon in the Dock) and the assistant starts. Only one Grillo runs at a time. Control C in Terminal, or
-Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock goes back as it was, and so does VoiceOver,
-with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or Grillo gave up restarting a reader that
-kept closing, VoiceOver stays on after Grillo closes, even if it was off when Grillo started: turning it off would
-leave the Mac silent.
+(Grillo has no icon in the Dock). The assistant is off until you [turn it on](#turning-on-the-assistant). Only one
+Grillo runs at a time. Control C in Terminal, or Grillo + Q, or "Exit Grillo" in the menu, closes all of it: Caps Lock
+goes back as it was, and so does VoiceOver, with two exceptions. If the Mac was handed to VoiceOver with Grillo + F5, or
+Grillo gave up restarting a reader that kept closing, VoiceOver stays on after Grillo closes, even if it was off when
+Grillo started: turning it off would leave the Mac silent.
 
 - The first time the **first-start guide** opens by itself: the voice, the speed, the assistant's service and key,
-  the microphone. Grillo + N, "Guided setup", opens it again.
+  the microphone. Grillo + N, "Guided setup", opens it again. If you only want the screen reader, leave «Use the
+  assistant too» unchecked.
 - **The voice**: Piper, if its voice is on the disk, or one of the **Apple voices** of Grillo's language (Alice,
   Federica, Luca…). It is chosen in the guide or in the settings, Reader voice.
 - **Voices and models**: Grillo downloads what your settings need only when you ask, as on Windows: at the end of the
@@ -390,6 +391,19 @@ leave the Mac silent.
 For development, `--console` and `--overlay` start the assistant alone, with the console or the glass card, and
 `--reader` the screen reader alone, which needs no API key. The API key and the models are set as on Windows (in the
 settings, or `.env`, see [configuration.md](configuration.md)).
+
+### Turning on the assistant
+
+As on Windows, the assistant is off at the start: Grillo is only a screen reader, without the microphone and without
+an artificial intelligence service. To turn it on:
+
+- in the guide of the first start, or later with Grillo + N, "Guided setup": in the page «The assistant» write the key
+  of your service and check «Use the assistant too»;
+- or in the settings (Grillo + N, "Settings"): «Start the assistant» in General, and the key in Assistant engines.
+
+Grillo does not need a restart. The first time the assistant does not start at once: its model for understanding speech,
+Whisper, has to be downloaded first. Whoever already used Grillo on this Mac up to version 0.2.22 and never touched this
+setting keeps the assistant on.
 
 ### Permissions from Terminal
 

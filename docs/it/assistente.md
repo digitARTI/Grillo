@@ -101,8 +101,12 @@ senza decisore sceglie il cervello. Se manca un modello e nessuno l'ha chiesto, 
 mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impostazioni, le scarica faster-whisper come
 prima. Come funziona il download, gli host ammessi e dove vanno i file:
 [installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac è lo stesso, con la
-stessa voce nel menu: se alla fine della procedura guidata la casella dell'assistente è selezionata, Grillo dice quanti
-megabyte servono e li scarica. Che cosa manca lo dice una volta sola, non a ogni avvio.
+stessa voce nel menu. Anche lì l'assistente è spento finché non lo accendi: nella procedura guidata (Grillo + N) scrivi
+la chiave del servizio e spunta «Usa anche l'assistente», oppure accendi «Avvia l'assistente» nelle impostazioni,
+categoria Generale. Non serve riavviare Grillo, ma la prima volta l'assistente non parte subito: prima va scaricato
+Whisper, il modello che capisce la voce. Se alla fine della procedura guidata la casella è selezionata, Grillo dice
+quanti megabyte servono e li scarica. Che cosa manca lo dice una volta sola, non a ogni avvio. Chi usava già Grillo sul
+Mac fino alla 0.2.22, e non ha mai toccato l'impostazione, lo ritrova acceso.
 
 ## La conversazione
 

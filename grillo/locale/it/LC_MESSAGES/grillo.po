@@ -1646,7 +1646,7 @@ msgstr ""
 msgid "Grillo report {when}.txt"
 msgstr "Segnalazione Grillo {when}.txt"
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/__init__.py grillo/ui/settings_window.py
 msgid "Grillo settings"
 msgstr "Impostazioni di Grillo"
 
@@ -3696,7 +3696,7 @@ msgstr "Impostazioni esportate, senza le chiavi"
 msgid "Settings file: {file}"
 msgstr "File delle impostazioni: {file}"
 
-#: grillo/ui/settings_window.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Settings not saved"
 msgstr "Impostazioni non salvate"
 
@@ -4504,6 +4504,14 @@ msgstr "Il server dei modelli ha risposto con l'errore {code}: riprova più tard
 #: grillo/provider.py
 msgid "The service"
 msgstr "Il servizio"
+
+#: grillo/settings.py
+msgid ""
+"The settings file cannot be read now. Grillo changes nothing, so as not to lose your settings: "
+"try again in a moment."
+msgstr ""
+"Il file delle impostazioni ora non si legge. Grillo non cambia niente, per non perdere le tue "
+"impostazioni: riprova tra poco."
 
 #: grillo/ui/windows.py
 msgid "The supervisor does not answer"

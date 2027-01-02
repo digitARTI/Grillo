@@ -99,8 +99,9 @@ the fixed grammar, and without the decider the brain chooses. If a model is miss
 menu has «Download the missing models…». The other Whisper sizes (`base`, `medium`), chosen in the settings, are
 downloaded by faster-whisper as before. How the download works, the allowed hosts and where the files go:
 [installer.md](installer.md#voices-and-models-on-request). On the Mac it is the same, with the
-same item in the menu: if at the end of the guided setup the assistant's box is ticked, Grillo says how many megabytes
-it needs and downloads them. What is missing is said once, not at every start.
+same item in the menu: the assistant is off until you turn it on ([how](macos.md#turning-on-the-assistant)), and if at
+the end of the guided setup its box is ticked, Grillo says how many megabytes it needs and downloads them. What is
+missing is said once, not at every start.
 
 ## The conversation
 

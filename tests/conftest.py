@@ -210,3 +210,21 @@ def fake_reader(settings_tmp):
     l.sent = []
     l.web = SimpleNamespace(index=None, typing=False, inside=False)  # no web page in front
     return l
+
+
+@pytest.fixture
+def busy(monkeypatch):
+    """busy(file): from now on that file does not open (another program holds it, or it is not ours); busy(None): it does."""
+    import builtins
+    import io
+
+    held, real_open = [None], open
+
+    def fake(f, *a, **k):
+        if held[0] is not None and str(f) == str(held[0]):
+            raise PermissionError(13, "in use", str(f))
+        return real_open(f, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", fake)
+    monkeypatch.setattr(io, "open", fake)   # the one of Path.read_text
+    return lambda file: held.__setitem__(0, file)
