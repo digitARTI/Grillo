@@ -93,11 +93,31 @@ browser, with the same keys.
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
   once, and if Grillo falls macOS frees it by itself. The gestures with three and four fingers stay with macOS.
 
+### Braille displays on the Mac
+
+They work as in [the reader's guide](reader.md#braille-display): the same keys, tables and settings, and nothing to
+set up for a display of the HID standard. **No real display has been tried on a Mac yet**: the tests are automatic, with
+fake ones. What is different from Windows:
+
+- **Over Bluetooth** pair the display once in System Settings › Bluetooth. A display with the manufacturer's protocol
+  is recognized by the name of its port, which macOS makes from the name of the display. If Grillo does not find it,
+  choose «Display type» and write the port in «Display port»: it starts with `/dev/cu.`, for example
+  `/dev/cu.OrbitReader20`.
+- **VoiceOver** takes the display for itself. Grillo + F5 leaves it to VoiceOver together with the voice, and takes it
+  back when you return. If VoiceOver holds it at another time, Grillo says that the display is in use by another program
+  and takes it as soon as it is free.
+- **BRLTTY**: Grillo looks for its local socket (`BrlAPI`) in the folders of a build by hand, of MacPorts and of
+  Homebrew, then on port 4101. BRLTTY has no installer for the Mac, and Grillo was not tried with a real one.
+- **Bold, italic and underlined** on dots 7 and 8 («Formatting on dots 7 and 8») were read from TextEdit and Safari;
+  an app that does not tell them shows plain text.
+- The liblouis library is in `nativo/liblouis/liblouis.dylib`, for Apple silicon and Intel; the Apple silicon half
+  has not been run yet.
+
 ### Not yet in the Mac reader
 
 - With `--reader` alone (not the whole Grillo): the keys that need the assistant or the icon (Grillo + V, H, Esc,
   N, D, Shift + D, R, G), and Grillo + 1 says the commands aloud instead of opening the window.
-- Braille displays.
+- The notices a program sends to the NVDA or JAWS display: those readers are only on Windows.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
 a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in

@@ -233,8 +233,26 @@ def param(el, name: str, arg):
     if err != 0 or value is None:
         return None
     if not isinstance(value, (str, int, float)):
-        return text_range(value) or value
+        # An attributed string is not a value with a range in it: asking would be an error.
+        return value if hasattr(value, "attributesAtIndex_effectiveRange_") else text_range(value) or value
     return value
+
+
+def runs(el, start: int, length: int) -> list[tuple[int, dict]]:
+    """The text from start for length (UTF-16 units) in runs with the same look: (length, attributes). [] if the app
+    does not say it."""
+    text = param(el, "AXAttributedStringForRange", (start, length))
+    if not hasattr(text, "attributesAtIndex_effectiveRange_"):
+        return []
+    out, at, end = [], 0, text.length()
+    while at < end:
+        look, (first, n) = text.attributesAtIndex_effectiveRange_(at, None)
+        n = first + n - at
+        if n <= 0:
+            break
+        out.append((n, look))
+        at += n
+    return out
 
 
 def settable(el, name: str) -> bool:

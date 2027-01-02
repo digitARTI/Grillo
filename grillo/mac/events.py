@@ -22,6 +22,7 @@ suggestion lists, no status bar.
 """
 
 import datetime
+import functools
 import logging
 import queue
 import re
@@ -510,9 +511,54 @@ def _line_with_selection_here() -> tuple[str, int, tuple[int, int] | None] | Non
         return None
 
 
+_STYLED = re.compile(r"bold|black|heavy|italic|oblique")
+
+
+@functools.lru_cache(maxsize=256)
+def _styled_font(name: str) -> bool:
+    """Whether a font is bold (semibold and more, as on Windows) or italic. AppKit tells it; for a
+    font this Mac does not have, its name."""
+    font = AppKit.NSFont.fontWithName_size_(name, 12.0)
+    if font is None:
+        return bool(_STYLED.search(name.lower()))
+    manager = AppKit.NSFontManager.sharedFontManager()
+    return (manager.weightOfFont_(font) >= _SEMIBOLD
+            or bool(manager.traitsOfFont_(font) & (AppKit.NSItalicFontMask | AppKit.NSBoldFontMask)))
+
+
+_SEMIBOLD = 8   # of the 15 weights of NSFontManager: 5 is regular, 9 bold
+
+
+def _formatted(look) -> bool:
+    """Bold, italic or underlined: what the app says (Safari), otherwise from the font (TextEdit)."""
+    font = look.get("AXFont") or {}
+    if look.get("AXUnderline") or any(x.get(k) for x in (font, look) for k in ("AXFontBold", "AXFontItalic")):
+        return True
+    name = font.get("AXFontName")
+    return isinstance(name, str) and _styled_font(str(name))
+
+
+def _line_formatting_here(maximum: int) -> list[tuple[int, int]]:
+    try:
+        el, (start, _length_) = _focus_text()
+        if el is None:
+            return []
+        line, begin = _line(el, start)
+        out, at = [], 0
+        for n, look in ax.runs(el, begin, _units(line))[:maximum]:
+            if _formatted(look):
+                out.append((_chars(line, at), _chars(line, at + n)))
+            at += n
+        return out
+    except Exception:
+        unexpected.note()
+        return []
+
+
 def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
-    """Bold, italic and underlined runs of the line: not read on macOS yet."""
-    return []
+    """The runs of the cursor's line in bold, italic or underlined, as (from, to) in the line; [] if the app does not
+    say."""
+    return _ask(lambda: _line_formatting_here(maximum), [])
 
 
 def column_header() -> str:

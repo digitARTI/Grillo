@@ -166,3 +166,52 @@ def test_the_tcp_connection_does_not_expire_while_waiting_for_keys(monkeypatch):
     finally:
         c.close()
         server.close()
+
+
+# --- on the Mac -------------------------------------------------------------------------------------
+
+def test_on_the_mac_the_local_socket_is_tried_before_tcp(monkeypatch):
+    import tempfile
+
+    if not hasattr(socket, "AF_UNIX"):
+        pytest.skip("no local sockets here")
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:    # a socket's path must be short
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(f"{folder}/0")
+        server.listen(1)
+        monkeypatch.setattr(b, "MAC", True)
+        monkeypatch.setattr(b, "SOCKETS", (f"{folder}/none", folder))
+        c = b.connect()
+        side, _ = server.accept()
+        c.write(b"ciao")
+        assert side.recv(4) == b"ciao"
+        for x in (c, side, server):
+            x.close()
+
+
+def test_on_the_mac_the_key_is_in_the_unix_folders(monkeypatch, tmp_path):
+    (tmp_path / "brlapi.key").write_bytes(b"segreto")
+    monkeypatch.setattr(b, "MAC", True)
+    monkeypatch.setattr(b, "KEYS", (str(tmp_path / "none"), str(tmp_path / "brlapi.key")))
+    monkeypatch.delenv("BRLAPI_AUTH", raising=False)
+    assert b.brlapi_key() == b"segreto"
+
+
+def test_a_brltty_that_does_not_answer_does_not_hold_the_search(monkeypatch):
+    monkeypatch.setattr(b, "GREETING", 0.2)
+    side, client = socket.socketpair()
+    start = time.monotonic()
+    with pytest.raises(OSError):
+        b.Driver(lambda g: None, lambda d: None, connection=b._Socket(client))
+    assert time.monotonic() - start < 2
+    side.close()
+
+
+def test_after_the_greeting_a_key_is_waited_for_as_long_as_needed(monkeypatch):
+    monkeypatch.setattr(b, "GREETING", 0.2)
+    srv, gestures, lost = Brltty(), [], []
+    d = b.Driver(gestures.append, lost.append, connection=srv.client)
+    time.sleep(0.4)
+    srv.send(b.P_KEY, struct.pack(">II", 0, 0x20000000 | 24))
+    assert _wait_for(lambda: gestures) and not lost
+    d.close()

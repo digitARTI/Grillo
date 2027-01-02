@@ -22,6 +22,7 @@ Both ports have `wait_for(seconds)`: True if something arrived in the meantime a
 import ctypes
 import logging
 import re
+import sys
 import threading
 from ctypes import wintypes
 from typing import Callable
@@ -30,6 +31,7 @@ from . import braille_hid as h
 from .i18n import _
 
 log = logging.getLogger("grillo.barra")
+MAC = sys.platform == "darwin"
 
 
 class _Wait:
@@ -154,6 +156,12 @@ class HidPort:
             log.warning("HID display %s: %s", self.path, why)
             if self._lost:
                 self._lost()
+
+
+if MAC:
+    from .mac import hid as _mac_hid
+
+    HidPort = _mac_hid.HidPort  # noqa: F811  (the same port, on IOKit)
 
 
 class SerialPort:
@@ -311,6 +319,7 @@ class Found:
     def __init__(self, kind: str, vid: int, pid: int, where: str, name: str = "", page: int = 0):
         self.kind, self.vid, self.pid, self.where, self.name, self.page = kind, vid, pid, where, name, page
         self.bluetooth = False
+        self.squeezed = False    # the name comes from a port of the Mac: only letters and digits are sure
 
     def __repr__(self) -> str:
         return f"{self.kind} {self.vid:04X}:{self.pid:04X} {self.name!r} {self.where}"
@@ -319,6 +328,10 @@ class Found:
 def hid_present(skip: set[str] | None = None, failed: set[str] | None = None) -> list[Found]:
     """The HID devices, with VID, PID and page. Those in `skip` are not even opened; those that do not
     open end up in `failed`."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.present(skip)
     hid, __, k32 = h._win()
     out = []
     for p in h.paths():
@@ -382,6 +395,20 @@ def bluetooth_address(hwid: str) -> str | None:
     return m.group(1)
 
 
+# Ports every Mac has, with no device on the other end.
+_NOT_DEVICES = ("bluetooth-incoming-port", "debug-console", "wlan-debug")
+
+
+def mac_bluetooth(port: str) -> Found | None:
+    """A port of the Mac without VID and PID: macOS names it after the paired device (/dev/cu.OrbitReader20)."""
+    name = port.removeprefix("/dev/cu.")
+    if name == port or name.lower() in _NOT_DEVICES:
+        return None
+    t = Found("seriale", 0, 0, port, name)
+    t.bluetooth = t.squeezed = True
+    return t
+
+
 def ports_present() -> tuple[list[Found], list[Found]]:
     """The USB serial ports (with VID and PID) and the Bluetooth ones (with the name), asking Windows only once:
     the list of ports is slow."""
@@ -396,6 +423,10 @@ def ports_present() -> tuple[list[Found], list[Found]]:
             t = Found("seriale", 0, 0, p.device, bluetooth_name(address))
             t.bluetooth = True
             bt.append(t)
+        elif MAC and p.vid is None:
+            t = mac_bluetooth(p.device)
+            if t is not None:
+                bt.append(t)
         elif p.vid is not None and p.pid is not None:
             usb.append(Found("seriale", p.vid, p.pid, p.device, p.product or p.description or ""))
     return usb, bt
@@ -431,6 +462,10 @@ def unsupported_warning(vid: int) -> str:
 
 def usb_present() -> list[tuple[int, int]]:
     """VID and PID of all the USB devices connected (also those without a driver, which are not HID)."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.usb_present()
     __, setup, __ = h._win()
     if not hasattr(setup, "_instance_ready"):
         setup.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, ctypes.c_uint32]

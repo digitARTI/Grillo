@@ -1286,6 +1286,16 @@ msgstr ""
 "Altre impostazioni Bluetooth, Porte COM). auto: Grillo la cerca da solo tra quelle USB."
 
 #: grillo/settings.py
+msgid ""
+"For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a "
+"serial cable: the port that macOS gives it, which starts with /dev/cu. and goes on with the name "
+"of the display. auto: Grillo looks for it by itself."
+msgstr ""
+"Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo "
+"seriale: la porta che macOS le dà, che comincia con /dev/cu. e continua con il nome della "
+"barra. auto: Grillo la cerca da solo."
+
+#: grillo/settings.py
 msgid "For the network engines."
 msgstr "Per i motori in rete."
 
@@ -5063,13 +5073,13 @@ msgstr ""
 #: grillo/settings.py
 msgid ""
 "When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB "
-"and over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and"
-" Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are"
-" ported from NVDA but not yet tested with a real display: if your display is one of these and "
+"and over Bluetooth (if they are already paired): Help Tech (Handy Tech), Eurobraille, Baum and "
+"Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are "
+"ported from NVDA but not yet tested with a real display: if your display is one of these and "
 "something goes wrong, send the log from Diagnostics."
 msgstr ""
 "Acceso, Grillo riconosce da solo anche le barre con il protocollo del produttore, via USB e via "
-"Bluetooth (se sono abbinate in Windows): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, "
+"Bluetooth (se sono già abbinate): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, "
 "HumanWare Brailliant. Prova solo i dispositivi che riconosce per marca e modello. Sono portati da"
 " NVDA ma non ancora provati con una barra vera: se la tua barra è una di queste e qualcosa non "
 "va, manda il diario dalla Diagnostica."
@@ -5329,7 +5339,7 @@ msgstr "in basso a destra"
 msgid "box"
 msgstr "riquadro"
 
-#: grillo/braille_hid.py
+#: grillo/braille_hid.py grillo/mac/hid.py
 msgid "braille display"
 msgstr "barra braille"
 

@@ -334,6 +334,69 @@ def test_document_text_and_from_here(text_field):
     assert events.more_lines() is True
 
 
+def _styled(*pieces):
+    """The pieces (text, attributes) as an app gives them to AXAttributedStringForRange."""
+    from Foundation import NSAttributedString, NSMutableAttributedString
+
+    out = NSMutableAttributedString.alloc().init()
+    for text, attributes in pieces:
+        out.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(text, attributes))
+    return out
+
+
+def _font(name, **more):
+    return {"AXFont": {"AXFontName": name, "AXFontSize": 12.0, **more}}
+
+
+@pytest.fixture
+def styled_line(fake_ax, monkeypatch):
+    """The focus in a text whose second line has these pieces, with the cursor on it."""
+    def put(*pieces):
+        before, line = "\U0001F600 prima\n", "".join(t for t, _ in pieces)
+        whole = _styled((before, _font("Helvetica-Bold")), *pieces, ("\ndopo", _font("Helvetica-Bold")))
+        area = Node("AXTextArea", AXValue=before + line + "\ndopo", AXSelectedTextRange=(units(before) + 1, 0))
+
+        def param(el, name, arg):
+            if name == "AXAttributedStringForRange":
+                return whole.attributedSubstringFromRange_(arg)
+            return text_param(el, name, arg)
+
+        monkeypatch.setattr(ax, "param", param)
+        monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=area))
+    return put
+
+
+def test_bold_italic_and_underlined_as_textedit_gives_them(styled_line):
+    plain = _font("Helvetica")
+    styled_line(("uno ", plain), ("due", _font("Helvetica-Bold")), (" tre ", plain),
+                ("quattro", _font("Helvetica-Oblique")), (" ", plain), ("cinque", {**plain, "AXUnderline": 1}),
+                (" fine", plain))
+    assert events.line_formatting() == [(4, 7), (12, 19), (20, 26)]
+
+
+def test_bold_and_italic_as_safari_gives_them(styled_line):
+    styled_line(("a", _font("X", AXFontBold=True)), ("b", _font("X", AXFontItalic=True)), ("c", _font("X")),
+                ("d", {**_font("X"), "AXUnderline": True}), ("e", {**_font("X"), "AXUnderline": 0}))
+    assert events.line_formatting() == [(0, 1), (1, 2), (3, 4)]
+
+
+def test_the_formatting_counts_characters_and_not_utf16_units(styled_line):
+    styled_line(("\U0001F600\U0001F600 ", _font("Helvetica")), ("si", _font("Helvetica-Bold")))
+    assert events.line_formatting() == [(3, 5)]
+
+
+@pytest.mark.parametrize("name, yes", [("TimesNewRomanPS-BoldItalicMT", True), ("Arial-Black", True),
+                                       ("NonInstallato-Semibold", True), ("NonInstallato-Italic", True),
+                                       ("HelveticaNeue-Medium", False), ("NonInstallato", False), ("Menlo-Regular", False)])
+def test_bold_and_italic_from_the_name_of_the_font(styled_line, name, yes):
+    styled_line(("x", _font(name)),)
+    assert events.line_formatting() == ([(0, 1)] if yes else [])
+
+
+def test_an_app_that_does_not_say_the_formatting(text_field):
+    assert events.line_formatting() == []
+
+
 def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     button = Node("AXButton", AXTitle="Invia")
     monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button))
