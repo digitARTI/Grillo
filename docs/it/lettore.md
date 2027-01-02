@@ -215,7 +215,7 @@ touchpad](#il-rotore-sul-touchpad))
   le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
   o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
   in corso.
-- **Operazioni lunghe (Windows)**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
+- **Operazioni lunghe**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
   10% e al massimo ogni cinque secondi, poi com'è finita e dove si trova ora il focus («Completato. Fine, pulsante»).
   - Una barra senza percentuale: «Operazione in corso», ripetuto ogni 30 secondi. Una che resta ferma per 30 secondi:
     «Fermo al 40 per cento», una volta.
@@ -231,7 +231,7 @@ touchpad](#il-rotore-sul-touchpad))
     anche sulla barra braille.
   - Impostazione «Avanzamento delle operazioni» (`reader.progress`, categoria Generale): `voice`, quella di partenza,
     `end` per la sola fine, `off`.
-  - Limiti: non sul Mac né sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
+  - Limiti: non sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
     Edge o Firefox; non quelle che un programma disegna da sé senza dirlo a Windows. Le operazioni sotto i tre secondi
     non vengono annunciate. Un lettore musicale che mostra la posizione del brano con una barra di avanzamento viene
     preso per un'operazione. TeraCopy ha i suoi annunci.

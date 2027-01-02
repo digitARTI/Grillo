@@ -347,6 +347,9 @@ browser, with the same keys.
   arrows say the chosen suggestion while the focus stays in the field. Where the arrows move the focus out of the
   field, as in System Settings, you hear where it went. The lists a
   page makes with `<datalist>` say nothing in Safari: it does not tell which one is chosen.
+- **Long operations**: the percentages of a copy or an installation, how it ended and where the focus is, with the
+  sentences and the setting of [the reader's guide](reader.md). In a window with too many elements to look through, a
+  bar that the program makes anew during the operation can be said to be gone while it goes on.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at

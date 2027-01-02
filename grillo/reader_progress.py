@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The reader's long waits (Windows): when to look at the progress bars, and how what they say reaches the voice and
+"""The reader's long waits: when to look at the progress bars, and how what they say reaches the voice and
 the braille bar. What to say is decided in progress.py; who asks the programs is progress_probe.py, on its own thread."""
 
-import ctypes
 import logging
 import time
-from ctypes import wintypes
 
 from . import focus, platform
 from .i18n import _
@@ -30,18 +28,28 @@ NOTHING_ACTIVE = 1.0   # seconds without an active element after the end before 
 RENAMES = 5.0          # seconds between two names of the same element said without a key
 _VALUE, _STATE, _NAME = 0x800E, 0x800A, 0x800C   # Windows events: what changed
 _BUTTON = 50000
+BUTTON_EVERY = 2.0     # seconds between two looks at a button with the focus on macOS, which does not say its changes
 
 
-def _root(hwnd: int) -> int:
-    """The top window that holds hwnd."""
-    return int(ctypes.windll.user32.GetAncestor(wintypes.HWND(hwnd), 2) or 0)  # GA_ROOT
+if platform.MAC:  # the signals of macOS tell only the bars, with the number of their window
+    def _root(hwnd: int) -> int:
+        return hwnd
 
+    def _is_bar(hwnd: int) -> bool:
+        return True
+else:
+    import ctypes
+    from ctypes import wintypes
 
-def _is_bar(hwnd: int) -> bool:
-    """A classic progress bar, by its class (msctls_progress32, TNewProgressBar, CCProgressBar)."""
-    buf = ctypes.create_unicode_buffer(64)
-    ctypes.windll.user32.GetClassNameW(wintypes.HWND(hwnd), buf, 64)
-    return "progress" in buf.value.lower()
+    def _root(hwnd: int) -> int:
+        """The top window that holds hwnd."""
+        return int(ctypes.windll.user32.GetAncestor(wintypes.HWND(hwnd), 2) or 0)  # GA_ROOT
+
+    def _is_bar(hwnd: int) -> bool:
+        """A classic progress bar, by its class (msctls_progress32, TNewProgressBar, CCProgressBar)."""
+        buf = ctypes.create_unicode_buffer(64)
+        ctypes.windll.user32.GetClassNameW(wintypes.HWND(hwnd), buf, 64)
+        return "progress" in buf.value.lower()
 
 
 def _make_probe(done):
@@ -54,7 +62,7 @@ class ProgressFollow:
     """The part of Reader (reader.py) about long waits: it uses its voice, its bar and its look at the focus."""
 
     def _progress_state(self) -> None:
-        self._probe = None                  # who asks the programs (None: macOS, secure desktop, tests)
+        self._probe = None                  # who asks the programs (None: secure desktop, tests)
         self._waits = ProgressWatch()
         self._progress_waiting = ""         # an announcement waiting for the voice to be free: only the newest
         self._outcome: tuple[str, int, bool, float] | None = None   # an end to say: text, window, in front, when
@@ -76,7 +84,7 @@ class ProgressFollow:
         self._nothing_said = False
 
     def _progress_start(self) -> None:
-        if platform.MAC or self.secure:
+        if self.secure:
             return
         self._probe = _make_probe(lambda looks, focused, took: self._q.put(
             ("avanzamento", looks, focused, took, time.perf_counter())))
@@ -107,6 +115,9 @@ class ProgressFollow:
             search = bool(front) and self._search_due(front, now)
             if search:
                 windows.add(front)
+        if (platform.MAC and self._focus_due is None and now - self._focus_asked >= BUTTON_EVERY
+                and (self._last_element or {}).get("tipo") == _BUTTON):
+            self._focus_due = 0.0
         look = (self._waits.waiting(front) or now < self._focus_until
                 or self._focus_due is not None and now >= self._focus_due)
         texts = search and followed and now - self._progress_texts >= TEXTS_EVERY

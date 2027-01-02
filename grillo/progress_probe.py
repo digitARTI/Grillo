@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The thread that looks at the progress bars of the programs (Windows only), so that the reader never waits for them.
+"""The thread that looks at the progress bars of the programs, so that the reader never waits for them.
 
 One question at a time: while a program takes its time the next question is refused, not queued. What it finds goes to
 `done` as the looks that progress.ProgressWatch reads.
 """
 
-import ctypes
 import logging
 import queue
 import threading
 import time
-from ctypes import wintypes
 from typing import Callable
 
-from . import events
+from . import platform
+from .platform import events
 from .progress import Look
 
 log = logging.getLogger("grillo.progress")
@@ -24,31 +23,33 @@ QUICK = 0.3   # seconds: a program that takes longer for its bar is not asked it
 SKIPPED = {"TeraCopy3", "Chrome_WidgetWin_1", "MozillaWindowClass"}
 
 
-def _alive(hwnd: int) -> bool:
-    return bool(ctypes.windll.user32.IsWindow(wintypes.HWND(hwnd)))
+if platform.MAC:
+    from .mac.progress import _alive, _class_name, _hidden, _hung, _title
+else:
+    import ctypes
+    from ctypes import wintypes
 
+    def _alive(hwnd: int) -> bool:
+        return bool(ctypes.windll.user32.IsWindow(wintypes.HWND(hwnd)))
 
-def _hung(hwnd: int) -> bool:
-    return bool(ctypes.windll.user32.IsHungAppWindow(wintypes.HWND(hwnd)))
+    def _hung(hwnd: int) -> bool:
+        return bool(ctypes.windll.user32.IsHungAppWindow(wintypes.HWND(hwnd)))
 
+    def _hidden(hwnd: int) -> bool:
+        """Minimised, or on another virtual desktop: its bars count as out of the screen."""
+        cloaked = wintypes.DWORD(0)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)  # DWMWA_CLOAKED
+        return bool(cloaked.value or ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)))
 
-def _hidden(hwnd: int) -> bool:
-    """Minimised, or on another virtual desktop: its bars count as out of the screen."""
-    cloaked = wintypes.DWORD(0)
-    ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)  # DWMWA_CLOAKED
-    return bool(cloaked.value or ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)))
+    def _class_name(hwnd: int) -> str:
+        buf = ctypes.create_unicode_buffer(128)
+        ctypes.windll.user32.GetClassNameW(wintypes.HWND(hwnd), buf, 128)
+        return buf.value
 
-
-def _class_name(hwnd: int) -> str:
-    buf = ctypes.create_unicode_buffer(128)
-    ctypes.windll.user32.GetClassNameW(wintypes.HWND(hwnd), buf, 128)
-    return buf.value
-
-
-def _title(hwnd: int) -> str:
-    buf = ctypes.create_unicode_buffer(256)
-    ctypes.windll.user32.GetWindowTextW(wintypes.HWND(hwnd), buf, 256)
-    return buf.value.strip()
+    def _title(hwnd: int) -> str:
+        buf = ctypes.create_unicode_buffer(256)
+        ctypes.windll.user32.GetWindowTextW(wintypes.HWND(hwnd), buf, 256)
+        return buf.value.strip()
 
 
 class Probe:

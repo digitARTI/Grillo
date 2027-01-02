@@ -36,6 +36,7 @@ def wait(fake_reader, reader, monkeypatch):
     i18n.set_language("it")
     l = fake_reader
     d = SimpleNamespace(l=l, focus=dict(NEXT), front=W, busy=False, shown=[], probe=FakeProbe())
+    monkeypatch.setattr("grillo.reader_progress.platform.MAC", False)   # there a button is looked at now and then
     monkeypatch.setattr(reader, "_foreground", lambda: d.front)
     monkeypatch.setattr(l, "_focus_now", lambda: dict(d.focus) if d.focus else None)
     monkeypatch.setattr(l, "_focus_module", lambda e: None)
@@ -232,14 +233,13 @@ def test_a_refused_question_is_asked_again(wait):
     assert len(wait.probe.asked) == 1
 
 
-def test_never_on_mac_nor_secure(fake_reader, reader, monkeypatch):
+def test_everywhere_but_on_the_secure_desktop(fake_reader, reader, monkeypatch):
     import grillo.reader_progress as rp
 
     made = []
     monkeypatch.setattr(rp, "_make_probe", lambda done: made.append(done) or FakeProbe())
     fake_reader.signals = SimpleNamespace()
-    for mac, secure, expected in ((True, False, 0), (False, True, 0), (False, False, 1)):
-        monkeypatch.setattr(rp.platform, "MAC", mac)
+    for secure, expected in ((True, 0), (False, 1)):
         fake_reader.secure = secure
         fake_reader._progress_start()
         assert len(made) == expected
@@ -247,6 +247,21 @@ def test_never_on_mac_nor_secure(fake_reader, reader, monkeypatch):
 
 
 # --- the focus after the wait, and a button that changes by itself ---------------------------------------------
+
+def test_on_the_mac_a_button_is_looked_at_now_and_then(wait, monkeypatch):
+    """macOS does not say that a button has changed its name or has been turned off."""
+    import grillo.reader_progress as rp
+
+    monkeypatch.setattr(rp.platform, "MAC", True)
+    for t in (10.0, 11.0, 12.0, 13.0):
+        wait.l._progress_turn(t)
+    assert [a.focus for a in wait.probe.asked if a.focus] == [True, True]
+    wait.l._last_element = {**NEXT, "tipo": 50004}
+    wait.probe.asked.clear()
+    for t in (20.0, 21.0, 22.0):
+        wait.l._progress_turn(t)
+    assert not any(a.focus for a in wait.probe.asked)
+
 
 STATE, NAME = 0x800A, 0x800C
 WINDOW_ONLY = {"nome": "Setup", "tipo": 50032, "rect": (0, 0, 400, 300), "hwnd": W, "pid": 9, "abilitato": True}
