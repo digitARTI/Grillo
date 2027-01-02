@@ -285,4 +285,3 @@ def menu_extras(el, d: dict) -> None:
         extras.append(_("submenu"))
     if extras:
         d["di_menu"] = extras
-
