@@ -919,9 +919,9 @@ che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che 
 
 Molti programmi Windows di una volta tengono il focus su un controllo che disegnano da sé, un grafico, una griglia o
 un pannello, e scrivono quello che cambia in un campo o in un'etichetta accanto. Windows non lo dice, quindi per
-Grillo non era successo niente.
+Grillo non era successo niente. Alcune app del Mac fanno lo stesso.
 
-**Da solo.** Su Windows, in un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
+**Da solo.** In un programma che non ha un modulo suo, dopo un tasto Grillo legge i campi di
 testo e le etichette brevi della finestra e dice il pezzo che è cambiato: in un programma che scrive «Totale:
 0'23.01 Attuale: 0'02.24 (9%)», dopo una freccia senti «Attuale: 0'03.26, (14%)». Lo fa solo quando il focus da
 solo non dice nulla (una finestra, un riquadro, un controllo disegnato dal programma) e non sei in un campo dove si
@@ -935,8 +935,9 @@ cambia nei programmi senza un supporto proprio» (`reader.watch_fields`, categor
 Maiuscolo + le frecce), o resta sul focus, e premi Grillo + Maiuscolo + P: Grillo dice «Seguo …» e se lo ricorda
 per quel programma. Da lì in poi, dopo ogni tasto, se quell'elemento è cambiato Grillo lo dice, anche dove il focus
 parla; e Grillo + P legge gli elementi che segui. Premi di nuovo Grillo + Maiuscolo + P su di esso per smettere.
-Serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli altri
-programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Nei programmi con un supporto proprio,
+Su Windows serve che l'elemento abbia un identificativo (un AutomationId): i campi classici di Windows ce l'hanno, gli
+altri programmi spesso; senza, Grillo dice «Questo elemento non si può seguire». Sul Mac un elemento senza
+identificativo si ritrova dal suo posto nella finestra: se l'app lo sposta, seguilo di nuovo. Nei programmi con un supporto proprio,
 come Audacity o mp3DirectCut, Grillo sa già cosa dire, e te lo dice. Gli elementi che segui sono in
 `followed.json`, accanto alle impostazioni.
 

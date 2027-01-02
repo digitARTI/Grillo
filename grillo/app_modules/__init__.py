@@ -237,9 +237,11 @@ class Registry:
         if platform.MAC:
             # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
             # keeps its letters silent, which holds on the Mac too; the web page has an engine for each system.
+            from ..mac.watch import MacWatchModule
             from .activity_monitor import ActivityMonitorModule
 
-            return cls([ReaperModule(reader), ActivityMonitorModule(reader), WebModule(reader)], Module(reader), window_name, window_class)
+            return cls([ReaperModule(reader), ActivityMonitorModule(reader), WebModule(reader)], MacWatchModule(reader),
+                       window_name, window_class)
         from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule

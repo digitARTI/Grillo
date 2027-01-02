@@ -350,6 +350,9 @@ browser, with the same keys.
 - **Long operations**: the percentages of a copy or an installation, how it ended and where the focus is, with the
   sentences and the setting of [the reader's guide](reader.md). In a window with too many elements to look through, a
   bar that the program makes anew during the operation can be said to be gone while it goes on.
+- **Programs without their own support** (Grillo + Shift + P, Grillo + P, and what Grillo says by itself after a key):
+  as in [the reader's guide](reader.md#programs-without-their-own-support). By itself Grillo watches the short texts and
+  the fields outside lists, tables, pages and toolbars.
 - **The rotor on the trackpad** (Grillo + Shift + T): the gestures of
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at

@@ -112,8 +112,12 @@ Snapshot = dict[str, Value]
 
 def snapshot(fields: list[Field]) -> Snapshot:
     """The current value of each field; those that cannot be read are left out. A source that has stalled (its
-    program does not answer: `stalled` true after the reading) ends the snapshot: the fields after it are not read."""
+    program does not answer: `stalled` true after the reading) ends the snapshot: the fields after it are not read.
+    begin(), if the first source has it, tells that a round of readings begins."""
     result: Snapshot = {}
+    begin = getattr(fields[0].source, "begin", None) if fields else None
+    if begin:
+        begin()
     for field in fields:
         raw = field.source.read()
         if raw is not None:
