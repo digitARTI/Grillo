@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.24 (2027-01-02)
 
 - The terminal inside Visual Studio Code, on Windows and macOS: a key is said only when its letter has appeared on the
   screen, as in the console. Passwords that are not shown were read aloud, and with them the whole field. On Windows
