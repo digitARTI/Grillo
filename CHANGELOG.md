@@ -56,6 +56,10 @@ What changed in each version, in short. The whole notes, in English and Italian,
 - Windows: in the Command Prompt and in PowerShell a key is said only when its letter appears on the screen. Before, the
   letters of a password that the program hides (`ssh`, a Python program) were read aloud, one by one and as a whole word.
   Where PowerShell shows asterisks you hear «star».
+- Mac: Java programs (Swing) are read right. Fields that can be written in are no longer «read only», nor the chosen item
+  «not selected», nor the rows of a table «unavailable». In a table left and right say the cell with its column. Grillo
+  also says the message of a dialog, the position in lists and tabs, what opens and closes, and the menus inside the
+  window.
 
 ## 0.2.22 (2027-01-01)
 

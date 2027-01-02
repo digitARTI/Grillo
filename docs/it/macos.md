@@ -354,6 +354,17 @@ in un browser, con gli stessi tasti.
   trackpad integrato o un Magic Trackpad. Grillo legge le dita da sé: non serve né si cambia nessuna impostazione del
   trackpad. Mentre è acceso il puntatore sta fermo e non clicca; Esc o Grillo + Maiuscolo + T lo liberano subito, e se
   Grillo cade lo libera macOS. I gesti con tre e quattro dita restano a macOS.
+- **Programmi Java (Swing)** ([grillo/mac/java.py](../../grillo/mac/java.py)): Java parla al Mac da sé, non c'è niente da
+  accendere. Si leggono campi, caselle, pulsanti di opzione, caselle combinate (anche aperte), schede ed elenchi con la
+  posizione, alberi (espanso o compresso), il messaggio dei dialoghi e i menu dentro la finestra.
+  - In una tabella su e giù leggono la riga; destra e sinistra la cella, con il titolo della colonna.
+  - Di un messaggio molto lungo in un dialogo si leggono l'inizio e l'ultima riga, la domanda.
+  - Che cosa Java non dice: se un campo è bloccato (lì Grillo non dice «sola lettura»), la spunta di una voce di menu, la
+    posizione di una voce in un albero. Un pulsante che resta premuto è detto casella di controllo.
+  - Un elenco con migliaia di voci è lento già in Java: tenendo premuta la freccia la voce può restare indietro di
+    qualche secondo.
+  - Provato con Java 25 su macOS 15 con una finestra di prova. Non provati: le versioni di Java più vecchie, IntelliJ e
+    altri programmi grandi, JavaFX e SWT (Eclipse), che disegnano le finestre in un altro modo.
 
 ### Le barre braille sul Mac
 
@@ -385,9 +396,9 @@ Mac**: le prove sono automatiche, con barre finte. Che cosa cambia rispetto a Wi
 - Gli avvisi che un programma manda alla barra di NVDA o JAWS: quei lettori ci sono solo su Windows.
 
 Quello che il lettore fa per singoli programmi di Windows sul Mac non c'è, per scelta: quei programmi, o il modo in cui
-parlano a un lettore di schermo, sono solo di Windows. Sono LibreOffice attraverso IAccessible2 e i programmi Java
-attraverso il loro ponte. Audacity (3.7.9) ha il suo supporto anche qui: che cosa ha fatto un taglio, un incolla o uno
-spostamento, e la posizione con Grillo + P.
+parlano a un lettore di schermo, sono solo di Windows. Vale per LibreOffice, letto attraverso IAccessible2.
+I programmi Java si leggono anche qui, senza ponte: vedi sopra. Audacity (3.7.9) ha il suo supporto anche qui: che cosa
+ha fatto un taglio, un incolla o uno spostamento, e la posizione con Grillo + P.
 
 In Grillo intero i tasti che interrogano il modello dell'assistente sono stati provati su un Mac (macOS 15) con un
 servizio compatibile con OpenAI: il riassunto (Grillo + R) e la risposta a una domanda scritta (Grillo + G) con

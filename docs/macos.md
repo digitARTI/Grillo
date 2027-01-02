@@ -372,6 +372,17 @@ browser, with the same keys.
   [the reader's guide](reader.md#the-rotor-on-the-touchpad), with the built-in trackpad or a Magic Trackpad. Grillo reads the fingers by itself: no trackpad setting is
   needed or changed. While it is on the pointer stays still and does not click; Esc or Grillo + Shift + T free it at
   once, and if Grillo falls macOS frees it by itself. The gestures with three and four fingers stay with macOS.
+- **Java programs (Swing)** ([grillo/mac/java.py](../grillo/mac/java.py)): Java speaks to the Mac by itself, with nothing to
+  turn on. Fields, check boxes, radio buttons, combo boxes (also while they are open), tabs and lists with their
+  position, trees (expanded or collapsed), the message of a dialog and the menus inside the window are read.
+  - In a table up and down read the row; left and right read the cell, with the title of its column.
+  - Of a very long message of a dialog the beginning and the last line, the question, are read.
+  - What Java does not say: whether a field is locked (Grillo does not say «read only» there), the check mark of a menu
+    item, the position of an item in a tree. A button that stays pressed is called a check box.
+  - A list with thousands of items is slow in Java itself: with the arrow held down the voice can stay behind for a few
+    seconds.
+  - Tried with Java 25 on macOS 15 with a test window. Not tried: older versions of Java, IntelliJ and other large programs,
+    JavaFX and SWT (Eclipse), which draw their windows in another way.
 
 ### Braille displays on the Mac
 
@@ -404,7 +415,8 @@ fake ones. What is different from Windows:
 - The notices a program sends to the NVDA or JAWS display: those readers are only on Windows.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are LibreOffice through IAccessible2, and Java programs through their bridge.
+a screen reader, are Windows only. This goes for LibreOffice, read through IAccessible2. Java programs are read here too, without
+a bridge: see above.
 Audacity (3.7.9) has its support here too: what a cut, a paste or a move did, and the position with Grillo + P.
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible

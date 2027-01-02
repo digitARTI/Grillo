@@ -815,7 +815,7 @@ msgstr ""
 msgid "Co&py all"
 msgstr ""
 
-#: grillo/ui/windows.py
+#: grillo/mac/java.py grillo/ui/windows.py
 msgid "Command"
 msgstr ""
 
@@ -848,7 +848,7 @@ msgstr ""
 msgid "Connection test"
 msgstr ""
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Control"
 msgstr ""
 
@@ -2820,6 +2820,10 @@ msgstr ""
 msgid "Operation in progress"
 msgstr ""
 
+#: grillo/mac/java.py
+msgid "Option"
+msgstr ""
+
 #: grillo/commands.py
 msgid "Option plus left and right arrow"
 msgstr ""
@@ -3547,7 +3551,7 @@ msgstr ""
 msgid "Share the screen reader's context with the assistant"
 msgstr ""
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Shift"
 msgstr ""
 
@@ -5292,7 +5296,7 @@ msgstr ""
 msgid "checked"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "checked"
 msgstr ""
@@ -5346,7 +5350,7 @@ msgstr ""
 msgid "colon"
 msgstr ""
 
-#: grillo/web.py
+#: grillo/mac/java.py grillo/web.py
 #, python-brace-format
 msgid "column {number}"
 msgstr ""
@@ -5458,7 +5462,7 @@ msgstr ""
 msgid "empty"
 msgstr ""
 
-#: grillo/reader_text.py
+#: grillo/mac/java.py grillo/reader_text.py
 msgctxt "spreadsheet cell"
 msgid "empty"
 msgstr ""
@@ -5866,7 +5870,7 @@ msgstr ""
 msgid "not checked"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "not checked"
 msgstr ""
@@ -6263,7 +6267,7 @@ msgstr ""
 msgid "study off"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/mac/java.py grillo/menu.py
 #: grillo/reader_text.py
 msgid "submenu"
 msgstr ""

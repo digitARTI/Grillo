@@ -46,7 +46,7 @@ from ..events import (REGION_EVERY, REGION_REPEATED, REGION_SETTLE, RegionReadin
                       _REGION_ELEMENTS, texts_are_relevant)
 from ..i18n import _, pgettext
 from ..progress import Bar
-from . import ax, load_now
+from . import ax, java, load_now
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
@@ -148,7 +148,7 @@ def _card(el, values: list) -> dict:
         # The tick of a menu item, said after its state (reader.states), as for Java's and classic menus: the one
         # key beyond those of events.describe.
         d["di_menu"] = [pgettext("menu item", "checked")]
-    return d
+    return java.put_right(el, role, d)
 
 
 # The parts an AppKit date picker shows (AXDateTimeComponents, the bits of NSDatePickerElementFlags).
@@ -284,6 +284,8 @@ def dialog_texts(w: int, above: float | None = None) -> list[str]:
 def _dialog_texts_here(w: int, above: float | None) -> list[str]:
     window = ax.element(w)
     role, subrole = ax.attrs(window, ["AXRole", "AXSubrole"]) if window is not None else (None, None)
+    if role == "AXWindow" and java.is_dialog(window):
+        return java.dialog_texts(window, above)
     if role != "AXSheet" and subrole not in _DIALOG_SUBROLES:
         return []
     found, stack, seen = [], [(window, 0)], 0
@@ -320,7 +322,9 @@ def _focus_now_here() -> dict | None:
     el = _focused()
     if el is None:
         return None
-    d = describe(el)
+    d = java.focused(el, describe(el))
+    if d is None:
+        return None
     from .web import AxEngine  # (mac/web.py imports this module)
 
     if programs.name(d["pid"]) not in AxEngine.browsers:
@@ -1251,6 +1255,7 @@ class Signals(_Notifications):
     on_field: Callable[[int], None] | None = None
     on_change: Callable[[int, int], None] | None = None
     on_menu_open: Callable[[bool], None] | None = None
+    _java_item = None  # the last item said of a menu that Java draws
     _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
@@ -1283,6 +1288,7 @@ class Signals(_Notifications):
     def _menus_closed(self) -> None:
         """No menu is open any more: said once."""
         self._items_said = frozenset()
+        self._java_item = None
         if self._open_menus:
             self._open_menus.clear()
             if self.on_menu_open:
@@ -1303,6 +1309,16 @@ class Signals(_Notifications):
         return (bool(self._open_menus) and ax.identity(item) in self._items_said
                 and ax.identity(ax.attr(item, "AXParent")) not in self._open_menus)
 
+    def _java_walked(self, item, t: float) -> None:
+        """An item of a menu that Java draws: it says AXMenuItemSelected for each one the arrows reach, and once more
+        when it is carried out."""
+        if self._java_item is not None and ax.same(item, self._java_item):
+            return
+        d = menu_card(item) if ax.attr(item, "AXRole") in _MENU_ROLES else None
+        if d:
+            self._java_item = item
+            self.on_menu(d, t)
+
     def _switched(self) -> None:
         if self.on_window:
             self.on_window(0)
@@ -1320,6 +1336,8 @@ class Signals(_Notifications):
             menu = ax.identity(element)
             if len(self._open_menus) > 1 and menu in self._open_menus:
                 del self._open_menus[menu]  # a submenu: the one it was opened from is still there
+                if self._java_item is not None:
+                    self._java_walked(ax.attr(self._java_item, "AXParent"), t)  # Java does not say that it is back there
             else:  # the last one, or one not recognized any more
                 self._menus_closed()
             return
@@ -1344,6 +1362,16 @@ class Signals(_Notifications):
                 self.on_menu(d, t)
             return
         # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
+        # Java alone says it for the items walked to; with no menu open, there too it is a shortcut.
+        if (name == "AXMenuItemSelected" and self.on_menu and java.drawn(element)
+                and (self._open_menus or ax.attr(element, "AXRole") == "AXMenuBarItem")):
+            self._java_walked(element, t)
+            return
+        if (name == "AXValueChanged" and self.on_menu and self._open_menus and java.drawn(element)
+                and ax.attr(element, "AXRole") == "AXMenuItem"):
+            if java.walked_to(element):
+                self._java_walked(element, t)
+            return
         if self.on_menu and role in _MENU_ROLES:
             if self._stale_item(element):
                 return
@@ -1423,7 +1451,8 @@ def in_page(el) -> bool:
 def _menu_open_here() -> bool:
     application = ax.app(ax.focused_pid())
     focused = ax.attr(application, "AXFocusedUIElement")
-    if ax.attr(focused, "AXRole") in _MENUS | _MENU_ROLES and not in_page(focused):
+    role = ax.attr(focused, "AXRole")
+    if role == java.NO_ELEMENT or (role in _MENUS | _MENU_ROLES and not in_page(focused)):
         return True
     return any(ax.attr(title, "AXSelected") is True
                for title in ax.attr(ax.attr(application, "AXMenuBar"), "AXChildren") or [])
@@ -1437,6 +1466,7 @@ def menu_card(el) -> dict | None:
         return None
     if in_page(el):
         d["di_pagina"] = True
+    java.menu_extras(el, d)
     extras = list(d.get("di_menu", []))
     if any(ax.attr(c, "AXRole") == "AXMenu" for c in ax.attr(el, "AXChildren") or []):
         extras.append(_("submenu"))

@@ -844,7 +844,7 @@ msgstr "Chiudo Grillo, se è aperto…"
 msgid "Co&py all"
 msgstr "&Copia tutto"
 
-#: grillo/ui/windows.py
+#: grillo/mac/java.py grillo/ui/windows.py
 msgid "Command"
 msgstr "Comando"
 
@@ -877,7 +877,7 @@ msgstr "Confermato"
 msgid "Connection test"
 msgstr "Prova del collegamento"
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Control"
 msgstr "Control"
 
@@ -3001,6 +3001,10 @@ msgstr "Operazione terminata"
 msgid "Operation in progress"
 msgstr "Operazione in corso"
 
+#: grillo/mac/java.py
+msgid "Option"
+msgstr "Opzione"
+
 #: grillo/commands.py
 msgid "Option plus left and right arrow"
 msgstr "Opzione più freccia sinistra e destra"
@@ -3750,7 +3754,7 @@ msgstr "Tolgo tutte le tue scelte e torno ai valori predefiniti? Le chiavi resta
 msgid "Share the screen reader's context with the assistant"
 msgstr "Dai all'assistente quello che sa il lettore"
 
-#: grillo/commands.py
+#: grillo/commands.py grillo/mac/java.py
 msgid "Shift"
 msgstr "Maiuscolo"
 
@@ -5615,7 +5619,7 @@ msgstr "segno di spunta"
 msgid "checked"
 msgstr "selezionata"
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "checked"
 msgstr "spuntato"
@@ -5669,7 +5673,7 @@ msgstr "compresso"
 msgid "colon"
 msgstr "due punti"
 
-#: grillo/web.py
+#: grillo/mac/java.py grillo/web.py
 #, python-brace-format
 msgid "column {number}"
 msgstr "colonna {number}"
@@ -5781,7 +5785,7 @@ msgstr "lineetta"
 msgid "empty"
 msgstr "vuoto"
 
-#: grillo/reader_text.py
+#: grillo/mac/java.py grillo/reader_text.py
 msgctxt "spreadsheet cell"
 msgid "empty"
 msgstr "vuota"
@@ -6191,7 +6195,7 @@ msgstr "nessuno"
 msgid "not checked"
 msgstr "non selezionata"
 
-#: grillo/braille_presentation.py grillo/reader_text.py
+#: grillo/braille_presentation.py grillo/mac/java.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "not checked"
 msgstr "non spuntato"
@@ -6588,7 +6592,7 @@ msgstr "studio"
 msgid "study off"
 msgstr "studio spento"
 
-#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/mac/java.py grillo/menu.py
 #: grillo/reader_text.py
 msgid "submenu"
 msgstr "sottomenu"
