@@ -475,6 +475,20 @@ def test_the_daily_notice_offers_the_key(site, tmp_path):
                     "download it."]
 
 
+@posix
+def test_the_daily_notice_is_not_said_while_the_script_installs(site, tmp_path):
+    site.publish()
+    u, said, opened, process = make(site, tmp_path)
+    for _ in range(3):
+        u.request()
+    u.check_and_announce()
+    assert said[-1] == FINAL
+    process.end(1)   # it failed, with this Grillo still on: the next look may offer it again
+    assert wait_for(lambda: said[-1] == FAILED)
+    u.check_and_announce()
+    assert "is available" in said[-1]
+
+
 def test_without_a_way_to_install_it_names_the_releases_page(site, tmp_path):
     site.publish()
     u, said, *_ = make(site, tmp_path, open_installer=None)

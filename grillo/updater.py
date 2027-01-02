@@ -209,6 +209,8 @@ class Updater:
         mode = self.mode()
         if mode == "off":
             return
+        if self._opened is not None and self._opened.poll() is None and self._mac_marker.exists():
+            return  # a Mac's install is under way: the version to offer is the one it is installing
         r = self._check()
         key = r if isinstance(r, str) else r.version if r else None
         if not key:
