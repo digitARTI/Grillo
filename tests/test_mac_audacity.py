@@ -248,3 +248,87 @@ def test_command_reaches_only_audacity_as_control(monkeypatch, down, audacity, o
             with pytest.raises(StopIteration):
                 r._key(*jobs[0][1:])
     assert given == [audacity, others]
+
+
+# --- a command while Audacity is busy: what the reader says ---------------------------------------------
+
+@pytest.fixture
+def busy(mac, monkeypatch, language):
+    """command(vk, seconds, after, shift): the key pressed with Command, Audacity that answers nothing for those
+    seconds and then shows the window `after`; gives what the reader has said, and its last values."""
+    import queue
+    import time
+
+    from grillo import reader
+    from grillo.consequences import snapshot
+    from grillo.mac import audacity, ax
+
+    monkeypatch.setattr(audacity, "_now", time.perf_counter)
+    free_at, quick = [0.0], ax.answer
+
+    def answer(el, name):
+        wait = free_at[0] - time.perf_counter()
+        if wait > 0:
+            time.sleep(min(wait, 1.5))
+            if wait > 1.5:
+                raise ax.Hung
+        return quick(el, name)
+
+    monkeypatch.setattr(ax, "answer", answer)
+    r, said = reader.Reader.__new__(reader.Reader), []
+    r.voice = types.SimpleNamespace(say=lambda text, **how: said.append(text))
+    r.braille = types.SimpleNamespace(message=lambda *what: None)
+    r._q, r.module = queue.SimpleQueue(), module()
+    r._consequence_gen, r._settler, r._settle_read, r._settle_next, r._spoken = 0, None, None, None, []
+    mac.window = window("Inizia 00 h 00 m 05.000 s", "Fine 00 h 00 m 05.000 s")
+    r._fields = r.module.fields(1)
+    r._stable = snapshot(r._fields)
+
+    def command(vk, seconds, after=None, shift=False):
+        t = time.perf_counter()
+        free_at[0] = t + seconds
+        for el, new in zip(mac.window.values["AXChildren"], (after or mac.window).values["AXChildren"]):
+            el.values.update(AXTitle=new.values["AXTitle"])
+        r._after_key(vk, True, shift, False, t)
+        r._consequence(*r._q.get_nowait()[1:])
+        while r._settle_next:
+            time.sleep(max(0.0, r._settle_next[0] - time.perf_counter()))
+            r._consequence(*r._settle_next[1:])
+        return list(said), {k: v.seconds for k, v in r._stable.items()}
+
+    return command
+
+
+AT_ONE = ("Inizia 00 h 00 m 01.000 s", "Fine 00 h 00 m 01.000 s")
+
+
+@pytest.mark.parametrize("vk, shift, name", [(ord("Z"), False, "undo"), (ord("Z"), True, "redo"), (ord("I"), False, "split")])
+@pytest.mark.parametrize("seconds", [0.0, 0.2, 0.9])
+def test_a_command_is_never_confirmed_with_the_values_of_before(busy, vk, shift, name, seconds):
+    """Seen in review: Audacity busy for 0.9 seconds after Command+Z, «Undone. Cursor at 0:05.0» and the cursor was at
+    0:01. A reading without an answer kept the old values, taken for values that had not changed."""
+    from grillo.app_modules.audacity import AudacityModule
+    from grillo.consequences import Value
+
+    said, values = busy(vk, seconds, window(*AT_ONE), shift)
+    one = {k: Value("", 1.0) for k in ("start", "end")}
+    assert said == [AudacityModule(None).consequence(name, one, one)]
+    assert values == {"start": 1.0, "end": 1.0}
+
+
+def test_a_command_that_moves_nothing_is_confirmed_when_audacity_answers(busy):
+    said, _values = busy(ord("I"), 0.9)
+    assert len(said) == 1 and ("0:05" in said[0])
+
+
+def test_if_audacity_never_answers_nothing_is_said(busy):
+    import time
+
+    started = time.perf_counter()
+    said, _values = busy(ord("Z"), 60.0)
+    assert said == [] and time.perf_counter() - started < 5
+
+
+def test_with_the_toolbar_closed_the_old_position_is_not_said(busy):
+    said, _values = busy(ord("Z"), 0.0, window("Pausa", "Ferma"))
+    assert said == []

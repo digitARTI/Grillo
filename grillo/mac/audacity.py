@@ -21,7 +21,7 @@ LABELS = {"start": ("Start", "Inizia", "Inizio"), "end": ("End", "Fine")}
 READ_WAIT = 0.3      # seconds the reader waits for an answer: after SETTLE_MAX (consequences.py) nothing is said anyway
 SEARCH_TIME = 1.5    # seconds a search goes on, on the thread of the questions, when the reader no longer waits for it
 RETRY, LONGEST = 1.0, 10.0  # seconds between two searches: three times as many after each that leaves a field out
-HUNG_FOR = 2.0       # seconds without questions after two with no answer, one after the other
+HUNG_FOR = 1.0       # seconds without questions after two with no answer, one after the other
 _now = time.perf_counter
 _asker = events._PooledAsker("grillo-audacity")  # its own: a slow field does not hold the questions about the focus
 
@@ -90,7 +90,9 @@ class Toolbar:
     def _search(self) -> bool:
         """Looks for the fields, if it is time. False if the program has not answered: the search goes on alone, and
         what it finds is there for the next reading."""
-        if self._searching or _now() < self._search_at:
+        if self._searching:
+            return False
+        if _now() < self._search_at:
             return True
         self._searching = True
         return bool(self._heard(_ask(self._look)))

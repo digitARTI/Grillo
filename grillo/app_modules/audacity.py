@@ -115,6 +115,9 @@ class AudacityModule(Module):
     def confirms(self, kind: str) -> bool:
         return kind in _CONFIRMED
 
+    def only_what_is_read(self) -> bool:
+        return platform.MAC
+
     def consequence(self, kind: str, before: Snapshot, after: Snapshot) -> str | None:
         # A field the reader has just said is missing from after: what is left is used, else the generic phrase.
         time = _said(after, "start")   # the cursor is the start of the selection

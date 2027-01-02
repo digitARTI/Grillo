@@ -68,6 +68,7 @@ _CONTAINERS = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50
 # seconds: a command the module confirms (split, undo...) that moved no watched field is said after this, and
 # after any other key the fields stop being read (in Audacity the fields that do change have changed within 50 ms)
 CONFIRM_AFTER = 0.15
+ANSWER_MAX = 3.0  # seconds after the key in which a program that does not answer is asked again (only_what_is_read)
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
@@ -1173,8 +1174,22 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             return  # another key came after, or the fields changed
         self._settle_next = None
         now = time.perf_counter()
+        read_now = snapshot(self._fields)
+        if self.module.only_what_is_read():
+            if any(getattr(f.source, "stalled", False) for f in self._fields):
+                # No answer: the values of before are not a confirmation. Asked again, longer than for the others.
+                if now - t <= ANSWER_MAX:
+                    self._settler.again(self._stable, now)
+                    self._settle_next = (now + SETTLE_STEP, generation, kind, t)
+                else:
+                    self._settler = self._settle_read = None
+                return
+            gone = self._stable.keys() - read_now.keys()
+            if gone:
+                self._stable = {k: v for k, v in self._stable.items() if k not in gone}
+                self._settler.again(self._stable, now)
         # A field that cannot be read this time keeps its last value: a missed reading is not a change.
-        after = {**self._stable, **snapshot(self._fields)}
+        after = {**self._stable, **read_now}
         self._settle_read = after
         # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
         # before it has even seen the key, so stopping there would leave a stale "before" for the next command).

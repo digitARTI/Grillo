@@ -154,6 +154,10 @@ class Settler:
         self._started = started
         self._last: Snapshot | None = None
 
+    def again(self, before: Snapshot, started: float) -> None:
+        """Waits from here on: the program had not answered, or a field is no longer there."""
+        self._before, self._started = before, started
+
     def step(self, now: Snapshot, t: float, moving: Collection[str] = ()) -> Snapshot | None | Literal[False]:
         """The settled snapshot; None to keep reading; False to give up (past SETTLE_MAX). moving: the fields that
         change by themselves (the position during playback), which are not waited for."""

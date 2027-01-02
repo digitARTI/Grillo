@@ -148,6 +148,11 @@ class Module:
         consequence is then called with before and after equal. False: no change, nothing said."""
         return False
 
+    def only_what_is_read(self) -> bool:
+        """True if a command is said only with values read after it: while the program does not answer the reader asks
+        again, and a field that is no longer there is forgotten. False: a field not read keeps its last value."""
+        return False
+
     def moving(self, snap: "Snapshot") -> frozenset[str]:
         """The fields that in this reading change by themselves (the position during playback): after a key the
         reader does not wait for them to settle, or it would say nothing until playback stops."""
