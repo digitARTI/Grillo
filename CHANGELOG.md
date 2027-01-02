@@ -3,6 +3,11 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Mac: in Terminal Grillo reads by itself what the commands write, as in the console of Windows: over 50 lines only the
+  last 20, and any key stops it. Programs that take the whole window (less, nano, vim, top) are not read by themselves.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

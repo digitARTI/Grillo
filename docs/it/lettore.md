@@ -795,6 +795,10 @@ parole e righe.
   ancora dette si buttano. Se il comando continua a scrivere, le righe nuove si leggono di nuovo.
 - **Freccia su e giù** richiamano i comandi di prima: si sente il comando una volta. **Tab** completa un
   nome: in Windows Terminal si sente il completamento.
+- **Sul Mac** è lo stesso nel Terminale, senza il prompt nuovo alla fine. Di un risultato oltre i 20.000 caratteri si
+  sentono «altre righe sopra» e le ultime 20 righe. I programmi che prendono tutta la finestra (less, nano, vim, top)
+  non si leggono da soli: lì le frecce leggono la riga del cursore. Le altre app di terminale, come iTerm2, non sono
+  seguite.
 
 ## LibreOffice
 

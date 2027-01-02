@@ -84,6 +84,8 @@ browser, with the same keys.
 
 ### Other commands of the Mac reader
 
+- **Terminal**: Grillo reads by itself what the commands write, as in the
+  [console of Windows](reader.md#command-prompt-and-terminal).
 - **The status bar** (Grillo + End): Mac apps have no status bar of their own, so Grillo reads the texts at the bottom
   of the window, from left to right, as Finder shows them with View › Show Status Bar. Without any, «No status bar».
 - **Giving a name to an element** (Grillo + E, Grillo + Shift + E) works also when its app gives it no identifier:
