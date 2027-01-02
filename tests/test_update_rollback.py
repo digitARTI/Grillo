@@ -399,3 +399,92 @@ def test_an_update_is_kept_when_the_reader_is_turned_off_in_the_first_two_minute
     assert not s.restarted and not s.said
     assert not aggiorna.on_trial(root) and aggiorna.all_avvio(root) is None and installed(root) == NEW
 
+
+
+@pytest.mark.parametrize("falls", [1, supervisor.RESTARTS])
+@pytest.mark.parametrize("seen", [True, False], ids=["restarted", "not seen yet"])
+def test_a_reader_that_was_ready_and_then_fell_counts_even_if_it_is_turned_off(make, falls, seen):
+    s = make()
+    s.start("nucleo")
+    for n in range(falls):
+        s.children["nucleo"].process.code = 3
+        if seen or n < falls - 1:
+            s._look()
+    assert s.core_ready.is_set() and not s.children["nucleo"].give_up
+    s.stop("nucleo")
+    assert not s._healthy()
+
+
+def test_a_reader_restarted_on_purpose_and_then_turned_off_is_not_a_broken_update(make):
+    s = make()
+    s.start("nucleo")
+    s.restart("nucleo")
+    s.stop("nucleo")
+    assert s._healthy()
+
+
+# --- after a start that could not go back ----------------------------------------------------------------------
+
+def test_if_it_could_not_go_back_the_daily_check_goes_on(root, monkeypatch):
+    aggiorna.mark_failed(root)
+    said, restarted, checks = [], [], []
+    u = make_updater(root, monkeypatch, said, restarted)
+    for name in ("SUCCESS_AFTER", "FIRST_CHECK", "EVERY"):
+        monkeypatch.setattr(updater, name, 0.0)
+    u.healthy = lambda: False
+
+    def check():
+        checks.append(1)
+        if len(checks) == 3:
+            u.stopped.set()
+    u.check_and_announce = check
+    u.loop()
+    assert said == [NOT_BACK] and not restarted and len(checks) == 3
+
+
+def test_a_grillo_that_restarts_to_go_back_checks_nothing(root, monkeypatch):
+    said, restarted, checks = [], [], []
+    u = make_updater(root, monkeypatch, said, restarted)
+    for name in ("SUCCESS_AFTER", "FIRST_CHECK", "EVERY"):
+        monkeypatch.setattr(updater, name, 0.0)
+    u.healthy, u.relaunch = lambda: False, u.stopped.set  # as Supervisor.relaunch
+    u.check_and_announce = lambda: checks.append(1)
+    u.loop()
+    assert said == [GOING_BACK] and not checks
+
+
+@pytest.mark.parametrize("before", [True, False], ids=["marked before the start", "cannot be marked"])
+def test_that_it_could_not_go_back_is_said_once(root, monkeypatch, before):
+    """The reader and the interface that give up, and then the end of the two minutes."""
+    if before:
+        aggiorna.mark_failed(root)
+    else:
+        fill(monkeypatch, root)
+    said, restarted = [], []
+    u = make_updater(root, monkeypatch, said, restarted)
+    threads = [threading.Thread(target=u.fail) for _n in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    u.fail()
+    assert said == [NOT_BACK] and not restarted
+
+
+def test_what_was_said_at_the_start_is_not_said_again(make, monkeypatch, root):
+    aggiorna.mark_failed(root)
+    s = make(notice=NOT_BACK)
+    threading.Timer(0.7, s.exit.set).start()
+    run(s, monkeypatch)
+    s.updater.fail()
+    assert s.said == [NOT_BACK]
+
+
+def test_who_asks_from_the_menu_is_always_answered(root, monkeypatch):
+    aggiorna.mark_succeeded(root)
+    fill(monkeypatch, root)
+    said, restarted = [], []
+    u = make_updater(root, monkeypatch, said, restarted)
+    u.back()
+    u.back()
+    assert said == [NOT_BACK, NOT_BACK] and not restarted

@@ -130,7 +130,7 @@ or the supervisor gives up restarting a process, or the starts in a row do not r
 `avvio.py` puts `grillo.vecchia\` back, marks the version as discarded and at the restart says «The update did not
 start: I put the previous version back.» The Grillo menu also has «Update Grillo» and «Go back to the previous
 version» (this too at the next restart, with Grillo stopped). A reader turned off in the settings is not a process that
-gave up. With a full disk the file is written in the place of the old contents, or after deleting the download already
+gave up, unless it had fallen before. With a full disk the file is written in the place of the old contents, or after deleting the download already
 unpacked and the `.pyc` files, and so are the folders renamed; if that is not enough, Grillo says so and does not restart.
 
 **Setting.** `updates.mode`: `ask` (the default: gives notice and waits for the key), `notify` (only the notice) or

@@ -54,6 +54,8 @@ class Updater:
         self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
         # Read now, not in fail(): there the mark may be the one this same Grillo has just written.
         self.failed_before_start = aggiorna.marked_failed(root)
+        self.not_back_said = False      # that it could not go back: once, except to who asks from the menu
+        self._not_back_lock = threading.Lock()
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
@@ -102,13 +104,20 @@ class Updater:
                 return
             if self.failed_before_start:  # this start should have gone back and did not: another would be the same
                 log.error("The update does not work and the previous version did not come back: no restart")
-                self._say_not_back()
+                self._say_not_back_once()
                 return
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
         except Exception:
             log.exception("Going back to the previous version failed")
-            self._say_not_back()
+            self._say_not_back_once()
+
+    def _say_not_back_once(self) -> None:
+        with self._not_back_lock:  # the reader and the interface may give up together, each on its thread
+            if self.not_back_said:
+                return
+            self.not_back_said = True
+        self._say_not_back()
 
     def _say_not_back(self) -> None:
         self.say(_("I could not go back to the previous version. If the disk is full, free some space and restart Grillo."))
@@ -174,8 +183,7 @@ class Updater:
             if self.healthy():
                 aggiorna.mark_succeeded(self.root)
             else:
-                self.fail()
-                return
+                self.fail()  # if it restarts, Grillo is closing; if it cannot go back, a newer version may be the way out
         if self.stopped.wait(max(0.0, FIRST_CHECK - SUCCESS_AFTER)):
             return
         while True:

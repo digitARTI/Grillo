@@ -70,7 +70,7 @@ def reset_touchpad() -> None:
 class Child:
     guardian_pid = 0   # class-level: the Mac code reads them, and a Child may be built without __init__
     handed_over = False
-    turned_off = False   # give_up because the person turned it off while it ran (stop()), not because it kept falling
+    turned_off = False   # give_up because the person turned it off (stop()), and it had not fallen before
 
     def __init__(self, who: str):
         self.who = who
@@ -141,9 +141,9 @@ class Supervisor:
             return False
         if "nucleo" not in self.processes or self.core_ready.is_set():
             return True
-        # Never ready: a broken update, unless it was turned off while it was starting, without having fallen.
+        # Never ready: a broken update, unless it was turned off while it was starting.
         f = self.children.get("nucleo")
-        return f is not None and f.turned_off and len(f.starts) <= 1
+        return f is not None and f.turned_off
 
     def _gave_up(self) -> bool:
         """A process that an update must not break kept falling. Not the assistant: it may fall for its own reasons
@@ -605,7 +605,9 @@ class Supervisor:
             f = self.children.get(who)
             if f is None or f.process is None:
                 return
-            f.give_up, f.turned_off, f.restart_pending = True, True, False
+            # One that had fallen, also if the check round has not seen it yet, counts as one that gave up (_healthy).
+            fell = len(f.starts) > 1 or (f.process.poll() is not None and not f.restart_pending)
+            f.give_up, f.turned_off, f.restart_pending = True, not fell, False
             self._stop(f)
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
@@ -917,6 +919,8 @@ class Supervisor:
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
             if self._notice and self._notice_holds():
                 self._say(self._notice)
+                if self.updater.failed_before_start and self.core_ready.is_set():
+                    self.updater.not_back_said = True   # it was this notice, and the reader was there to say it
             while not self.exit.wait(0.5):
                 with self._lock:
                     self._look()

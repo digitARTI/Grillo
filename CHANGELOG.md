@@ -9,7 +9,7 @@ What changed in each version, in short. The whole notes, in English and Italian,
   back to the previous version, or says that it could not.
 - Updates: Grillo no longer says «Grillo is updated» while it is going back to the previous version.
 - Updates: the reader turned off in the settings within two minutes of an update no longer undoes it, and no longer
-  discards that version for ever. A reader that keeps falling still does.
+  discards that version for ever. A reader that had fallen still does.
 
 ## 0.2.22 (2027-01-01)
 
