@@ -6,7 +6,8 @@ What changed in each version, in short. The whole notes, in English and Italian,
 ## Not released yet
 
 - Mac: in Terminal Grillo reads by itself what the commands write, as in the console of Windows: over 50 lines only the
-  last 20, and any key stops it. Programs that take the whole window (less, nano, vim, top) are not read by themselves.
+  last 20, a question that waits on its line too, and any key stops it. Programs that take the whole window (less, nano,
+  vim, top) are not read by themselves.
 
 ## 0.2.22 (2027-01-01)
 

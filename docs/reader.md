@@ -745,8 +745,10 @@ repeated as output; with the arrow keys you read characters, words and lines.
   If the command keeps writing, the new lines are read again.
 - **Up and down arrow** recall the earlier commands: you hear the command once. **Tab** completes a name: in
   Windows Terminal you hear the completion.
-- **On the Mac** it is the same in Terminal, without the new prompt at the end. Of an output over 20,000 characters you
-  hear «more lines above» and the last 20 lines. The programs that take the whole window (less, nano, vim, top) are not
+- **On the Mac** it is the same in Terminal. The prompt of the shell is said when it changes, not after each command. A
+  question that waits on its line («Password:», «yes/no?») is said as soon as the command is still; a percentage that
+  goes up on its line is not repeated. Of an output over 20,000 characters you hear «more lines above» and the last 20
+  lines. The programs that take the whole window (less, nano, vim, top) are not
   read by themselves: there the arrows read the line of the cursor. Other terminal apps, such as iTerm2, are not
   followed.
 

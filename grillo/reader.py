@@ -1067,6 +1067,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
+        self.module.typed(vk, ch)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:

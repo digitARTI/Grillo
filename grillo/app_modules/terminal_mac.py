@@ -7,11 +7,13 @@ import logging
 import time
 
 from . import Module
+from ..mac.terminal import Typed
 from .console import CALM, LAST_ONES, MAX_WAIT, TURN, ConsoleModule, overflow
 
 log = logging.getLogger("grillo.console")
 
 _TEXT_AREA = "AXTextArea"
+OPEN_CALM = 0.4  # seconds without changes after which a line without its line break is said: a question
 NO_ANSWER = 2.0  # seconds without asking the Terminal anything, after it did not answer
 
 
@@ -26,6 +28,8 @@ class MacTerminalModule(ConsoleModule):
         self._output = None                # mac/terminal.Output of the text area followed
         self._seen = (-1, -1)              # (length, cursor) at the last turn
         self._ask_from = 0.0
+        self._typed = Typed()
+        self._read_at = self._changed_at = 0.0   # the last reading, the last change
 
     def _terminal(self, d: dict) -> bool:
         return False  # the class of Windows Terminal
@@ -38,6 +42,9 @@ class MacTerminalModule(ConsoleModule):
         else:
             self._requests.put(("lascia",))
         return Module.on_focus(self, d, window)
+
+    def typed(self, vk: int, character: str) -> None:
+        self._typed.press(vk, character, time.perf_counter())
 
     # --- the thread ---------------------------------------------------------------------------
 
@@ -122,12 +129,18 @@ class MacTerminalModule(ConsoleModule):
                 return
             if place != self._seen:
                 self._seen = place
+                self._changed_at = now
                 self.changed(now)
             first, last = self._change
-            if not last or (now - last < CALM and now - first < MAX_WAIT):
+            if not last:
+                if self._output.waiting and now - self._changed_at >= OPEN_CALM:
+                    self.collector.add(self._output.open_line(), now - CALM)
                 return
-            self._change = (0.0, 0.0)
-            lines = self._output.new_lines(*place)
+            if now - last < CALM and now - first < MAX_WAIT:
+                return
+            self._typed.look(now, self._read_at)
+            lines = self._output.new_lines(*place, self._typed)
+            self._change, self._read_at = (0.0, 0.0), now   # after: a reading that fails is done again
         except Exception as e:  # closed meanwhile, or hung
             log.debug("Terminal not read: %s", type(e).__name__)
             self._ask_from = now + NO_ANSWER

@@ -64,7 +64,7 @@ def test_an_output_that_comes_a_little_at_a_time():
     assert t.write("lento\n") == []          # it waits
     assert t.write("uno\n") == ["uno"]
     assert t.write("due\ntr") == ["due"]     # half a line
-    assert t.write("e\nprova % ") == []      # its start was there: never said twice, nor in pieces
+    assert t.write("e\nprova % ") == ["tre"]  # whole, and once
     assert t.write("ls\na\nprova % ") == ["a"]
 
 
@@ -236,6 +236,7 @@ def module(monkeypatch):
     m._output, m._element, m._hwnd = t.out, object(), 1
     monkeypatch.setattr(m, "_place", lambda element: (t.length, t.length))
     now = [10.0]
+    monkeypatch.setattr(terminal_mac.time, "perf_counter", lambda: now[0])
 
     def turn(text=None, seconds=0.5):
         t.text = t.text if text is None else text
@@ -248,7 +249,14 @@ def module(monkeypatch):
             said += lines if gen == m.generation else []
         return said
 
-    m.turn_to, m.t = turn, t
+    def press(keys):
+        for c in keys:   # as the reader does: \n Return, \b Backspace, \x16 Command+V
+            vk = {"\n": 0x0D, "\b": 0x08, "\x16": 0x56}.get(c) or ord(c.upper())
+            m.key(vk)
+            if hasattr(m, "typed"):
+                m.typed(vk, "" if c in "\n\b\x16" else c)
+
+    m.turn_to, m.t, m.press = turn, t, press
     return m
 
 
@@ -281,6 +289,164 @@ def test_nothing_of_the_terminal_goes_in_the_logs(module, monkeypatch, caplog):
     monkeypatch.setattr(module.t.out, "new_lines", lambda *a: (_ for _ in ()).throw(ValueError("segreto")))
     module.turn_to(module.t.text + "echo segreto\nsegreto\nprova % ")
     assert caplog.text and "segreto" not in caplog.text
+
+
+@pytest.fixture
+def run(module):
+    """run(command): typed with its Return, on a shell that has echoed it."""
+    module.turn_to()
+
+    def run(command):
+        module.press(command + "\n")
+        return module.turn_to(module.t.text + command + "\n")
+
+    return run
+
+
+@pytest.mark.parametrize("question", ["Are you sure you want to continue connecting (yes/no)? ", "Password:",
+                                      "remove regular file 'a'? "])
+def test_a_question_without_a_line_break_is_said_once(module, run, question):
+    assert run("ssh casa") == []
+    assert module.turn_to(module.t.text + question, 1.0) == [question.rstrip()]
+    assert module.turn_to(seconds=3) == []
+    module.press("y")
+    assert module.turn_to(module.t.text + "y", 1.0) == []
+    module.press("\n")
+    assert module.turn_to(module.t.text + "\nPermission denied\n" + question, 1.0) == [
+        "Permission denied", question.rstrip()]
+
+
+def test_an_answer_typed_before_the_question_was_said_is_not_said(module, run):
+    run("rm -i a")
+    module.press("segreta")
+    assert module.turn_to(module.t.text + "Nome: segreta", 1.0) == ["Nome:"]
+
+
+def test_a_progress_line_rewritten_does_not_lose_what_follows(module, run):
+    run("npm install")
+    start, said = module.t.text, []
+    for i in range(1, 6):
+        said += module.turn_to(start + f"Fetching {i}/5", 1.0)
+    assert said == ["Fetching 1/5"]   # not at each step
+    assert module.turn_to(start + "added 50 packages\nprova % ") == ["added 50 packages"]
+
+
+def test_a_line_rewritten_with_another_is_said(module, run):
+    run("watch")
+    start = module.t.text
+    assert module.turn_to(start + "Building...", 1.0) == ["Building..."]
+    assert module.turn_to(start + "Ready", 1.0) == ["Ready"]
+    assert module.turn_to(start + "Ready\n", 1.0) == []
+
+
+def test_more_lines_rewritten_together(module, run):
+    run("docker pull")
+    start = module.t.text + "latest: Pulling\n"
+    assert module.turn_to(start + "aa: Downloading 1MB\nbb: Waiting\n") == [
+        "latest: Pulling", "aa: Downloading 1MB", "bb: Waiting"]
+    assert module.turn_to(start + "aa: Downloading 7MB\nbb: Waiting\n") == []
+    assert module.turn_to(start + "aa: Pull complete\nbb: Waiting\n") == ["aa: Pull complete"]
+    assert module.turn_to(start + "aa: Pull complete\nbb: Pull complete\nfatto\nprova % ") == ["bb: Pull complete", "fatto"]
+
+
+def test_less_on_the_main_screen(module, run):
+    run("less -X a")
+    start = module.t.text
+    assert module.turn_to(start + "riga 1\nriga 2\n:", 1.0) == ["riga 1", "riga 2"]
+    module.press(" ")
+    assert module.turn_to(start + "riga 1\nriga 2\nriga 3\nriga 4\n:", 1.0) == ["riga 3", "riga 4"]
+
+
+def test_a_line_that_comes_in_two_pieces(module, run):
+    run("installa")
+    assert module.turn_to(module.t.text + "Installing... ", 1.0) == ["Installing..."]
+    assert module.turn_to(module.t.text + "FAILED\n", 1.0) == ["FAILED"]
+    assert module.turn_to(module.t.text + "mezza par", 0.25) == []
+    assert module.turn_to(module.t.text + "ola\n", 1.0) == ["mezza parola"]
+    assert module.turn_to(module.t.text + "mezza par", 1.0) == ["mezza par"]
+    assert module.turn_to(module.t.text + "ola\n", 1.0) == ["mezza parola"]
+    assert module.turn_to(module.t.text + "42", 1.0) == []   # a number may be going up
+    assert module.turn_to(module.t.text + "\n", 1.0) == ["42"]
+
+
+def test_what_is_typed_on_more_lines_is_not_output(module, run):
+    run("crea-utente")
+    module.press("mario\nsegreta\n")
+    assert module.turn_to(module.t.text + "Nome: mario\nParola: segreta\nCreato\n") == ["Nome:", "Parola:", "Creato"]
+    module.press("uno\ndux\be\n")
+    assert module.turn_to(module.t.text + "uno\ndue\n", 1.0) == []
+
+
+def test_what_is_pasted_on_more_lines_is_not_output(module):
+    module.turn_to()
+    module.press("\x16")
+    assert module.turn_to(module.t.text + "export PAROLA=segreta\necho b", 1.0) == []   # zsh waits for Return
+    module.press("\n")
+    assert module.turn_to(module.t.text + "\nb\nprova % ", 1.0) == ["b"]
+    module.press("\x16")   # a shell that runs each line at once
+    assert module.turn_to(module.t.text + "echo c\nc\nprova % PAROLA=segreta\nprova % ", 1.0) == ["c"]
+
+
+@pytest.mark.parametrize("before", [BEFORE + MANY, BEFORE + "riga di prima\n" * 3000])
+def test_a_program_that_empties_the_history(module, before):
+    module.t.text = before + "prova % "
+    module._output.start(module.t.length)
+    module.turn_to()
+    module.press("dev\n")
+    module.turn_to(module.t.text + "dev\n")
+    assert module.turn_to("VITE pronto\nin ascolto\n") == ["VITE pronto", "in ascolto"]
+    assert module.turn_to("VITE pronto\nin ascolto\nricaricata\n") == ["ricaricata"]
+    assert module.turn_to("errore\nin ascolto\n") == ["errore"]
+
+
+def test_a_history_cut_at_its_start_by_a_long_output(module):
+    module.t.text = BEFORE + "riga di prima\n" * 3000 + "prova % "
+    module._output.start(module.t.length)
+    module.turn_to()
+    text = module.t.text + "seq\n" + "".join(f"numero {i}\n" for i in range(4000))
+    said = module.turn_to(text[30000:])
+    assert said == [console.overflow(), *[f"numero {i}" for i in range(3980, 4000)]]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_whatever_the_pieces_nothing_is_lost_nor_said_twice(seed):
+    """An output cut in pieces anywhere, read at any moment: each line once."""
+    import random
+
+    chance = random.Random(seed)
+    lines = [f"parola{chance.choice('abc')} {i} fine" for i in range(60)]
+    text, t, said = "\n".join(lines) + "\n", Terminal(), []
+    t.write("fai\n")
+    while text:
+        n = chance.choice([1, 3, 15, 40, 200])
+        said += t.write(text[:n])
+        text = text[n:]
+    assert said == lines
+    assert t.write("prova % ") == []
+
+
+def test_a_reading_that_fails_is_done_again(module, monkeypatch):
+    module.turn_to()
+    read, failures = module.t.out._read, [1]
+
+    def once(start, length):
+        if failures:
+            failures.pop()
+            raise LookupError
+        return read(start, length)
+
+    monkeypatch.setattr(module.t.out, "_read", once)
+    assert module.turn_to(module.t.text + "ls\na\nprova % ") == []
+    assert module.turn_to(seconds=terminal_mac.NO_ANSWER + 0.5) == ["a"]
+
+
+def test_a_new_prompt_is_said_once_and_then_known(module, run):
+    run("cd altrove")
+    assert module.turn_to(module.t.text + "altrove % ", 1.0) == ["altrove %"]
+    module.press("l")
+    module.turn_to(module.t.text + "l")
+    module.press("s\n")
+    assert module.turn_to(module.t.text + "s\na\naltrove % ", 1.0) == ["a"]
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
