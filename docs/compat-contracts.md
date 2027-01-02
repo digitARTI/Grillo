@@ -180,6 +180,7 @@ files with the old names.
 | 6.13 | `GRILLO_CLIENT_NVDA`, `GRILLO_CLIENT_NVDA_32` | `tests/test_ricevitori_windows.py:134,206`; `tools/prova_ricevitori.py:69` | test machines | Unchanged | | Already English. |
 | 6.14 | `BRLAPI_AUTH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `USERNAME`, `TEMP` | various | Windows, BRLTTY | Unchanged | | Not ours. |
 | 6.15 | `GRILLO_VOICEOVER_AT_START` (`1`/`0`), `GRILLO_HANDED_OVER` (`1`) | `grillo/supervisor.py` `_voiceover_environment`; read `grillo/reader_start.py` `main` | macOS: supervisor → core | Unchanged | | New, already English. Same version only: the supervisor and the core it starts come from the same `grillo/`. A core started without them (the reader alone) finds out VoiceOver by itself. |
+| 6.16 | `GRILLO_PRIVATE` (the number of a pipe's descriptor) | `grillo/private_env.py` `start`, `_receive` | macOS: supervisor → its children | Unchanged | | New, already English. Same version only. On the Mac `GRILLO_CHANNEL` and the keys arrive through that pipe, as a JSON object, and not as variables. |
 
 ## 7. User settings (`%APPDATA%\Grillo\impostazioni.json`) and credentials
 

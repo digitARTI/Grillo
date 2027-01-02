@@ -140,11 +140,14 @@ class _FakeVoice:
         self._short_phrases = []
         self._to_prepare = []
         self.last_text = ""
+        self.failed = None
         self.calls = []  # (text, keyword arguments) of each say, for the tests that look at how it was said
 
     def say(self, text, interrupt=True, since=None, force=False, generation=None, raw=False, written=False,
             on_start=None, speed_offset=0, pause_ms=0, remember=True, beep=None):
         self.spoken.append(text)
+        if on_start is not None:
+            on_start()
         self.calls.append((text, {"interrupt": interrupt, "generation": generation, "raw": raw,
                                   "written": written, "speed_offset": speed_offset, "pause_ms": pause_ms,
                                   "remember": remember, "beep": beep}))

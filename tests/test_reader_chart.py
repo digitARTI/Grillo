@@ -441,3 +441,83 @@ def test_the_core_says_when_the_question_has_been_read(asked, monkeypatch):
     c.l._confirm_asked -= 1.0
     c.press(VK_Y)
     assert c.l.sent[-1] == {"t": "confirm", "a": "assistente", "v": True, "src": "nucleo", "n": 4}
+
+
+# --- a question that must be heard whole --------------------------------------------------------
+
+@pytest.fixture
+def whole_question(asked, monkeypatch):
+    """A command to confirm, with a voice that says when it has finished: w.reading, w.generation."""
+    c = asked
+    w = SimpleNamespace(reading=True, generation=5, c=c, n=8, press=c.press)
+    monkeypatch.setattr(c.l.voice, "speak", lambda: w.reading, raising=False)
+    monkeypatch.setattr(c.l.voice, "assistant_speaks", lambda: False, raising=False)
+    monkeypatch.setattr(c.l.voice, "generation", lambda: w.generation)
+    c.l._channel({"t": "conferma", "testo": "Esegui: a > b\nc", "detto": "Esegui: a maggiore b", "n": w.n})
+    c.l._confirm_asked -= 1.0
+    w.yes = {"t": "confirm", "a": "assistente", "v": True, "src": "nucleo", "n": w.n}
+    w.read = {"t": "conferma_letta", "a": "assistente", "n": w.n}
+    return w
+
+
+def test_a_yes_counts_only_after_the_whole_question(whole_question):
+    w = whole_question
+    assert "a maggiore b" in w.c.l.voice.spoken[-1] and "a > b" not in w.c.l.voice.spoken[-1]
+    assert w.press(VK_Y) == [] and w.press(ord("S")) == []   # the reading goes on
+    assert w.c.l.sent == [] and w.c.l._confirm_asked is not None
+    w.reading = False
+    w.press(VK_Y)
+    assert w.c.l.sent[-2:] == [w.read, w.yes]
+
+
+def test_a_yes_pressed_during_the_reading_does_not_count_later(whole_question):
+    """The reader was busy, and takes the key from the queue when the question has already ended."""
+    w = whole_question
+    pressed = time.perf_counter()
+    time.sleep(0.5)
+    w.reading = False
+    time.sleep(0.2)
+    w.c.l._confirm_key(VK_Y, pressed)
+    assert w.yes not in w.c.l.sent and w.c.l._confirm_asked is not None
+    w.press(VK_Y)
+    assert w.c.l.sent[-1] == w.yes
+
+
+@pytest.mark.parametrize("vk", [VK_N, VK_ESC])
+def test_a_no_counts_at_once(whole_question, vk):
+    whole_question.press(vk)
+    assert whole_question.c.l.sent == [{**whole_question.yes, "v": False}]
+
+
+@pytest.mark.parametrize("cut", ["silenced", "failed"])
+def test_a_question_cut_short_is_read_again_from_the_start(whole_question, cut, language):
+    w = whole_question
+    w.reading = False
+    if cut == "silenced":
+        w.generation += 1
+    else:
+        w.c.l.voice.failed = w.generation
+    said = w.press(VK_Y)
+    assert len(said) == 1 and "a maggiore b" in said[0]
+    assert w.c.l.sent == [{**w.read, "ancora": True}]
+    w.c.l.voice.failed = None
+    w.press(VK_Y)
+    assert w.c.l.sent[-1] == w.yes
+
+
+def test_the_assistant_knows_when_it_was_read_whole(whole_question):
+    w = whole_question
+    time.sleep(0.5)
+    assert w.c.l.sent == []
+    w.reading = False
+    deadline = time.monotonic() + 3
+    while w.read not in w.c.l.sent and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert w.c.l.sent == [w.read]
+
+
+def test_the_bar_shows_the_command_as_it_is(whole_question):
+    from grillo.i18n import _
+
+    shown = whole_question.c.l.braille._message.text
+    assert f"Esegui: a > b [{_('new line')}] c" in shown
