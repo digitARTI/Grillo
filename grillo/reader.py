@@ -445,7 +445,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.ui_alive = False
         self.grillo_pids: set[int] = set()    # the processes of the whole Grillo (message "pid"): their windows count on the Mac
         self._speaking = False                # Grillo+V held: the assistant is listening
-        self._confirm_heard, self._confirm_reading = True, None  # a question that must be heard whole (_read_whole)
+        self._confirm_heard, self._confirm_reading, self._confirm_heard_at = True, None, 0.0  # a question that must be heard whole (_read_whole)
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
@@ -2182,7 +2182,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._capture_after = self.keys.capture
         self._confirm_asked = time.perf_counter()
         self._confirm_text, self._confirm_n = aloud or text, n
-        self._confirm_heard, self._confirm_reading = not aloud, None
+        self._confirm_heard, self._confirm_reading, self._confirm_heard_at = not aloud, None, 0.0
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
         phrase_ = _("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=aloud or text)
         if aloud:
@@ -2236,6 +2236,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     def _question_heard(self, n: int | None) -> None:
         if n is not None:   # before the yes: the assistant too refuses one that comes earlier
             self.channel.send({"t": "conferma_letta", "a": "assistente", "n": n})
+        self._confirm_heard_at = time.perf_counter()
         self._confirm_heard = True
 
     def _confirm_key(self, vk: int, t: float) -> None:
@@ -2252,6 +2253,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
                 if how != "whole":
                     return  # still reading: it ends by saying which keys to press
                 self._question_heard(self._confirm_n)
+            if t < self._confirm_heard_at - 0.15:
+                return  # pressed while it was being read, and looked at only now: the reader was busy
         elif vk in (VK["n"], VK["esc"]):
             ok = False
         elif self._confirm_reading is not None and not self._confirm_heard:

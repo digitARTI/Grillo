@@ -463,6 +463,19 @@ def test_a_yes_counts_only_after_the_whole_question(whole_question):
     assert w.c.l.sent[-2:] == [w.read, w.yes]
 
 
+def test_a_yes_pressed_during_the_reading_does_not_count_later(whole_question):
+    """The reader was busy, and takes the key from the queue when the question has already ended."""
+    w = whole_question
+    pressed = time.perf_counter()
+    time.sleep(0.5)
+    w.reading = False
+    time.sleep(0.2)
+    w.c.l._confirm_key(VK_Y, pressed)
+    assert w.yes not in w.c.l.sent and w.c.l._confirm_asked is not None
+    w.press(VK_Y)
+    assert w.c.l.sent[-1] == w.yes
+
+
 @pytest.mark.parametrize("vk", [VK_N, VK_ESC])
 def test_a_no_counts_at_once(whole_question, vk):
     whole_question.press(vk)
