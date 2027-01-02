@@ -660,7 +660,7 @@ def _chosen(el):
 
 def suggestion() -> dict | None:
     """The item chosen with the arrows in the list of suggestions of the field with the focus, which keeps the focus
-    (System Settings, the address bar of Safari, the search boxes of the pages). None if there is none."""
+    (the address bar of Safari, the search boxes of the pages). None if there is none."""
     return _ask(_suggestion_here, None)
 
 
