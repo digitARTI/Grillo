@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""grillo/echo.py: a key typed in a terminal is echoed only when its character has appeared. The letters are made up."""
+
+import pytest
+
+from grillo import echo
+
+
+class Screen:
+    """A screen with its cursor at the end; type() gives the keys, write() is what the programs show."""
+
+    def __init__(self, text="casa$ "):
+        self.echo, self.text, self.now = echo.Echo(), text, 100.0
+        self.look()
+
+    def look(self, seconds=0.0):
+        self.now += seconds
+        begin = self.echo.start(len(self.text))
+        return [(kind, ch) for kind, ch, _t in self.echo.look(begin, self.text[begin:], self.now)]
+
+    def type(self, keys):
+        """\\n Return, \\b Backspace."""
+        for c in keys:
+            self.now += 0.001
+            kind = {"\n": echo.RETURN, "\b": echo.DELETE}.get(c, echo.LETTER)
+            self.echo.press(kind, c if kind == echo.LETTER else "", self.now)
+
+    def write(self, text, seconds=0.004):
+        self.text += text
+        return self.look(seconds)
+
+    def wait(self, seconds=1.0):
+        out = []
+        for _i in range(round(seconds / 0.01)):
+            out += self.look(0.01)
+        return out
+
+
+def letters(s):
+    return [("letter", c) for c in s]
+
+
+def empty(e):
+    """Nothing of what was typed is left anywhere in it."""
+    return not e.waiting and not any(ch in repr(vars(e)) for ch in "pqz")
+
+
+def test_a_letter_is_told_when_it_appears():
+    s = Screen()
+    s.type("p")
+    assert s.look(0.004) == []
+    assert s.write("p") == letters("p")
+    assert s.wait() == []
+
+
+def test_a_letter_that_does_not_appear_is_forgotten():
+    s = Screen("Domanda: ")
+    s.type("pqz")
+    assert s.wait() == [] and empty(s.echo)
+    s.type("\n")
+    assert s.write("\nbenvenuto\ncasa$ ") == [("end", "")]
+    s.type("a")
+    assert s.write("a") == letters("a")
+
+
+def test_a_letter_is_forgotten_even_if_nobody_looks():
+    """The thread that looks can be held by a program that does not answer."""
+    import time
+
+    e = echo.Echo()
+    now = time.perf_counter()
+    e.look(0, "Domanda: ", now)
+    for c in "pqz":
+        e.press(echo.LETTER, c, now)
+    assert e.waiting
+    time.sleep(echo.LIMIT + 0.3)
+    assert empty(e)
+
+
+def test_letters_typed_fast_are_told_in_order_and_none_waits_longer():
+    s = Screen()
+    s.type("pqz")
+    assert s.write("p") == letters("p")
+    s.type("a")
+    assert s.write("qz") == letters("qz")
+    assert s.write("a") == letters("a")
+    s = Screen()   # a connection a quarter of a second slow: always some are waiting, each is told as it comes
+    typed = "il gatto sale piano sul tetto di casa mia"
+    for i, c in enumerate(typed):
+        s.type(c)
+        if i >= 3:
+            assert s.write(typed[i - 3], 0.08) == letters(typed[i - 3])
+    for c in typed[-3:]:
+        assert s.write(c, 0.08) == letters(c)
+
+
+def test_a_letter_already_there_when_its_key_is_heard():
+    """The reader can hear the key after the screen has been looked at."""
+    s = Screen()
+    before = s.now
+    s.write("p")
+    s.echo.press(echo.LETTER, "p", before + 0.001)
+    assert s.look(0.004) == letters("p")
+
+
+def test_stars_in_place_of_the_letters():
+    s = Screen("Domanda: ")
+    s.type("p")
+    assert s.write("*") == []
+    assert s.wait(0.1) == [] and empty(s.echo)
+    s.type("q")
+    assert s.write("*") == [] and s.wait() == []
+
+
+def test_what_a_program_writes_is_not_taken_for_a_letter():
+    s = Screen("Domanda: ")
+    s.type("pq")
+    assert s.write("\nattendi: tempo scaduto") == [] and s.wait() == []
+    s = Screen("Domanda: ")   # typed, with Return, and the output starts with the same letter
+    s.type("p\n")
+    assert s.write("\npronto\n") == []
+    assert s.wait() == [("end", "")]
+
+
+def test_backspace_is_told_when_the_character_goes():
+    s = Screen("casa$ ls")
+    s.type("\b")
+    assert s.look(0.004) == []
+    s.text = s.text[:-1]
+    assert s.look(0.004) == [("deleted", "s")]
+    s.type("\b")   # nothing to delete: a bell
+    assert s.wait() == []
+    s = Screen("Domanda: ")
+    s.type("pq\b")
+    assert s.wait() == [] and empty(s.echo)
+
+
+def test_a_letter_and_its_backspace_before_anyone_looks():
+    s = Screen()
+    s.type("pq\bz")
+    assert s.write("pz") == letters("pz")
+
+
+def test_return_right_after_the_letters():
+    s = Screen()
+    s.type("ls\n")
+    assert s.write("ls\na\nb\ncasa$ ") == [*letters("ls"), ("end", "")]
+    s.type("p")
+    assert s.write("p") == letters("p")
+
+
+def test_letters_typed_before_the_question_are_known_but_not_said():
+    s = Screen("casa$ crea\n")
+    s.type("mario\nluigi\ndux\be\n")
+    s.write("Nome: mario\nAltro: luigi\ndue\nfatto\n")
+    got = s.wait(0.1)
+    assert "".join({"end": "\n"}.get(kind, ch) for kind, ch in got) == "mario\nluigi\ndue\n"
+    assert {kind for kind, _ch in got} == {"hidden", "end"}
+
+
+def test_after_a_completion_it_starts_again():
+    s = Screen()
+    s.type("c")
+    assert s.write("c") == letters("c")
+    s.echo.other()    # Tab
+    assert s.write("artella") == []
+    s.type("/")
+    assert s.write("/") == letters("/")
+
+
+def test_another_key_forgets_what_was_waiting():
+    s = Screen()
+    s.type("pqz")
+    s.echo.other()
+    assert empty(s.echo) and s.write("pqz") == []
+
+
+def test_a_row_that_ends():
+    """A full-screen program goes to the next row with a line break, screen too."""
+    s = Screen("x" * 79)
+    s.type("pq")
+    assert s.write("p\nq") == letters("pq")
+
+
+def test_a_letter_in_the_middle_of_a_line():
+    s = Screen("casa$ l")    # only what is before the cursor is looked at
+    s.type("p")
+    assert s.write("p") == letters("p")
+
+
+def test_a_screen_redrawn_half_way():
+    s = Screen("casa$ l")
+    s.type("s")
+    s.text = "casa$ "       # a shell that colours the command writes it again
+    assert s.look(0.004) == []
+    s.text = "casa$ ls"
+    assert s.look(0.004) == letters("s")
+
+
+def test_characters_of_two_units():
+    s = Screen()
+    s.echo.press(echo.LETTER, "\ud83d\ude00", s.now)
+    assert s.write("\ud83d\ude00") == [("letter", "\ud83d\ude00")]
+    s.type("\b")
+    s.text = s.text[:-2]
+    assert s.look(0.004) == [("deleted", "\ud83d\ude00")]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_whatever_the_moments_the_letters_are_told_once_and_in_order(seed):
+    import random
+
+    chance = random.Random(seed)
+    s, late, told, typed = Screen(), [], [], ""
+    for _i in range(200):
+        if chance.random() < 0.3:
+            c = chance.choice("abc de")
+            typed += c
+            s.type(c)
+            late.append(c)
+        out = ""
+        while late and (len(late) > 4 or chance.random() < 0.5):
+            out += late.pop(0)
+        told += s.write(out, chance.choice([0.001, 0.004, 0.02]))
+    told += s.write("".join(late))
+    assert told == letters(typed)
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_whatever_the_moments_without_an_echo_nothing_is_told(seed):
+    import random
+
+    chance = random.Random(seed)
+    s = Screen("Domanda: ")
+    for _i in range(150):
+        if chance.random() < 0.3:
+            s.type(chance.choice("pqz\b"))
+        if chance.random() < 0.03:
+            s.type("\n")
+            s.text += "\nAncora.\nDomanda: "
+        assert [k for k in s.look(chance.choice([0.001, 0.02, 0.1])) if k[0] != "end"] == []
+    assert [k for k in s.wait() if k[0] != "end"] == [] and empty(s.echo)

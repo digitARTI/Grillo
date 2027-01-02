@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The Terminal of macOS: the output of the commands, read on its own as in the console of Windows (console.py, whose
-thread, pauses and caps it keeps). Which lines are new is told by mac/terminal.py."""
+thread, pauses and caps it keeps). Which lines are new is told by mac/terminal.py. A letter typed is echoed once it has
+appeared (echo.py): inside ssh or screen the Terminal does not know that the other side hides it."""
 
 import logging
+import threading
 import time
 
 from . import Module
-from ..mac.terminal import Typed
+from .. import echo
+from ..mac.terminal import MODIFIERS, Typed
 from .console import CALM, LAST_ONES, MAX_WAIT, TURN, ConsoleModule, overflow
 
 log = logging.getLogger("grillo.console")
 
 _TEXT_AREA = "AXTextArea"
+_LINE = 1000     # characters of the line of the cursor shown in braille, on each side of it
 OPEN_CALM = 0.4  # seconds without changes after which a line without its line break is said: a question
+ECHO_TURN = 0.004  # seconds between two looks while a letter typed is awaited (one takes 0.3 ms)
 NO_ANSWER = 2.0  # seconds without asking the Terminal anything, after it did not answer
 
 
@@ -29,6 +34,9 @@ class MacTerminalModule(ConsoleModule):
         self._seen = (-1, -1)              # (length, cursor) at the last turn
         self._ask_from = 0.0
         self._typed = Typed()
+        self._echo = echo.Echo()
+        self._in_text = False              # the focus is in a text area of the Terminal
+        self._wake = threading.Event()     # a letter to look for
         self._read_at = self._changed_at = 0.0   # the last reading, the last change
 
     def _terminal(self, d: dict) -> bool:
@@ -36,28 +44,101 @@ class MacTerminalModule(ConsoleModule):
 
     def on_focus(self, d: dict, window: int) -> bool:
         # By element, not by window: the tabs of a window have each its text area.
-        if d.get("classe") == _TEXT_AREA and not d.get("password"):
+        self._in_text = d.get("classe") == _TEXT_AREA and not d.get("password")
+        if self._in_text:
             self._requests.put(("finestra", d.get("rid")))
             self._start()
         else:
             self._requests.put(("lascia",))
         return Module.on_focus(self, d, window)
 
-    def typed(self, vk: int, character: str) -> None:
-        self._typed.press(vk, character, time.perf_counter())
+    def typed(self, vk: int, character: str, t: float) -> bool:
+        from ..mac import terminal
+
+        self._typed.press(vk, bool(character), t)
+        if not self._in_text or vk in MODIFIERS:
+            return False
+        if character:
+            self._echo.press(echo.LETTER, terminal.units(character), t)
+        elif vk == 0x08:
+            self._echo.press(echo.DELETE, "", t)
+        elif vk == 0x0D:
+            self._echo.press(echo.RETURN, "", t)
+        else:
+            self._echo.other()
+            return False
+        self._wake.set()
+        if vk == 0x0D:
+            return False
+        self._key = (0, t)   # which one it was is not kept
+        return True
 
     # --- the thread ---------------------------------------------------------------------------
 
     def _run(self) -> None:
         import objc
 
+        at = 0.0
         while True:
-            time.sleep(TURN)
+            if self._echo.waiting:
+                time.sleep(ECHO_TURN)
+            else:
+                self._wake.wait(TURN)
+            self._wake.clear()
             try:
                 with objc.autorelease_pool():
-                    self.turn(time.perf_counter())
+                    now = time.perf_counter()
+                    if now - at >= TURN:
+                        self.turn(now)
+                        at = now
+                    else:
+                        self._look_for_letters(now)
             except Exception:
                 log.exception("Error in the terminal loop")
+
+    def _look_for_letters(self, now: float) -> None:
+        """What has been typed, if it has appeared: to the reader, which echoes it."""
+        from ..mac import terminal
+
+        if self._element is None or now < self._ask_from:
+            return
+        try:
+            place = self._place(self._element)
+            if place is None:
+                return
+            cursor = place[1]
+            begin = self._echo.start(cursor)
+            text = terminal.units(self._piece(self._element, begin, cursor - begin))
+            events = self._echo.look(begin, text, time.perf_counter())
+            letters = [(kind == echo.DELETED, terminal.plain(ch), t) for kind, ch, t in events
+                       if kind in (echo.LETTER, echo.DELETED)]
+            line = self._line_at(self._element, *place) if letters else None
+        except Exception as e:  # closed meanwhile, or hung
+            log.debug("Terminal not read: %s", type(e).__name__)
+            self._not_read(now)
+            return
+        for kind, ch, _t in events:
+            if kind == echo.END:
+                self._typed.returned(now)
+            elif kind == echo.DELETED:
+                self._typed.deleted()
+            else:
+                self._typed.appeared(ch)
+        if letters:
+            self.l._q.put(("eco_apparsa", self, letters, line))
+
+    def _line_at(self, element, length: int, cursor: int) -> tuple[str, int]:
+        """The line of the cursor and how many characters come before it, for the braille display."""
+        from ..mac import terminal
+
+        begin = max(0, cursor - _LINE)
+        text = terminal.units(self._piece(element, begin, min(length, cursor + _LINE) - begin))
+        before, after = text[:cursor - begin].rpartition("\n")[2], text[cursor - begin:].partition("\n")[0]
+        return terminal.plain(before + after), len(terminal.plain(before))
+
+    def _not_read(self, now: float) -> None:
+        self._ask_from = now + NO_ANSWER
+        self._echo.forget()
 
     def _subscribe(self, rid: int):
         from ..mac import ax, events, terminal
@@ -72,6 +153,11 @@ class MacTerminalModule(ConsoleModule):
 
     def _remove(self) -> None:
         self._output = None
+        self._echo.forget()
+
+    def turn(self, now: float) -> None:
+        self._look_for_letters(now)   # first: what has been typed is not output
+        super().turn(now)
 
     @staticmethod
     def _piece(element, start: int, length: int) -> str:
@@ -143,7 +229,7 @@ class MacTerminalModule(ConsoleModule):
             self._change, self._read_at = (0.0, 0.0), now   # after: a reading that fails is done again
         except Exception as e:  # closed meanwhile, or hung
             log.debug("Terminal not read: %s", type(e).__name__)
-            self._ask_from = now + NO_ANSWER
+            self._not_read(now)
             return
         if self._output.more:
             lines = [overflow(), *[r for r in lines if r.strip()][-LAST_ONES:]]

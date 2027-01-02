@@ -195,6 +195,8 @@ class BrailleBar:
             return
         t = time.perf_counter()
         for __ in range(delete):
+            if self.module.typed(0x08, "", t):
+                continue   # said when it goes (see _appeared)
             if self._line is not None and self._line[1] > 0:
                 r, p = self._line
                 if self.character_echo:

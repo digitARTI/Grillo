@@ -17,8 +17,8 @@ What is new comes from comparing the last KEEP characters read with what is ther
 again (a percentage), or some lines above, or empty the history. The line of the cursor, without a line break, is open:
 it is said when it has been still for a while (a question), and then only what is added to it.
 
-What the user types is on the screen like the rest: it is told from the output with the keys pressed (Typed), kept in
-memory for RECENT seconds. No text of the terminal goes in the logs.
+What the user types is on the screen like the rest: it is told from the output with the letters that have appeared
+(echo.py), kept in memory for RECENT seconds (Typed). No text of the terminal goes in the logs.
 """
 
 import re
@@ -45,7 +45,7 @@ def units(s: str) -> str:
     return "".join(chr(int.from_bytes(raw[i:i + 2], "little")) for i in range(0, len(raw), 2))
 
 
-def _text(s: str) -> str:
+def plain(s: str) -> str:
     """Back from units."""
     return s.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
@@ -77,8 +77,8 @@ def full_screen(length: int, rows: int, columns: int, row_of, row_start, read) -
 
 
 class Typed:
-    """What the user types, to tell it from the output. press comes from the reader's thread, the rest from the one that
-    reads the Terminal."""
+    """What the user types, to tell it from the output: only what has appeared on the screen (echo.py). press comes from
+    the reader's thread, the rest from the one that reads the Terminal."""
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -86,24 +86,33 @@ class Typed:
         self._part, self._last, self._paste = "", -1e9, -1e9
         self.any = self.pasted = False   # since the last reading
 
-    def press(self, vk: int, character: str, now: float) -> None:
-        if vk in _MODIFIERS:
+    def press(self, vk: int, character: bool, now: float) -> None:
+        """A key; character: it writes one (which one is told by appeared, if it appears)."""
+        if vk in MODIFIERS:
             return
         with self._lock:
             if now - self._last > RECENT:
                 self._part = ""
             self._last = now
             if vk == 0x0D:
-                self._lines.append((self._part, now))
-                self._part, self._paste = "", -1e9
-            elif vk == 0x08:
-                self._part = self._part[:-1]
-            elif character:
-                self._part += units(character)
-            else:
+                self._paste = -1e9
+            elif vk != 0x08 and not character:
                 self._part = ""
                 if vk == 0x56:   # Command+V: what it holds is not known
                     self._paste = now
+
+    def appeared(self, character: str) -> None:
+        with self._lock:
+            self._part += character
+
+    def deleted(self) -> None:
+        with self._lock:
+            self._part = self._part[:-1]
+
+    def returned(self, now: float) -> None:
+        with self._lock:
+            self._lines.append((self._part, now))
+            self._part = ""
 
     def look(self, now: float, before: float) -> None:
         """A reading starts; before: when the one before was."""
@@ -132,7 +141,7 @@ class Typed:
         return line[:-len(part)] if part and line.endswith(part) else line
 
 
-_MODIFIERS = {0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, *range(0xA0, 0xA6)}
+MODIFIERS = {0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, *range(0xA0, 0xA6)}
 
 
 class Output:
@@ -269,7 +278,7 @@ class Output:
             else:
                 rest = self._new_open(last, typed)
                 out += [rest] if rest else []
-        return [_text(r).rstrip() for r in out]
+        return [plain(r).rstrip() for r in out]
 
     @staticmethod
     def _not_there(lines: list[str], before: list[str], exact: bool) -> list[str]:
@@ -361,4 +370,4 @@ class Output:
         if not self.waiting:
             return []
         said, self._unsaid, self._said = self._unsaid, "", self._open
-        return [_text(said).rstrip()]
+        return [plain(said).rstrip()]

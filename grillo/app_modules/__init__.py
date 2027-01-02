@@ -71,9 +71,11 @@ class Module:
         unit: what the reader will read at the cursor after this key (character, word, line, the
         selection), or None if nothing."""
 
-    def typed(self, vk: int, character: str) -> None:
-        """After key: the same key with the character it writes ("" if none). For who must tell what is typed from
-        what a program writes; never in the logs."""
+    def typed(self, vk: int, character: str, t: float) -> bool:
+        """After key: the same key with the character it writes ("" if none), at time t. For who must tell what is
+        typed from what a program writes; never in the logs. True: the module sees to its echo (the job
+        "eco_apparsa" of the reader, once the letter is on the screen), and the reader forgets it."""
+        return False
 
     def menu_open(self, last: dict | None) -> bool:
         """True if the last element said is the entry of a menu that is still open: then it counts, not what

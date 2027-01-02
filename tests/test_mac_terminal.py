@@ -235,28 +235,36 @@ def module(monkeypatch):
     t = Terminal()
     m._output, m._element, m._hwnd = t.out, object(), 1
     monkeypatch.setattr(m, "_place", lambda element: (t.length, t.length))
+    monkeypatch.setattr(m, "_piece", lambda element, start, length: t.text[start:start + length])
+    m._in_text, m.echoed = True, ""
     now = [10.0]
     monkeypatch.setattr(terminal_mac.time, "perf_counter", lambda: now[0])
 
-    def turn(text=None, seconds=0.5):
-        t.text = t.text if text is None else text
+    def pass_time(seconds):
         for _i in range(round(seconds / 0.05)):
             now[0] += 0.05
             m.turn(now[0])
+
+    def turn(text=None, seconds=0.5):
+        t.text = t.text if text is None else text
+        pass_time(seconds)
         said = []
         while not l._q.empty():
-            name, _m, lines, gen, _t = l._q.get()
-            said += lines if gen == m.generation else []
+            job = l._q.get()
+            if job[0] == "eco_apparsa":
+                m.echoed += "".join("-" * deleted + ch for deleted, ch, _t in job[2])
+                m.line = job[3]
+            else:
+                said += job[2] if job[3] == m.generation else []
         return said
 
     def press(keys):
         for c in keys:   # as the reader does: \n Return, \b Backspace, \x16 Command+V
             vk = {"\n": 0x0D, "\b": 0x08, "\x16": 0x56}.get(c) or ord(c.upper())
             m.key(vk)
-            if hasattr(m, "typed"):
-                m.typed(vk, "" if c in "\n\b\x16" else c)
+            m.typed(vk, "" if c in "\n\b\x16" else c, now[0])
 
-    m.turn_to, m.t, m.press = turn, t, press
+    m.turn_to, m.t, m.press, m.pass_time = turn, t, press, pass_time
     return m
 
 
@@ -474,6 +482,7 @@ def test_each_tab_is_followed_by_its_text_area(monkeypatch):
 @pytest.mark.parametrize("height", [343.0, 343.35, 343.0 + 13])   # in full screen some points are left over
 def test_the_rows_of_the_window_come_from_the_real_measures(module, monkeypatch, height):
     """As seen live: the letter's measure is a rectangle, and the height of the text area is that of the history."""
+    monkeypatch.setattr(module, "_piece", terminal_mac.MacTerminalModule._piece)
     import ApplicationServices as AS
     import Quartz
 
@@ -511,3 +520,164 @@ def test_a_terminal_that_hangs_is_not_taken_for_one_without_a_program(module, mo
     with pytest.raises(ax.Hung):
         module._full_screen(object(), 100)
     assert len(asked) == 1
+
+
+# --- the echo of what is typed ------------------------------------------------------------------
+
+@pytest.fixture
+def reader(module):
+    """The keys through the real reader, on a zsh in the fake Terminal: keys(text) presses them, run() does what the
+    thread of the module and that of the reader do; said, line, braille: what comes out."""
+    from grillo import reader as r_module
+
+    r = r_module.Reader.__new__(r_module.Reader)
+    r.said, r.shown = [], []
+    r.voice = SimpleNamespace(say=lambda text, **how: r.said.append(text))
+    r._typing = SimpleNamespace(end=lambda: None)
+    r.module, r._fields, r._last_element = module, [], {"classe": "AXTextArea", "tipo": "testo"}
+    r._selected, r._word, r._line, r._q = "", "", None, module.l._q
+    r.character_echo, r.word_echo = True, True
+    r._line_to_braille = lambda: r.shown.append(r._line)
+    module.turn_to()
+
+    def keys(text, t=None):
+        for c in text:
+            vk = {"\n": 0x0D, "\b": 0x08, "\t": 0x09, "\x16": 0x56}.get(c) or ord(c.upper())
+            r._key(vk, "" if c in "\n\b\t\x16" else c, terminal_mac.time.perf_counter() if t is None else t)
+
+    def run(text=None, turns=1):
+        module.t.text = module.t.text if text is None else text
+        for _i in range(turns):
+            module.pass_time(0.05)
+        out = []
+        while not r._q.empty():
+            job = r._q.get()
+            if job[0] == "eco_apparsa":
+                r._appeared(*job[1:])
+            else:
+                out += job[2]
+        said, r.said[:] = list(r.said), []
+        return said, out
+
+    r.keys, r.run = keys, run
+    return r
+
+
+def traces(r):
+    """Where a letter that was typed is still kept."""
+    m = r.module
+    kept = {"word": r._word, "line": r._line, "braille": r.shown, "echo": vars(m._echo),
+            "typed": vars(m._typed)}
+    found = [where for where, what in kept.items() if any(f"{c}'" in repr(what) for c in "pqz")]
+    return found + ["last key"] * bool(r._vk or m._key[0])
+
+
+def test_a_letter_is_said_when_it_has_appeared(reader):
+    reader.keys("l")
+    assert reader.said == []   # not at the key
+    assert reader.run(reader.module.t.text + "l") == (["l"], [])
+    reader.keys("s ")
+    assert reader.run(reader.module.t.text + "s ") == (["s", "ls"], [])   # and the word
+    assert reader._line == ("prova % ls ", 11) and reader.shown[-1] == reader._line
+    reader.keys("\b")
+    said, _out = reader.run(reader.module.t.text[:-1])
+    assert len(said) == 1 and reader._line == ("prova % ls", 10)
+
+
+def test_a_password_inside_ssh_is_never_said_nor_kept(reader, caplog):
+    caplog.set_level("DEBUG")
+    reader.run(reader.module.t.text + "ssh casa\nDomanda: ", 20)
+    shown = len(reader.shown)
+    reader.keys("pqz")
+    assert reader.run() == ([], [])
+    reader.keys("\bz")
+    assert reader.run(turns=15) == ([], []) and traces(reader) == []
+    reader.keys("p q")     # the space would say the word
+    assert reader.run(turns=15) == ([], [])
+    reader.keys("\n")
+    said, out = reader.run(reader.module.t.text + "\nbenvenuto\ncasa % ", 20)
+    assert said == [] and "benvenuto" in out
+    reader.keys("a")
+    assert reader.run(reader.module.t.text + "a")[0] == ["a"]
+    assert reader._word == "a" and len(reader.shown) == shown + 1
+    assert not any(c in caplog.text for c in ("pqz", "'p'", "'q'"))
+
+
+def test_what_tab_completes_or_is_pasted_is_not_said_and_the_next_letter_is(reader):
+    reader.keys("c")
+    assert reader.run(reader.module.t.text + "c")[0] == ["c"]
+    reader.keys("\t")
+    assert reader.run(reader.module.t.text + "artella", 2)[0] == []
+    reader.keys("x")
+    assert reader.run(reader.module.t.text + "x")[0] == ["x"]
+    reader.keys("\x16")
+    assert reader.run(reader.module.t.text + " incollato", 2)[0] == []
+    reader.keys("y")
+    assert reader.run(reader.module.t.text + "y")[0] == ["y"]
+
+
+def test_when_the_terminal_cannot_be_read_nothing_is_said(reader, monkeypatch):
+    piece = reader.module._piece
+
+    def fails(*_what):
+        raise LookupError
+
+    monkeypatch.setattr(reader.module, "_piece", fails)
+    reader.keys("pqz")
+    assert reader.run(reader.module.t.text + "pqz", 15)[0] == [] and traces(reader) == []
+    monkeypatch.setattr(reader.module, "_piece", piece)
+    assert reader.run(turns=60)[0] == []
+    reader.keys("a")
+    assert reader.run(reader.module.t.text + "a")[0] == ["a"]
+
+
+def test_a_letter_that_comes_after_another_key_does_not_open_a_word(reader):
+    reader.keys("ls\n")
+    said, _out = reader.run(reader.module.t.text + "ls\nprova % ")
+    assert said == ["l", "s"] and reader._word == "" and reader._line is None
+
+
+def test_outside_the_text_of_the_terminal_the_echo_is_the_usual_one(reader):
+    reader.module._in_text = False   # the field of its search
+    reader.keys("a")
+    assert reader.said == ["a"] and not reader.module._echo.waiting
+
+
+def test_from_the_braille_keyboard_too(reader, monkeypatch):
+    from grillo import reader_braille
+
+    monkeypatch.setattr(reader_braille.braille_keys, "write", lambda text, delete: True)
+    reader.run(reader.module.t.text + "Domanda: ", 3)
+    reader._line = ("Domanda: ", 9)
+    reader._bar_write(0, "pq")
+    reader._bar_write(1, "")
+    assert reader.run(turns=15)[0] == [] and reader._line == ("Domanda: ", 9)
+    reader._bar_write(0, "a")
+    assert reader.run(reader.module.t.text + "a")[0] == ["a"]
+
+
+def test_the_thread_looks_often_only_while_a_letter_is_awaited(monkeypatch):
+    """The real thread: a letter is told a few milliseconds after it appears."""
+    import queue
+    import time
+
+    pytest.importorskip("objc")
+    jobs = queue.Queue()
+    m, t = terminal_mac.MacTerminalModule(SimpleNamespace(_q=jobs)), Terminal()
+    looks = []
+    monkeypatch.setattr(m, "_place", lambda element: looks.append(1) or (t.length, t.length))
+    monkeypatch.setattr(m, "_piece", lambda element, start, length: t.text[start:start + length])
+    m._output, m._element, m._hwnd, m._in_text = t.out, object(), 1, True
+    m._start()
+    time.sleep(0.3)
+    assert len(looks) < 20
+    delays = []
+    for c in "abcdefgh":
+        m.typed(ord(c.upper()), c, time.perf_counter())
+        time.sleep(0.02)
+        t.text += c
+        at = time.perf_counter()
+        assert jobs.get(timeout=1)[2][0][1] == c
+        delays.append(time.perf_counter() - at)
+    assert sorted(delays)[4] < 0.03
+    m._element = None

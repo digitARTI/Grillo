@@ -800,6 +800,12 @@ parole e righe.
   sua riga non si ripete. Di un risultato oltre i 20.000 caratteri si sentono «altre righe sopra» e le ultime 20 righe. I programmi che prendono tutta la finestra (less, nano, vim, top)
   non si leggono da soli: lì le frecce leggono la riga del cursore. Le altre app di terminale, come iTerm2, non sono
   seguite.
+- **Le password nel Terminale, sul Mac.** Un tasto si sente solo quando la sua lettera è comparsa sullo schermo, e
+  Backspace solo quando un carattere se ne va. Così quello che scrivi a una domanda che non lo mostra (la password di
+  `ssh`, di `sudo`, di un programma dentro `screen`) non si sente, neanche come parola intera, non va in
+  braille, e dopo mezzo secondo è dimenticato. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento molto
+  lento), se il Terminale non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
+  programmi come vim.
 
 ## LibreOffice
 
