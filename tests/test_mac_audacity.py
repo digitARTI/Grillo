@@ -256,7 +256,8 @@ def test_command_reaches_only_audacity_as_control(monkeypatch, down, audacity, o
 def busy(mac, monkeypatch, language):
     """command(vk, seconds, after, shift): the key pressed with Command, Audacity that answers nothing for those
     seconds and then shows the window `after`; gives what the reader has said, and its last values. held: seconds in
-    which another question holds the reader, before its first reading; late: seconds after it for the new window."""
+    which another question holds the reader, before its first reading; late: seconds after it for the new window;
+    next_key: seconds after which another key is pressed, whatever has been read."""
     import queue
     import threading
     import time
@@ -286,7 +287,7 @@ def busy(mac, monkeypatch, language):
     r._fields = r.module.fields(1)
     r._stable = snapshot(r._fields)
 
-    def command(vk, seconds, after=None, shift=False, held=0.0, late=0.0):
+    def command(vk, seconds, after=None, shift=False, held=0.0, late=0.0, next_key=float("inf")):
         t = time.perf_counter()
         free_at[0] = t + seconds
         def done():
@@ -297,7 +298,7 @@ def busy(mac, monkeypatch, language):
         time.sleep(held)
         threading.Timer(late, done).start() if late else done()
         r._consequence(*r._q.get_nowait()[1:])
-        while r._settle_next:
+        while r._settle_next and time.perf_counter() < t + next_key:
             time.sleep(max(0.0, r._settle_next[0] - time.perf_counter()))
             r._consequence(*r._settle_next[1:])
         return list(said), {k: v.seconds for k, v in r._stable.items()}
@@ -352,3 +353,17 @@ def test_a_reader_held_by_the_busy_program_still_says_the_command(busy, vk, shif
     one = {k: Value("", 1.0) for k in ("start", "end")}
     assert said == [AudacityModule(None).consequence(name, one, one)]
     assert values == {"start": 1.0, "end": 1.0}
+
+
+@pytest.mark.parametrize("next_key", [float("inf"), 0.5])
+def test_the_values_of_before_a_long_silence_are_forgotten(busy, next_key):
+    """Seen in review: nothing said after an undo that took too long, but then a cut with no selection said the
+    length of the selection there was before the undo."""
+    two = window("Inizia 00 h 00 m 05.000 s", "Fine 00 h 00 m 07.000 s")
+    said, _values = busy(ord("Z"), 0.0, two)
+    heard = len(said)
+    assert busy(ord("Z"), 2.9 if next_key > 1 else 0.9, window(*AT_ONE), next_key=next_key)[0][heard:] == []
+    said, values = busy(ord("X"), 0.0 if next_key > 1 else 0.5, window(*AT_ONE))
+    assert said[heard:] == [] and values == {"start": 1.0, "end": 1.0}
+    said, values = busy(ord("Z"), 0.0, window("Inizia 00 h 00 m 00.000 s", "Fine 00 h 00 m 00.000 s"))
+    assert len(said) == heard + 1   # from here on as always

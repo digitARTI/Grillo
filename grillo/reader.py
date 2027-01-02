@@ -68,7 +68,10 @@ _CONTAINERS = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50
 # seconds: a command the module confirms (split, undo...) that moved no watched field is said after this, and
 # after any other key the fields stop being read (in Audacity the fields that do change have changed within 50 ms)
 CONFIRM_AFTER = 0.15
-ANSWER_MAX = 3.0  # seconds after the key in which a program that does not answer is asked again (only_what_is_read)
+# Seconds after the key in which a program that does not answer is asked again (only_what_is_read). With the pauses of a
+# second between the questions to Audacity (mac/audacity.py) the last one is after about 2: one busy for longer is not
+# confirmed.
+ANSWER_MAX = 3.0
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
@@ -328,6 +331,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
     # macOS: the supervisor closes this core to start another at once (core.py): it does not say that Grillo closed.
     # Class-level: the tests build a Reader without __init__.
     restarting = False
+    # Of a program that does not answer (only_what_is_read): the last command has had no answer; what was before it is
+    # no longer known.
+    _unanswered = _forgotten = False
 
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -1161,6 +1167,9 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._consequence_gen += 1
         if self._settler is not None and self._settle_read is not None:
             self._stable = {**self._stable, **self._settle_read}   # the wait cut short: what it last read is the newest "before"
+        elif self._unanswered:
+            self._stable, self._forgotten = {}, True   # the last command was not seen: what was there before it is old
+        self._unanswered = False
         self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
         self._confirmed = False
         self._spoken.clear()
@@ -1178,12 +1187,16 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if self.module.only_what_is_read():
             if any(getattr(f.source, "stalled", False) for f in self._fields):
                 # No answer: the values of before are not a confirmation. Asked again, longer than for the others.
+                self._unanswered = True
                 if now - t <= ANSWER_MAX:
                     self._settler.again(self._stable, now)
                     self._settle_next = (now + SETTLE_STEP, generation, kind, t)
                 else:
                     self._settler = self._settle_read = None
                 return
+            self._unanswered = False
+            if self._forgotten:
+                kind = ""   # nothing to compare with: the values are only taken, for the next command
             gone = self._stable.keys() - read_now.keys()
             if gone:
                 self._stable = {k: v for k, v in self._stable.items() if k not in gone}
@@ -1210,8 +1223,12 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return
+        if self._forgotten and now - self._settler.started < CONFIRM_AFTER - 1e-9:
+            self._settle_next = (now + SETTLE_STEP, generation, kind, t)   # the program may not have seen the key yet
+            return
         before, self._stable = self._stable, {**self._stable, **after}
         self._settler = self._settle_read = None
+        self._forgotten = False
         if result is False or not kind or self._confirmed:
             return  # nothing settled in time (better silent than a value halfway), not a command, or already said
         # A value the reader has just said (the focus that moved, a changed name) is not said again.
@@ -1273,6 +1290,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._fields = self.module.fields(window)
             self._stable = snapshot(self._fields)
             self._settler = self._settle_read = self._settle_next = None   # a pending wait belongs to the old fields
+            self._unanswered = self._forgotten = False
 
     def _menu_java(self, d: dict, t: float) -> None:
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
