@@ -37,6 +37,8 @@ What changed in each version, in short. The whole notes, in English and Italian,
   assistant». Whoever already used Grillo on the Mac and never touched that setting finds it on as before.
 - If the settings file cannot be read, because another program holds it or its permissions are wrong, Grillo no longer
   puts a nearly empty one in its place at the next change: it says so, and leaves your settings as they are.
+- Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
+  cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
 
 ## 0.2.22 (2027-01-01)
 

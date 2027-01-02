@@ -879,7 +879,8 @@ Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 sec
 si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
 più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
 restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
-disponibile.
+disponibile. Sul Mac è lo stesso con Comando al posto di Control, e Comando + Maiuscolo + Z per ripristinare; Grillo
+trova i due campi solo se Audacity è in italiano o in inglese.
 
 **Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per

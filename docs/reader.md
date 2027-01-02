@@ -814,6 +814,8 @@ the length of the selection («Selection 0.02 seconds»). A small move is said w
 to sound different from the one before: hundredths, or milliseconds for the smallest. Grillo takes these
 numbers from the Start and End fields of the selection toolbar, so keep that toolbar visible. If a key changes
 nothing you can hear, Grillo stays silent. The length of the whole track is not available.
+On the Mac it is the same with Command instead of Control, and Command + Shift + Z to redo; Grillo finds the two
+fields only if Audacity is in English or Italian.
 
 **Grillo + P** says where you are in the program: «Cursor at 0:03.0, selection 2.0 seconds». Press it twice
 quickly for the start, the end and the length of the selection. It works in the programs that have a module for
