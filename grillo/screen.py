@@ -497,11 +497,13 @@ def focused_label() -> str:
 
 
 def _focused(uia) -> str:
+    from . import events
+
     try:
         el = uia.GetFocusedElement()
         kind = _TYPES.get(el.CurrentControlType, "elemento")
         name = (el.CurrentName or "").strip().replace("\n", " ")[:60]
-        value = "" if el.CurrentIsPassword else el.GetCurrentPropertyValue(_VALUE)
+        value = "" if el.CurrentIsPassword or events.holds_keys(el) else el.GetCurrentPropertyValue(_VALUE)
     except Exception:
         unexpected.note()
         return ""
@@ -855,7 +857,9 @@ def _value(c: Control) -> str:
 
             role, subrole, value = ax.attrs(c.element, ["AXRole", "AXSubrole", "AXValue"])
             return "" if subrole == ax.SECURE else ax.text(value)
-        if c.element.CurrentIsPassword:
+        from . import events
+
+        if c.element.CurrentIsPassword or events.holds_keys(c.element):
             return ""
         value = c.element.GetCurrentPropertyValue(_VALUE)
         return value if isinstance(value, str) else ""

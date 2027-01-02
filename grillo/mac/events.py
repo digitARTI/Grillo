@@ -339,14 +339,17 @@ def _focus_now_here() -> dict | None:
         # An app that draws a web page (Mail, Slack, Teams, VS Code): the web module reads it as in a browser. Asked
         # here, in the same question with its time limit, not again on the reader's thread.
         d["pagina_app"] = web_place(el)
-        if d["pagina_app"] and xterm.is_field(el, d["classe"]):
-            hide(d)   # the terminal of VS Code: its value is what is typed, a password too
         if d["pagina_app"] == "pagina" and programs.name(d["pid"]) == thunderbird.PROGRAM:
             page = thunderbird.message(el)
             if page is None:
                 d["pagina_app"] = "applicazione"  # a page too, but of Thunderbird itself: its keys are its own
             else:
                 d["documento"] = ax.identity(page)
+    keys = ax.holds_keys(el, d["classe"])
+    if keys is not False:
+        hide(d)   # the terminal of VS Code: in doubt too, or the letters of a password would be said
+        if keys is None:
+            d["in_arrivo"] = True   # the reader looks again until it is known
     return d
 
 

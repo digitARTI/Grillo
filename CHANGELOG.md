@@ -9,8 +9,8 @@ What changed in each version, in short. The whole notes, in English and Italian,
   screen, as in the console. Passwords that are not shown were read aloud, and with them the whole field. On Windows
   VS Code must have its support for screen readers on (F1, then Shift+Alt+F1, then Escape); until then what you type in
   its terminal is not said, and Grillo tells you once.
-- PuTTY, on Windows: a letter is said only if the window shows it. Passwords, hidden or covered by asterisks or other
-  signs, were read aloud.
+- PuTTY, on Windows: what you type is no longer said, because PuTTY does not tell whether it shows or hides it.
+  Passwords were read aloud.
 
 ## 0.2.23 (2027-01-02)
 

@@ -146,7 +146,42 @@ def describe(el) -> dict:
         d["rect"] = tuple(int(v) for v in r) if r is not None else ()
     except (TypeError, ValueError):
         d["rect"] = ()
+    keys = _holds_keys(d)
+    if keys is not False:
+        xterm.hide(d)   # the terminal of VS Code: its value is what is typed, a password too
+        if keys is None:
+            d["in_arrivo"] = True   # the reader looks again until it is known
     return d
+
+
+def _holds_keys(d: dict) -> bool | None:
+    """Whether d is the field of an xterm.js terminal; None if the program does not say it. Only the one with the focus
+    holds something: xterm.js empties it when the focus leaves."""
+    if xterm_windows.known(d):
+        return True
+    if not xterm_windows.may_be(d):
+        return False
+    try:
+        if tuple(uia().GetFocusedElement().GetRuntimeId() or ()) != tuple(d.get("rid") or ()):
+            return False
+        return xterm_windows.is_field(_in_front(), d)
+    except Exception:
+        unexpected.note()
+        return None
+
+
+def holds_keys(el) -> bool:
+    """The same for an element, also one asked without the cache: True in doubt. What it holds is given to nobody."""
+    try:
+        if el.CurrentControlType != 50004:
+            return False
+        d = {"tipo": 50004, "pid": el.CurrentProcessId, "rid": tuple(el.GetRuntimeId() or ())}
+        r = el.CurrentBoundingRectangle
+        d["rect"] = r.left, r.top, r.right - r.left, r.bottom - r.top
+    except Exception:
+        unexpected.note()
+        return True    # no answer: the next question may have one, and it would be the keys
+    return _holds_keys(d) is not False
 
 
 _from_list = None     # the element of an event used in place of Windows's answer because it is an item of an open list
@@ -349,6 +384,8 @@ def focus_now() -> dict | None:
 def xterm_screen(rid):
     """The screen of the xterm.js terminal whose field has the focus (see grillo/xterm.py), for a thread of its own.
     LookupError if the focus is elsewhere or the program does not show the rows."""
+    if tuple(uia().GetFocusedElement().GetRuntimeId() or ()) != tuple(rid or ()):
+        raise LookupError("the focus has moved")
     return xterm_windows.screen(_in_front())
 
 
@@ -356,11 +393,9 @@ def _focus_now_here() -> dict | None:
     try:
         el = _col_focus()
         d = describe(el)
-        if xterm_windows.may_be(d):
-            if xterm_windows.is_field(_in_front(), d):
-                xterm.hide(d)   # the terminal of VS Code: its value is what is typed, a password too
-            elif not any(d["rect"]):
-                d["in_arrivo"] = True   # no place yet: a terminal that is opening is not known as such (reader)
+        if d.get("classe") != xterm.CLASS and xterm_windows.may_be(d) and not any(d["rect"]):
+            # No place yet: a terminal that is opening is not known as such (reader).
+            d.update(in_arrivo=True, ha_valore=False, valore="")
     except Exception:
         unexpected.note()
         return None
@@ -633,6 +668,8 @@ def selection() -> str | None:
     spaces and line breaks: the reader says what changed from one key to the next, and that may be only a space."""
     try:
         el = _col_focus()
+        if holds_keys(el):
+            return None
         text = _text_pattern(el)
         if text is None:
             classic = _classic_field(el)
@@ -652,6 +689,8 @@ def _focus_text():
     """The text of the element that has the focus (TextPattern), the point where the cursor is and, only if there is
     no such text, the classic Edit control to ask instead (edit_text.py)."""
     el = _col_focus()
+    if holds_keys(el):
+        return None, None, None
     text = _text_pattern(el)
     if text is None:
         return None, None, _classic_field(el)
@@ -1211,7 +1250,7 @@ class UiaField:
 
     def _text(self, el) -> str:
         if self.name_first:
-            return str(el.CurrentName or "") or str(el.GetCurrentPropertyValue(_VALUE) or "")
+            return str(el.CurrentName or "") or _value_now(el)
         return _value_or_name(el)
 
     def _hung(self, error: Exception, started: float) -> bool:
@@ -1243,7 +1282,11 @@ class UiaField:
 
 def _value_or_name(el) -> str:
     """The Value pattern's text of the element, read now; if empty, its name."""
-    return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
+    return _value_now(el) or str(el.CurrentName or "")
+
+
+def _value_now(el) -> str:
+    return "" if holds_keys(el) else str(el.GetCurrentPropertyValue(_VALUE) or "")
 
 
 _WINEVENTPROC = (ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,

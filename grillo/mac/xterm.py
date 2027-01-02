@@ -5,18 +5,12 @@
 from .. import xterm
 from . import ax
 
-_TEXT_ROLES = {"AXTextField", "AXTextArea"}
 _ROWS = "xterm-accessibility-tree"
 _DEPTH = 3   # levels between the terminal and the list of its rows, at most
 
 
 def _has(el, name: str) -> bool:
     return name in [str(c) for c in ax.attr(el, "AXDOMClassList") or []]
-
-
-def is_field(el, role: str) -> bool:
-    """True if el, which has the focus, is the field of a terminal: asked only to text fields."""
-    return role in _TEXT_ROLES and _has(el, xterm.CLASS)
 
 
 def _frame(el, *more: str) -> tuple:

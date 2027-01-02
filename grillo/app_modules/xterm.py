@@ -58,6 +58,7 @@ class XtermModule(ConsoleModule):
         self._place: tuple = (None, 0.0)   # where the cursor was at the last look, and since when
         self._blind: tuple = (None, 0.0, 0.0)   # the terminal that does not show its rows, the first and the last failure
         self._pid = 0
+        self._sure = True                  # it is a terminal; if not it only may be one, and nothing is told of it
         self._warned = False               # said, once each time Grillo is started
 
     def _terminal(self, d: dict) -> bool:
@@ -66,6 +67,7 @@ class XtermModule(ConsoleModule):
     def on_focus(self, d: dict, window: int) -> bool:
         self._in_text = True
         self._pid = d.get("pid") or 0
+        self._sure = not d.get("in_arrivo")
         self._requests.put(("cursore", d.get("rid")))
         self._start()
         return Module.on_focus(self, d, window)
@@ -140,7 +142,7 @@ class XtermModule(ConsoleModule):
     def turn(self, now: float) -> None:
         super().turn(now)
         which, first, last = self._blind
-        if (not self._warned and which is not None and self._wanted == which and last - first >= BLIND
+        if (self._sure and not self._warned and which is not None and self._wanted == which and last - first >= BLIND
                 and now - self._moved_at >= BLIND):
             self._warned = True
             self.l._q.put(("annuncio", not_said(programs.name(self._pid) if self._pid else ""), 0, now))
@@ -161,6 +163,10 @@ class XtermModule(ConsoleModule):
         from ..platform import events
 
         return events.xterm_screen(rid)
+
+    def read_from_here(self) -> bool:
+        self.l.read_line()   # the field has nothing after the cursor, and holds the keys typed
+        return True
 
     # --- the text: from the last look, never from the field ---------------------------------------
 

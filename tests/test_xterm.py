@@ -328,7 +328,7 @@ def test_windows_reads_the_rows(classic):
 def test_windows_knows_the_terminal_also_without_its_rows(classic, monkeypatch):
     field = vs_code(rows=False)
     monkeypatch.setattr(classic, "_focus", lambda window: field)
-    d = {"rect": (770, 713, 7, 18), "pid": 5, "rid": (42, 1, 4, -7)}
+    d = {"tipo": 50004, "rect": (770, 713, 7, 18), "pid": 5, "rid": (42, 1, 4, -7)}
     assert classic.is_field(1, d)
     monkeypatch.setattr(classic, "_focus", lambda window: pytest.fail("asked again"))
     assert classic.is_field(1, d)          # met once, it is known: its value is never read, whatever it answers then
@@ -341,7 +341,7 @@ def test_windows_does_not_take_a_small_field_for_a_terminal(classic, monkeypatch
     field = Element(42, (770, 713, 20, 18))
     Element(20, (700, 600, 400, 400), Element(20, (760, 700, 300, 40), Element(20, (770, 713, 20, 18), field)))
     monkeypatch.setattr(classic, "_focus", lambda window: field)
-    assert not classic.is_field(1, {"rect": (770, 713, 20, 18), "pid": 5, "rid": (1,)})
+    assert not classic.is_field(1, {"tipo": 50004, "rect": (770, 713, 20, 18), "pid": 5, "rid": (1,)})
 
 
 def test_windows_knows_a_terminal_that_is_opening(classic, monkeypatch):
@@ -349,7 +349,7 @@ def test_windows_knows_a_terminal_that_is_opening(classic, monkeypatch):
     field = vs_code()
     field.place = field.accParent.place = (-9291, 696, 0, 0)
     monkeypatch.setattr(classic, "_focus", lambda window: field)
-    assert classic.is_field(1, {"rect": (0, 0, 0, 0), "pid": 5, "rid": (3,)})
+    assert classic.is_field(1, {"tipo": 50004, "rect": (0, 0, 0, 0), "pid": 5, "rid": (3,)})
 
 
 def test_windows_asks_again_when_the_page_is_being_drawn(classic, monkeypatch):
@@ -362,7 +362,27 @@ def test_windows_asks_again_when_the_page_is_being_drawn(classic, monkeypatch):
         return found
 
     monkeypatch.setattr(classic, "_focus", focus)
-    assert classic.is_field(1, {"rect": (770, 713, 7, 18), "pid": 5, "rid": (2,)})
+    assert classic.is_field(1, {"tipo": 50004, "rect": (770, 713, 7, 18), "pid": 5, "rid": (2,)})
+
+
+def test_windows_in_doubt_says_so(classic, monkeypatch):
+    def nothing(window):
+        raise OSError("no answer")
+
+    monkeypatch.setattr(classic, "_focus", nothing)
+    assert classic.is_field(1, {"tipo": 50004, "rect": (770, 713, 7, 18), "pid": 5, "rid": (2,)}) is None
+    lonely = Element(42, (770, 713, 7, 18))          # its parent is not given yet
+    monkeypatch.setattr(classic, "_focus", lambda window: lonely)
+    assert classic.is_field(1, {"tipo": 50004, "rect": (770, 713, 7, 18), "pid": 5, "rid": (2,)}) is None
+
+
+def test_windows_knows_a_field_that_has_grown(classic, monkeypatch):
+    """While a Chinese or Japanese character is composed the field is as wide as the text."""
+    field = vs_code()
+    monkeypatch.setattr(classic, "_focus", lambda window: field)
+    d = {"tipo": 50004, "rect": (770, 713, 7, 18), "pid": 5, "rid": (2,)}
+    assert classic.is_field(1, d) and classic.is_field(1, {**d, "rect": (770, 713, 90, 18)})
+    assert not classic.is_field(1, {**d, "rid": (3,), "rect": (770, 713, 90, 18)})
 
 
 @pytest.mark.parametrize("rect, kind, expected", [
@@ -395,7 +415,6 @@ def test_the_mac_reads_the_rows(monkeypatch):
     el("AXGroup", (752, 692, 720, 42),
        el("AXGroup", (752, 692, 658, 42), el("AXList", (752, 692, 658, 42), *rows, css=["xterm-accessibility-tree"])),
        el("AXGroup", (772, 692, 700, 42), el("AXGroup", (821, 706, 7, 14), field)), css=["xterm"])
-    assert mac.is_field(field, "AXTextField") and not mac.is_field(rows[0], "AXGroup")
     assert mac.Screen(field).look() == xterm.Look(["uno", "prova$ "], 7, 100)
     field["AXParent"]["AXParent"]["AXParent"]["AXChildren"] = []
     with pytest.raises(LookupError):
@@ -584,3 +603,14 @@ def test_a_terminal_that_has_gone_is_not_asked_at_every_look(typing):
     typing.press("p")
     typing.wait(1.5)
     assert typing.t.looks <= 4 and typing.m._before is None
+
+
+def test_nothing_is_told_of_a_field_that_only_may_be_a_terminal(blind):
+    blind.m.on_focus({**FIELD, "rid": 9, "pid": 5, "in_arrivo": True}, 1)
+    assert blind.turns(10) == []
+
+
+def test_reading_everything_reads_the_line(typing):
+    read = []
+    typing.m.l.read_line = lambda: read.append(typing.m.text_at_cursor(FIELD, module.LINE))
+    assert typing.m.read_from_here() and read == ["prova$ "]

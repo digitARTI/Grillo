@@ -29,8 +29,12 @@ def _ia():
     return menu._msaa()
 
 
+class _Unsure(Exception):
+    """The page has answered nothing, or half: it may be a terminal that is drawn again."""
+
+
 def _focus(window: int):
-    """The element with the focus in the page that fills the window, or None."""
+    """The element with the focus in the page that fills the window, or None without a page. _Unsure without an answer."""
     user32 = ctypes.windll.user32
     name = ctypes.create_unicode_buffer(64)
     user32.GetClassNameW(wintypes.HWND(window), name, 64)
@@ -45,8 +49,11 @@ def _focus(window: int):
     root = ctypes.POINTER(kind)()
     if ctypes.windll.oleacc.AccessibleObjectFromWindow(ctypes.c_void_p(page), ctypes.c_ulong(_CLIENT),
                                                        ctypes.byref(kind._iid_), ctypes.byref(root)) or not root:
-        return None
-    return _object(root.accFocus)
+        raise _Unsure
+    found = _object(root.accFocus)
+    if found is None:
+        raise _Unsure
+    return found
 
 
 def _object(found):
@@ -63,7 +70,7 @@ def _children(el, limit: int | None = None) -> list:
 def _up(el):
     found = _object(el.accParent)
     if found is None:
-        raise LookupError("no parent")
+        raise _Unsure
     return found
 
 
@@ -101,12 +108,23 @@ _KNOWN_MOST = 50
 _TRIES = 3
 
 
-def is_field(window: int, d: dict) -> bool:
+def _key(d: dict) -> tuple:
+    return (d.get("pid"), *(d.get("rid") or ()))
+
+
+def known(d: dict) -> bool:
+    """True for a field already met, whatever its size now: it grows while a character is composed (Chinese, Japanese)."""
+    return bool(d.get("rid")) and _key(d) in _known
+
+
+def is_field(window: int, d: dict) -> bool | None:
     """True if d, the card of the element with the focus in the window in front, is the field of a terminal. What is
-    drawn again while it is asked may answer nothing: in that case it is asked again, or a password would be read."""
-    key = (d.get("pid"), *(d.get("rid") or ()))
-    if key in _known:
+    drawn again while it is asked may answer nothing: in that case it is asked again. None if still nothing: it is to be
+    taken as one, or a password would be read."""
+    if known(d):
         return True
+    if not may_be(d):
+        return False
     for _try in range(_TRIES):
         try:
             _Parts(_focus(window))
@@ -116,11 +134,11 @@ def is_field(window: int, d: dict) -> bool:
             unexpected.note()
             continue
         if d.get("rid"):
-            _known[key] = True
+            _known[_key(d)] = True
             while len(_known) > _KNOWN_MOST:
                 del _known[next(iter(_known))]
         return True
-    return False
+    return None
 
 
 def screen(window: int) -> "Screen":
