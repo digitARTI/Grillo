@@ -12,10 +12,10 @@ starts rilascio.yml, if it is turned on again). The release is published by hand
 builds and checks everything without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
 (with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not; the documents
-(*.md) and the sources of the programs in nativo/ do not count. A changed library or avvio.py, which a code-only update
-does not bring to Windows, is only a note. It refuses too when requirements-mac.lock (the libraries of the
-Mac package) changed since that tag but MAC_BASE did not. Once the tag has the Mac app, also when mac/, avvio.py or
-APP_MAC changed without a higher MAC_BASE, and when mac/launcher.c, mac/Info.plist.in, mac/Grillo.icns or mac/*.lproj changed
+(*.md), the sources of the programs in nativo/ and the liblouis of the Mac (two files, MAC_NATIVE) do not count. A
+changed library or avvio.py, which a code-only update does not bring to Windows, is only a note. It refuses too when requirements-mac.lock (the libraries of the
+Mac package) changed since that tag but MAC_BASE did not. Once the tag has the Mac app, also when mac/, avvio.py, APP_MAC or
+liblouis changed without a higher MAC_BASE, and when mac/launcher.c, mac/Info.plist.in, mac/Grillo.icns or mac/*.lproj changed
 without a higher APP_MAC.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
@@ -70,11 +70,14 @@ NEEDS_BASE = ("nativo/", "modelli.sha256")
 # package. The programs built from them (nativo/*.exe) are in the repo too, and count.
 PROGRAM_SOURCES = ("nativo/lettore/", "nativo/nvdactl/", "nativo/protetto/")
 SOURCE_SUFFIXES = (".c", ".idl", ".acf", ".manifest", ".ps1")
+# Nor these two files, and no other: liblouis for the Mac and how it is built. The Windows package does not hold them;
+# the Mac package does (liblouis.dylib), so they count for MAC_BASE (mac_app_problems).
+MAC_NATIVE = ("nativo/liblouis/liblouis.dylib", "nativo/liblouis/build_mac.sh")
 
 
 def needs_base(file: str) -> bool:
     """Whether a change to this file of the repo reaches the installs only with the full package."""
-    if file.startswith("nativo/") and file.endswith(".md"):
+    if file in MAC_NATIVE or file.startswith("nativo/") and file.endswith(".md"):
         return False
     if file.startswith(PROGRAM_SOURCES) and file.endswith(SOURCE_SUFFIXES):
         return False
@@ -163,11 +166,18 @@ APP_SOURCES = re.compile(r"mac/(launcher\.c|Info\.plist\.in|Grillo\.icns|[^/]+\.
 MAC_APP = "mac/launcher.c"  # at the last tag: Macs may have Grillo installed as an app
 
 
+def of_mac_package(file: str) -> bool:
+    """Whether the Mac package holds this file of the repo outside grillo/, or is built from it. Of nativo/, liblouis
+    with its tables and its license (tools/create_mac_package.py copy_liblouis)."""
+    return (file.startswith(MAC_OUTSIDE) or file in MAC_NATIVE or file == "nativo/liblouis/COPYING.LESSER"
+            or file.startswith("nativo/liblouis/tables/"))
+
+
 def mac_app_problems(changed: list[str], old: str, new: str, tag: str) -> list[str]:
     """What the installed Macs would never receive, old and new being grillo/version.py at the tag and now: files of
-    the app and avvio.py without a higher MAC_BASE, a changed app without a higher APP_MAC."""
+    the app, avvio.py and liblouis without a higher MAC_BASE, a changed app without a higher APP_MAC."""
     problems = []
-    outside = sorted(f for f in changed if f.startswith(MAC_OUTSIDE))
+    outside = sorted(f for f in changed if of_mac_package(f))
     if app_mac_of(new) != app_mac_of(old):
         outside.append("APP_MAC")
     if outside and mac_base_of(new) <= mac_base_of(old):
