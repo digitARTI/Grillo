@@ -20,11 +20,11 @@ Both ports have `wait_for(seconds)`: True if something arrived in the meantime a
 """
 
 import ctypes
+import errno
 import logging
 import re
 import sys
 import threading
-import time
 from ctypes import wintypes
 from typing import Callable
 
@@ -33,6 +33,36 @@ from .i18n import _
 
 log = logging.getLogger("grillo.barra")
 MAC = sys.platform == "darwin"
+
+
+# --- who holds a display, on the Mac ----------------------------------------------------------
+# There a write can be stuck for long, and a closed display is free only when its threads are done: until then the
+# same device is not opened again, or its old and new writers would be together on it.
+
+_held: set[str] = set()                     # the paths open now, closed by Grillo or not
+_closing: set[threading.Thread] = set()     # the drivers saying goodbye to their display
+_freed = threading.Condition()
+
+
+def claim(path: str, seconds: float = 1.0) -> None:
+    """Before opening a device: OSError (EAGAIN) if Grillo itself does not let go of it in time."""
+    with _freed:
+        if not _freed.wait_for(lambda: path not in _held, seconds):
+            raise OSError(errno.EAGAIN, f"{path} is still being closed by Grillo")
+        _held.add(path)
+
+
+def free(path: str) -> None:
+    """After closing it, when nobody reads or writes any more."""
+    with _freed:
+        _held.discard(path)
+        _freed.notify_all()
+
+
+def wait_closed(seconds: float) -> bool:
+    """Waits for the displays Grillo closed to be free, for the next program or the next search. True if they are."""
+    with _freed:
+        return _freed.wait_for(lambda: not _held and not _closing, seconds)
 
 
 class _Wait:
@@ -172,8 +202,15 @@ class SerialPort:
 
         self.port = port
         self._receive, self._lost = receive, lost
-        self._s = serial.Serial(port, baudrate=speed, parity=parity, timeout=wait,
-                                write_timeout=write_wait)
+        if MAC:
+            claim(port)
+        try:
+            self._s = serial.Serial(port, baudrate=speed, parity=parity, timeout=wait,
+                                    write_timeout=write_wait)
+        except BaseException:
+            if MAC:
+                free(port)
+            raise
         self._closed = False
         self._wait = _Wait()
         log.info("Port %s opened at %d baud, parity %s", port, speed, parity)
@@ -216,24 +253,13 @@ class SerialPort:
                     log.exception("Display data not handled (port %s)", self.port)
                 self._wait.arrived()
         finally:
-            try:
-                self._s.close()
-            except Exception:
-                pass
-
-
-_closing: set[threading.Thread] = set()     # displays being closed (on the Mac)
-_closing_lock = threading.Lock()
-
-
-def wait_closed(seconds: float) -> bool:
-    """Waits for the displays Grillo is closing to be free, for the next program or the next search. True if they are."""
-    end = time.monotonic() + seconds
-    with _closing_lock:
-        now = list(_closing)
-    for t in now:
-        t.join(max(0.0, end - time.monotonic()))
-    return not any(t.is_alive() for t in now)
+            for done in ((self._s.cancel_write,) if MAC else ()) + (self._s.close,):
+                try:
+                    done()
+                except Exception:
+                    pass
+            if MAC:
+                free(self.port)
 
 
 class DisplayDriver:
@@ -276,9 +302,12 @@ class DisplayDriver:
         # Some displays want a pause, and a write may be stuck: not on the reader's thread. Who needs the display
         # free calls wait_closed().
         t = threading.Thread(target=self._shut, name="display-close", daemon=True)
-        with _closing_lock:     # started before anyone waits for it
-            t.start()
+        port = getattr(self, "_convert", None)
+        if port is not None:
+            port.only = t       # from now on only the goodbye: a row cut by a stuck write does not go on
+        with _freed:
             _closing.add(t)
+        t.start()
 
     def _shut(self) -> None:
         try:
@@ -286,8 +315,9 @@ class DisplayDriver:
         except Exception:
             log.exception("Closing the display failed")
         finally:
-            with _closing_lock:
+            with _freed:
                 _closing.discard(threading.current_thread())
+                _freed.notify_all()
 
     def redraw(self) -> None:
         """Rewrites the row even if it is the same as the last one: the bar lost it (mode change, new cells)."""
