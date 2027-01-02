@@ -234,11 +234,14 @@ class Registry:
         from .reaper import ReaperModule
         from .web import WebModule
 
+        from .audacity import AudacityModule
+
         if platform.MAC:
             # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
-            # keeps its letters silent, which holds on the Mac too; the web page has an engine for each system.
-            return cls([ReaperModule(reader), WebModule(reader)], Module(reader), window_name, window_class)
-        from .audacity import AudacityModule
+            # keeps its letters silent, which holds on the Mac too; Audacity's fields and the web page have an engine
+            # for each system.
+            return cls([ReaperModule(reader), AudacityModule(reader), WebModule(reader)], Module(reader),
+                       window_name, window_class)
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule

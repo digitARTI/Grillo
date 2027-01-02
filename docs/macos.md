@@ -100,8 +100,9 @@ browser, with the same keys.
 - Braille displays.
 
 What the reader does for single Windows programs is not on the Mac, by choice: those programs, or the way they talk to
-a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), the position in
-Audacity (Grillo + P), LibreOffice through IAccessible2, and Java programs through their bridge.
+a screen reader, are Windows only. These are the charts of Task Manager (Grillo + Shift + G), LibreOffice through
+IAccessible2, and Java programs through their bridge. Audacity (3.7.9) has its support here too: what a cut, a paste or
+a move did, and the position with Grillo + P.
 
 In the whole Grillo the keys that ask the assistant's model were tried on a Mac (macOS 15) with an OpenAI-compatible
 service: the summary (Grillo + R) and the answer to a written question (Grillo + G) with `gpt-oss-120b`, the summary

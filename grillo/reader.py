@@ -304,6 +304,12 @@ class Pressed:
     when: float
 
 
+def _command_modifiers(ctrl: bool, shift: bool, alt: bool, cmd: bool) -> tuple[bool, bool, bool]:
+    """Control, Shift and Alt as the modules mean them in command_kind: on the Mac the commands of the programs are
+    with Command, and Control, which does something else there, is an Alt (no command of theirs has it)."""
+    return (cmd, shift, alt or ctrl) if platform.MAC else (ctrl, shift, alt)
+
+
 def _turns(closed: threading.Event):
     """The turns of the reader's loop until it is closed, on macOS each in an autorelease pool of its own: the thread
     never ends, and would never free what the accessibility gives it."""
@@ -621,7 +627,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
-                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
+                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT),
+                     *((False, True) if platform.MAC and self.keys._down & WIN else ())))  # with Command
 
     # --- the work --------------------------------------------------------------------------
 
@@ -1046,7 +1053,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.module.on_focus(d, _foreground())
 
     def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
-               from_bar: bool = False) -> None:
+               from_bar: bool = False, cmd: bool = False) -> None:
         if not from_bar:
             self._typing.end()   # the PC keyboard: the braille keyboard's word is finished
         if ctrl and vk in (0x42, 0x49, 0x55):
@@ -1068,7 +1075,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
-            self._after_key(vk, ctrl, shift, alt, t)
+            self._after_key(vk, *_command_modifiers(ctrl, shift, alt, cmd), t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)

@@ -3,6 +3,11 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- Mac: Audacity has its support, as on Windows. Grillo says what a cut, a split, a paste, an undo or a move of the
+  cursor did, and Grillo+P the position and the selection. With Audacity in English or Italian.
+
 ## 0.2.22 (2027-01-01)
 
 - Windows: «Report a problem», Grillo+Shift+N. It saves on the Desktop a text file with the versions, the settings,

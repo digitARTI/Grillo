@@ -7,6 +7,9 @@ toolbar (start and end of the selection); Grillo+P says where the cursor is. One
 The fields are found by AutomationId, the same in every language (2705 start, 2708 end). Audacity writes
 the value only in the UI Automation name, after a label ("Start 00 h 01 m 23.456 s", "Inizia ..."): the
 label is dropped. Audio Position (2801) is not watched: it moves by itself during playback.
+
+On the Mac the fields have no identifier (see mac/audacity.py), and the commands are with Command instead of Control:
+the reader gives it as ctrl.
 """
 
 from typing import Callable
@@ -14,6 +17,7 @@ from typing import Callable
 from ..consequences import (Field, Snapshot, Source, Value, digits_for, hms_value, say_duration, say_time, snapshot,
                             text_value)
 from ..i18n import _
+from .. import platform
 from . import Module
 
 START_ID, END_ID = "2705", "2708"   # AutomationId of the selection toolbar's Start and End (Audacity 3.7.9)
@@ -78,6 +82,11 @@ class AudacityModule(Module):
         return False
 
     def fields(self, window: int) -> list[Field]:
+        if platform.MAC:
+            from ..mac.audacity import SelectionField
+
+            keys = {START_ID: "start", END_ID: "end"}
+            return self._fields_from(lambda automation_id: SelectionField(window, keys[automation_id]))
         from .. import events
 
         return self._fields_from(lambda automation_id: events.UiaField(window, (automation_id,), (), None,
@@ -92,6 +101,8 @@ class AudacityModule(Module):
         if alt:
             return None
         if ctrl:
+            if platform.MAC and vk in (ord("Z"), ord("Y")):   # redo is Command+Shift+Z there, and Command+Y is not
+                return ("redo" if shift else "undo") if vk == ord("Z") else None
             return None if shift else _CTRL_KINDS.get(vk)
         if vk == VK_DELETE and not shift:
             return "cut"
