@@ -810,6 +810,15 @@ parole e righe.
   ancora dette si buttano. Se il comando continua a scrivere, le righe nuove si leggono di nuovo.
 - **Freccia su e giù** richiamano i comandi di prima: si sente il comando una volta. **Tab** completa un
   nome: in Windows Terminal si sente il completamento.
+- **Le password.** Un tasto si sente solo quando la sua lettera è comparsa sullo schermo, e Backspace solo quando un
+  carattere se ne va. Così quello che scrivi a una domanda che non lo mostra (la password di `ssh`, di un programma
+  Python) non si sente, neanche come parola intera, non va in braille, e dopo mezzo secondo è dimenticato. Dove
+  PowerShell mostra degli asterischi (`Read-Host -AsSecureString`) senti «asterisco» a ogni lettera, come negli altri
+  campi password. Quando Grillo non può saperlo, tace: se la lettera impiega più di mezzo secondo (un collegamento
+  molto lento), se la console non risponde, se un programma scrive in quel momento, e per i tasti che sono comandi in
+  programmi come vim. Provato nella console classica di Windows 10; in Windows Terminal e nella console di Windows 11
+  è fatto nello stesso modo, e non è ancora provato. I terminali di altri programmi, come Visual Studio Code e
+  PuTTY, non sono seguiti: lì quello che scrivi a una domanda nascosta può sentirsi.
 - **Sul Mac** è lo stesso nel Terminale. Il prompt si sente quando cambia, non dopo ogni comando. Una domanda che
   aspetta sulla sua riga («Password:», «yes/no?») si sente appena il comando si ferma; una percentuale che sale sulla
   sua riga non si ripete. Di un risultato oltre i 20.000 caratteri si sentono «altre righe sopra» e le ultime 20 righe. I programmi che prendono tutta la finestra (less, nano, vim, top)

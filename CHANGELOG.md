@@ -50,6 +50,9 @@ What changed in each version, in short. The whole notes, in English and Italian,
   last 20, a question that waits on its line too, and any key stops it. Programs that take the whole window (less, nano,
   vim, top) are not read by themselves. A key is said only when its letter appears: a password typed inside `ssh` or
   `screen` is not.
+- Windows: in the Command Prompt and in PowerShell a key is said only when its letter appears on the screen. Before, the
+  letters of a password that the program hides (`ssh`, a Python program) were read aloud, one by one and as a whole word.
+  Where PowerShell shows asterisks you hear «star».
 
 ## 0.2.22 (2027-01-01)
 

@@ -5,21 +5,18 @@ thread, pauses and caps it keeps). Which lines are new is told by mac/terminal.p
 appeared (echo.py): inside ssh or screen the Terminal does not know that the other side hides it."""
 
 import logging
-import threading
 import time
 
 from . import Module
 from .. import echo
 from ..mac.terminal import MODIFIERS, Typed
-from .console import CALM, LAST_ONES, MAX_WAIT, TURN, ConsoleModule, overflow
+from .console import CALM, ECHO_TURN, LAST_ONES, MAX_WAIT, NO_ANSWER, TURN, ConsoleModule, overflow
 
 log = logging.getLogger("grillo.console")
 
 _TEXT_AREA = "AXTextArea"
 _LINE = 1000     # characters of the line of the cursor shown in braille, on each side of it
 OPEN_CALM = 0.4  # seconds without changes after which a line without its line break is said: a question
-ECHO_TURN = 0.004  # seconds between two looks while a letter typed is awaited (one takes 0.3 ms)
-NO_ANSWER = 2.0  # seconds without asking the Terminal anything, after it did not answer
 
 
 class MacTerminalModule(ConsoleModule):
@@ -32,11 +29,8 @@ class MacTerminalModule(ConsoleModule):
         super().__init__(reader)
         self._output = None                # mac/terminal.Output of the text area followed
         self._seen = (-1, -1)              # (length, cursor) at the last turn
-        self._ask_from = 0.0
         self._typed = Typed()
         self._echo = echo.Echo()
-        self._in_text = False              # the focus is in a text area of the Terminal
-        self._wake = threading.Event()     # a letter to look for
         self._read_at = self._changed_at = 0.0   # the last reading, the last change
 
     def _terminal(self, d: dict) -> bool:

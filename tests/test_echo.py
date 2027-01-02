@@ -241,3 +241,33 @@ def test_whatever_the_moments_without_an_echo_nothing_is_told(seed):
             s.text += "\nAncora.\nDomanda: "
         assert [k for k in s.look(chance.choice([0.001, 0.02, 0.1])) if k[0] != "end"] == []
     assert [k for k in s.wait() if k[0] != "end"] == [] and empty(s.echo)
+
+
+def test_a_star_in_the_place_of_a_letter_is_told_as_a_star_where_asked():
+    """Read-Host -AsSecureString: what is told is what is on the screen, never the key."""
+    s = Screen("Domanda: ")
+    s.echo = echo.Echo(masks=True)
+    s.look()
+    s.type("p")
+    assert s.write("*") == letters("*")
+    s.type("qz")
+    assert s.write("**") == letters("**") and empty(s.echo)
+    s.type("\b")
+    s.text = s.text[:-1]
+    assert s.look(0.004) == [("deleted", "*")]
+
+
+def test_more_stars_than_letters_tell_nothing():
+    s = Screen("Domanda: ")
+    s.echo = echo.Echo(masks=True)
+    s.look()
+    s.type("p")
+    assert s.write("***") == [] and s.wait() == [] and empty(s.echo)
+
+
+def test_a_star_that_was_typed_is_a_letter_as_the_others():
+    s = Screen()
+    s.echo = echo.Echo(masks=True)
+    s.look()
+    s.type("p*")
+    assert s.write("p*") == letters("p*")

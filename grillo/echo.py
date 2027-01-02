@@ -15,6 +15,7 @@ import threading
 import time
 
 LIMIT = 0.5      # seconds in which a letter must appear
+MASKS = "*\u2022\u25cf"     # what a program writes in the place of each letter of a password
 STILL = 0.03     # seconds after which a text that is not the awaited one is not a redraw half way
 CONTEXT = 60     # characters before the cursor that must stay the same
 MOST = 4000      # characters after them read at once, at most
@@ -33,9 +34,12 @@ def _low(c: str) -> bool:
 class Echo:
     """press, other: a key. start, look: what is on the screen; look gives what can be told, in order, with the time
     of the key: (LETTER, character), (DELETED, character that was there), (HIDDEN, character: it is on the screen but
-    after something else, so it is known as typed and not said), (END, ""): Return."""
+    after something else, so it is known as typed and not said), (END, ""): Return.
+    masks: a star in the place of a letter is told, as a star; without, nothing is. trimmed: the lines already ended
+    come without their trailing blanks."""
 
-    def __init__(self):
+    def __init__(self, masks: bool = False, trimmed: bool = False):
+        self._masks, self._trimmed = masks, trimmed
         self._lock = threading.Lock()
         self._waiting: list[Event] = []
         self._base: tuple[int, str] | None = None     # (where it starts, the text up to the cursor) before them
@@ -123,6 +127,8 @@ class Echo:
                 self._other = None
                 return []
             n, events = self._appeared(self._base[1], text)
+            if not n and self._masks:
+                n, events = self._masked(self._base[1], text)
             if n:
                 del self._waiting[:n]
                 cut = max(0, len(text) - CONTEXT)
@@ -150,6 +156,10 @@ class Echo:
             if kind == LETTER:
                 now += [(c, i) for c in character]
             elif kind == RETURN:
+                if self._trimmed:     # the blanks at the end of the line can no longer be seen: nothing is told of them
+                    while now and now[-1][0] == " ":
+                        now.pop()
+                    gone = {k: c for k, c in gone.items() if c != " "}
                 now.append(("\n", i))
                 returned = True
             elif now:
@@ -162,12 +172,23 @@ class Echo:
             if there == before:
                 continue      # a letter and its deletion: as if nothing had come yet
             # A full-screen program goes to the next row with a line break that nobody typed.
-            whole = there == text or not returned and there.replace("\n", "") == flat
+            whole = there == text or not returned and not self._trimmed and there.replace("\n", "") == flat
             if whole or kind == RETURN and text.startswith(there):
                 best = i + 1, self._events(i + 1, {k for _c, k in now}, gone)
             if whole:
                 break
         return best
+
+    def _masked(self, before: str, text: str) -> tuple[int, list[Event]]:
+        """As _appeared, for the stars written in the place of the letters: one each, no more than the letters."""
+        new = text[len(before):]
+        n = len(new)
+        if not text.startswith(before) or not 0 < n <= len(self._waiting) or new[0] not in MASKS or set(new) != {new[0]}:
+            return 0, []
+        typed = self._waiting[:n]
+        if any(kind != LETTER for kind, _c, _t in typed):
+            return 0, []
+        return n, [(LETTER, new[0], t) for _k, _c, t in typed]
 
     def _events(self, n: int, there: set[int], gone: dict[int, str]) -> list[Event]:
         out = []

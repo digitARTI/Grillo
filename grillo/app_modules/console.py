@@ -7,6 +7,9 @@ outputs (over THRESHOLD lines it says how many remain above and then the last LA
 in bursts: the collector joins them and gives them after CALM seconds of silence, or at most after MAX_WAIT
 from the first (for output that does not stop). A key throws away those waiting.
 
+A letter typed is echoed only once it has appeared (echo.py): neither conhost nor the terminals say that a program hides
+what is typed (the password of ssh, of getpass), and it was read aloud.
+
 Above is the part that does not depend on Windows; the real module is ConsoleModule, further down.
 """
 
@@ -14,7 +17,9 @@ import logging
 import queue
 import threading
 import time
+import unicodedata
 
+from .. import echo
 from ..i18n import _, ngettext
 
 log = logging.getLogger("grillo.console")
@@ -124,6 +129,88 @@ def visible_screen(ranges: list, cursor_range=None) -> tuple[list[str], int | No
     return lines, cursor
 
 
+_LINE_UNIT = 3      # TextUnit_Line
+_ROWS_BACK = 2      # the row of the cursor and the one before it, where a deletion may go back to
+_ROWS_FAR = 5       # rows from the anchor to the cursor after which a nearer one is taken
+_PLACES = 1_000_000  # more than the characters between an anchor and the cursor: each anchor has its own places
+
+
+def _cells(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+class BeforeCursor:
+    """The text just before the cursor of a console, from its UI Automation text pattern; about 1 ms on Windows 10.
+
+    The rows come without their trailing blanks, so a space just typed is not in the text: how many there are is told by
+    the rectangles. A row that is full goes on in the next one. The places are counted from an anchor, a row just above
+    the cursor. It is moved only with the cursor far and the screen still: a letter may be seen before its key is heard,
+    and must be compared with what was there."""
+
+    def __init__(self, pattern):
+        self._pattern = pattern
+        self._anchor = None
+        self._places = 0
+        self._text = ""     # the one of the last read
+        self._far = False
+        self._last: tuple | None = None   # (the range of the cursor, the text of its row before it)
+
+    def read(self, keep: bool) -> tuple[int, str] | None:
+        """(where it begins, the text up to the cursor). None: there is no cursor, or a selection. keep: with the
+        places of the last time."""
+        self._last = None
+        selection = self._pattern.GetSelection()
+        if selection.Length != 1:
+            return None
+        cursor = selection.GetElement(0)
+        at = list(cursor.GetBoundingRectangles() or ())   # conhost: the cell the cursor is on
+        if len(at) > 4 or len(cursor.GetText(4)) > 1:
+            return None
+        if self._anchor is None or cursor.CompareEndpoints(_START, self._anchor, _START) < 0:
+            self._move_anchor(cursor)
+        found = self._read_from_anchor(cursor, at)
+        if self._far and not keep and found == self._text:
+            self._move_anchor(cursor)
+            found = self._read_from_anchor(cursor, at)
+        self._text = found
+        return self._places, found
+
+    def _move_anchor(self, cursor) -> None:
+        self._anchor = cursor.Clone()
+        self._anchor.MoveEndpointByUnit(_START, _LINE_UNIT, -_ROWS_BACK)
+        self._places += _PLACES
+
+    def _read_from_anchor(self, cursor, at: list) -> str:
+        here = cursor.Clone()
+        here.MoveEndpointByRange(_END, cursor, _START)
+        here.MoveEndpointByRange(_START, self._anchor, _START)
+        rows = here.GetText(2 * echo.MOST).split("\r\n")
+        self._far = len(rows) > _ROWS_FAR
+        boxes = list(here.GetBoundingRectangles() or ())
+        if len(boxes) >= 4 and len(at) >= 4 and at[2] > 0:
+            left, top = boxes[-4:-2]
+            column = round((at[0] - left) / at[2]) if abs(at[1] - top) < at[3] / 2 else 0
+            rows[-1] += " " * (column - _cells(rows[-1]))
+            width = round(max(boxes[2::4]) / at[2])
+        else:
+            width = 0
+        text = ""
+        for row in rows[:-1]:
+            missing = width - _cells(row)
+            text += row + ("" if width and missing <= 0 else " " if width and missing == 1 else "\n")
+        self._last = cursor, rows[-1]
+        return text + rows[-1]
+
+    def line(self) -> tuple[str, int] | None:
+        """The row of the cursor at the last read and how many characters come before it, for the braille display."""
+        if self._last is None:
+            return None
+        cursor, before = self._last
+        rest = cursor.Clone()
+        rest.MoveEndpointByUnit(_END, _LINE_UNIT, 1)
+        return before + rest.GetText(echo.MOST).partition("\r\n")[0], len(before)
+
+
 def to_say(lines: list[str]) -> list[str]:
     """The lines to say, without the empty ones; over THRESHOLD only the last LAST_ONES, after how many remain."""
     full = [r for r in lines if r.strip()]
@@ -185,6 +272,11 @@ from . import Module  # noqa: E402  (after the pure part, which does not need th
 TERMINAL = "TermControl"  # the class of Windows Terminal's text area
 OUTPUT_ACTIVITY = "TerminalTextOutput"  # the activity of Windows Terminal notifications with command output
 TURN = 0.05  # seconds between one turn and the next of the console thread
+ECHO_TURN = 0.004   # seconds between two looks while a letter typed is awaited (it takes 1-2 ms to appear)
+MOVING = 1.0        # seconds after a key or a change in which the cursor is looked at, at each turn
+NO_ANSWER = 2.0     # seconds without asking for the cursor, after an error
+# Shift, Control, Alt, the Windows keys and the locks: they write nothing and move nothing.
+MODIFIERS = frozenset({0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0x90, 0x91, *range(0xA0, 0xA6)})
 _TEXT, _TEXT_CHANGED = 10014, 20015  # TextPattern and UI Automation's TextChanged event
 
 
@@ -213,6 +305,12 @@ class ConsoleModule(Module):
         self._change = (0.0, 0.0)      # (first, last) TextChanged not yet read
         self._lock = threading.Lock()
         self._key = (0, 0.0)         # the last key and when (time.perf_counter)
+        self._echo = echo.Echo(masks=True, trimmed=True)
+        self._before: BeforeCursor | None = None   # of the text with the focus, also in Windows Terminal
+        self._in_text = False         # what is typed goes in that text
+        self._wake = threading.Event()   # a letter to look for
+        self._moved_at = 0.0          # the last key or change
+        self._ask_from = 0.0
 
     # --- the console thread: starts the first time it is needed ----------------------------------
 
@@ -223,12 +321,44 @@ class ConsoleModule(Module):
                 self._thread.start()
 
     def _run(self) -> None:
+        at = 0.0
         while True:
-            time.sleep(TURN)
+            if self._echo.waiting:
+                time.sleep(ECHO_TURN)
+            else:
+                self._wake.wait(TURN)
+            self._wake.clear()
             try:
-                self.turn(time.perf_counter())
+                now = time.perf_counter()
+                if now - at >= TURN:
+                    self.turn(now)
+                    at = now
+                else:
+                    self._look_for_letters(now)
             except Exception:
                 log.exception("Error in the console loop")
+
+    def _look_for_letters(self, now: float) -> None:
+        """What has been typed, if it has appeared: to the reader, which echoes it."""
+        waiting = self._echo.waiting
+        if self._before is None or now < self._ask_from or not waiting and now - self._moved_at > MOVING:
+            return
+        try:
+            found = self._before.read(waiting)
+            if found is None:
+                return
+            places, text = found
+            begin = max(places, self._echo.start(places + len(text)))
+            events = self._echo.look(begin, text[begin - places:], time.perf_counter())
+            letters = [(kind == echo.DELETED, ch, t) for kind, ch, t in events if kind in (echo.LETTER, echo.DELETED)]
+            line = self._before.line() if letters else None
+        except Exception as e:  # closed meanwhile, or hung
+            log.debug("Console cursor not read: %s", type(e).__name__)
+            self._ask_from = now + NO_ANSWER
+            self._echo.forget()
+            return
+        if letters:
+            self.l._q.put(("eco_apparsa", self, letters, line))
 
     def turn(self, now: float) -> None:
         """A turn: the requests for the classic console, the screen if it changed and calmed down, and the lines
@@ -239,6 +369,7 @@ class ConsoleModule(Module):
             except queue.Empty:
                 break
             self._handle_request(request)
+        self._look_for_letters(now)
         if self._element is not None:
             self._look_at_screen(now)
         gen = self.generation  # before taking the lines: a key in between makes them old
@@ -249,6 +380,11 @@ class ConsoleModule(Module):
     def _handle_request(self, request: tuple) -> None:
         if request[0] == "finestra" and request[1] == self._hwnd:
             return  # the same console: the subscription stays
+        self._before = None
+        self._echo.forget()
+        if request[0] == "cursore":   # Windows Terminal: after "lascia"
+            self._follow_cursor(None)
+            return
         if self._element is not None:
             try:
                 self._remove()
@@ -262,12 +398,22 @@ class ConsoleModule(Module):
                 log.info("Console not followed: %s", e)
                 self._element = None
             self._hwnd = request[1] if self._element is not None else 0
+            if self._element is not None:
+                self._follow_cursor(self._element)
             self._copy = None
             with self._lock:
                 self._change = (0.0, 0.0)
 
+    def _follow_cursor(self, element) -> None:
+        try:
+            self._before = BeforeCursor(self._text_pattern(element))
+            self._ask_from, self._moved_at = 0.0, time.perf_counter()
+        except Exception as e:
+            log.info("The cursor of the console is not followed, what is typed is not said: %s", e)
+
     def changed(self, now: float) -> None:
         """From the TextChanged handler: it only marks the instant (events arrive by the hundreds)."""
+        self._moved_at = now
         with self._lock:
             first = self._change[0] or now
             self._change = (first, now)
@@ -325,6 +471,16 @@ class ConsoleModule(Module):
         finally:
             self._handler = None
 
+    def _text_pattern(self, element):
+        """The text pattern of element, or (None) of the one with the focus."""
+        from comtypes.gen import UIAutomationClient as U
+
+        from .. import events
+
+        if element is None:
+            element = events.uia().GetFocusedElement()
+        return element.GetCurrentPattern(_TEXT).QueryInterface(U.IUIAutomationTextPattern)
+
     def _read_screen(self, element) -> tuple[list[str], int | None]:
         """The visible lines of the console (with the spaces up to the width) and the index of the cursor's one."""
         from comtypes.gen import UIAutomationClient as U
@@ -340,6 +496,7 @@ class ConsoleModule(Module):
     def notice(self, text: str, activity: str, t: float) -> bool:
         if activity != OUTPUT_ACTIVITY:
             return False
+        self._moved_at = t
         vk, when = self._key
         if vk in (0x26, 0x28) and t - when < RECALLED and "\n" not in text.strip():
             return True  # the command recalled with the arrows: the cursor already reads the line
@@ -361,14 +518,39 @@ class ConsoleModule(Module):
 
     def on_focus(self, d: dict, window: int) -> bool:
         # The classic console is followed with TextChanged; Windows Terminal already has its notifications.
-        self._requests.put(("lascia",) if self._terminal(d) else ("finestra", window))
+        self._in_text = self.can_write(d) and not d.get("password")
+        if self._terminal(d):
+            self._requests.put(("lascia",))
+            self._requests.put(("cursore",))
+        else:
+            self._requests.put(("finestra", window))
         self._start()
         return False
 
     def released(self) -> None:
+        self._in_text = False
         self._requests.put(("lascia",))
 
     def key(self, vk: int, unit: int | None = None) -> None:
         self._key = (vk, time.perf_counter())
         self.generation += 1
         self.collector.clear()  # a key silences: the output waiting is no longer said
+
+    def typed(self, vk: int, character: str, t: float) -> bool:
+        if not self._in_text or vk in MODIFIERS:
+            return False
+        self._moved_at = t
+        if character:
+            self._echo.press(echo.LETTER, character, t)
+        elif vk == 0x08:
+            self._echo.press(echo.DELETE, "", t)
+        elif vk == 0x0D:
+            self._echo.press(echo.RETURN, "", t)
+        else:
+            self._echo.other()
+            return False
+        self._wake.set()
+        if vk == 0x0D:
+            return False
+        self._key = (0, t)   # which one it was is not kept
+        return True
