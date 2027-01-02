@@ -151,12 +151,12 @@ class Settler:
 
     def __init__(self, before: Snapshot, started: float):
         self._before = before
-        self._started = started
+        self.started = started  # the time the waits count from
         self._last: Snapshot | None = None
 
     def again(self, before: Snapshot, started: float) -> None:
-        """Waits from here on: the program had not answered, or a field is no longer there."""
-        self._before, self._started = before, started
+        """Waits from here on: the program had not answered yet, or a field is no longer there."""
+        self._before, self.started = before, started
 
     def step(self, now: Snapshot, t: float, moving: Collection[str] = ()) -> Snapshot | None | Literal[False]:
         """The settled snapshot; None to keep reading; False to give up (past SETTLE_MAX). moving: the fields that
@@ -164,6 +164,6 @@ class Settler:
         if not unchanged(now, self._before, moving) and self._last is not None and unchanged(now, self._last, moving):
             return now
         self._last = now
-        if t - self._started > SETTLE_MAX + _EPSILON:
+        if t - self.started > SETTLE_MAX + _EPSILON:
             return False
         return None

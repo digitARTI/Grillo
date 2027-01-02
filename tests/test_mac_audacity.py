@@ -255,8 +255,10 @@ def test_command_reaches_only_audacity_as_control(monkeypatch, down, audacity, o
 @pytest.fixture
 def busy(mac, monkeypatch, language):
     """command(vk, seconds, after, shift): the key pressed with Command, Audacity that answers nothing for those
-    seconds and then shows the window `after`; gives what the reader has said, and its last values."""
+    seconds and then shows the window `after`; gives what the reader has said, and its last values. held: seconds in
+    which another question holds the reader, before its first reading; late: seconds after it for the new window."""
     import queue
+    import threading
     import time
 
     from grillo import reader
@@ -284,12 +286,16 @@ def busy(mac, monkeypatch, language):
     r._fields = r.module.fields(1)
     r._stable = snapshot(r._fields)
 
-    def command(vk, seconds, after=None, shift=False):
+    def command(vk, seconds, after=None, shift=False, held=0.0, late=0.0):
         t = time.perf_counter()
         free_at[0] = t + seconds
-        for el, new in zip(mac.window.values["AXChildren"], (after or mac.window).values["AXChildren"]):
-            el.values.update(AXTitle=new.values["AXTitle"])
+        def done():
+            for el, new in zip(mac.window.values["AXChildren"], (after or mac.window).values["AXChildren"]):
+                el.values.update(AXTitle=new.values["AXTitle"])
+
         r._after_key(vk, True, shift, False, t)
+        time.sleep(held)
+        threading.Timer(late, done).start() if late else done()
         r._consequence(*r._q.get_nowait()[1:])
         while r._settle_next:
             time.sleep(max(0.0, r._settle_next[0] - time.perf_counter()))
@@ -332,3 +338,17 @@ def test_if_audacity_never_answers_nothing_is_said(busy):
 def test_with_the_toolbar_closed_the_old_position_is_not_said(busy):
     said, _values = busy(ord("Z"), 0.0, window("Pausa", "Ferma"))
     assert said == []
+
+
+@pytest.mark.parametrize("late", [0.0, 0.08])
+@pytest.mark.parametrize("vk, shift, name", [(ord("Z"), False, "undo"), (ord("Z"), True, "redo")])
+def test_a_reader_held_by_the_busy_program_still_says_the_command(busy, vk, shift, name, late):
+    """Seen live: with Audacity busy for 0.9 seconds the question about the focus held the reader, whose first reading
+    came after SETTLE_MAX: it saw the new values once, and gave up. Nor is that first reading a confirmation."""
+    from grillo.app_modules.audacity import AudacityModule
+    from grillo.consequences import Value
+
+    said, values = busy(vk, 0.0, window(*AT_ONE), shift, held=0.9, late=late)
+    one = {k: Value("", 1.0) for k in ("start", "end")}
+    assert said == [AudacityModule(None).consequence(name, one, one)]
+    assert values == {"start": 1.0, "end": 1.0}

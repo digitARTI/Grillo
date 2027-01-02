@@ -1187,6 +1187,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             gone = self._stable.keys() - read_now.keys()
             if gone:
                 self._stable = {k: v for k, v in self._stable.items() if k not in gone}
+            if gone or self._settle_read is None:   # the waits count from the first answer: it can come late
                 self._settler.again(self._stable, now)
         # A field that cannot be read this time keeps its last value: a missed reading is not a change.
         after = {**self._stable, **read_now}
@@ -1194,7 +1195,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
         # before it has even seen the key, so stopping there would leave a stale "before" for the next command).
         moving = self.module.moving(after)   # during playback the position never settles: it is not waited for
-        quiet = unchanged(after, self._stable, moving) and now - t >= CONFIRM_AFTER - 1e-9
+        quiet = unchanged(after, self._stable, moving) and now - self._settler.started >= CONFIRM_AFTER - 1e-9
         if quiet and not kind:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
