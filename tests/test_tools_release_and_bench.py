@@ -125,6 +125,31 @@ def test_base_problem_still_sees_what_goes_in_the_package(path):
     assert "Raise BASE" in P.base_problem([path], 2, 2, "v0.1.19")
 
 
+MAC_LIBLOUIS = ["nativo/liblouis/liblouis.dylib", "nativo/liblouis/build_mac.sh"]
+
+
+@pytest.mark.parametrize("path", MAC_LIBLOUIS)
+def test_base_problem_leaves_the_liblouis_of_the_mac_to_mac_base(path):
+    assert P.base_problem([path], 4, 4, "v0.2.22") is None
+    problem = P.base_problem([path, "nativo/liblouis/liblouis.dll"], 4, 4, "v0.2.22")
+    assert "nativo/liblouis/liblouis.dll" in problem and path not in problem
+
+
+@pytest.mark.parametrize("path", [
+    "nativo/liblouis/other.dylib", "nativo/liblouis.dylib", "nativo/liblouis/liblouis.dylib.dll",
+    "nativo/liblouis/tables/liblouis.dylib", "nativo/liblouis/tables/it-it-comp6.utb", "nativo/build_mac.sh",
+    "nativo/liblouis/build.sh", "nativo/nvdactl/build_mac.sh", "nativo/liblouis/LIBLOUIS.DYLIB"])
+def test_every_other_file_of_nativo_is_still_refused(path):
+    assert "Raise BASE" in P.base_problem([path], 4, 4, "v0.2.22")
+
+
+def test_the_liblouis_of_the_mac_is_not_in_the_windows_package():
+    """It does not ask for a higher BASE: it may, only while tools/create_package.py leaves it out."""
+    package = (ROOT / "tools" / "create_package.py").read_text(encoding="utf-8")
+    copied = re.search(r'copytree\(ROOT / "nativo" / "liblouis".*?ignore_patterns\(([^)]*)\)', package, re.DOTALL)
+    assert copied and {'"*.dylib"', '"*.sh"'} <= set(copied[1].split(", "))
+
+
 def test_the_source_folders_of_the_programs_are_not_in_the_package():
     """base_problem ignores their sources: it may, only while tools/create_package.py does not copy them."""
     package = (ROOT / "tools" / "create_package.py").read_text(encoding="utf-8")
@@ -305,6 +330,32 @@ def test_outside_grillo_on_the_mac_needs_a_higher_mac_base(tmp_path, name):
     assert problem and name in problem and "v0.3.0" in problem and "MAC_BASE is still 1" in problem
     assert "APP_MAC is still" not in problem
     _set_versions(tmp_path, 2, 1)
+    assert P.check_base(tmp_path) is None
+
+
+@pytest.mark.parametrize("name", [*MAC_LIBLOUIS, "nativo/liblouis/tables/a.utb", "nativo/liblouis/COPYING.LESSER"])
+def test_a_changed_liblouis_needs_a_higher_mac_base(tmp_path, name):
+    _app_repo(tmp_path)
+    (tmp_path / name).parent.mkdir(parents=True)
+    _commit(tmp_path, name, "new\n")
+    assert name in P.needs_mac_base([name], "v0.3.0", tmp_path)
+    assert "MAC_BASE is still 1" in P.check_base(tmp_path)
+    _set_versions(tmp_path, 2, 1)
+    assert P.needs_mac_base([name], "v0.3.0", tmp_path) is None
+    assert (P.check_base(tmp_path) is None) is (name in MAC_LIBLOUIS)   # the tables are also of Windows
+
+
+@pytest.mark.parametrize("name", ["nativo/liblouis/liblouis.dll", "nativo/liblouis/README.md", "nativo/a.exe"])
+def test_what_the_mac_package_does_not_hold_asks_nothing_of_mac_base(tmp_path, name):
+    _app_repo(tmp_path)
+    assert P.needs_mac_base([name], "v0.3.0", tmp_path) is None
+
+
+def test_the_first_liblouis_comes_before_the_first_app(tmp_path):
+    """No Mac has Grillo installed as an app yet: MAC_BASE stays 1, and so does BASE."""
+    _app_repo(tmp_path, app_at_tag=False)
+    (tmp_path / "nativo" / "liblouis").mkdir(parents=True)
+    _commit(tmp_path, MAC_LIBLOUIS[0], "new\n")
     assert P.check_base(tmp_path) is None
 
 

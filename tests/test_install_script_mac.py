@@ -38,7 +38,7 @@ PATH_LINE = "PATH='/usr/bin:/bin:/usr/sbin:/sbin'"
 KILL_POINT = ': # after-rename "$item"'
 FAIL_AT_GRILLO = '[ "$item" != grillo ] || cannot_write'  # in its place: the swap fails halfway
 FIXED = ["python", "grillo", "grillo.vecchia", "grillo.guasta", "avvio.py", "mac-app.json", "LICENSE", "THIRD_PARTY.md", "licenses",
-         "aggiornamenti", "app.lock"]
+         "nativo", "aggiornamenti", "app.lock"]
 
 # A fake Grillo: takes the lock as the launcher and instance.py do (flock), writes a PID in it and waits. "exit" ends
 # on SIGTERM, "stay" ignores it; a third argument is the PID written instead of its own.
@@ -253,6 +253,7 @@ class Mac:
         write(out / "python" / "lib" / "mark", mark)
         write(out / "grillo" / "version.py", f'VERSION = "{version}"\n')
         write(out / "grillo" / "mark", mark)
+        write(out / "nativo" / "liblouis" / "liblouis.dylib", mark)
         write(out / "avvio.py", f"# {mark}\n")
         write(out / "mac-app.json",
               json.dumps({"base_mac": base_mac, "arch": arch, "app_mac": 1 if app == "adhoc" else int(app)}))
@@ -367,7 +368,7 @@ def test_a_clean_install(mac):
     out = said(mac.run())
     assert mac.mark() == "new" and mac.mark("grillo/mark") == "new"
     assert sorted(p.name for p in mac.root.iterdir()) == ["LICENSE", "THIRD_PARTY.md", "app.lock", "avvio.py",
-                                                          "grillo", "licenses", "mac-app.json", "python"]
+                                                          "grillo", "licenses", "mac-app.json", "nativo", "python"]
     assert mac.mark("licenses/library.txt") == "licenses/library.txt new"
     assert os.readlink(mac.root / "python" / "bin" / "python3") == "python3.12"
     run("/usr/bin/codesign", "--verify", "--strict", mac.apps / "Grillo.app")
@@ -813,6 +814,35 @@ def test_settings_logs_and_the_update_folder_stay(mac):
     assert mac.leftovers() == []
 
 
+def test_a_whole_update_brings_the_new_liblouis_and_an_uninstall_takes_it_away(mac):
+    mac.installed()
+    assert not (mac.root / "nativo").exists()   # an install of before
+    mac.release()
+    said(mac.run())
+    assert mac.mark("nativo/liblouis/liblouis.dylib") == "new"
+    mac.release(version="0.2.19", mark="newer")
+    said(mac.run())
+    assert mac.mark("nativo/liblouis/liblouis.dylib") == "newer" and mac.leftovers() == []
+    said(mac.run("--uninstall"))
+    assert not (mac.root / "nativo").exists()
+
+
+def test_a_package_without_liblouis_is_refused(mac):
+    folder = mac.folder()
+    (folder / "nativo" / "liblouis" / "liblouis.dylib").unlink()
+    mac.release(folder=folder)
+    said(mac.run(), 1)
+    nothing_installed(mac)
+
+
+def test_a_kept_newer_grillo_gets_the_liblouis_of_the_package(mac):
+    """The newer grillo/ came with Grillo plus U, which brings nothing else."""
+    mac.installed(version="0.2.20")
+    mac.release()
+    said(mac.run())
+    assert mac.mark("grillo/mark") == "old" and mac.mark("nativo/liblouis/liblouis.dylib") == "new"
+
+
 def test_a_newer_grillo_is_kept(mac):
     mac.installed(version="0.2.19")
     mac.release()
@@ -937,7 +967,7 @@ def stop_after(item: str, what: str) -> tuple[str, str]:
     return KILL_POINT, f'[ "$item" != {item} ] || {what}'
 
 
-@pytest.mark.parametrize("item", ["python", "grillo", "mac-app.json"])
+@pytest.mark.parametrize("item", ["python", "grillo", "nativo", "mac-app.json"])
 @pytest.mark.parametrize("how", ["kill -TERM $$", "cannot_write"])
 def test_an_install_stopped_between_two_renames_puts_things_back(mac, item, how):
     mac.installed()

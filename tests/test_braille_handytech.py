@@ -8,7 +8,7 @@ import io
 import pytest
 
 from grillo import braille_hid as h
-from grillo.braille_io import Found
+from grillo.braille_io import Found, wait_closed
 from grillo.braille_vendors import handytech as ht
 
 MODULAR_40 = ht.MODELS[0x89]
@@ -189,7 +189,7 @@ def test_a_modular_on_serial_is_recognized_writes_and_sends_the_keys(fake_ports)
         assert not lost
     finally:
         d.close()
-    assert _Serial.last.is_closed
+    assert wait_closed(2) and _Serial.last.is_closed   # on the Mac it closes in the background
 
 
 def test_an_active_braille_hid_says_the_real_cells_and_writes_in_reports(fake_ports):

@@ -37,7 +37,7 @@ MAC = pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
 WAIT = 120
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TOP = {"Grillo.app", "python", "grillo", "avvio.py", "mac-app.json", "install-grillo.sh", "SOURCE_CODE.txt",
-       "THIRD_PARTY.md", "LICENSE", "licenses"}
+       "THIRD_PARTY.md", "LICENSE", "licenses", "nativo"}
 SITE = "python/lib/python3.12/site-packages"
 
 
@@ -82,6 +82,13 @@ def fake_app(folder: Path, app_mac: int = APP_MAC, identifier: str = "it.digitar
     return app
 
 
+def fake_liblouis(folder: Path) -> Path:
+    for name in ("liblouis.dylib", "liblouis.dll", "build_mac.sh", "README.md", "COPYING.LESSER", "tables/it.utb",
+                 "tables/en.ctb"):
+        write(folder / name, name)
+    return folder
+
+
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
     """The fake inputs, with the install script stubbed; the import check, which runs Python, is not run."""
@@ -90,6 +97,8 @@ def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(create_mac_package, "INSTALL_SCRIPT", script)
     monkeypatch.setattr(create_mac_package, "uncommitted", lambda repo: [])  # whatever this checkout holds
     monkeypatch.setattr(create_mac_package, "tracked", files_of_grillo)
+    monkeypatch.setattr(create_mac_package, "check_liblouis", lambda library, arch: None)
+    monkeypatch.setattr(create_mac_package, "LIBLOUIS", fake_liblouis(tmp_path / "in" / "liblouis"))
 
     class Tree:
         python = fake_python(tmp_path / "in" / "python")
@@ -141,6 +150,52 @@ def test_the_code_the_launcher_and_the_texts(tree):
     source = content(package, "SOURCE_CODE.txt").decode("utf-8")
     assert VERSION in source and COMMIT in source and "\r" not in source
     assert content(package, "THIRD_PARTY.md") == (ROOT / "THIRD_PARTY.md").read_bytes()
+
+
+def test_liblouis_with_only_what_the_mac_needs(tree):
+    assert sorted(n for n in names(tree.build()) if n.startswith("nativo")) == [
+        "nativo", "nativo/liblouis", "nativo/liblouis/COPYING.LESSER", "nativo/liblouis/liblouis.dylib",
+        "nativo/liblouis/tables", "nativo/liblouis/tables/en.ctb", "nativo/liblouis/tables/it.utb"]
+
+
+@pytest.mark.parametrize("gone", ["liblouis.dylib", "COPYING.LESSER", "tables"])
+def test_without_a_part_of_liblouis_nothing_is_built(tree, gone):
+    create_mac_package.remove(create_mac_package.LIBLOUIS / gone)
+    with pytest.raises(SystemExit, match=gone):
+        tree.build()
+    assert list(tree.output.glob("*.tar.gz")) == []
+
+
+@MAC
+def test_the_liblouis_of_the_repository_is_for_both_chips_and_signed(tmp_path):
+    library = create_mac_package.LIBLOUIS / "liblouis.dylib"
+    for arch in ("arm64", "x86_64"):
+        create_mac_package.check_liblouis(library, arch)
+    thin = tmp_path / "liblouis.dylib"
+    subprocess.run(["/usr/bin/lipo", library, "-thin", "x86_64", "-output", thin], check=True, timeout=WAIT)
+    with pytest.raises(SystemExit, match="arm64"):
+        create_mac_package.check_liblouis(thin, "arm64")
+    spoiled = tmp_path / "spoiled.dylib"
+    data = bytearray(library.read_bytes())
+    data[len(data) // 4] ^= 1
+    spoiled.write_bytes(data)
+    with pytest.raises(SystemExit):
+        create_mac_package.check_liblouis(spoiled, "x86_64")
+        create_mac_package.check_liblouis(spoiled, "arm64")
+    with pytest.raises(SystemExit, match="not a library"):
+        create_mac_package.check_liblouis(write(tmp_path / "text.dylib", "text"), "arm64")
+
+
+@MAC
+def test_the_check_of_the_package_translates_with_every_table(tmp_path):
+    """The command that runs in the finished package, here on the code and the liblouis of the repository."""
+    shutil.copytree(ROOT / "grillo", tmp_path / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
+    create_mac_package.copy_liblouis(tmp_path)
+    braille = create_mac_package.CHECK.partition("; ")[2]
+    command = [sys.executable, "-E", "-s", "-B", "-c", braille]
+    assert subprocess.run(command, cwd=tmp_path, capture_output=True, timeout=WAIT).returncode == 0
+    (tmp_path / "nativo" / "liblouis" / "tables" / "en-ueb-g1.ctb").unlink()
+    assert subprocess.run(command, cwd=tmp_path, capture_output=True, timeout=WAIT).returncode != 0
 
 
 def test_the_translations_are_compiled_from_the_catalogs(tree, tmp_path, monkeypatch):
@@ -244,7 +299,7 @@ def test_the_license_texts_that_the_libraries_do_not_carry():
 
 
 def test_the_check_imports_the_libraries_that_are_pinned_or_pruned():
-    imported = set(re.split(r"[\s,]+", create_mac_package.CHECK.removeprefix("import ")))
+    imported = set(re.split(r"[\s,]+", create_mac_package.CHECK.partition("; ")[0].removeprefix("import ")))
     assert {"onnxruntime", "cv2", "av", "faster_whisper", "piper", "kokoro_onnx", "rapidocr", "nacl",
             "AVFoundation", "Vision"} <= imported
 
@@ -272,7 +327,8 @@ def git_in(folder: Path):
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_what_counts_as_uncommitted(tmp_path):
     git = git_in(tmp_path)
-    packed = ("avvio.py", "install-grillo.sh", "requirements-mac.lock", "LICENSE", "THIRD_PARTY.md", "licenses/a.txt")
+    packed = ("avvio.py", "install-grillo.sh", "requirements-mac.lock", "LICENSE", "THIRD_PARTY.md", "licenses/a.txt",
+              "nativo/liblouis/liblouis.dylib")
     for name in ("grillo/a.py", "other.py", *packed):
         write(tmp_path / name)
     git("init", "-q")

@@ -291,8 +291,8 @@ touchpad](#the-rotor-on-the-touchpad))
     itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - The pages that apps show (Mail, Teams, Slack, Discord, WhatsApp, Notion) are read as in a browser; there, in focus
     mode, Esc goes to the app. Details in [macos.md](macos.md#web-pages-in-apps).
-  - Not all the commands of this guide work on the Mac: the braille display is missing, and with `--reader` alone also
-    the questions to the model. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
+  - Not all the commands of this guide work on the Mac: with `--reader` alone the questions to the
+    model are missing. The whole list is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,
@@ -893,7 +893,8 @@ disconnected» when you unplug it; if you plug it back in, it takes it again.
   Reader in Baum mode), HumanWare Brailliant (also APH Mantis Q40 and Chameleon 20, BrailleOne, NLS eReader) in the
   HumanWare protocol.
 - **Over Bluetooth** just pair it once in Windows (Settings, Bluetooth & devices, Add device): Grillo recognizes it
-  by the name it presents, like NVDA. If it is off or far away, it tries again every half minute, so it connects by
+  by the name it presents, like NVDA. On the Mac see
+  [macos.md](macos.md#braille-displays-on-the-mac). If it is off or far away, it tries again every half minute, so it connects by
   itself when you turn it on.
 - **With BRLTTY.** If [BRLTTY](https://brltty.app), the free program that knows almost every display, is installed
   and running on the PC, and Grillo does not find the display by itself, it uses it through BRLTTY: so the displays

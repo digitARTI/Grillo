@@ -23,7 +23,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Callable
 
-from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_io, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
 from . import platform
 from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
@@ -404,7 +404,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        if read("braille.enabled") and not platform.MAC:
+        if read("braille.enabled"):
             # On the secure desktop: never BRLTTY (BrlAPI is a network connection), and the bar the user's Grillo
             # did not leave is not waited for.
             self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
@@ -1303,28 +1303,38 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
         self._focus(d, t)
 
+    def _release_bar(self) -> None:
+        """The display is left to whoever reads now: the copy on the secure desktop, VoiceOver."""
+        if self.bars is None:
+            return
+        try:
+            self.bars.stop()
+        except Exception as error:
+            log.error("The braille bar search did not stop: %s", type(error).__name__)
+        finally:
+            self.bars = None
+            self._bar_released = True
+        self.braille.connect(None)
+
+    def _take_bar(self) -> None:
+        """The display that was left is looked for again."""
+        if not self._bar_released:
+            return
+        self._bar_released = False
+        if read("braille.enabled") and self.bars is None:
+            self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
+                                           vendors=read("braille.manufacturer_drivers"),
+                                           exclude={read("board.port")}, driver=read("braille.driver"),
+                                           port=read("braille.port"), brltty=read("braille.brltty"))
+
     def _secure_desktop(self, on: bool) -> None:
         """The input desktop became (on) or stopped being (not on) the secure desktop of a Windows prompt. The copy of
         Grillo that reads the prompt needs the braille bar: it is handed over, silently, and taken back after (the
         search retries by itself, as for a bar unplugged and plugged back). On return the focus is said again."""
         if on:
-            if self.bars is not None:
-                try:
-                    self.bars.stop()
-                except Exception as error:
-                    log.error("The braille bar search did not stop: %s", type(error).__name__)
-                finally:
-                    self.bars = None
-                    self._bar_released = True
-                self.braille.connect(None)
+            self._release_bar()
             return
-        if self._bar_released:
-            self._bar_released = False
-            if read("braille.enabled") and self.bars is None:
-                self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
-                                               vendors=read("braille.manufacturer_drivers"),
-                                               exclude={read("board.port")}, driver=read("braille.driver"),
-                                               port=read("braille.port"), brltty=read("braille.brltty"))
+        self._take_bar()
         self._window = 0
         self._last_element = None
         self._look_again()
@@ -2905,12 +2915,15 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         on = not self.with_voiceover
         if on:
             self.voice.say(_("VoiceOver on. Grillo plus F5 to come back to Grillo."), force=True)
+            self._release_bar()   # before VoiceOver starts: it takes the display for itself
         else:
             self.with_voiceover = False
 
         def switch() -> None:
             # VoiceOver can take seconds to start or stop: not on the reader's thread, which must keep turning.
             try:
+                if on:
+                    braille_io.wait_closed(2)   # the display must be free when VoiceOver looks for it
                 safety.voiceover(on)
                 done = True
             except Exception:
@@ -2930,11 +2943,14 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             self.with_voiceover = True
             self._leave_page()
         elif on:
+            self._take_bar()
             self.voice.say(_("VoiceOver could not be turned on."), force=True)
         elif done:
+            self._take_bar()
             self.voice.say(_("Grillo speaks again."), force=True)
             self._verify = time.perf_counter()  # the focus may have moved, and a page takes its keys back
         else:
+            self._take_bar()   # Grillo reads again: it gets the display when VoiceOver lets it go
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
 
     def help(self) -> None:
@@ -2977,6 +2993,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self.restarting:  # restarting: the new core says it has restarted
             self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
+        braille_io.wait_closed(0.5)   # a display closed in the background gets its last report
         self.keys.close()
         self.closed.set()
 

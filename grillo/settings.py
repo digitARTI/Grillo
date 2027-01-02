@@ -238,6 +238,10 @@ def _convert(v: str) -> str:
     return v.lower() if v.lower() in ("auto", "off") else v.upper()
 
 
+def _port(v: str) -> str:
+    return v if v.startswith("/") else _convert(v)   # a path of the Mac keeps its case
+
+
 def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     """Labels, helps and choice names only marked with N_(): here the language may not be decided yet
     (see grillo/i18n.py). They are translated when read (Setting.label_text() ...). platform: whose defaults (the
@@ -440,7 +444,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         process="lettore", immediately=True)
     add("braille.manufacturer_drivers", "si_no", True, N_("Manufacturer drivers (experimental)"), "braille",
         N_("When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB and "
-           "over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and Orbit, "
+           "over Bluetooth (if they are already paired): Help Tech (Handy Tech), Eurobraille, Baum and Orbit, "
            "HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are ported "
            "from NVDA but not yet tested with a real display: if your display is one of these and something "
            "goes wrong, send the log from Diagnostics."),
@@ -460,9 +464,12 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("braille.port", "testo", "auto", N_("Display port"), "braille",
         N_("For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a serial "
            "cable: the COM port that Windows gives it (in Windows Settings, Bluetooth & devices, More Bluetooth "
-           "settings, COM Ports). auto: Grillo looks for it by itself among the USB ones."),
-        process="lettore", immediately=True, data_format=r"auto|COM\d{1,3}", normalize=_convert,
-        windows_only=True)
+           "settings, COM Ports). auto: Grillo looks for it by itself among the USB ones.") if platform != "darwin" else
+        N_("For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a serial "
+           "cable: the port that macOS gives it, which starts with /dev/cu. and goes on with the name of the "
+           "display. auto: Grillo looks for it by itself."),
+        process="lettore", immediately=True, normalize=_port,
+        data_format=r"auto|COM\d{1,3}|/dev/cu\.\S+" if platform == "darwin" else r"auto|COM\d{1,3}")
     add("braille.table", "testo", "", N_("Braille table"), "braille",
         N_("How text is written in braille. The liblouis tables are the ones of NVDA; the fallback one is used "
            "if liblouis is missing, and it does one character per cell."), process="lettore", immediately=True,

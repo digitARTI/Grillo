@@ -20,8 +20,10 @@ Both ports have `wait_for(seconds)`: True if something arrived in the meantime a
 """
 
 import ctypes
+import errno
 import logging
 import re
+import sys
 import threading
 from ctypes import wintypes
 from typing import Callable
@@ -30,6 +32,37 @@ from . import braille_hid as h
 from .i18n import _
 
 log = logging.getLogger("grillo.barra")
+MAC = sys.platform == "darwin"
+
+
+# --- who holds a display, on the Mac ----------------------------------------------------------
+# There a write can be stuck for long, and a closed display is free only when its threads are done: until then the
+# same device is not opened again, or its old and new writers would be together on it.
+
+_held: set[str] = set()                     # the paths open now, closed by Grillo or not
+_closing: set[threading.Thread] = set()     # the drivers saying goodbye to their display
+_freed = threading.Condition()
+
+
+def claim(path: str, seconds: float = 1.0) -> None:
+    """Before opening a device: OSError (EAGAIN) if Grillo itself does not let go of it in time."""
+    with _freed:
+        if not _freed.wait_for(lambda: path not in _held, seconds):
+            raise OSError(errno.EAGAIN, f"{path} is still being closed by Grillo")
+        _held.add(path)
+
+
+def free(path: str) -> None:
+    """After closing it, when nobody reads or writes any more."""
+    with _freed:
+        _held.discard(path)
+        _freed.notify_all()
+
+
+def wait_closed(seconds: float) -> bool:
+    """Waits for the displays Grillo closed to be free, for the next program or the next search. True if they are."""
+    with _freed:
+        return _freed.wait_for(lambda: not _held and not _closing, seconds)
 
 
 class _Wait:
@@ -156,6 +189,12 @@ class HidPort:
                 self._lost()
 
 
+if MAC:
+    from .mac import hid as _mac_hid
+
+    HidPort = _mac_hid.HidPort  # noqa: F811  (the same port, on IOKit)
+
+
 class SerialPort:
     def __init__(self, port: str, receive: Callable[[bytes], None], lost: Callable[[], None] | None = None,
                  speed: int = 9600, parity: str = "N", wait: float = 0.2, write_wait: float | None = None):
@@ -163,8 +202,15 @@ class SerialPort:
 
         self.port = port
         self._receive, self._lost = receive, lost
-        self._s = serial.Serial(port, baudrate=speed, parity=parity, timeout=wait,
-                                write_timeout=write_wait)
+        if MAC:
+            claim(port)
+        try:
+            self._s = serial.Serial(port, baudrate=speed, parity=parity, timeout=wait,
+                                    write_timeout=write_wait)
+        except BaseException:
+            if MAC:
+                free(port)
+            raise
         self._closed = False
         self._wait = _Wait()
         log.info("Port %s opened at %d baud, parity %s", port, speed, parity)
@@ -207,10 +253,13 @@ class SerialPort:
                     log.exception("Display data not handled (port %s)", self.port)
                 self._wait.arrived()
         finally:
-            try:
-                self._s.close()
-            except Exception:
-                pass
+            for done in ((self._s.cancel_write,) if MAC else ()) + (self._s.close,):
+                try:
+                    done()
+                except Exception:
+                    pass
+            if MAC:
+                free(self.port)
 
 
 class DisplayDriver:
@@ -247,10 +296,28 @@ class DisplayDriver:
                 return
             self._closed = True
         self._new.set()
+        if not MAC:
+            self._shut()
+            return
+        # Some displays want a pause, and a write may be stuck: not on the reader's thread. Who needs the display
+        # free calls wait_closed().
+        t = threading.Thread(target=self._shut, name="display-close", daemon=True)
+        port = getattr(self, "_convert", None)
+        if port is not None:
+            port.only = t       # from now on only the goodbye: a row cut by a stuck write does not go on
+        with _freed:
+            _closing.add(t)
+        t.start()
+
+    def _shut(self) -> None:
         try:
             self._turn_off()
         except Exception:
             log.exception("Closing the display failed")
+        finally:
+            with _freed:
+                _closing.discard(threading.current_thread())
+                _freed.notify_all()
 
     def redraw(self) -> None:
         """Rewrites the row even if it is the same as the last one: the bar lost it (mode change, new cells)."""
@@ -311,6 +378,7 @@ class Found:
     def __init__(self, kind: str, vid: int, pid: int, where: str, name: str = "", page: int = 0):
         self.kind, self.vid, self.pid, self.where, self.name, self.page = kind, vid, pid, where, name, page
         self.bluetooth = False
+        self.squeezed = False    # the name comes from a port of the Mac: only letters and digits are sure
 
     def __repr__(self) -> str:
         return f"{self.kind} {self.vid:04X}:{self.pid:04X} {self.name!r} {self.where}"
@@ -319,6 +387,10 @@ class Found:
 def hid_present(skip: set[str] | None = None, failed: set[str] | None = None) -> list[Found]:
     """The HID devices, with VID, PID and page. Those in `skip` are not even opened; those that do not
     open end up in `failed`."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.present(skip)
     hid, __, k32 = h._win()
     out = []
     for p in h.paths():
@@ -382,6 +454,20 @@ def bluetooth_address(hwid: str) -> str | None:
     return m.group(1)
 
 
+# Ports every Mac has, with no device on the other end.
+_NOT_DEVICES = ("bluetooth-incoming-port", "debug-console", "wlan-debug")
+
+
+def mac_bluetooth(port: str) -> Found | None:
+    """A port of the Mac without VID and PID: macOS names it after the paired device (/dev/cu.OrbitReader20)."""
+    name = port.removeprefix("/dev/cu.")
+    if name == port or name.lower() in _NOT_DEVICES:
+        return None
+    t = Found("seriale", 0, 0, port, name)
+    t.bluetooth = t.squeezed = True
+    return t
+
+
 def ports_present() -> tuple[list[Found], list[Found]]:
     """The USB serial ports (with VID and PID) and the Bluetooth ones (with the name), asking Windows only once:
     the list of ports is slow."""
@@ -396,6 +482,10 @@ def ports_present() -> tuple[list[Found], list[Found]]:
             t = Found("seriale", 0, 0, p.device, bluetooth_name(address))
             t.bluetooth = True
             bt.append(t)
+        elif MAC and p.vid is None:
+            t = mac_bluetooth(p.device)
+            if t is not None:
+                bt.append(t)
         elif p.vid is not None and p.pid is not None:
             usb.append(Found("seriale", p.vid, p.pid, p.device, p.product or p.description or ""))
     return usb, bt
@@ -431,6 +521,10 @@ def unsupported_warning(vid: int) -> str:
 
 def usb_present() -> list[tuple[int, int]]:
     """VID and PID of all the USB devices connected (also those without a driver, which are not HID)."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.usb_present()
     __, setup, __ = h._win()
     if not hasattr(setup, "_instance_ready"):
         setup.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, ctypes.c_uint32]

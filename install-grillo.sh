@@ -44,12 +44,12 @@ OPEN_TRIES=10                                    # one a second: macOS may refus
 LAUNCH_WAIT=5                                    # seconds, after open, for the app to show that it is on
 SYSTEM_APPS='/Applications'
 # What an install swaps in the root
-ITEMS='python grillo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
+ITEMS='python grillo nativo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
 # The state of the updates of the grillo/ being replaced (grillo/aggiorna.py), set aside with it: left there, the next
 # start would apply a waiting update over the new grillo/, or go back from it to the one before
 STATE='aggiornamenti/pronto.json aggiornamenti/in_prova.json grillo.vecchia grillo.guasta'
 # What an uninstall removes: the program, and what its runs leave behind (with the reader.heartbeat.* files)
-INSTALLED='python grillo grillo.vecchia grillo.guasta avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock __pycache__ grillo.lock reader.lock'
+INSTALLED='python grillo nativo grillo.vecchia grillo.guasta avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses aggiornamenti app.lock __pycache__ grillo.lock reader.lock'
 OLD_APP='.Grillo.app.grillo-old'                 # beside Grillo.app while it is replaced
 NEW_APP='.Grillo.app.grillo-new'
 
@@ -520,7 +520,8 @@ check_package() {  # STAGE/new is a package of this Mac; VERSION, if set, is the
     local new="$STAGE/new" found
     check_links "$new" || bad_package
     [ -x "$new/python/bin/python3.12" ] && [ -f "$new/avvio.py" ] && [ -f "$new/mac-app.json" ] &&
-        [ -f "$new/LICENSE" ] && [ -f "$new/THIRD_PARTY.md" ] && [ -d "$new/licenses" ] &&
+        [ -f "$new/nativo/liblouis/liblouis.dylib" ] && [ -f "$new/LICENSE" ] &&
+        [ -f "$new/THIRD_PARTY.md" ] && [ -d "$new/licenses" ] &&
         ours "$new/Grillo.app" || bad_package
     [ "$(plist_value arch "$new/mac-app.json")" = "$ARCH" ] || bad_package
     found=$(version_of "$new/grillo/version.py")
@@ -557,7 +558,7 @@ swap() {  # the new files take the place of the old ones; sets SHOWN, the versio
             items=''                             # its libraries are newer too
         else
             # Grillo plus U brought a newer grillo/
-            items='python avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
+            items='python nativo avvio.py mac-app.json LICENSE THIRD_PARTY.md licenses'
         fi
         tell "A newer Grillo, version $here, is already installed: I keep it." \
             "C'è già un Grillo più nuovo, la versione $here: lo tengo."

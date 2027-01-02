@@ -25,6 +25,7 @@ Diagnostics: everything goes to the "grillo.barra" logger, which the core also w
 
 import ctypes
 import dataclasses
+import errno
 import logging
 import sys
 import threading
@@ -41,6 +42,7 @@ LINE, CELL_8, CELL_6, CELL_COUNT = 0x02, 0x03, 0x04, 0x05
 ROUTING_1, ROUTING_2, ROUTING_3 = 0xFA, 0xFB, 0xFC
 ROUTING_KEY = 0x100
 CURSOR = 0xC0                # dots 7 and 8
+MAC = sys.platform == "darwin"   # grillo/mac/hid.py does there what the Windows part does here
 BLINK = 0.5               # seconds between on and off
 EVERY = 3.0                    # seconds between one search and the next
 
@@ -157,6 +159,8 @@ _OPEN_EXISTING = 3
 _DIGCF = 0x00000002 | 0x00000010          # DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
 _INVALID = ctypes.c_void_p(-1).value
 _ERROR_SHARING, _ERROR_ACCESS = 32, 5
+# The errors of a display another program holds. On the Mac 5 is a device that does not answer, not a held one.
+_HELD = (_ERROR_SHARING, errno.EBUSY) if MAC else (_ERROR_SHARING, _ERROR_ACCESS)
 _OVERLAPPED_FLAG = 0x40000000                 # FILE_FLAG_OVERLAPPED: reading does not block the thread forever
 _IN_PROGRESS, _WAIT_TIMEOUT = 997, 258     # ERROR_IO_PENDING, WAIT_TIMEOUT
 
@@ -296,6 +300,10 @@ def _win():
 
 def paths() -> list[str]:
     """The paths of all the HID devices present."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.paths()
     hid, setup, __ = _win()
     guid = _GUID()
     hid.HidD_GetHidGuid(ctypes.byref(guid))
@@ -378,6 +386,35 @@ class _Descriptor:
         if self.pp:
             _win()[0].HidD_FreePreparsedData(self.pp)
             self.pp = ctypes.c_void_p()
+
+
+def _display_name(p: str) -> str | None:
+    """The name of a display of the standard; None if the device is something else, or does not open."""
+    if MAC:
+        from .mac import hid as mac_hid
+
+        return mac_hid.display_name(p)
+    hid, __, k32 = _win()
+    h, err = _open(p, 0)  # only to ask: a keyboard or a mouse is opened too
+    if h is None:
+        return None
+    try:
+        d = _Descriptor(h)
+    except OSError:
+        k32.CloseHandle(h)
+        return None
+    braille = d.braille()
+    attr = _HIDD_ATTRIBUTES(Size=ctypes.sizeof(_HIDD_ATTRIBUTES))
+    hid.HidD_GetAttributes(h, ctypes.byref(attr))
+    name = " ".join(x for x in (_string(h, "HidD_GetManufacturerString"),
+                                _string(h, "HidD_GetProductString")) if x) or _("braille display")
+    d.release()
+    k32.CloseHandle(h)
+    if not braille:
+        return None
+    log.info("Found %s (VID %04X PID %04X, version %04X): %s", name, attr.VendorID, attr.ProductID,
+             attr.VersionNumber, p)
+    return name
 
 
 class Bar:
@@ -579,6 +616,11 @@ class Bar:
         self._on_lost(self)
 
 
+def _port(port: str | None) -> str:
+    """The port of the settings: COM5, AUTO, or a path of the Mac, which keeps its case."""
+    return port if port and port.startswith("/") else (port or "auto").upper()
+
+
 class Finder:
     """Looks for the bar and keeps it connected. Talks to the reader only through `send`."""
 
@@ -591,7 +633,7 @@ class Finder:
         self.attempts = attempts
         self.vendors = vendors       # manufacturer drivers first (braille_vendors/, experimental)
         # Chosen by hand (braille.driver, braille.port): only that family, and on that port if there is one.
-        self.driver, self.port = driver or "auto", (port or "auto").upper()
+        self.driver, self.port = driver or "auto", _port(port)
         self.brltty = brltty               # last attempt: BRLTTY, if it runs on the PC (braille_brlapi.py)
         self._brltty_said = False
         self._brltty_after = 0.0            # without BRLTTY it is tried again now and then, not on every pass
@@ -614,6 +656,7 @@ class Finder:
         self.bar: Bar | None = None
         self._discarded: set[str] = set()   # devices already seen that are not bars
         self._busy: set[str] = set()   # bars another program holds open: announced once
+        self._denied: set[str] = set()   # bars macOS does not let Grillo open: announced once
         threading.Thread(target=self._run, name="barra-cerca", daemon=True).start()
 
     def stop(self) -> None:
@@ -625,12 +668,17 @@ class Finder:
             b.close()
 
     def _run(self) -> None:
-        if sys.platform != "win32":
+        if sys.platform not in ("win32", "darwin"):
             return
+        from . import braille_io
+
         log.info("Looking for an HID braille display")
         searches = 0
         while not self._stop.is_set():
             if self.bar is None:
+                braille_io.wait_closed(2)   # the pauses some displays want; one still stuck is not opened: claim()
+                if self._stop.is_set():
+                    return
                 try:
                     self._find()
                     self._warn_unsupported()
@@ -656,35 +704,17 @@ class Finder:
             return
         if self.driver == "auto" and self.vendors and self._try_vendors():
             return
-        hid, __, k32 = _win()
         present_ones = paths()
         self._discarded &= set(present_ones)
         self._busy &= set(present_ones)
+        self._denied &= set(present_ones)
         for p in present_ones:
             if p in self._discarded or self._stop.is_set():
                 continue
-            h, err = _open(p, 0)  # only to ask: a keyboard or a mouse is opened too
-            if h is None:
+            name = _display_name(p)
+            if name is None:
                 self._discarded.add(p)
                 continue
-            try:
-                d = _Descriptor(h)
-            except OSError:
-                k32.CloseHandle(h)
-                self._discarded.add(p)
-                continue
-            braille = d.braille()
-            attr = _HIDD_ATTRIBUTES(Size=ctypes.sizeof(_HIDD_ATTRIBUTES))
-            hid.HidD_GetAttributes(h, ctypes.byref(attr))
-            name = " ".join(x for x in (_string(h, "HidD_GetManufacturerString"),
-                                        _string(h, "HidD_GetProductString")) if x) or _("braille display")
-            d.release()
-            k32.CloseHandle(h)
-            if not braille:
-                self._discarded.add(p)
-                continue
-            log.info("Found %s (VID %04X PID %04X, version %04X): %s", name, attr.VendorID, attr.ProductID,
-                     attr.VersionNumber, p)
             if self._connect(p, name):
                 return
         if (self.driver == "auto" and self.brltty and self.bar is None and not self._stop.is_set()
@@ -692,7 +722,52 @@ class Finder:
             if not self._try_brltty():
                 self._brltty_after = time.monotonic() + 30.0
 
+    def _say_busy(self, p: str, name: str) -> None:
+        """Once for each display another program holds."""
+        if p not in self._busy:
+            self._busy.add(p)
+            self._send(("barra_avviso", _("Braille display {name} is in use by another program").format(name=name)))
+
+    def _say_denied(self, p: str, name: str) -> None:
+        """Once for each display macOS does not let Grillo open."""
+        if p not in self._denied:
+            self._denied.add(p)
+            self._send(("barra_avviso", _("macOS does not let Grillo use the braille display {name}. In System Settings, "
+                                          "Privacy and security, Input monitoring, turn on Grillo or the program you "
+                                          "started it from").format(name=name)))
+
+    def _connect_mac(self, p: str, name: str) -> bool:
+        from . import braille_io
+        from .mac import hid as mac_hid
+
+        device = None
+        try:
+            braille_io.claim(p)
+        except OSError as e:
+            log.info("The display %s: %s", name, e)
+            return False     # a write to it is stuck: at the next pass
+        try:
+            device = mac_hid.Device(p)
+            bar = mac_hid.Bar(p, device, name, self._gesture, self._lost, self.blinks)
+        except BaseException as e:
+            if device is not None:
+                device.release()
+            braille_io.free(p)
+            if not isinstance(e, OSError):
+                raise
+            log.warning("The display %s cannot be used: %s", name, e)
+            if device is not None:
+                self._discarded.add(p)
+            elif e.errno == mac_hid.BUSY:
+                self._say_busy(p, name)
+            elif e.errno == mac_hid.DENIED:
+                self._say_denied(p, name)
+            return False
+        return self._keep(bar)
+
     def _connect(self, p: str, name: str) -> bool:
+        if MAC:
+            return self._connect_mac(p, name)
         __, __, k32 = _win()
         hs, err = _open(p, _GENERIC_READ | _GENERIC_WRITE)
         hl = None
@@ -702,9 +777,8 @@ class Finder:
             if hs is not None:
                 k32.CloseHandle(hs)
             log.warning("Cannot open %s (error %d)", name, err)
-            if err in (_ERROR_SHARING, _ERROR_ACCESS) and p not in self._busy:
-                self._busy.add(p)
-                self._send(("barra_avviso", _("Braille display {name} is in use by another program").format(name=name)))
+            if err in (_ERROR_SHARING, _ERROR_ACCESS):
+                self._say_busy(p, name)
             return False
         try:
             d = _Descriptor(hs)
@@ -807,6 +881,7 @@ class Finder:
         self._discarded_vendors &= present_ones
         now = time.monotonic()
         for t in found_ones:
+            closing = False     # Grillo itself has not let go of it yet
             if t.where in self._discarded_vendors or t.where.upper() in self._exclude or self._stop.is_set():
                 continue
             if t.bluetooth and now < self._bt_after.get(t.where, 0.0):
@@ -825,12 +900,14 @@ class Finder:
                     bar = m.Driver(t, self._gesture, self._lost, self.blinks)
                 except OSError as e:
                     log.warning("Driver %s on %s: %s", m.NAME, t.where, e)
-                    if e.errno in (_ERROR_SHARING, _ERROR_ACCESS):
+                    if e.errno in _HELD:
                         retry = True   # another reader holds it: when it lets go, it is taken
-                        if t.where not in self._busy:
-                            self._busy.add(t.where)
-                            self._send(("barra_avviso",
-                                         _("Braille display {name} is in use by another program").format(name=t.name or m.NAME)))
+                        self._say_busy(t.where, t.name or m.NAME)
+                    elif MAC and e.errno == errno.EAGAIN:
+                        closing = True
+                        break
+                    elif MAC and t.kind == "hid" and e.errno == 1:
+                        self._say_denied(t.where, t.name or m.NAME)
                     elif "no response" in str(e):
                         retry = True   # just plugged in, or still half on: tried a few times more
                     continue
@@ -840,12 +917,14 @@ class Finder:
                 if self._keep(bar):
                     self._tries.pop(t.where, None)
                     return True
+            if closing:
+                continue
             if t.bluetooth:
                 # Paired but off or far away: the port stays, tried now and then (opening it takes seconds).
                 self._bt_after[t.where] = time.monotonic() + 30.0
                 continue
             n = self._tries.get(t.where, 0) + 1
-            if retry and n < 3 or t.where in self._busy:
+            if retry and n < 3 or t.where in self._busy or t.where in self._denied:
                 self._tries[t.where] = n
             else:
                 self._tries.pop(t.where, None)

@@ -555,7 +555,8 @@ def main() -> None:
     shutil.copy2(ROOT / "nativo" / "grillo_protetto.exe", out / "python" / "grillo_protetto.exe")
     # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
     # tables and the license. Without it, braille uses the fallback table.
-    shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("*.dylib", "*.sh"))  # of macOS
     if args.reader_only:
         log("--reader-only changes nothing: the package has no models")
     write_env(out)

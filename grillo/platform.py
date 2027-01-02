@@ -4,8 +4,8 @@
 
 On Windows grillo/events.py (UI Automation) and grillo/keys.py (the keyboard hook); on macOS grillo/mac/events.py
 (AXUIElement) and grillo/mac/keys.py (the event tap). Both pairs have the same functions and answers, so reader.py
-works the same on both. What macOS does not have yet (the Java bridge, the NVDA and JAWS receivers, the braille bars,
-the touchpad) the reader keeps off, the first two with Off.
+works the same on both. What macOS does not have yet (the Java bridge, the NVDA and JAWS receivers) the reader
+keeps off, with Off.
 """
 
 import sys

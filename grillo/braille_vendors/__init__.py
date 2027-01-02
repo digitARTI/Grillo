@@ -40,12 +40,19 @@ def driver() -> list:
 GENERIC = {("seriale", 0x0403, 0x6001)}
 
 
+def _squeeze(name: str) -> str:
+    """Only the letters and the digits: how macOS writes the other characters in the name of a port changes."""
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
 def for_device(found_item, app_modules: list) -> list:
     """The modules that recognize this device: by Bluetooth name (BLUETOOTH_NAMES, NVDA's prefixes) for
     a Bluetooth port, by VID, PID and kind for USB. Generic chips never."""
     if getattr(found_item, "bluetooth", False):
         name = found_item.name or ""
-        return [m for m in app_modules if name and any(name.startswith(p) for p in getattr(m, "BLUETOOTH_NAMES", ()))]
+        same = _squeeze if getattr(found_item, "squeezed", False) else str
+        return [m for m in app_modules
+                if name and any(same(name).startswith(same(p)) for p in getattr(m, "BLUETOOTH_NAMES", ()))]
     key = (found_item.kind, found_item.vid, found_item.pid)
     if key in GENERIC:
         return []

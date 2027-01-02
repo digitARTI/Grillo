@@ -11,8 +11,9 @@ find 3.12` says where): it is copied, never changed. --app is made by tools/crea
 of requirements-mac.lock, downloaded by uv for the architecture and for the oldest macOS Grillo.app runs on.
 
 In Grillo-mac-ARCH-X.Y.Z.tar.gz: Grillo.app, python/, grillo/ with the compiled translations, avvio.py, mac-app.json,
-install-grillo.sh, SOURCE_CODE.txt, THIRD_PARTY.md, LICENSE and licenses/. Before the file takes its name, its Python
-is run from an extracted copy and imports what Grillo cannot do without. tools/sign_mac_package.py then signs it.
+nativo/liblouis/ for braille, install-grillo.sh, SOURCE_CODE.txt, THIRD_PARTY.md, LICENSE and licenses/. Before the
+file takes its name, its Python is run from an extracted copy: it imports what Grillo cannot do without, and liblouis
+translates with each of its tables. tools/sign_mac_package.py then signs it.
 The build stops if a library has no license text, in its own folder or in licenses/, outside a git checkout, and if
 something it packs from the folder is not committed (--allow-dirty builds anyway, and SOURCE_CODE.txt says so).
 
@@ -44,7 +45,8 @@ from grillo.version import APP_MAC, MAC_BASE, VERSION  # noqa: E402
 LOCK = ROOT / "requirements-mac.lock"
 INSTALL_SCRIPT = ROOT / "install-grillo.sh"
 # Besides grillo/ and avvio.py, what the package takes from the folder.
-OTHER_SOURCES = ("install-grillo.sh", "requirements-mac.lock", "licenses", "LICENSE", "THIRD_PARTY.md")
+OTHER_SOURCES = ("install-grillo.sh", "requirements-mac.lock", "licenses", "LICENSE", "THIRD_PARTY.md",
+                 "nativo/liblouis")
 PYTHON_IDENTIFIER = IDENTIFIER + ".python"
 PYTHON = Path("python") / "bin" / "python3.12"
 TARGETS = {"arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin"}  # as uv names them
@@ -52,7 +54,10 @@ FROM_SOURCE = ("pyperclip",)  # it has no wheel: pure Python, the same on both a
 # Imported from the finished package: what Grillo cannot do without, and the libraries pinned to an older version or
 # pruned. Importing them opens no window and asks no permission.
 CHECK = ("import grillo.version, PySide6, AppKit, Quartz, sounddevice, onnxruntime, cv2, av, faster_whisper, piper, "
-         "kokoro_onnx, rapidocr, nacl, AVFoundation, Vision")
+         "kokoro_onnx, rapidocr, nacl, AVFoundation, Vision; "
+         # and liblouis translates with each table: without it braille falls back on its own, and nobody would know
+         "from grillo.braille_translate import Louis, TABLES; [Louis(table)('Grillo 1') for table in TABLES]")
+LIBLOUIS = ROOT / "nativo" / "liblouis"
 LICENSES = ROOT / "licenses"
 LGPL = ("lgpl-3.0.txt", "gpl-3.0.txt")  # LGPL-3.0 is written as additions to GPL-3.0
 # The texts in licenses/ of the libraries whose Mac package carries none; every pyobjc-* has pyobjc.txt.
@@ -223,6 +228,30 @@ def copy_code(repo: Path, out: Path) -> None:
         po.with_suffix(".mo").write_bytes(compiled(po, po.parent.parent.name))
 
 
+def copy_liblouis(out: Path) -> None:
+    """liblouis for braille (grillo/braille_translate.py): the library of the Mac, the tables and the license (LGPL: a
+    file of its own, that whoever wants to can replace). Not the one of Windows."""
+    target = out / "nativo" / "liblouis"
+    target.mkdir(parents=True)
+    for name in ("liblouis.dylib", "COPYING.LESSER"):
+        if not (LIBLOUIS / name).is_file():
+            raise SystemExit(f"{LIBLOUIS / name} is missing: braille would have only the fallback table")
+        shutil.copyfile(LIBLOUIS / name, target / name)
+    if not (LIBLOUIS / "tables").is_dir():
+        raise SystemExit(f"{LIBLOUIS / 'tables'} is missing: liblouis does nothing without its tables")
+    shutil.copytree(LIBLOUIS / "tables", target / "tables")
+
+
+def check_liblouis(library: Path, arch: str) -> None:
+    """It is for this architecture and its signature is whole: Apple silicon does not load a library without one. As the
+    other libraries of the package, it does not need our certificate."""
+    if not is_mach_o(library):
+        raise SystemExit(f"{library.name} is not a library of macOS")
+    if arch not in run("/usr/bin/lipo", "-archs", library).split():
+        raise SystemExit(f"{library.name} is not for {arch}: build it with nativo/liblouis/build_mac.sh")
+    run("/usr/bin/codesign", "--verify", "--strict", "--all-architectures", library)
+
+
 def package_problem(folder: Path) -> str | None:
     """Why the folder must not be packed: a .env, a key or a log in it, a link that leaves it, or the path of the
     home folder of who builds it (it has their name)."""
@@ -318,6 +347,8 @@ def build(version: str, arch: str, python: Path, app: Path, output: Path, lock: 
         shutil.copytree(app, out / "Grillo.app", symlinks=True)
         check_app(out / "Grillo.app", identity)
         copy_code(ROOT, out)
+        copy_liblouis(out)
+        check_liblouis(out / "nativo" / "liblouis" / "liblouis.dylib", arch)
         shutil.copyfile(ROOT / "avvio.py", out / "avvio.py")
         (out / "mac-app.json").write_text(json.dumps({"base_mac": MAC_BASE, "arch": arch, "app_mac": APP_MAC}),
                                           encoding="utf-8")

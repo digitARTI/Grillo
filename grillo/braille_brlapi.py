@@ -14,7 +14,7 @@ The protocol: each packet is length (32 bits) + type (32 bits) + content, all in
    name: this way the keys arrive as BRLTTY commands, with the key maps BRLTTY has for each bar.
 3. Cells are written as brlapi_writeDots does; keys arrive as 64-bit "k" packets.
 
-On Windows the server is at \\\\.\\pipe\\BrlAPI0 (TCP is tried too, 127.0.0.1:4101).
+On Windows the server is at \\\\.\\pipe\\BrlAPI0, on macOS at a local socket (SOCKETS); TCP is tried too, 127.0.0.1:4101.
 """
 
 import ctypes
@@ -23,6 +23,7 @@ import logging
 import os
 import socket
 import struct
+import sys
 import threading
 import time
 from ctypes import wintypes
@@ -34,6 +35,12 @@ log = logging.getLogger("grillo.barra")
 VERSION = 8
 PIPE = r"\\.\pipe\BrlAPI0"
 PORT = 4101
+MAC = sys.platform == "darwin"
+# On the Mac BRLTTY has no installer: where it is depends on who built it (by hand, MacPorts, Homebrew).
+_PREFIXES = ("", "/usr/local", "/opt/local", "/opt/homebrew")
+SOCKETS = ("/run/BrlAPI", *(f"{p}/var/{d}/BrlAPI" for p in _PREFIXES for d in ("run", "lib")))
+KEYS = tuple(f"{p}/etc/brlapi.key" for p in _PREFIXES)
+GREETING = 5.0    # seconds: a BRLTTY that takes the connection and says nothing must not hold the search for ever
 P_VERSION, P_AUTH, P_NAME, P_SIZE = ord("v"), ord("a"), ord("n"), ord("s")
 P_TTY, P_LEAVE_TTY, P_KEY, P_WRITE = ord("t"), ord("L"), ord("k"), ord("w")
 P_ACK, P_ERROR, P_EXCEPTION = ord("A"), ord("e"), ord("E")
@@ -112,9 +119,20 @@ def key(code: int) -> tuple[frozenset[str], tuple[int, ...]] | None:
 
 # --- the connection: the Windows pipe or TCP ---------------------------------------------
 
+WRITING = 2.0   # seconds a BRLTTY that does not read is waited for, as on its pipe
+
+
 class _Socket:
     def __init__(self, s: socket.socket):
         self._s = s
+        # Only for the writes: a key is waited for as long as needed, on the same socket.
+        whole = int(WRITING)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO,
+                     int(WRITING * 1000) if os.name == "nt"
+                     else struct.pack("@ll", whole, int((WRITING - whole) * 1e6)))
+
+    def limit(self, seconds: float | None) -> None:
+        self._s.settimeout(seconds)
 
     def read(self, n: int) -> bytes:
         data = b""
@@ -129,6 +147,11 @@ class _Socket:
         self._s.sendall(data)
 
     def close(self) -> None:
+        """Frees at once whoever reads or writes: close() alone would leave them waiting."""
+        try:
+            self._s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         try:
             self._s.close()
         except OSError:
@@ -214,10 +237,28 @@ class _Pipe:
         self._k32.CloseHandle(handle)
 
 
+def _local_socket() -> _Socket:
+    """The server's socket on the Mac: the first folder where it answers."""
+    for folder in SOCKETS:
+        if not os.path.exists(f"{folder}/0"):
+            continue
+        s = socket.socket(socket.AF_UNIX)
+        try:
+            s.settimeout(0.5)
+            s.connect(f"{folder}/0")
+        except OSError as e:
+            s.close()
+            log.debug("BRLTTY at %s: %s", folder, e)
+            continue
+        s.settimeout(None)
+        return _Socket(s)
+    raise OSError("no BRLTTY socket: BRLTTY is not running")
+
+
 def connect():
-    """BRLTTY's server: the local pipe, otherwise TCP. OSError if it is not there."""
+    """BRLTTY's server: the local pipe or socket, otherwise TCP. OSError if it is not there."""
     try:
-        return _Pipe(PIPE)
+        return _local_socket() if MAC else _Pipe(PIPE)
     except OSError as e:
         why = e
     except Exception as e:   # outside Windows: no pipe
@@ -233,6 +274,8 @@ def connect():
 def brlapi_key() -> bytes | None:
     """The BrlAPI key (brlapi.key) from BRLTTY's folder, if there is one."""
     places = [os.environ.get("BRLAPI_AUTH", "").removeprefix("keyfile:")]
+    if MAC:
+        places += KEYS
     for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""),
                  os.environ.get("ProgramData", ""), "C:\\"):
         if base:
@@ -257,8 +300,11 @@ class Driver(DisplayDriver):
         super().__init__(on_gesture, on_lost, blinks)
         self._c = connection or connect()
         self._write_lock = threading.Lock()
+        limit = getattr(self._c, "limit", lambda seconds: None)
         try:
+            limit(GREETING)
             self._greet()
+            limit(None)   # afterwards keys are waited for as long as needed
         except Exception:
             self._c.close()
             raise
@@ -330,10 +376,14 @@ class Driver(DisplayDriver):
         self._send_packet(P_WRITE, typing(cells))
 
     def _turn_off(self) -> None:
-        try:
-            self._send_packet(P_LEAVE_TTY)   # the bar goes back to BRLTTY
-        except Exception:
-            pass
+        # A write that BRLTTY does not take is not waited for: closing the connection gives the bar back all the same.
+        if self._write_lock.acquire(timeout=0.1):
+            try:
+                self._c.write(packet(P_LEAVE_TTY))   # the bar goes back to BRLTTY
+            except Exception:
+                pass
+            finally:
+                self._write_lock.release()
         self._c.close()
 
     def _read(self) -> None:
