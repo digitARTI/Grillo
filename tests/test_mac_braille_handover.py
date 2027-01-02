@@ -49,6 +49,14 @@ def test_the_display_goes_to_voiceover_and_comes_back(r):
     assert r.log == ["voiceover False", "search"] and r.bars is not None and not r._bar_released
 
 
+def test_voiceover_starts_when_the_display_is_free(r, monkeypatch):
+    from grillo import braille_io
+
+    monkeypatch.setattr(braille_io, "wait_closed", lambda seconds: r.log.append("free"), raising=False)
+    _switch(r)
+    assert r.log == ["left", "bar None", "free", "voiceover True"]
+
+
 def test_if_voiceover_does_not_start_the_display_comes_back_at_once(r, monkeypatch):
     def broken(on):
         raise OSError

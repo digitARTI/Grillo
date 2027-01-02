@@ -23,7 +23,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Callable
 
-from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_io, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, receivers, touchpad, web
 from . import platform
 from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
@@ -2809,6 +2809,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         def switch() -> None:
             # VoiceOver can take seconds to start or stop: not on the reader's thread, which must keep turning.
             try:
+                if on:
+                    braille_io.wait_closed(2)   # the display must be free when VoiceOver looks for it
                 safety.voiceover(on)
                 done = True
             except Exception:
@@ -2878,6 +2880,7 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
         if not self.restarting:  # restarting: the new core says it has restarted
             self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
+        braille_io.wait_closed(0.5)   # a display closed in the background gets its last report
         self.keys.close()
         self.closed.set()
 

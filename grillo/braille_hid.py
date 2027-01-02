@@ -656,6 +656,7 @@ class Finder:
         self.bar: Bar | None = None
         self._discarded: set[str] = set()   # devices already seen that are not bars
         self._busy: set[str] = set()   # bars another program holds open: announced once
+        self._denied: set[str] = set()   # bars macOS does not let Grillo open: announced once
         threading.Thread(target=self._run, name="barra-cerca", daemon=True).start()
 
     def stop(self) -> None:
@@ -669,10 +670,15 @@ class Finder:
     def _run(self) -> None:
         if sys.platform not in ("win32", "darwin"):
             return
+        from . import braille_io
+
         log.info("Looking for an HID braille display")
         searches = 0
         while not self._stop.is_set():
             if self.bar is None:
+                braille_io.wait_closed(5)   # the one just closed may be the one to open again
+                if self._stop.is_set():
+                    return
                 try:
                     self._find()
                     self._warn_unsupported()
@@ -701,6 +707,7 @@ class Finder:
         present_ones = paths()
         self._discarded &= set(present_ones)
         self._busy &= set(present_ones)
+        self._denied &= set(present_ones)
         for p in present_ones:
             if p in self._discarded or self._stop.is_set():
                 continue
@@ -721,6 +728,14 @@ class Finder:
             self._busy.add(p)
             self._send(("barra_avviso", _("Braille display {name} is in use by another program").format(name=name)))
 
+    def _say_denied(self, p: str, name: str) -> None:
+        """Once for each display macOS does not let Grillo open."""
+        if p not in self._denied:
+            self._denied.add(p)
+            self._send(("barra_avviso", _("macOS does not let Grillo use the braille display {name}. In System Settings, "
+                                          "Privacy and security, Input monitoring, turn on Grillo or the program you "
+                                          "started it from").format(name=name)))
+
     def _connect_mac(self, p: str, name: str) -> bool:
         from .mac import hid as mac_hid
 
@@ -735,6 +750,8 @@ class Finder:
                 self._discarded.add(p)
             elif e.errno == mac_hid.BUSY:
                 self._say_busy(p, name)
+            elif e.errno == mac_hid.DENIED:
+                self._say_denied(p, name)
             return False
         return self._keep(bar)
 
@@ -875,6 +892,8 @@ class Finder:
                     if e.errno in _HELD:
                         retry = True   # another reader holds it: when it lets go, it is taken
                         self._say_busy(t.where, t.name or m.NAME)
+                    elif MAC and t.kind == "hid" and e.errno == 1:
+                        self._say_denied(t.where, t.name or m.NAME)
                     elif "no response" in str(e):
                         retry = True   # just plugged in, or still half on: tried a few times more
                     continue
@@ -889,7 +908,7 @@ class Finder:
                 self._bt_after[t.where] = time.monotonic() + 30.0
                 continue
             n = self._tries.get(t.where, 0) + 1
-            if retry and n < 3 or t.where in self._busy:
+            if retry and n < 3 or t.where in self._busy or t.where in self._denied:
                 self._tries[t.where] = n
             else:
                 self._tries.pop(t.where, None)

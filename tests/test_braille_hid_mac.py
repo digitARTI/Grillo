@@ -70,6 +70,28 @@ def test_push_and_pop_long_items_and_a_cut_descriptor():
     assert d.values(h._OUTPUT)[0].ReportCount == 2
 
 
+KEYBOARD_REPORT, LEDS = 7, 7
+
+
+def keyboard(numbered=True):
+    """A keyboard: eight modifiers, six keys, and the report of its lights."""
+    number = item(REPORT, KEYBOARD_REPORT) if numbered else b""
+    return (item(PAGE, 1) + item(USAGE, 6) + item(COLLECTION, 1) + number + item(PAGE, 7) + item(LOW, 0) + item(HIGH, 1)
+            + item(USAGE_MIN, 0xE0) + item(USAGE_MAX, 0xE7) + item(SIZE, 1) + item(COUNT, 8) + item(INPUT, 2)
+            + item(USAGE_MIN, 0) + item(USAGE_MAX, 0x65) + item(SIZE, 8) + item(COUNT, 6) + item(INPUT, 0)
+            + item(PAGE, 8) + item(USAGE_MIN, 1) + item(USAGE_MAX, 5) + item(SIZE, 1) + item(COUNT, 8) + item(OUTPUT, 2)
+            + item(END))
+
+
+@pytest.mark.parametrize("descriptor", [keyboard() + display(cells=8), display(cells=8) + keyboard()])
+def test_of_a_display_with_a_keyboard_only_the_part_of_the_display_counts(descriptor):
+    d, alone = hid.Descriptor(descriptor), hid.Descriptor(display(cells=8))
+    assert d.braille() and [r.ReportCount for r in d.values(h._OUTPUT)] == [8]
+    assert len(d.buttons()) == len(alone.buttons())
+    assert d.down(bytes([KEYBOARD_REPORT, 2, 4, 0, 0, 0, 0, 0])) is None
+    assert d.size(hid.OUTPUT, 1) == 9
+
+
 class FakeDevice:
     """What hid.Device does, without IOKit."""
 
@@ -181,6 +203,98 @@ def test_the_port_of_the_drivers_gives_and_takes_reports_as_on_windows(monkeypat
         p.write(b"\1")
 
 
+# What one types on the keyboard of a display, as its report brings it: never in the logs.
+TYPED = bytes([KEYBOARD_REPORT, 2, 0x13, 0x04, 0x16, 0x16, 0x1A, 0x12])
+
+
+def test_what_is_typed_on_the_keyboard_of_a_display_is_neither_read_nor_logged(monkeypatch, caplog):
+    caplog.set_level("DEBUG")
+    device, gestures = FakeDevice(keyboard() + display(cells=8)), []
+    b = hid.Bar("hid:1", device, "Mantis", gestures.append, lambda b: None, blinks=False)
+    assert wait(lambda: device.receive)
+    device.receive(TYPED)
+    device.receive(bytes([KEYBOARD_REPORT]) + bytes(7))
+    device.receive(bytes([9, 1, 0, 0]))
+    device.receive(bytes([9, 0, 0, 0]))
+    assert gestures == [h.Gesture(frozenset({"punto1"}))]
+    b.close()
+    other = FakeDevice(keyboard() + display(cells=8).replace(item(PAGE, 0x41), item(PAGE, 0x93)))
+    other.vid, other.pid, other.product = 1, 1, "Finta"
+    monkeypatch.setattr(hid, "Device", lambda path: other)
+    got = []
+    p = hid.HidPort("hid:1", got.append)
+    assert wait(lambda: other.receive)
+    other.receive(TYPED)
+    other.receive(bytes([9, 1, 0, 0]))
+    p.close()
+    assert [r[0] for r in got] == [9]
+    assert TYPED[1:].hex() not in caplog.text
+
+
+@pytest.mark.parametrize("family, pid", [("baum", 0x0001), ("handytech", 0x0054), ("eurobraille", 0x1122)])
+@pytest.mark.parametrize("numbered", [True, False])
+def test_a_manufacturer_driver_writes_nothing_to_a_keyboard(monkeypatch, family, pid, numbered):
+    import importlib
+
+    from grillo import braille_io
+
+    module = importlib.import_module(f"grillo.braille_vendors.{family}")
+    device = FakeDevice(keyboard(numbered))
+    device.vid, device.pid, device.product = 1, pid, "Tastiera"
+    monkeypatch.setattr(hid, "Device", lambda path: device)
+    monkeypatch.setattr(braille_io, "HidPort", hid.HidPort)
+    monkeypatch.setattr(module, "HidPort", hid.HidPort, raising=False)
+    for name in ("TIMEOUT", "WAIT"):
+        monkeypatch.setattr(module, name, 0.01, raising=False)
+    with pytest.raises(OSError):
+        module.Driver(braille_io.Found("hid", 1, pid, "hid:1"), lambda g: None, lambda d: None)
+    assert device.sent == [] and wait(lambda: device.released == 1)
+
+
+def test_only_the_reports_of_the_descriptor_are_written(monkeypatch):
+    device = FakeDevice(keyboard() + display(cells=8).replace(item(PAGE, 0x41), item(PAGE, 0x93)))
+    device.vid, device.pid, device.product = 1, 1, "Finta"
+    monkeypatch.setattr(hid, "Device", lambda path: device)
+    p = hid.HidPort("hid:1", lambda r: None)
+    for number in (0x42, LEDS):
+        with pytest.raises(OSError):
+            p.write(bytes([number, 1, 2]))
+    p.write(bytes([1, 5]))
+    assert [r[0] for r in device.sent] == [1]
+    p.close()
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    """registry(name=[(page, usage), ...]): the HID devices present, the first pair the one macOS calls primary."""
+    def fill(**devices):
+        names = list(devices)
+        monkeypatch.setattr(hid, "_each", lambda kind, look: [look(i + 1) for i in range(len(names))])
+        monkeypatch.setattr(hid, "_path", lambda service: f"hid:{service}")
+        monkeypatch.setattr(hid, "_service", lambda path: int(path[4:]))
+        monkeypatch.setattr(hid, "_kit", lambda: (SimpleNamespace(IOObjectRelease=lambda s: 0),) * 3)
+        monkeypatch.setattr(hid, "_text", lambda service, name: names[service - 1] if name == "Product" else "")
+        monkeypatch.setattr(hid, "_number", lambda service, name: devices[names[service - 1]][0][0]
+                            if name == "PrimaryUsagePage" else 1)
+        monkeypatch.setattr(hid, "_pairs", lambda service: devices[names[service - 1]], raising=False)
+    return fill
+
+
+def test_a_display_with_a_keyboard_is_found(registry):
+    registry(mantis=[(1, 6), (0x0C, 1), (0x41, 1)], tastiera=[(1, 6), (0x0C, 1)])
+    assert hid.display_name("hid:1") == "mantis" and hid.display_name("hid:2") is None
+
+
+def test_the_manufacturers_drivers_do_not_see_keyboards(registry):
+    """One with something else beside is seen, as on Windows: of it only the something else is written and read."""
+    registry(tastiera=[(1, 6)], telecomando=[(0x0C, 1)], mouse=[(1, 2), (1, 1)], mantis=[(1, 6), (0x41, 1)],
+             tastiera_con_altro=[(1, 6), (0xFF00, 1)], brailliant=[(1, 6), (0x93, 1)], baum=[(0xFF00, 1)],
+             barra=[(0x41, 1)], due=[(0x41, 1), (0xFF00, 1), (0x93, 1)])
+    assert [(t.name, t.page) for t in hid.present()] == [
+        ("mantis", 0x41), ("tastiera_con_altro", 0xFF00), ("brailliant", 0x93), ("baum", 0xFF00), ("barra", 0x41),
+        ("due", 0x93)]
+
+
 @pytest.mark.parametrize("result, errno", [(0xE00002C5, 32), (0xE00002E2, 1)])
 def test_a_display_held_by_another_program_is_told_from_one_not_permitted(result, errno):
     assert hid.error(result, "x").errno == errno
@@ -222,12 +336,111 @@ def test_a_display_held_by_voiceover_is_said_once_then_taken(finder, monkeypatch
     c.stop()
 
 
+def test_a_display_macos_does_not_permit_is_said_once(finder, monkeypatch):
+    c, sent = finder
+
+    def denied(path):
+        raise hid.error(0xE00002E2, path)
+    monkeypatch.setattr(hid, "Device", denied)
+    c._find()
+    c._find()
+    assert len(sent) == 1 and sent[0][0] == "barra_avviso" and "Orbit" in sent[0][1]
+    monkeypatch.setattr(hid, "Device", lambda path: FakeDevice(display()))
+    c._find()     # given the permission
+    assert sent[-1] == ("barra", c.bar)
+    c.stop()
+
+
+def test_a_manufacturer_display_macos_does_not_permit_is_said_once(finder, monkeypatch):
+    from grillo import braille_io
+
+    c, sent = finder
+
+    def denied(*a):
+        raise hid.error(0xE00002E2, "x")
+    module = SimpleNamespace(NAME="Baum", DEVICES=[("hid", 1, 2)], Driver=denied, __name__="x.baum")
+    c._modules = [module]
+    monkeypatch.setattr(braille_io, "ports_present", lambda: ([], []))
+    monkeypatch.setattr(braille_io, "hid_present", lambda skip, failed: [braille_io.Found("hid", 1, 2, "hid:barra", "Conny")])
+    for _n in range(5):
+        c._try_vendors()
+    assert len(sent) == 1 and "Conny" in sent[0][1] and "hid:barra" not in c._discarded_vendors
+
+
+# --- closing ------------------------------------------------------------------------------------
+
+class SlowDisplay:
+    """A driver whose closing waits: for a write that does not end, or for the pause its displays want."""
+
+    def __new__(cls, end):
+        from grillo import braille_io
+
+        class Slow(braille_io.DisplayDriver):
+            off = False
+
+            def _turn_off(self):
+                end.wait(5)
+                self.off = True
+        return Slow(lambda g: None, lambda d: None)
+
+
+def test_a_display_slow_to_close_does_not_hold_the_reader(monkeypatch):
+    from grillo import braille_io
+
+    monkeypatch.setattr(braille_io, "MAC", True)
+    end = threading.Event()
+    d = SlowDisplay(end)
+    began = time.monotonic()
+    d.close()
+    assert time.monotonic() - began < 0.15 and not d.off
+    assert not braille_io.wait_closed(0.05)      # who needs the display free waits for it
+    end.set()
+    assert braille_io.wait_closed(2) and d.off
+
+
+def test_waiting_while_a_display_begins_to_close(monkeypatch):
+    from grillo import braille_io
+
+    begun = threading.Event()
+
+    class SlowStart(threading.Thread):
+        def start(self):
+            begun.set()
+            time.sleep(0.1)
+            super().start()
+    monkeypatch.setattr(braille_io, "MAC", True)
+    end = threading.Event()
+    end.set()
+    d = SlowDisplay(end)
+    closing = threading.Thread(target=d.close, daemon=True)
+    monkeypatch.setattr(braille_io, "threading", SimpleNamespace(Thread=SlowStart, current_thread=threading.current_thread))
+    closing.start()
+    assert begun.wait(2) and braille_io.wait_closed(2) and d.off
+
+
+def test_the_next_search_waits_for_the_display_to_be_free(finder, monkeypatch):
+    from grillo import braille_io
+
+    c, _sent = finder
+    order = []
+    monkeypatch.setattr(h, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(braille_io, "wait_closed", lambda seconds: order.append("closed") or True, raising=False)
+    monkeypatch.setattr(c, "_find", lambda: order.append("search") or c._stop.set())
+    monkeypatch.setattr(c, "_warn_unsupported", lambda: None)
+    c._run()
+    assert order == ["closed", "search"]
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="serve macOS")
 def test_the_real_devices_of_this_mac_are_listed():
     from grillo import braille_io
 
     assert all(p.startswith("hid:") for p in hid.paths())
     assert isinstance(hid.present(), list) and isinstance(braille_io.usb_present(), list)
+    for pairs, primary in hid._each("IOHIDDevice", lambda s: (
+            hid._property(s, "DeviceUsagePairs", lambda a: a.count()) and hid._pairs(s),
+            (hid._number(s, "PrimaryUsagePage"), hid._number(s, "PrimaryUsage")))):
+        assert pairs and primary in pairs
     for t in hid.present():
         assert isinstance(t.vid, int) and isinstance(t.name, str) and t.where in hid.paths()
 

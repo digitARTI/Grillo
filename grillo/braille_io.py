@@ -24,6 +24,7 @@ import logging
 import re
 import sys
 import threading
+import time
 from ctypes import wintypes
 from typing import Callable
 
@@ -221,6 +222,20 @@ class SerialPort:
                 pass
 
 
+_closing: set[threading.Thread] = set()     # displays being closed (on the Mac)
+_closing_lock = threading.Lock()
+
+
+def wait_closed(seconds: float) -> bool:
+    """Waits for the displays Grillo is closing to be free, for the next program or the next search. True if they are."""
+    end = time.monotonic() + seconds
+    with _closing_lock:
+        now = list(_closing)
+    for t in now:
+        t.join(max(0.0, end - time.monotonic()))
+    return not any(t.is_alive() for t in now)
+
+
 class DisplayDriver:
     """The common part of the drivers: writing with the last row and the blinking cursor, gestures, loss.
 
@@ -255,10 +270,24 @@ class DisplayDriver:
                 return
             self._closed = True
         self._new.set()
+        if not MAC:
+            self._shut()
+            return
+        # Some displays want a pause, and a write may be stuck: not on the reader's thread. Who needs the display
+        # free calls wait_closed().
+        t = threading.Thread(target=self._shut, name="display-close", daemon=True)
+        with _closing_lock:     # started before anyone waits for it
+            t.start()
+            _closing.add(t)
+
+    def _shut(self) -> None:
         try:
             self._turn_off()
         except Exception:
             log.exception("Closing the display failed")
+        finally:
+            with _closing_lock:
+                _closing.discard(threading.current_thread())
 
     def redraw(self) -> None:
         """Rewrites the row even if it is the same as the last one: the bar lost it (mode change, new cells)."""

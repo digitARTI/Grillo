@@ -119,9 +119,17 @@ def key(code: int) -> tuple[frozenset[str], tuple[int, ...]] | None:
 
 # --- the connection: the Windows pipe or TCP ---------------------------------------------
 
+WRITING = 2.0   # seconds a BRLTTY that does not read is waited for, as on its pipe
+
+
 class _Socket:
     def __init__(self, s: socket.socket):
         self._s = s
+        # Only for the writes: a key is waited for as long as needed, on the same socket.
+        whole = int(WRITING)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO,
+                     int(WRITING * 1000) if os.name == "nt"
+                     else struct.pack("@ll", whole, int((WRITING - whole) * 1e6)))
 
     def limit(self, seconds: float | None) -> None:
         self._s.settimeout(seconds)
@@ -139,6 +147,11 @@ class _Socket:
         self._s.sendall(data)
 
     def close(self) -> None:
+        """Frees at once whoever reads or writes: close() alone would leave them waiting."""
+        try:
+            self._s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         try:
             self._s.close()
         except OSError:
@@ -363,10 +376,14 @@ class Driver(DisplayDriver):
         self._send_packet(P_WRITE, typing(cells))
 
     def _turn_off(self) -> None:
-        try:
-            self._send_packet(P_LEAVE_TTY)   # the bar goes back to BRLTTY
-        except Exception:
-            pass
+        # A write that BRLTTY does not take is not waited for: closing the connection gives the bar back all the same.
+        if self._write_lock.acquire(timeout=0.1):
+            try:
+                self._c.write(packet(P_LEAVE_TTY))   # the bar goes back to BRLTTY
+            except Exception:
+                pass
+            finally:
+                self._write_lock.release()
         self._c.close()
 
     def _read(self) -> None:

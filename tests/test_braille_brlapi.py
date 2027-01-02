@@ -30,7 +30,8 @@ def _receive(s):
 class Brltty:
     """The server: version 8, authentication as requested, 40 cells, driver "bm". It remembers the packets."""
 
-    def __init__(self, auth=(b.AUTH_NONE,), cells=40, lines=1):
+    def __init__(self, auth=(b.AUTH_NONE,), cells=40, lines=1, deaf=False):
+        self.deaf = deaf   # once connected it reads nothing more
         self.side, client = socket.socketpair()
         self.client = b._Socket(client)
         self.seen_ones, self.auth, self.cells, self.lines = [], auth, cells, lines
@@ -58,6 +59,8 @@ class Brltty:
                 elif kind == b.P_TTY:
                     self.send(b.P_ACK)
                     self.ready_flag.set()
+                    if self.deaf:
+                        return
         except (ConnectionError, OSError):
             pass
 
@@ -138,6 +141,53 @@ def test_brltty_without_a_bar_is_not_a_bar():
     srv = Brltty(cells=0)
     with pytest.raises(OSError, match="no display"):
         b.Driver(lambda g: None, lambda d: None, connection=srv.client)
+
+
+def _fill(d):
+    """Writes to a BRLTTY that reads nothing, until a write stops there. The list gets the error of that write."""
+    wrote, failed = [time.monotonic()], []
+
+    def write():
+        try:
+            while True:
+                d._send([0xFF] * 40)
+                wrote[0] = time.monotonic()
+        except OSError as e:
+            failed.append(e)
+    threading.Thread(target=write, daemon=True).start()
+    assert _wait_for(lambda: time.monotonic() - wrote[0] > 0.3, 20)
+    return failed
+
+
+def test_closing_does_not_wait_for_a_write_that_brltty_does_not_take():
+    """Grillo+F5, the settings and the end of Grillo close the display on the reader's thread: it stayed there."""
+    srv = Brltty(deaf=True)   # kept: without a name it would be freed, and its side closed
+    d = b.Driver(lambda g: None, lambda d: None, connection=srv.client)
+    failed = _fill(d)
+    began = time.monotonic()
+    closing = threading.Thread(target=d.close, daemon=True)
+    closing.start()
+    closing.join(5)
+    assert not closing.is_alive() and time.monotonic() - began < 0.6
+    assert _wait_for(lambda: failed)   # the one that was writing is freed too
+
+
+def test_a_write_that_brltty_does_not_take_ends_by_itself():
+    srv = Brltty(deaf=True)   # kept: without a name it would be freed, and its side closed
+    d = b.Driver(lambda g: None, lambda d: None, connection=srv.client)
+    failed = _fill(d)
+    assert _wait_for(lambda: failed, 4)
+    d.close()
+
+
+def test_keys_are_waited_for_longer_than_a_write(monkeypatch):
+    monkeypatch.setattr(b, "WRITING", 0.1, raising=False)
+    srv, lost, gestures = Brltty(), [], []
+    d = b.Driver(gestures.append, lost.append, connection=srv.client)
+    time.sleep(0.4)
+    srv.send(b.P_KEY, struct.pack(">II", 0, 0xFF52))
+    assert _wait_for(lambda: gestures) and not lost
+    d.close()
 
 
 def test_if_brltty_closes_the_bar_is_lost():

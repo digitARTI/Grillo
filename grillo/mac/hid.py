@@ -28,6 +28,10 @@ INPUT, OUTPUT, FEATURE = 0, 1, 2              # IOHIDReportType
 _EXCLUSIVE = 0xE00002C5                       # kIOReturnExclusiveAccess
 _NOT_PERMITTED = (0xE00002E2, 0xE00002C1)     # kIOReturnNotPermitted, kIOReturnNotPrivileged
 BUSY = 32                                     # the error the search reads as "held by another program"
+DENIED = 1                                    # and the one it reads as "macOS does not permit it"
+# Generic Desktop (keyboards, mice) and Consumer (volume, media): never a display. What is typed there is not looked at.
+_TYPING = (0x01, 0x0C)
+_HUMANWARE = 0x93                             # the page the Brailliant driver looks for
 _LONGEST = 65536                              # bits: a field longer than this is a broken descriptor
 
 
@@ -37,14 +41,18 @@ def error(result: int, what: str) -> OSError:
     if result == _EXCLUSIVE:
         return OSError(BUSY, f"{what} is held by another program")
     if result in _NOT_PERMITTED:
-        return OSError(1, f"macOS does not permit {what}")
+        return OSError(DENIED, f"macOS does not permit {what}")
     return OSError(f"{what}: IOKit error 0x{result:08X}")
 
 
 # --- the report descriptor --------------------------------------------------------------------
 
 class Descriptor:
-    """The report descriptor of a device: its page, the sizes of its reports, the rows of cells and the buttons."""
+    """The report descriptor of a device: its page, the sizes of its reports, the rows of cells and the buttons.
+
+    Windows gives every collection of a device as a device of its own, macOS all of them together: a display with a
+    keyboard is one device. Here the reports of the keyboard do not exist (size 0), and on a display of the standard
+    the rows and the keys are only those of its braille collection."""
 
     def __init__(self, raw: bytes):
         self.page = self.usage = 0
@@ -54,14 +62,24 @@ class Descriptor:
         self._buttons: list[SimpleNamespace] = []
         self._bit_of: list[tuple[int, int, int | None]] = []     # index -> (report, bit, None), or the value of an array
         self._arrays: list[tuple[int, int, int, int, int, int]] = []   # report, bit, size, count, lowest, first index
-        self._parse(raw)
-        longest = {kind: max((n for (k, _), n in self._bits.items() if k == kind), default=0)
+        fields = self._parse(raw)
+        pages = [top[0] for *_, top in fields] or [self.page]
+        self._hidden = {(kind, state["report"]) for kind, _, state, *_, top in fields if top[0] in _TYPING}
+        self._mine = (lambda page: page == h.PAGE) if h.PAGE in pages else (lambda page: page not in _TYPING)
+        for kind, flags, state, usages, collection, top in fields:
+            self._field(kind, flags, state, usages, collection, top[0])
+        self.page, self.usage = next((top for *_, top in fields if self._mine(top[0])), (self.page, self.usage))
+        self.longest_input = (max((n for (k, _), n in self._bits.items() if k == INPUT), default=0) + 7) // 8 + 1
+        seen = {key: n for key, n in self._bits.items() if key not in self._hidden}
+        longest = {kind: max((n for (k, _), n in seen.items() if k == kind), default=0)
                    for kind in (INPUT, OUTPUT, FEATURE)}
         sizes = {kind: (n + 7) // 8 + 1 if n else 0 for kind, n in longest.items()}
         self.caps = SimpleNamespace(UsagePage=self.page, Usage=self.usage, InputReportByteLength=sizes[INPUT],
                                     OutputReportByteLength=sizes[OUTPUT], FeatureReportByteLength=sizes[FEATURE])
 
-    def _parse(self, raw: bytes) -> None:
+    def _parse(self, raw: bytes) -> list[tuple]:
+        """The fields: (kind, flags, state, usages, collection, (page, usage) of the collection that holds them all)."""
+        out = []
         state = {"page": 0, "size": 0, "count": 0, "report": 0, "low": 0}
         saved: list[dict] = []
         usages: list[tuple[int, int, int]] = []                  # (page, first, last)
@@ -116,16 +134,21 @@ class Descriptor:
                 usages, first = [], None
             elif tag in (0x80, 0x90, 0xB0):
                 kind = {0x80: INPUT, 0x90: OUTPUT, 0xB0: FEATURE}[tag]
-                self._field(kind, value, state, usages, collections[-1])
+                top = collections[1][1:] if len(collections) > 1 else (0, 0)
+                out.append((kind, value, dict(state), usages, collections[-1], top))
                 usages, first = [], None
+        return out
 
-    def _field(self, kind: int, flags: int, state: dict, usages: list, collection: tuple) -> None:
+    def _field(self, kind: int, flags: int, state: dict, usages: list, collection: tuple,
+               top: int) -> None:
         size, count, report = state["size"], state["count"], state["report"]
         if size * count > _LONGEST:
             raise OSError("the report descriptor is broken")
         bit = self._bits.get((kind, report), 0)
         self._bits[kind, report] = bit + size * count
         if flags & 1 or not usages or not size or not count:     # a constant: padding
+            return
+        if not self._mine(top) or (kind, report) in self._hidden:
             return
         number, page, use = collection
         common = {"ReportID": report, "LinkCollection": number, "LinkUsagePage": page, "LinkUsage": use}
@@ -168,8 +191,8 @@ class Descriptor:
         return self._buttons[::-1]
 
     def size(self, kind: int, report: int) -> int:
-        """How many bytes that report is, with its number; 0 if the device does not have it."""
-        n = self._bits.get((kind, report), 0)
+        """How many bytes that report is, with its number; 0 if the device does not have it, or it is its keyboard's."""
+        n = 0 if (kind, report) in self._hidden else self._bits.get((kind, report), 0)
         return (n + 7) // 8 + 1 if n else 0
 
     def down(self, report: bytes) -> frozenset[int] | None:
@@ -234,7 +257,13 @@ def _name(s: str) -> int:
     return _kit()[1].CFStringCreateWithCString(None, s.encode(), 0x08000100)   # UTF-8
 
 
-def _property(service: int, name: str):
+def _plain(value):
+    if isinstance(value, (int, float)):
+        return int(value)
+    return str(value) if isinstance(value, str) else bytes(value)
+
+
+def _property(service: int, name: str, convert: Callable = _plain):
     """A property of a registry entry: a number, a text or bytes; None if it is not there."""
     import objc
 
@@ -244,11 +273,8 @@ def _property(service: int, name: str):
         return None
     try:
         with objc.autorelease_pool():
-            value = objc.objc_object(c_void_p=found)
-            if isinstance(value, (int, float)):
-                return int(value)
-            return str(value) if isinstance(value, str) else bytes(value)
-    except (TypeError, ValueError):
+            return convert(objc.objc_object(c_void_p=found))
+    except (TypeError, ValueError, AttributeError):
         return None
     finally:
         cf.CFRelease(found)
@@ -262,6 +288,24 @@ def _number(service: int, name: str) -> int:
 def _text(service: int, name: str) -> str:
     v = _property(service, name)
     return v.strip() if isinstance(v, str) else ""
+
+
+def _pairs(service: int) -> list[tuple[int, int]]:
+    """(page, usage) of every collection of a device. PrimaryUsagePage is only the first: a display with a keyboard
+    may call itself a keyboard."""
+    def convert(array):
+        dicts = [array.objectAtIndex_(i) for i in range(array.count())]
+        return [(int(d.objectForKey_("DeviceUsagePage")), int(d.objectForKey_("DeviceUsage"))) for d in dicts]
+
+    return (_property(service, "DeviceUsagePairs", convert)
+            or [(_number(service, "PrimaryUsagePage"), _number(service, "PrimaryUsage"))])
+
+
+def _page(service: int) -> int | None:
+    """The page a driver of a manufacturer finds: its own, else the one of the standard. None for a keyboard, a mouse
+    or a remote control alone: no driver is tried on them, whatever their VID and PID."""
+    pages = [page for page, _ in _pairs(service) if page not in _TYPING]
+    return min(pages, key=lambda page: (page != _HUMANWARE, page == h.PAGE), default=None)
 
 
 def _each(kind: str, look: Callable[[int], object]) -> list:
@@ -302,15 +346,16 @@ def paths() -> list[str]:
 
 
 def present(skip: set[str] | None = None) -> list:
-    """The HID devices, as braille_io.hid_present gives them."""
+    """The HID devices that can be a display, as braille_io.hid_present gives them."""
     from ..braille_io import Found
 
     def look(service):
         path = _path(service)
-        if skip and path in skip:
+        page = None if skip and path in skip else _page(service)
+        if page is None:
             return None
         return Found("hid", _number(service, "VendorID"), _number(service, "ProductID"), path, _text(service, "Product"),
-                     _number(service, "PrimaryUsagePage"))
+                     page)
 
     return [t for t in _each("IOHIDDevice", look) if t is not None]
 
@@ -329,7 +374,7 @@ def display_name(path: str) -> str | None:
     except OSError:
         return None
     try:
-        if _number(service, "PrimaryUsagePage") != h.PAGE:
+        if h.PAGE not in (page for page, _usage in _pairs(service)):
             return None
         name = " ".join(x for x in (_text(service, "Manufacturer"), _text(service, "Product")) if x)
         log.info("Found %s (VID %04X PID %04X): %s", name, _number(service, "VendorID"), _number(service, "ProductID"), path)
@@ -382,7 +427,7 @@ class Device:
         """Gives receive every input report, its number first, until closed(): True. False if the device went away.
         macOS brings the reports to the run loop of a thread: it is the one of whoever calls."""
         io, cf, mode = _kit()
-        size = max(self.d.caps.InputReportByteLength, 64)
+        size = max(self.d.longest_input, 64)
         buf = (ctypes.c_uint8 * size)()
 
         def arrived(_context, result, _sender, _kind, _number, report, n):
@@ -391,7 +436,7 @@ class Device:
                 try:
                     receive(data if self.d.numbered else b"\0" + data)
                 except Exception:
-                    log.exception("Display report not handled: %s", data.hex())
+                    log.exception("Display report %d not handled (%d bytes)", data[0] if self.d.numbered else 0, n)
 
         callback = _CALLBACK(arrived)
         loop = cf.CFRunLoopGetCurrent()
@@ -456,8 +501,7 @@ class Bar(h.Bar):
     def _report_in(self, report: bytes) -> None:
         down = self._d.down(report)
         if down is None:
-            log.debug("Display report without keys: %s", report.hex())
-            return
+            return    # of its keyboard, or without keys: what it holds may be what is typed, and is not logged
         g = self._chords.report(down, self._meaning)
         if g is not None:
             self._on_gesture(g)
@@ -471,6 +515,9 @@ class HidPort:
         self._receive, self._lost = receive, lost
         self._device = Device(path)
         d = self._device
+        if d.d.page in _TYPING:
+            d.release()
+            raise OSError(f"{path} is a keyboard, a mouse or a remote control")
         c = d.d.caps
         self.read_size, self.write_size, self.dim_feature = (c.InputReportByteLength, c.OutputReportByteLength,
                                                              c.FeatureReportByteLength)
@@ -485,7 +532,9 @@ class HidPort:
     def write(self, data: bytes) -> None:
         # Each report as long as the descriptor says: what Windows does by itself with the ones filled up to the longest.
         data = bytes(data)
-        size = self._device.d.size(OUTPUT, data[0]) or len(data)
+        size = self._device.d.size(OUTPUT, data[0]) if data else 0
+        if not size:
+            raise OSError("the device has no such output report")
         with self._lock:
             if self._closed:
                 raise OSError("the display is closed")
@@ -509,6 +558,8 @@ class HidPort:
         self._closed = True   # the reading thread notices within half a second and closes the device
 
     def _take(self, report: bytes) -> None:
+        if not self._device.d.size(INPUT, report[0]):
+            return    # of its keyboard
         try:
             self._receive(report.ljust(self.read_size, b"\0"))
         finally:
